@@ -1,0 +1,78 @@
+export interface BacktestTrade {
+  id: string;
+  tradeNumber: number;
+  pair?: string;
+  direction?: 'long' | 'short';
+  entryPrice?: number | '';
+  stopLoss?: number | '';
+  exitPrice?: number | '';
+  outcome: 'win' | 'loss' | 'breakeven' | '';
+  rMultiple: number | ''; // e.g. -1, -0.5, 0, 1, 1.5, 2, 3, etc. or empty string if unlogged
+  notes: string;
+  date?: string;
+  time?: string;
+  tags?: string[];
+  duration?: number | ''; // duration in minutes
+}
+
+export type LiveTradeStatus = 'active' | 'won' | 'lost' | 'breakeven';
+
+export interface LiveTrade {
+  id: string;
+  systemId: string;
+  tradeNumber: number;
+  pair: string; // e.g. "EUR/USD", "BTC/USDT"
+  direction: 'long' | 'short';
+  entryPrice: number;
+  stopLoss: number;
+  takeProfit?: number;
+  exitPrice?: number;
+  status: LiveTradeStatus;
+  rMultiple?: number;
+  notes: string;
+  date: string;
+  time?: string;
+  image?: string; // Optional setup diagram or URL path
+  duration?: number; // duration in minutes
+  tags?: string[];
+}
+
+export interface TradingSystem {
+  id: string;
+  name: string;
+  description: string;
+  notes: string;
+  images: string[]; // URLs or Base64 data
+  backtests: BacktestTrade[];
+  createdAt: string;
+}
+
+export interface TradingStats {
+  totalTrades: number;
+  winRate: number;
+  averageR: number;
+  totalR: number;
+  profitFactor: number;
+}
+
+export interface JournalEntry {
+  date: string; // YYYY-MM-DD
+  personalJournal: string;
+  marketOpenThoughts: string;
+  tradeExecutionThoughts: string;
+  endOfDayAnalysis: string;
+  disciplineScore?: number; // 1 to 10
+  updatedAt?: string;
+}
+
+export interface BlockLayoutItem {
+  id: string;
+  name: string;
+  visible: boolean;
+  color: string;
+  neon: boolean;
+  order: number;
+  tab: 'backtesting' | 'live';
+}
+
+

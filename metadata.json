@@ -1,0 +1,6 @@
+{
+  "name": "Pro Trading Journal",
+  "description": "Log system trades, trace performance metrics, design custom system definitions with reference diagrams, and record extensive backtest runs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

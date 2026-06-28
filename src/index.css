@@ -1,0 +1,374 @@
+@import "tailwindcss";
+
+:root {
+  --win-color: #10b981;
+  --loss-color: #f43f5e;
+}
+
+/* ==========================================================================
+   GLOBAL EMERALD / ROSE DYNAMIC SYSTEM (WIN/LOSS, LONG/SHORT)
+   ========================================================================== */
+
+/* Match any class starting with text-emerald- or text-rose- to dynamically map to win/loss colors */
+[class*="text-emerald-"] {
+  color: var(--win-color) !important;
+}
+
+[class*="text-rose-"] {
+  color: var(--loss-color) !important;
+}
+
+/* Solid background overrides */
+[class*="bg-emerald-"]:not([class*="/"]) {
+  background-color: var(--win-color) !important;
+}
+
+[class*="bg-rose-"]:not([class*="/"]) {
+  background-color: var(--loss-color) !important;
+}
+
+/* Solid border overrides */
+[class*="border-emerald-"]:not([class*="/"]) {
+  border-color: var(--win-color) !important;
+}
+
+[class*="border-rose-"]:not([class*="/"]) {
+  border-color: var(--loss-color) !important;
+}
+
+/* ==========================================
+   ULTRA-PREMIUM LIGHT THEME (DAY MODE) OVERRIDES
+   ========================================== */
+
+.theme-light {
+  --win-color: #059669; /* Richer, higher-contrast Emerald-600 for white background */
+  --loss-color: #dc2626; /* Richer, higher-contrast Rose-600 for white background */
+  background-color: #f8fafc !important; /* Premium Slate-50 base */
+  color: #1e293b !important; /* Slate-800 body text */
+}
+
+/* Global Container Override */
+.theme-light #application-container {
+  background-color: #f8fafc !important;
+  color: #1e293b !important;
+}
+
+/* --- BACKGROUNDS HIERARCHY --- */
+
+/* 1. Main Content Cards, Content Blocks, Modals, Dialogs, Tooltips (White base) */
+.theme-light .bg-black,
+.theme-light .bg-zinc-955,
+.theme-light .bg-zinc-950,
+.theme-light .bg-zinc-950\/90,
+.theme-light .bg-zinc-950\/95,
+.theme-light .bg-zinc-955\/95,
+.theme-light .modal-content,
+.theme-light div[role="dialog"],
+.theme-light #unified-journal-box,
+.theme-light #live-calendar-ledger-block,
+.theme-light #active-positions-block,
+.theme-light #fwd-journal-block,
+.theme-light #live-summary-cards-block {
+  background-color: #ffffff !important;
+  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.03), 0 1px 2px -1px rgba(15, 23, 42, 0.03) !important;
+}
+
+/* 2. Secondary Areas, Panels, Sidebars, Table Headers (Subtle light slate gray base) */
+.theme-light .bg-zinc-900,
+.theme-light .bg-zinc-905,
+.theme-light .bg-zinc-900\/50,
+.theme-light .bg-zinc-900\/60,
+.theme-light .bg-zinc-900\/80,
+.theme-light th,
+.theme-light thead,
+.theme-light #swiss-header,
+.theme-light #navigation-rail,
+.theme-light #swiss-footer,
+.theme-light footer {
+  background-color: #f1f5f9 !important; /* Soft Slate-100 */
+}
+
+/* 3. Inactive Badges, Unselected Segments, Secondary Inputs (Medium slate base) */
+.theme-light .bg-zinc-800,
+.theme-light .bg-zinc-850,
+.theme-light .bg-zinc-750,
+.theme-light .bg-zinc-700 {
+  background-color: #e2e8f0 !important; /* Slate-200 */
+  color: #475569 !important; /* Slate-600 */
+}
+
+/* 4. Translucent/Glassmorphic overlays to clean Slate tints */
+.theme-light .bg-zinc-955\/10,
+.theme-light .bg-zinc-955\/15,
+.theme-light .bg-zinc-955\/20,
+.theme-light .bg-zinc-955\/30,
+.theme-light .bg-zinc-955\/40,
+.theme-light .bg-zinc-955\/50,
+.theme-light .bg-zinc-955\/60,
+.theme-light .bg-zinc-950\/5,
+.theme-light .bg-zinc-950\/10,
+.theme-light .bg-zinc-950\/15,
+.theme-light .bg-zinc-950\/20,
+.theme-light .bg-zinc-950\/30,
+.theme-light .bg-zinc-950\/40,
+.theme-light .bg-zinc-950\/50,
+.theme-light .bg-zinc-950\/60,
+.theme-light .bg-zinc-950\/70,
+.theme-light .bg-zinc-900\/10,
+.theme-light .bg-zinc-900\/20,
+.theme-light .bg-zinc-900\/30,
+.theme-light .bg-zinc-900\/40,
+.theme-light .bg-black\/5,
+.theme-light .bg-black\/10,
+.theme-light .bg-black\/15,
+.theme-light .bg-black\/20,
+.theme-light .bg-black\/25,
+.theme-light .bg-black\/30,
+.theme-light .bg-black\/40,
+.theme-light [class*="bg-zinc-950/"],
+.theme-light [class*="bg-zinc-955/"],
+.theme-light [class*="bg-zinc-900/"],
+.theme-light [class*="bg-black/"] {
+  background-color: rgba(15, 23, 42, 0.03) !important;
+}
+
+/* 5. Attachments / Image placeholders / Preview Boxes */
+.theme-light .relative.rounded.overflow-hidden.bg-black\/40,
+.theme-light .relative.max-h-48.bg-black\/30,
+.theme-light .relative.max-h-36.bg-black\/40 {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* --- HIGHLIGHTING & ACTIVE BLUE SELECTION --- */
+
+/* Standard text selection */
+.theme-light ::selection,
+.theme-light *::selection {
+  background-color: #93c5fd !important; /* Bright Blue-300 */
+  color: #1e3a8a !important; /* Deep Blue-900 */
+}
+
+/* Hover highlights for lists, cards, and items (Clean Light Blue hover state) */
+.theme-light .hover\:bg-zinc-800\/40:hover,
+.theme-light .hover\:bg-zinc-700:hover,
+.theme-light .hover\:bg-zinc-800:hover,
+.theme-light .hover\:bg-zinc-900:hover,
+.theme-light .hover\:bg-zinc-850:hover,
+.theme-light .hover\:bg-zinc-755:hover,
+.theme-light .hover\:bg-zinc-750:hover,
+.theme-light .hover\:bg-zinc-950:hover,
+.theme-light [class*="hover:bg-zinc-8"]:hover,
+.theme-light [class*="hover:bg-zinc-9"]:hover {
+  background-color: #eff6ff !important; /* Soft sky blue hover */
+  color: #1d4ed8 !important; /* Dynamic blue text on hover */
+  border-color: #bfdbfe !important; /* Soft blue border */
+}
+
+/* If parent hover group is used */
+.theme-light .group:hover .group-hover\:text-white {
+  color: #2563eb !important;
+}
+
+/* ACTIVE HIGHLIGHTS (Tabs, Selected List Items, Selected segment buttons) */
+.theme-light button.bg-zinc-800,
+.theme-light button.bg-zinc-900,
+.theme-light .active-tab,
+.theme-light [class*="bg-zinc-800"][class*="text-white"],
+.theme-light [class*="bg-zinc-900"][class*="text-white"],
+.theme-light #navigation-rail .bg-zinc-900,
+.theme-light #navigation-rail .bg-zinc-850,
+.theme-light #navigation-rail .bg-zinc-800 {
+  background-color: #2563eb !important; /* Vibrant, premium Royal Blue-600 */
+  color: #ffffff !important; /* Contrast white text */
+  border-color: #1d4ed8 !important; /* Darker blue border */
+}
+
+/* Soft highlight active items (such as lists or cards, where user focuses) */
+.theme-light .bg-zinc-800\/80,
+.theme-light .bg-zinc-800,
+.theme-light .bg-zinc-850,
+.theme-light [class*="bg-zinc-800"],
+.theme-light [class*="bg-zinc-850"] {
+  background-color: #eff6ff !important; /* Soft blue accent background */
+  color: #1e40af !important; /* Deep blue contrast text */
+  border-color: #93c5fd !important; /* Sky blue border highlight */
+}
+
+/* --- HEATMAP & CALENDAR TONE REMAPPINGS --- */
+
+/* Neutral calendar/heatmap cells (instead of dark blocks, use bright neutral slate blocks) */
+.theme-light .bg-zinc-850\/45,
+.theme-light .bg-zinc-850\/25,
+.theme-light .bg-zinc-950\/10,
+.theme-light .bg-zinc-950\/20,
+.theme-light .bg-zinc-800 {
+  background-color: #f1f5f9 !important; /* Soft Slate-100 */
+  border-color: #cbd5e1 !important;
+  color: #475569 !important;
+}
+
+/* Selected calendar day ring */
+.theme-light .ring-2.ring-zinc-500,
+.theme-light .border-zinc-400 {
+  border-color: #2563eb !important; /* Bright blue ring */
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2) !important;
+}
+
+/* Emerald Win/Long Translucent backgrounds in light mode */
+.theme-light [class*="bg-emerald-"][class*="/"],
+.theme-light .bg-emerald-950\/15,
+.theme-light .bg-emerald-950\/5,
+.theme-light .bg-emerald-500\/10,
+.theme-light .bg-emerald-500\/15,
+.theme-light .bg-emerald-500\/20 {
+  background-color: #ecfdf5 !important; /* Beautiful light mint pastel */
+  color: #065f46 !important; /* Deep contrast green text */
+  border-color: #a7f3d0 !important; /* Light emerald border */
+}
+
+/* Rose Loss/Short Translucent backgrounds in light mode */
+.theme-light [class*="bg-rose-"][class*="/"],
+.theme-light .bg-rose-950\/15,
+.theme-light .bg-rose-950\/5,
+.theme-light .bg-rose-500\/10,
+.theme-light .bg-rose-500\/15,
+.theme-light .bg-rose-500\/20 {
+  background-color: #fff1f2 !important; /* Beautiful light rose pastel */
+  color: #9f1239 !important; /* Deep contrast red text */
+  border-color: #fecdd3 !important; /* Light rose border */
+}
+
+/* Translucent border styles in light mode */
+.theme-light [class*="border-emerald-"][class*="/"] {
+  border-color: rgba(5, 150, 105, 0.2) !important;
+}
+
+.theme-light [class*="border-rose-"][class*="/"] {
+  border-color: rgba(220, 38, 38, 0.2) !important;
+}
+
+/* --- TYPOGRAPHY & TEXT CONTRAST --- */
+
+/* High Contrast Primary Text */
+.theme-light .text-white,
+.theme-light .text-zinc-50,
+.theme-light .text-zinc-100,
+.theme-light .text-zinc-105,
+.theme-light .text-zinc-200,
+.theme-light .text-zinc-300,
+.theme-light .text-zinc-305,
+.theme-light [class*="text-zinc-1"] {
+  color: #0f172a !important; /* Intense Slate-900 */
+}
+
+/* Medium Contrast Body/Meta Text */
+.theme-light .text-zinc-400,
+.theme-light .text-zinc-500,
+.theme-light [class*="text-zinc-4"] {
+  color: #475569 !important; /* Slate-600 */
+}
+
+/* Muted secondary/details text */
+.theme-light .text-zinc-600,
+.theme-light .text-zinc-700,
+.theme-light [class*="text-zinc-5"],
+.theme-light [class*="text-zinc-6"] {
+  color: #64748b !important; /* Slate-500 */
+}
+
+/* Force Light Theme text coloring overrides to preserve dynamic system text colors */
+.theme-light [class*="text-emerald-"] {
+  color: var(--win-color) !important;
+}
+
+.theme-light [class*="text-rose-"] {
+  color: var(--loss-color) !important;
+}
+
+/* --- BORDERS & LINES --- */
+
+.theme-light .border-zinc-800,
+.theme-light .border-zinc-805,
+.theme-light .border-zinc-850,
+.theme-light .border-zinc-855,
+.theme-light .border-zinc-900,
+.theme-light [class*="border-zinc-8"],
+.theme-light [class*="border-zinc-9"],
+.theme-light [class*="border-zinc-7"] {
+  border-color: #e2e8f0 !important; /* Premium Slate-200 borders instead of dark lines */
+}
+
+/* --- FORM INPUTS, DROPDOWNS & CONTROLS --- */
+
+.theme-light input,
+.theme-light select,
+.theme-light textarea {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+  outline: none !important;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.02) !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.theme-light input:focus,
+.theme-light select:focus,
+.theme-light textarea:focus {
+  border-color: #3b82f6 !important; /* Bright Blue focus outline */
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12) !important;
+}
+
+/* --- COMPONENT SPECIFIC OVERRIDES --- */
+
+/* Table styling refinement */
+.theme-light table,
+.theme-light th,
+.theme-light tr,
+.theme-light td {
+  border-color: #e2e8f0 !important;
+}
+
+/* Scrollbar customization for day mode */
+.theme-light ::-webkit-scrollbar-track {
+  background: #f8fafc !important;
+}
+
+.theme-light ::-webkit-scrollbar-thumb {
+  background: #cbd5e1 !important;
+  border-radius: 6px;
+  border: 3px solid #f8fafc;
+}
+
+.theme-light ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8 !important;
+}
+
+/* Modal Overlay Backdrop Blur */
+.theme-light .bg-black\/80,
+.theme-light .bg-black\/85,
+.theme-light .bg-black\/60,
+.theme-light .bg-black\/70,
+.theme-light .bg-zinc-955\/80,
+.theme-light .bg-zinc-950\/80 {
+  background-color: rgba(15, 23, 42, 0.35) !important; /* Sophisticated light backdrop filter */
+  backdrop-filter: blur(8px) !important;
+}
+
+/* Chart Tooltips & popovers inside Light mode */
+.theme-light .recharts-default-tooltip,
+.theme-light .custom-tooltip-container,
+.theme-light .recharts-tooltip-wrapper {
+  background-color: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03) !important;
+}
+
+.theme-light text {
+  fill: #475569 !important; /* Premium Slate text in Recharts SVG elements */
+}
+
+.theme-light .inner-donut-hole {
+  fill: #ffffff !important;
+}

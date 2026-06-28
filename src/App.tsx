@@ -1,0 +1,2439 @@
+import React, { useState, useEffect } from 'react';
+import { TradingSystem, LiveTrade, BacktestTrade, BlockLayoutItem } from './types';
+import { INITIAL_SYSTEMS, generateMockTrades } from './data';
+import { useQuickTags } from './hooks/useQuickTags';
+import { 
+  BreakoutPatternSVG, 
+  ReversalPatternSVG, 
+  TrendPullbackSVG 
+} from './components/PatternSVGs';
+import { PieChartContent } from './components/PieChart';
+import { StatsSection } from './components/StatsCard';
+import { StreakProgress } from './components/StreakProgress';
+import { RMultipleHeatmap } from './components/RMultipleHeatmap';
+import { TradeLogTable } from './components/TradeLogTable';
+import { AddSystemModal } from './components/AddSystemModal';
+import { ImportSpreadsheetModal } from './components/ImportSpreadsheetModal';
+import { LiveTradesTracker } from './components/LiveTradesTracker';
+import { TradingNotesCenter } from './components/TradingNotesCenter';
+import { TradingJournal } from './components/TradingJournal';
+import { 
+  SystemComparisonSelector,
+  SystemPerformanceMatrix,
+  CumulativeEquityOverlay,
+  MonteCarloRuinEngine,
+  MonteCarloPathsChart
+} from './components/SystemComparison';
+import { 
+  EquityAndMonteCarloSuite, 
+  EquityProgressionOverlay, 
+  CumulativeCurveProgression 
+} from './components/EquityAndMonteCarloSuite';
+import { 
+  HourlyHeatmapGrid, 
+  OperationalEdges 
+} from './components/RMultipleHeatmap';
+import { 
+  SessionPaceInfo, 
+  TradeMaturationHorizon,
+  DataFiltersSection,
+  SystemDetailsSection
+} from './components/StatsCard';
+import { MonthlyCalendar } from './components/MonthlyCalendar';
+import { 
+  BookOpen, 
+  FileSpreadsheet,
+  Plus, 
+  Trash2, 
+  Edit3, 
+  TrendingUp, 
+  GitCompare, 
+  BarChart2, 
+  Notebook, 
+  ChevronRight, 
+  ChevronDown, 
+  Lock,
+  Globe,
+  Settings,
+  Zap,
+  Save,
+  CheckCircle2,
+  Calendar,
+  Search,
+  Sun,
+  Moon,
+  Database,
+  Download,
+  Upload,
+  Sparkles,
+  Eye,
+  EyeOff,
+  ChevronUp,
+  GripVertical
+} from 'lucide-react';
+import { LANGUAGES, getTranslation } from './translations';
+
+const DEFAULT_BLOCKS: BlockLayoutItem[] = [
+  // Backtesting blocks
+  { id: 'systems-sidebar', name: 'Trading Systems Directory Suite', visible: true, color: '#3b82f6', neon: false, order: 0, tab: 'backtesting' },
+  { id: 'workspace-header', name: 'Active Workspace Information Panel', visible: true, color: '#27272a', neon: false, order: 1, tab: 'backtesting' },
+  { id: 'backtest-selector', name: 'Workstation Ledger & Systems Comparison Selector', visible: true, color: '#27272a', neon: false, order: 2, tab: 'backtesting' },
+  { id: 'streak', name: 'Win/Loss Sequence Bar', visible: true, color: '#10b981', neon: false, order: 3, tab: 'backtesting' },
+  { id: 'metrics', name: 'Data Suite & Offline Review', visible: true, color: '#3b82f6', neon: false, order: 4, tab: 'backtesting' },
+  { id: 'system-details', name: 'System Details', visible: true, color: '#8b5cf6', neon: false, order: 5, tab: 'backtesting' },
+  { id: 'trade-maturation', name: 'Trade Maturation & Hold Horizon Curve', visible: true, color: '#8b5cf6', neon: false, order: 6, tab: 'backtesting' },
+  { id: 'session-pace', name: 'Session Pace & Execution Pace Metrics', visible: true, color: '#06b6d4', neon: false, order: 7, tab: 'backtesting' },
+  { id: 'pie', name: 'Outcome Breakdown Pie Chart', visible: true, color: '#f59e0b', neon: false, order: 8, tab: 'backtesting' },
+  { id: 'equity-overlay', name: 'Actual Equity Progression Curve Overlay', visible: true, color: '#10b981', neon: false, order: 9, tab: 'backtesting' },
+  { id: 'cumulative-progression', name: 'Cumulative Curve Progression & Monte Carlo paths', visible: true, color: '#ec4899', neon: false, order: 10, tab: 'backtesting' },
+  { id: 'hourly-heatmap', name: 'R-Multiple Hourly Heatmap Clustering', visible: true, color: '#ec4899', neon: false, order: 11, tab: 'backtesting' },
+  { id: 'operational-edges', name: 'Operational Edges & Optimal Continuous Window', visible: true, color: '#8b5cf6', neon: false, order: 12, tab: 'backtesting' },
+  { id: 'monthly-calendar', name: 'Monthly Performance Calendar', visible: true, color: '#14b8a6', neon: false, order: 13, tab: 'backtesting' },
+  { id: 'trade-log', name: 'Interactive Backtest Spreadsheet Ledger', visible: true, color: '#14b8a6', neon: false, order: 14, tab: 'backtesting' },
+  { id: 'comp-ledger', name: 'Advanced Multi-System Comparison Ledger Selector', visible: true, color: '#a855f7', neon: false, order: 15, tab: 'backtesting' },
+  { id: 'comp-matrix', name: 'System Performance Contrast Metrics Matrix', visible: true, color: '#3b82f6', neon: false, order: 16, tab: 'backtesting' },
+  { id: 'comp-equity', name: 'Cumulative Equity Curve Overlay', visible: true, color: '#10b981', neon: false, order: 17, tab: 'backtesting' },
+  { id: 'comp-mc-ruin', name: 'Monte Carlo Milestone & Drawdown Ruin Engine', visible: true, color: '#8b5cf6', neon: false, order: 18, tab: 'backtesting' },
+  { id: 'comp-mc-paths', name: 'Monte Carlo Randomized Simulation Paths', visible: true, color: '#ec4899', neon: false, order: 19, tab: 'backtesting' },
+
+  // Live blocks
+  { id: 'journal-live-journal', name: 'Live Journal', visible: true, color: '#10b981', neon: false, order: 0, tab: 'live' },
+  { id: 'active-positions', name: 'Active Live Positions', visible: true, color: '#f59e0b', neon: false, order: 1, tab: 'live' },
+  { id: 'fwd-journal', name: 'Forward Live Journal', visible: true, color: '#3b82f6', neon: false, order: 2, tab: 'live' },
+  { id: 'live-streak', name: 'Sequence Performance Bar', visible: true, color: '#14b8a6', neon: false, order: 3, tab: 'live' },
+  { id: 'live-system-details', name: 'System Details', visible: true, color: '#8b5cf6', neon: false, order: 4, tab: 'live' },
+  { id: 'live-metrics', name: 'Data Suite & Offline Review', visible: true, color: '#06b6d4', neon: false, order: 5, tab: 'live' },
+  { id: 'live-pie', name: 'Forward Trade Outcome Breakdown', visible: true, color: '#f59e0b', neon: false, order: 6, tab: 'live' },
+  { id: 'live-heatmap', name: 'R-Multiple Hourly Heatmap Clustering', visible: true, color: '#059669', neon: false, order: 7, tab: 'live' },
+  { id: 'live-calendar', name: 'Operational Live Calendar Ledger', visible: true, color: '#06b6d4', neon: false, order: 8, tab: 'live' },
+  { id: 'monthly-calendar-live', name: 'Monthly Performance Calendar', visible: true, color: '#14b8a6', neon: false, order: 9, tab: 'live' },
+];
+
+export default function App() {
+  const { quickTags, addQuickTag, removeQuickTag, resetToDefault } = useQuickTags();
+  // Navigation Tabs: 'backtesting' | 'live' | 'notes' | 'journal'
+  const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal'>('backtesting');
+  const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison'>('individual');
+  
+  // App state
+  const [systems, setSystems] = useState<TradingSystem[]>([]);
+  const [selectedSystemId, setSelectedSystemId] = useState<string>('');
+  const [liveTrades, setLiveTrades] = useState<LiveTrade[]>([]);
+  
+  // Modals / Editors state
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showImportSidebarModal, setShowImportSidebarModal] = useState(false);
+  const [isEditingNotes, setIsEditingNotes] = useState(false);
+  const [systemNotes, setSystemNotes] = useState('');
+  const [isSystemsMinimized, setIsSystemsMinimized] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('isSystemsMinimized') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  // Modular block state parameters
+  const [startingBalance, setStartingBalance] = useState<number | ''>(10000);
+  const [riskPct, setRiskPct] = useState<number | ''>(1.0);
+  const [riskType, setRiskType] = useState<'compounding' | 'fixed'>('compounding');
+  const [metricType, setMetricType] = useState<'balance' | 'rMultiple'>('balance');
+  const [isParamsMinimized, setIsParamsMinimized] = useState<boolean>(false);
+  const [isEquityMinimized, setIsEquityMinimized] = useState<boolean>(false);
+  
+  const [isSessionPaceMinimized, setIsSessionPaceMinimized] = useState<boolean>(false);
+  const [isMaturationMinimized, setIsMaturationMinimized] = useState<boolean>(false);
+  const [isHeatmapMinimized, setIsHeatmapMinimized] = useState<boolean>(false);
+  const [isEdgesMinimized, setIsEdgesMinimized] = useState<boolean>(false);
+
+  // Systems Comparison Shared & Collapsible States
+  const [selectedSystemIds, setSelectedSystemIds] = useState<string[]>([]);
+  const [mcStartingBalance, setMcStartingBalance] = useState<number | ''>(10000);
+  const [mcRiskPct, setMcRiskPct] = useState<number | ''>(1.0);
+  const [mcTradesCount, setMcTradesCount] = useState<number>(100);
+  const [mcTargetGrowth, setMcTargetGrowth] = useState<number | ''>(20.0);
+  const [mcRuinPct, setMcRuinPct] = useState<number | ''>(15.0);
+  const [mcRiskType, setMcRiskType] = useState<'fixed' | 'compounding'>('compounding');
+  const [mcTrigger, setMcTrigger] = useState<number>(0);
+
+  const [isCompLedgerMinimized, setIsCompLedgerMinimized] = useState<boolean>(false);
+  const [isCompMatrixMinimized, setIsCompMatrixMinimized] = useState<boolean>(false);
+  const [isCompEquityMinimized, setIsCompEquityMinimized] = useState<boolean>(false);
+  const [isCompMCRuinMinimized, setIsCompMCRuinMinimized] = useState<boolean>(false);
+  const [isCompMCPathsMinimized, setIsCompMCPathsMinimized] = useState<boolean>(false);
+
+  // Shared performance filters states
+  const [selectedSession, setSelectedSession] = useState<string>('all');
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [timezoneMode, setTimezoneMode] = useState<'UTC' | 'Local'>('UTC');
+
+  // Shared live performance filters states
+  const [selectedLiveSession, setSelectedLiveSession] = useState<string>('all');
+  const [selectedLiveTags, setSelectedLiveTags] = useState<string[]>([]);
+  const [liveTimezoneMode, setLiveTimezoneMode] = useState<'UTC' | 'Local'>('UTC');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('isSystemsMinimized', String(isSystemsMinimized));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [isSystemsMinimized]);
+
+  // Block layouts customizing states
+  const [blockConfigs, setBlockConfigs] = useState<BlockLayoutItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('app_block_layouts');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed) && parsed.length > 0) {
+          // Merge saved with DEFAULT_BLOCKS to support seamless upgrades
+          // Remove legacy blocks if they exist to prevent confusion
+          let merged = parsed.filter((p: any) => p.id !== 'equity' && p.id !== 'heatmap' && p.id !== 'live-summary-cards' && p.id !== 'live-equity');
+          let updated = parsed.length !== merged.length;
+
+          // Force update metrics name if it is legacy "System Details"
+          merged = merged.map((p: any) => {
+            if (p.id === 'metrics' && p.name === 'System Details') {
+              p.name = 'Data Suite & Offline Review';
+              updated = true;
+            }
+            return p;
+          });
+          
+          DEFAULT_BLOCKS.forEach(def => {
+            if (!merged.some((p: any) => p.id === def.id)) {
+              merged.push(def);
+              updated = true;
+            }
+          });
+          if (updated) {
+            localStorage.setItem('app_block_layouts', JSON.stringify(merged));
+          }
+          return merged;
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    return DEFAULT_BLOCKS;
+  });
+
+  const [showLayoutModal, setShowLayoutModal] = useState(false);
+  const [layoutMode, setLayoutMode] = useState<'backtesting' | 'live'>('backtesting');
+  const [draggedMainId, setDraggedMainId] = useState<string | null>(null);
+  const [draggedModalId, setDraggedModalId] = useState<string | null>(null);
+  const [dragOverMainId, setDragOverMainId] = useState<string | null>(null);
+  const [dragOverModalId, setDragOverModalId] = useState<string | null>(null);
+
+  const [draggedSystemId, setDraggedSystemId] = useState<string | null>(null);
+  const [dragOverSystemId, setDragOverSystemId] = useState<string | null>(null);
+
+  const reorderSystems = (draggedId: string, targetId: string) => {
+    if (draggedId === targetId) return;
+    setSystems(prev => {
+      const fromIndex = prev.findIndex(s => s.id === draggedId);
+      const toIndex = prev.findIndex(s => s.id === targetId);
+      if (fromIndex === -1 || toIndex === -1) return prev;
+      const updated = [...prev];
+      const [moved] = updated.splice(fromIndex, 1);
+      updated.splice(toIndex, 0, moved);
+      return updated;
+    });
+  };
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('app_block_layouts', JSON.stringify(blockConfigs));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [blockConfigs]);
+
+  const updateBlockConfig = (id: string, updates: Partial<BlockLayoutItem>) => {
+    setBlockConfigs(prev => prev.map(block => {
+      if (block.id === id) {
+        return { ...block, ...updates };
+      }
+      return block;
+    }));
+  };
+
+  const reorderBlocks = (draggedId: string, targetId: string) => {
+    if (draggedId === targetId) return;
+    setBlockConfigs(prev => {
+      const draggedBlock = prev.find(b => b.id === draggedId);
+      const targetBlock = prev.find(b => b.id === targetId);
+      if (!draggedBlock || !targetBlock || draggedBlock.tab !== targetBlock.tab) return prev;
+
+      const tabName = draggedBlock.tab;
+      const blocksOfTab = prev.filter(b => b.tab === tabName);
+      const sorted = [...blocksOfTab].sort((a, b) => a.order - b.order);
+
+      const draggedIdx = sorted.findIndex(b => b.id === draggedId);
+      const targetIdx = sorted.findIndex(b => b.id === targetId);
+      if (draggedIdx === -1 || targetIdx === -1) return prev;
+
+      const newSorted = [...sorted];
+      const [removed] = newSorted.splice(draggedIdx, 1);
+      newSorted.splice(targetIdx, 0, removed);
+
+      const updatedTabBlocks = newSorted.map((b, idx) => ({
+        ...b,
+        order: idx
+      }));
+
+      const finalBlocks = prev.map(block => {
+        const matchingSorted = updatedTabBlocks.find(s => s.id === block.id);
+        if (matchingSorted) {
+          return { ...block, order: matchingSorted.order };
+        }
+        return block;
+      });
+
+      return finalBlocks;
+    });
+  };
+
+  const moveBlock = (id: string, direction: 'up' | 'down') => {
+    const targetBlock = blockConfigs.find(x => x.id === id);
+    if (!targetBlock) return;
+    const tabName = targetBlock.tab;
+    const blocksOfTab = blockConfigs.filter(b => b.tab === tabName);
+    const sorted = [...blocksOfTab].sort((a, b) => a.order - b.order);
+    const index = sorted.findIndex(b => b.id === id);
+    if (index === -1) return;
+
+    if (direction === 'up' && index > 0) {
+      const other = sorted[index - 1];
+      const tempOrder = other.order;
+      other.order = sorted[index].order;
+      sorted[index].order = tempOrder;
+    } else if (direction === 'down' && index < sorted.length - 1) {
+      const other = sorted[index + 1];
+      const tempOrder = other.order;
+      other.order = sorted[index].order;
+      sorted[index].order = tempOrder;
+    }
+
+    // Now rebuild order values to avoid collisions
+    const updatedBlocks = blockConfigs.map(block => {
+      const matchingSorted = sorted.find(s => s.id === block.id);
+      if (matchingSorted) {
+        return { ...block, order: sorted.indexOf(matchingSorted) };
+      }
+      return block;
+    });
+
+    setBlockConfigs(updatedBlocks);
+  };
+
+  const resetBlockConfigs = () => {
+    setBlockConfigs(DEFAULT_BLOCKS);
+  };
+
+  const getBlockStyle = (blockId: string) => {
+    const block = blockConfigs.find(b => b.id === blockId);
+    if (!block) return {};
+    
+    return {
+      order: block.order,
+      display: block.visible ? 'block' : 'none',
+      borderWidth: '1px',
+      borderStyle: 'solid',
+      borderColor: block.color || '#27272a',
+      boxShadow: block.neon && block.color 
+        ? `0 0 16px ${block.color}b0, inset 0 0 5px ${block.color}30` 
+        : undefined,
+      borderRadius: '12px',
+      transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+    };
+  };
+
+  const [currentTime, setCurrentTime] = useState<string>('');
+
+  // Sandbox-secure non-blocking UI states (replaces alert and window.confirm)
+  const [deletingSystemId, setDeletingSystemId] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Settings State matching requirements: language, theme (day/night), win/loss colors
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [lang, setLang] = useState<string>('en');
+  const [winColor, setWinColor] = useState<string>('#10b981');
+  const [lossColor, setLossColor] = useState<string>('#f43f5e');
+  const [yellowLimit, setYellowLimit] = useState<number | ''>(() => {
+    try {
+      const saved = localStorage.getItem('live_yellow_limit');
+      return saved ? parseFloat(saved) : 2.0;
+    } catch {
+      return 2.0;
+    }
+  });
+  const [redLimit, setRedLimit] = useState<number | ''>(() => {
+    try {
+      const saved = localStorage.getItem('live_red_limit');
+      return saved ? parseFloat(saved) : 5.0;
+    } catch {
+      return 5.0;
+    }
+  });
+  const [riskPerTrade, setRiskPerTrade] = useState<number | ''>(() => {
+    try {
+      const saved = localStorage.getItem('live_risk_per_trade');
+      return saved ? parseFloat(saved) : 1.0;
+    } catch {
+      return 1.0;
+    }
+  });
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [langSearch, setLangSearch] = useState<string>('');
+
+  // Hydrate State on Mount
+  useEffect(() => {
+    // Current GMT Time display
+    const updateTime = () => {
+      const now = new Date();
+      setCurrentTime(now.toUTCString().replace('GMT', 'UTC'));
+    };
+    updateTime();
+    const interval = setInterval(updateTime, 60000);
+
+    // Systems hydrate
+    const storedSystems = localStorage.getItem('trading_systems_data');
+    let systemsLoaded = false;
+    if (storedSystems) {
+      try {
+        const parsed = JSON.parse(storedSystems) as TradingSystem[];
+        const totalBacktests = parsed.reduce((acc, s) => acc + (s.backtests?.length || 0), 0);
+        if (parsed.length > 0 && totalBacktests > 0) {
+          const sanitized = parsed.map(s => {
+            if (s.name === 'London Alpha Breakout Pro' || s.name === 'H4 Trend Breakout System') {
+              return {
+                ...s,
+                backtests: (s.backtests || []).map(trade => {
+                  if (trade.outcome === 'loss') {
+                    return { ...trade, rMultiple: -1.0 };
+                  }
+                  return trade;
+                })
+              };
+            } else if (s.name === 'M15 Double Bottom Reversal' || s.name === 'NY Liquid Order Flow Sweep') {
+              return {
+                ...s,
+                backtests: (s.backtests || []).map(trade => {
+                  if (trade.outcome === 'loss') {
+                    return { ...trade, rMultiple: -0.9 };
+                  }
+                  return trade;
+                })
+              };
+            }
+            return s;
+          });
+          setSystems(sanitized);
+          setSelectedSystemId(sanitized[0].id);
+          setSystemNotes(sanitized[0].notes);
+          localStorage.setItem('trading_systems_data', JSON.stringify(sanitized));
+          systemsLoaded = true;
+        }
+      } catch (e) {
+        console.error("Hydration failed, seeding defaults...", e);
+      }
+    }
+
+    if (!systemsLoaded) {
+      setSystems(INITIAL_SYSTEMS);
+      setSelectedSystemId(INITIAL_SYSTEMS[0].id);
+      setSystemNotes(INITIAL_SYSTEMS[0].notes);
+      localStorage.setItem('trading_systems_data', JSON.stringify(INITIAL_SYSTEMS));
+    }
+
+    // Live trades hydrate
+    const storedLive = localStorage.getItem('live_trades_data');
+    if (storedLive) {
+      try {
+        setLiveTrades(JSON.parse(storedLive));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    return () => clearInterval(interval);
+  }, []);
+
+  // Sync state changes to browser LocalStorage automatically
+  useEffect(() => {
+    if (systems.length > 0) {
+      localStorage.setItem('trading_systems_data', JSON.stringify(systems));
+    }
+  }, [systems]);
+
+  useEffect(() => {
+    localStorage.setItem('live_trades_data', JSON.stringify(liveTrades));
+  }, [liveTrades]);
+
+  // Load settings on mount
+  useEffect(() => {
+    const savedTheme = localStorage.getItem('setting_theme');
+    if (savedTheme === 'light' || savedTheme === 'dark') setTheme(savedTheme);
+
+    const savedLang = localStorage.getItem('setting_lang');
+    if (savedLang) setLang(savedLang);
+
+    const savedWinColor = localStorage.getItem('setting_winColor');
+    if (savedWinColor) {
+      setWinColor(savedWinColor);
+      document.documentElement.style.setProperty('--win-color', savedWinColor);
+    }
+
+    const savedLossColor = localStorage.getItem('setting_lossColor');
+    if (savedLossColor) {
+      setLossColor(savedLossColor);
+      document.documentElement.style.setProperty('--loss-color', savedLossColor);
+    }
+  }, []);
+
+  // Sync settings of win/loss colors dynamically to root style + LocalStorage
+  useEffect(() => {
+    document.documentElement.style.setProperty('--win-color', winColor);
+    localStorage.setItem('setting_winColor', winColor);
+  }, [winColor]);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--loss-color', lossColor);
+    localStorage.setItem('setting_lossColor', lossColor);
+  }, [lossColor]);
+
+  useEffect(() => {
+    localStorage.setItem('setting_theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem('setting_lang', lang);
+  }, [lang]);
+
+  useEffect(() => {
+    if (yellowLimit !== '' && !isNaN(yellowLimit)) {
+      localStorage.setItem('live_yellow_limit', yellowLimit.toString());
+    }
+  }, [yellowLimit]);
+
+  useEffect(() => {
+    if (redLimit !== '' && !isNaN(redLimit)) {
+      localStorage.setItem('live_red_limit', redLimit.toString());
+    }
+  }, [redLimit]);
+
+  useEffect(() => {
+    if (riskPerTrade !== '' && !isNaN(riskPerTrade)) {
+      localStorage.setItem('live_risk_per_trade', riskPerTrade.toString());
+    }
+  }, [riskPerTrade]);
+
+  useEffect(() => {
+    if (systems.length > 0 && selectedSystemIds.length === 0) {
+      const ids: string[] = [];
+      if (systems[0]) ids.push(systems[0].id);
+      if (systems[1] && systems[1].id !== systems[0]?.id) ids.push(systems[1].id);
+      setSelectedSystemIds(ids);
+    }
+  }, [systems, selectedSystemIds]);
+
+  // Find active active system
+  const activeSystem = systems.find(s => s.id === selectedSystemId) || systems[0];
+
+  const filteredLanguages = LANGUAGES.filter(l => 
+    l.name.toLowerCase().includes(langSearch.toLowerCase()) || 
+    l.nativeName.toLowerCase().includes(langSearch.toLowerCase()) ||
+    l.code.toLowerCase().includes(langSearch.toLowerCase())
+  );
+
+  // Sync edit notes area whenever selected system changes
+  useEffect(() => {
+    if (activeSystem) {
+      setSystemNotes(activeSystem.notes);
+      setIsEditingNotes(false);
+    }
+  }, [selectedSystemId, activeSystem]);
+
+  // Export Data as JSON Backup
+  const exportToJSON = () => {
+    const journalsRaw = localStorage.getItem('trading_journals_data');
+    let journals = {};
+    if (journalsRaw) {
+      try {
+        journals = JSON.parse(journalsRaw);
+      } catch (e) {
+        console.error("Failed to export journals, ignoring...", e);
+      }
+    }
+
+    const exportData = {
+      version: "1.0.0",
+      exportDate: new Date().toISOString(),
+      systems,
+      liveTrades,
+      journals,
+      settings: {
+        theme,
+        lang,
+        winColor,
+        lossColor
+      }
+    };
+
+    const jsonString = JSON.stringify(exportData, null, 2);
+    const blob = new Blob([jsonString], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `trading_vault_backup_${new Date().toISOString().split('T')[0]}.json`);
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  // Restore entire raw JSON database backup
+  const importJSON = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = JSON.parse(e.target?.result as string);
+        if (data.systems && Array.isArray(data.systems)) {
+          setSystems(data.systems);
+          localStorage.setItem('trading_systems_data_v3', JSON.stringify(data.systems));
+        }
+        if (data.liveTrades && Array.isArray(data.liveTrades)) {
+          setLiveTrades(data.liveTrades);
+          localStorage.setItem('live_trades_data', JSON.stringify(data.liveTrades));
+        }
+        if (data.journals) {
+          localStorage.setItem('trading_journals', JSON.stringify(data.journals));
+        }
+        alert("Backup restored successfully!");
+        window.location.reload();
+      } catch (err) {
+        alert("Failed to restore backup: Invalid JSON backup file.");
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  // Export Data as Unified CSV
+  const exportToCSV = () => {
+    const headers = [
+      'Type',
+      'Trading System',
+      'Trade Number',
+      'Pair',
+      'Direction',
+      'Outcome Status',
+      'R Multiple',
+      'Entry Price',
+      'Stop Loss',
+      'Exit Price',
+      'Date',
+      'Time',
+      'Notes'
+    ];
+
+    const rows: string[][] = [];
+
+    // Live trades
+    liveTrades.forEach(trade => {
+      const systemName = systems.find(s => s.id === trade.systemId)?.name || 'Unknown System';
+      rows.push([
+        'Live',
+        systemName,
+        trade.tradeNumber.toString(),
+        trade.pair || '',
+        trade.direction || '',
+        trade.status || '',
+        trade.rMultiple !== undefined ? trade.rMultiple.toString() : '',
+        trade.entryPrice ? trade.entryPrice.toString() : '',
+        trade.stopLoss ? trade.stopLoss.toString() : '',
+        trade.exitPrice ? trade.exitPrice.toString() : '',
+        trade.date || '',
+        trade.time || '',
+        (trade.notes || '').replace(/"/g, '""')
+      ]);
+    });
+
+    // Backtest trades
+    systems.forEach(system => {
+      (system.backtests || []).forEach(trade => {
+        rows.push([
+          'Backtest',
+          system.name,
+          trade.tradeNumber.toString(),
+          trade.pair || '',
+          trade.direction || '',
+          trade.outcome || '',
+          trade.rMultiple !== undefined && trade.rMultiple !== '' ? trade.rMultiple.toString() : '',
+          trade.entryPrice !== undefined && trade.entryPrice !== '' ? trade.entryPrice.toString() : '',
+          trade.stopLoss !== undefined && trade.stopLoss !== '' ? trade.stopLoss.toString() : '',
+          trade.exitPrice !== undefined && trade.exitPrice !== '' ? trade.exitPrice.toString() : '',
+          trade.date || '',
+          trade.time || '',
+          (trade.notes || '').replace(/"/g, '""')
+        ]);
+      });
+    });
+
+    const csvContent = [
+      headers.join(','),
+      ...rows.map(row => row.map(val => {
+        if (/[",\n\r]/.test(val)) {
+          return `"${val.replace(/"/g, '""')}"`;
+        }
+        return val;
+      }).join(','))
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `trading_history_export_${new Date().toISOString().split('T')[0]}.csv`);
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  // Seed 2 highly profitable demo systems with 100 backtests each for Heatmap visibility
+  const seedDemoSystems = () => {
+    const system1: TradingSystem = {
+      id: 'system-demo-1',
+      name: 'London Alpha Breakout Pro',
+      description: 'A structural break-and-retest trend scalping routine executed exclusively during early London volume expansion. Features precise session-bound risk limits.',
+      notes: "Focus checklist:\n1. Execution hours strictly between 08:00 and 11:00 UTC.\n2. Invalidation set immediately below structural swing low breakout point.\n3. Dynamic exit if consolidation exceeds 12 consecutive H1 bars.",
+      images: ['breakout_pattern', 'trend_pullback_pattern'],
+      backtests: generateMockTrades(100, 0.49, 2.8, -1.0),
+      createdAt: new Date().toISOString()
+    };
+
+    const system2: TradingSystem = {
+      id: 'system-demo-2',
+      name: 'NY Liquid Order Flow Sweep',
+      description: 'Intraday tactical support & resistance level sweeps targeting Asia-bound highs/lows during early NY pre-market and open windows. Employs asymmetric risk reward multiples.',
+      notes: "Focus checklist:\n1. Enter strictly near high-probability sweep levels (13:00 - 16:00 UTC).\n2. Maximum 2 active setups per day.\n3. Risk reduced by 50% ahead of tier-1 CPI or Interest Rate updates.",
+      images: ['reversal_pattern', 'breakout_pattern'],
+      backtests: generateMockTrades(100, 0.58, 2.0, -0.9),
+      createdAt: new Date().toISOString()
+    };
+
+    const seeded = [system1, system2];
+    setSystems(seeded);
+    setSelectedSystemId(seeded[0].id);
+    setSystemNotes(seeded[0].notes || '');
+    localStorage.setItem('trading_systems_data', JSON.stringify(seeded));
+  };
+
+  // System actions
+  const handleAddSystem = (newSystem: TradingSystem) => {
+    const updated = [...systems, newSystem];
+    setSystems(updated);
+    setSelectedSystemId(newSystem.id);
+    setShowAddModal(false);
+    setShowImportSidebarModal(false);
+  };
+
+  const handleRemoveSystem = (id: string) => {
+    if (systems.length <= 1) {
+      setErrorMessage("At least one trading system is required to maintain application state.");
+      setTimeout(() => setErrorMessage(null), 5000);
+      return;
+    }
+    const remaining = systems.filter(s => s.id !== id);
+    setSystems(remaining);
+    setSelectedSystemId(remaining[0] ? remaining[0].id : '');
+    setDeletingSystemId(null);
+  };
+
+  const handleUpdateBacktests = (updatedTrades: BacktestTrade[]) => {
+    if (!activeSystem) return;
+    const updated = systems.map(s => {
+      if (s.id === activeSystem.id) {
+        return { ...s, backtests: updatedTrades };
+      }
+      return s;
+    });
+    setSystems(updated);
+  };
+
+  const handleSaveNotes = () => {
+    if (!activeSystem) return;
+    const updated = systems.map(s => {
+      if (s.id === activeSystem.id) {
+        return { ...s, notes: systemNotes };
+      }
+      return s;
+    });
+    setSystems(updated);
+    setIsEditingNotes(false);
+  };
+
+  // Live trades actions
+  const handleAddLiveTrade = (newTrade: LiveTrade) => {
+    setLiveTrades([newTrade, ...liveTrades]);
+  };
+
+  const handleUpdateLiveTrade = (updatedTrade: LiveTrade) => {
+    const updated = liveTrades.map(lt => lt.id === updatedTrade.id ? updatedTrade : lt);
+    setLiveTrades(updated);
+  };
+
+  const handleDeleteLiveTrade = (tradeId: string) => {
+    setLiveTrades(liveTrades.filter(t => t.id !== tradeId));
+  };
+
+  // Render illustrative presets helper
+  const renderPatternSVG = (presetId: string, idx: number) => {
+    const commonStyles = "w-full aspect-[16/10] max-h-48 border border-zinc-800 rounded-lg overflow-hidden flex items-center justify-center bg-zinc-950/40 relative group transition-all duration-300 hover:border-zinc-500/40";
+    
+    let content;
+    let label = "";
+
+    if (presetId === 'breakout_pattern') {
+      content = <BreakoutPatternSVG />;
+      label = "Resistance Breakout Setup";
+    } else if (presetId === 'reversal_pattern') {
+      content = <ReversalPatternSVG />;
+      label = "Double Bottom Reversal Pattern";
+    } else if (presetId === 'trend_pullback_pattern') {
+      content = <TrendPullbackSVG />;
+      label = "Moving Average (EMA) Touch Pullback";
+    } else if (presetId.startsWith('data:image/') || presetId.startsWith('http')) {
+      content = <img src={presetId} alt="Demonstration Diagram" className="w-full h-full object-cover rounded-lg" referrerPolicy="no-referrer" />;
+      label = `Custom Setup Chart ${idx + 1}`;
+    } else {
+      // Fallback
+      content = <BreakoutPatternSVG />;
+      label = "Structural Schematic Preset";
+    }
+
+    return (
+      <div key={idx} className={commonStyles}>
+        {content}
+        <div className="absolute bottom-2 left-2 bg-zinc-950/80 border border-zinc-800/80 rounded px-2 py-0.5 text-[10px] text-zinc-400 font-mono">
+          {label}
+        </div>
+      </div>
+    );
+  };
+
+  const renderBlockContent = (blockId: string) => {
+    // 1. systems-sidebar
+    if (blockId === 'systems-sidebar') {
+      return (
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4 text-left w-full h-full">
+          <div className="flex justify-between items-center pb-3 border-b border-zinc-805">
+            <div 
+              className="flex items-center gap-1.5 text-zinc-200 cursor-pointer select-none group/title"
+              onClick={() => setIsSystemsMinimized(!isSystemsMinimized)}
+            >
+              <button
+                type="button"
+                className="p-1 hover:bg-zinc-800 rounded text-zinc-400 group-hover/title:text-white transition-all cursor-pointer flex items-center justify-center"
+                title={isSystemsMinimized ? "Expand Trading Systems" : "Minimize Trading Systems"}
+              >
+                <ChevronDown className={`w-4 h-4 transform transition-transform duration-200 ${isSystemsMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
+              </button>
+              <BookOpen className="w-4 h-4 text-zinc-400 group-hover/title:text-emerald-400 transition-colors" />
+              <span className="text-xs font-bold font-mono uppercase tracking-wider text-zinc-400 group-hover/title:text-zinc-200 transition-colors">Trading Systems</span>
+            </div>
+            
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                onClick={() => setShowAddModal(true)}
+                className="flex items-center gap-1 bg-zinc-800/80 hover:bg-zinc-700 border border-zinc-700 text-zinc-100 font-mono text-[10px] sm:text-[11px] tracking-wide px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg transition-all cursor-pointer"
+                title="Add New System Definition"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Define</span>
+              </button>
+
+              <button
+                onClick={() => setShowImportSidebarModal(true)}
+                className="flex items-center gap-1 bg-purple-950/40 hover:bg-purple-900 border border-purple-850 hover:border-purple-700 text-purple-300 font-mono text-[10px] sm:text-[11px] tracking-wide px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg transition-all cursor-pointer"
+                title="Import or Export spreadsheets and backups"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-purple-400" />
+                <span>Import/Export</span>
+              </button>
+            </div>
+          </div>
+
+          {!isSystemsMinimized ? (
+            <>
+              {errorMessage && (
+                <div className="p-3 bg-rose-955 border border-rose-900/60 text-rose-400 rounded-xl text-xs font-mono">
+                  {errorMessage}
+                </div>
+              )}
+
+              {systems.length === 0 ? (
+                <div className="py-8 text-center text-zinc-500 font-sans text-xs">
+                  No systems available. Create one to get started.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
+                  {systems.map((system) => {
+                    const isSelected = system.id === selectedSystemId;
+                    const backtestCount = system.backtests?.length || 0;
+                    
+                    return (
+                      <div
+                        key={system.id}
+                        onClick={() => setSelectedSystemId(system.id)}
+                        draggable={true}
+                        onDragStart={(e) => {
+                          setDraggedSystemId(system.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          if (draggedSystemId && draggedSystemId !== system.id) {
+                            setDragOverSystemId(system.id);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverSystemId === system.id) {
+                            setDragOverSystemId(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (draggedSystemId && draggedSystemId !== system.id) {
+                            reorderSystems(draggedSystemId, system.id);
+                          }
+                          setDraggedSystemId(null);
+                          setDragOverSystemId(null);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedSystemId(null);
+                          setDragOverSystemId(null);
+                        }}
+                        className={`group p-3 rounded-xl border transition-all cursor-grab active:cursor-grabbing flex justify-between items-center ${
+                          isSelected
+                            ? 'bg-zinc-800/80 border-zinc-600 shadow-sm'
+                            : 'bg-zinc-950/30 border-zinc-850 hover:border-zinc-700'
+                        } ${
+                          draggedSystemId === system.id ? 'opacity-30 border-dashed border-emerald-500 bg-zinc-900/50' : ''
+                        } ${
+                          dragOverSystemId === system.id ? 'border-emerald-500 ring-2 ring-emerald-500 scale-[1.015] bg-zinc-900' : ''
+                        }`}
+                      >
+                        <div className="space-y-1 pr-2 truncate text-left">
+                          <h4 className={`text-xs font-bold font-mono tracking-tight group-hover:text-white ${
+                            isSelected ? 'text-zinc-100' : 'text-zinc-400'
+                          }`}>
+                            {system.name}
+                          </h4>
+                          <p className="text-[11px] text-zinc-500 font-sans truncate">{system.description}</p>
+                        </div>
+
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <span className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded-md ${
+                            isSelected ? 'bg-zinc-700 text-zinc-200' : 'bg-zinc-905 text-zinc-500'
+                          }`}>
+                            {backtestCount} Trades
+                          </span>
+                          
+                          {deletingSystemId === system.id ? (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRemoveSystem(system.id);
+                              }}
+                              className="text-[9px] font-mono font-black uppercase px-2 py-1 bg-rose-600 text-white rounded hover:bg-rose-500 transition-all cursor-pointer animate-pulse"
+                            >
+                              Sure?
+                            </button>
+                          ) : (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDeletingSystemId(system.id);
+                                setTimeout(() => setDeletingSystemId(curr => curr === system.id ? null : curr), 4000);
+                              }}
+                              className="text-zinc-650 hover:text-rose-400 p-1.5 rounded hover:bg-zinc-800/40 transition-all cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="p-3.5 bg-zinc-950/60 rounded-xl border border-zinc-800/80 space-y-2 mt-4 text-left">
+                <span className="text-[9px] font-bold font-mono text-zinc-400 uppercase tracking-widest">Axioms of Trading Log</span>
+                <p className="text-[11px] text-zinc-400 leading-relaxed font-sans">
+                  The goal of backtesting is to locate statistical thresholds. Trade a minimum of 100 setups under identical physical constraints to extract a authentic Edge.
+                </p>
+              </div>
+            </>
+          ) : (
+            <div 
+              className="py-2 text-center text-zinc-500 hover:text-zinc-350 transition-colors font-mono text-[10.5px] cursor-pointer"
+              onClick={() => setIsSystemsMinimized(false)}
+            >
+              Systems Collapsed • Click parent to expand
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // 2. workspace-header
+    if (blockId === 'workspace-header') {
+      if (!activeSystem) return null;
+      return (
+        <div className="bg-zinc-900 border border-zinc-805 rounded-xl p-4 flex items-center justify-between text-left">
+          <div className="flex items-center gap-2.5">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <h3 className="text-xs font-mono font-bold tracking-tight text-zinc-100 uppercase">
+              Workspace: {activeSystem.name}
+            </h3>
+          </div>
+          <span className="text-[10px] font-mono text-zinc-505 mr-16 sm:mr-20">Registered: {new Date(activeSystem.createdAt).toLocaleDateString()}</span>
+        </div>
+      );
+    }
+
+    // 3. backtest-selector
+    if (blockId === 'backtest-selector') {
+      if (systems.length === 0) return null;
+      return (
+        <div className="flex flex-col gap-5 w-full">
+          <div className="flex bg-zinc-950 p-1.5 rounded-xl border border-zinc-850 self-start inline-flex">
+            <button
+              onClick={() => setBacktestSubTab('individual')}
+              className={`flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg transition-all cursor-pointer ${
+                backtestSubTab === 'individual'
+                  ? 'bg-zinc-900 text-emerald-400 border border-zinc-800 shadow-sm'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <BarChart2 className="w-3.5 h-3.5 text-emerald-400" />
+              <span>WORKSTATION LEDGER</span>
+            </button>
+            
+            <button
+              onClick={() => setBacktestSubTab('comparison')}
+              className={`flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg transition-all cursor-pointer ${
+                backtestSubTab === 'comparison'
+                  ? 'bg-zinc-900 text-purple-400 border border-zinc-800 shadow-sm'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <GitCompare className="w-3.5 h-3.5 text-purple-400" />
+              <span>SYSTEMS COMPARISON</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    const isComparisonBlock = ['comp-ledger', 'comp-matrix', 'comp-equity', 'comp-mc-ruin', 'comp-mc-paths'].includes(blockId);
+
+    if (backtestSubTab === 'comparison') {
+      if (!isComparisonBlock && blockId !== 'systems-sidebar' && blockId !== 'backtest-selector') {
+        return null;
+      }
+    } else {
+      if (isComparisonBlock) {
+        return null;
+      }
+    }
+
+    if (blockId === 'comp-ledger') {
+      return (
+        <SystemComparisonSelector
+          systems={systems}
+          selectedSystemIds={selectedSystemIds}
+          setSelectedSystemIds={setSelectedSystemIds}
+          isCollapsed={isCompLedgerMinimized}
+          setIsCollapsed={setIsCompLedgerMinimized}
+        />
+      );
+    }
+
+    if (blockId === 'comp-matrix') {
+      return (
+        <SystemPerformanceMatrix
+          systems={systems}
+          selectedSystemIds={selectedSystemIds}
+          isCollapsed={isCompMatrixMinimized}
+          setIsCollapsed={setIsCompMatrixMinimized}
+        />
+      );
+    }
+
+    if (blockId === 'comp-equity') {
+      return (
+        <CumulativeEquityOverlay
+          systems={systems}
+          selectedSystemIds={selectedSystemIds}
+          isCollapsed={isCompEquityMinimized}
+          setIsCollapsed={setIsCompEquityMinimized}
+        />
+      );
+    }
+
+    if (blockId === 'comp-mc-ruin') {
+      return (
+        <MonteCarloRuinEngine
+          systems={systems}
+          selectedSystemIds={selectedSystemIds}
+          mcStartingBalance={mcStartingBalance}
+          setMcStartingBalance={setMcStartingBalance}
+          mcRiskPct={mcRiskPct}
+          setMcRiskPct={setMcRiskPct}
+          mcTradesCount={mcTradesCount}
+          setMcTradesCount={setMcTradesCount}
+          mcTargetGrowth={mcTargetGrowth}
+          setMcTargetGrowth={setMcTargetGrowth}
+          mcRuinPct={mcRuinPct}
+          setMcRuinPct={setMcRuinPct}
+          mcRiskType={mcRiskType}
+          setMcRiskType={setMcRiskType}
+          mcTrigger={mcTrigger}
+          setMcTrigger={setMcTrigger}
+          isCollapsed={isCompMCRuinMinimized}
+          setIsCollapsed={setIsCompMCRuinMinimized}
+        />
+      );
+    }
+
+    if (blockId === 'comp-mc-paths') {
+      return (
+        <MonteCarloPathsChart
+          systems={systems}
+          selectedSystemIds={selectedSystemIds}
+          mcStartingBalance={mcStartingBalance}
+          mcRiskPct={mcRiskPct}
+          mcTradesCount={mcTradesCount}
+          mcTargetGrowth={mcTargetGrowth}
+          mcRuinPct={mcRuinPct}
+          mcRiskType={mcRiskType}
+          mcTrigger={mcTrigger}
+          isCollapsed={isCompMCPathsMinimized}
+          setIsCollapsed={setIsCompMCPathsMinimized}
+        />
+      );
+    }
+
+    if (!activeSystem) return null;
+    const trades = activeSystem.backtests || [];
+
+    // 4. streak
+    if (blockId === 'streak') {
+      return <StreakProgress trades={trades} />;
+    }
+
+    // 5. metrics (Data Suite & Offline Review Filters)
+    if (blockId === 'metrics') {
+      return (
+        <DataFiltersSection
+          key={`filters-${activeSystem.id}`}
+          trades={trades}
+          selectedSession={selectedSession}
+          setSelectedSession={setSelectedSession}
+          selectedTags={selectedTags}
+          setSelectedTags={setSelectedTags}
+          timezoneMode={timezoneMode}
+          setTimezoneMode={setTimezoneMode}
+        />
+      );
+    }
+
+    // 5b. system-details (Core Statistics & Streaks)
+    if (blockId === 'system-details') {
+      return (
+        <SystemDetailsSection
+          key={`details-${activeSystem.id}`}
+          trades={trades}
+          selectedSession={selectedSession}
+          selectedTags={selectedTags}
+          timezoneMode={timezoneMode}
+        />
+      );
+    }
+
+    // 6. trade-maturation
+    if (blockId === 'trade-maturation') {
+      return (
+        <TradeMaturationHorizon 
+          trades={trades} 
+          isMaturationMinimized={isMaturationMinimized} 
+          setIsMaturationMinimized={setIsMaturationMinimized} 
+        />
+      );
+    }
+
+    // 7. session-pace
+    if (blockId === 'session-pace') {
+      return (
+        <SessionPaceInfo 
+          trades={trades} 
+          isSessionPaceMinimized={isSessionPaceMinimized} 
+          setIsSessionPaceMinimized={setIsSessionPaceMinimized} 
+        />
+      );
+    }
+
+    // 8. pie
+    if (blockId === 'pie') {
+      return <PieChartContent key={`pie-${activeSystem.id}-${activeTab}-${backtestSubTab}`} trades={trades} title={`${activeSystem.name} Outcome Breakdown`} />;
+    }
+
+    // 9. equity-overlay
+    if (blockId === 'equity-overlay') {
+      return (
+        <EquityProgressionOverlay 
+          trades={trades} 
+          title={activeSystem.name} 
+          startingBalance={startingBalance} 
+          setStartingBalance={setStartingBalance} 
+          riskPct={riskPct} 
+          setRiskPct={setRiskPct} 
+          riskType={riskType} 
+          setRiskType={setRiskType} 
+          metricType={metricType} 
+          setMetricType={setMetricType} 
+          isParamsMinimized={isParamsMinimized} 
+          setIsParamsMinimized={setIsParamsMinimized} 
+        />
+      );
+    }
+
+    // 10. cumulative-progression
+    if (blockId === 'cumulative-progression') {
+      return (
+        <CumulativeCurveProgression 
+          trades={trades} 
+          startingBalance={startingBalance} 
+          riskPct={riskPct} 
+          riskType={riskType} 
+          metricType={metricType} 
+          isEquityMinimized={isEquityMinimized} 
+          setIsEquityMinimized={setIsEquityMinimized} 
+        />
+      );
+    }
+
+    // 11. hourly-heatmap
+    if (blockId === 'hourly-heatmap') {
+      return (
+        <HourlyHeatmapGrid 
+          trades={trades} 
+          isHeatmapMinimized={isHeatmapMinimized} 
+          setIsHeatmapMinimized={setIsHeatmapMinimized} 
+        />
+      );
+    }
+
+    // 12. operational-edges
+    if (blockId === 'operational-edges') {
+      return (
+        <OperationalEdges 
+          trades={trades} 
+          isEdgesMinimized={isEdgesMinimized} 
+          setIsEdgesMinimized={setIsEdgesMinimized} 
+        />
+      );
+    }
+
+    // 13. monthly-calendar
+    if (blockId === 'monthly-calendar') {
+      return <MonthlyCalendar trades={trades} />;
+    }
+
+    // 14. trade-log
+    if (blockId === 'trade-log') {
+      return (
+        <TradeLogTable 
+          trades={trades} 
+          onUpdateTrades={handleUpdateBacktests} 
+        />
+      );
+    }
+
+    return null;
+  };
+
+  const renderLiveBlockContent = (blockId: string) => {
+    return (
+      <LiveTradesTracker 
+        systems={systems} 
+        liveTrades={liveTrades} 
+        onAddLiveTrade={handleAddLiveTrade} 
+        onUpdateLiveTrade={handleUpdateLiveTrade}
+        onDeleteLiveTrade={handleDeleteLiveTrade}
+        yellowLimit={yellowLimit}
+        setYellowLimit={setYellowLimit}
+        redLimit={redLimit}
+        setRedLimit={setRedLimit}
+        riskPerTrade={riskPerTrade}
+        setRiskPerTrade={setRiskPerTrade}
+        blockConfigs={blockConfigs}
+        onReorderBlocks={reorderBlocks}
+        onlyBlockId={blockId}
+        selectedSession={selectedLiveSession}
+        setSelectedSession={setSelectedLiveSession}
+        selectedTags={selectedLiveTags}
+        setSelectedTags={setSelectedLiveTags}
+        timezoneMode={liveTimezoneMode}
+        setTimezoneMode={setLiveTimezoneMode}
+      />
+    );
+  };
+
+  return (
+    <div 
+      id="application-container" 
+      className={`min-h-screen bg-black text-zinc-100 flex flex-col antialiased selection:bg-zinc-800 selection:text-white ${theme === 'light' ? 'theme-light' : ''}`}
+    >
+      <style>{`
+        /* Dynamic CSS rule overrides for layout personalization */
+        #systems-workstation {
+          display: flex !important;
+          flex-direction: column !important;
+        }
+
+        #live-trades-portal {
+          display: flex !important;
+          flex-direction: column !important;
+        }
+
+        /* Target first level children of block wrappers to strip double cards */
+        #block-streak > div,
+        #block-metrics > div,
+        #block-system-details > div,
+        #block-pie > div,
+        #block-equity > div,
+        #block-heatmap > div,
+        #block-trade-log > div,
+        #block-journal-live-journal > div,
+        #block-live-summary-cards > div,
+        #block-active-positions > div,
+        #block-fwd-journal > div,
+        #block-live-streak > div,
+        #block-live-metrics > div,
+        #block-live-pie > div,
+        #block-live-equity > div,
+        #block-live-calendar > div,
+        #block-live-heatmap > div,
+        #block-monthly-calendar-live > div {
+          background-color: transparent !important;
+          border-color: transparent !important;
+          box-shadow: none !important;
+        }
+      `}</style>
+      
+      {/* 1. Header Area with Live Metrics and Swiss Minimal Branding */}
+      <header id="swiss-header" className="bg-zinc-950 border-b border-zinc-900 py-4 px-6 md:px-12 flex flex-col md:flex-row justify-between items-center gap-4 shadow-lg shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="bg-zinc-900 border border-zinc-800 p-2.5 rounded-xl text-zinc-100 flex items-center justify-center shadow-md">
+            <TrendingUp className="w-5 h-5 text-emerald-400" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-black tracking-tight font-sans text-white uppercase">{getTranslation(lang, 'title')}</h1>
+            </div>
+            <p className="text-[11px] text-zinc-500 font-sans tracking-wide">{getTranslation(lang, 'sub')}</p>
+          </div>
+        </div>
+
+        {/* Global info status widgets */}
+        <div className="flex items-center gap-5">
+          <div className="hidden lg:flex flex-col text-right">
+            <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider">{getTranslation(lang, 'sysState')}</span>
+            <span className="text-xs font-mono font-bold text-zinc-305">{systems.length} {getTranslation(lang, 'activeSystems')}</span>
+          </div>
+
+          <button
+            onClick={() => setShowSettingsModal(true)}
+            className="flex items-center gap-2 bg-zinc-905 hover:bg-zinc-800 border border-zinc-800 px-4 py-2 rounded-xl text-zinc-350 hover:text-white transition-all cursor-pointer shadow-md"
+            title="Open Application Settings"
+            id="settings-trigger"
+          >
+            <Settings className="w-4 h-4 text-emerald-400" />
+            <span className="text-xs font-semibold font-mono tracking-wide uppercase">Settings</span>
+          </button>
+        </div>
+      </header>
+
+      {/* 2. Top-level Persistent Sub-Navigation (Live vs Backtesting Sections) */}
+      <div id="navigation-rail" className="bg-zinc-950/70 border-b border-zinc-900 px-3 sm:px-6 md:px-12 py-2 sm:py-3 flex justify-between items-center shrink-0">
+        <div className="flex gap-1.5 sm:gap-2 w-full sm:w-auto">
+          {/* Backtesting Segment Button */}
+          <button
+            onClick={() => setActiveTab('backtesting')}
+            className={`flex items-center gap-1 sm:gap-2 px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold font-mono tracking-wide transition-all border cursor-pointer flex-1 sm:flex-initial justify-center ${
+              activeTab === 'backtesting'
+                ? 'bg-zinc-900 border-zinc-805 text-white font-bold shadow-sm'
+                : 'bg-transparent border-transparent hover:border-zinc-900 text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            <BarChart2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <span className="hidden sm:inline">{getTranslation(lang, 'backtest')}</span>
+            <span className="sm:hidden">{getTranslation(lang, 'backtestShort')}</span>
+          </button>
+
+          {/* Live Segment Button */}
+          <button
+            onClick={() => setActiveTab('live')}
+            className={`flex items-center gap-1 sm:gap-2 px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold font-mono tracking-wide transition-all border cursor-pointer flex-1 sm:flex-initial justify-center ${
+              activeTab === 'live'
+                ? 'bg-zinc-900 border-zinc-805 text-white font-bold shadow-sm'
+                : 'bg-transparent border-transparent hover:border-zinc-900 text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
+            <span className="hidden sm:inline">{getTranslation(lang, 'live')}</span>
+            <span className="sm:hidden">{getTranslation(lang, 'liveShort')}</span>
+          </button>
+
+          {/* Trading Notes Center Button */}
+          <button
+            onClick={() => setActiveTab('notes')}
+            className={`flex items-center gap-1 sm:gap-2 px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold font-mono tracking-wide transition-all border cursor-pointer flex-1 sm:flex-initial justify-center ${
+              activeTab === 'notes'
+                ? 'bg-zinc-900 border-zinc-850 text-white font-bold shadow-sm'
+                : 'bg-transparent border-transparent hover:border-zinc-900 text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            <Notebook className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
+            <span className="hidden sm:inline">{getTranslation(lang, 'notes')}</span>
+            <span className="sm:hidden">{getTranslation(lang, 'notesShort')}</span>
+          </button>
+
+          {/* Trading Journal Button */}
+          <button
+            onClick={() => setActiveTab('journal')}
+            className={`flex items-center gap-1 sm:gap-2 px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold font-mono tracking-wide transition-all border cursor-pointer flex-1 sm:flex-initial justify-center ${
+              activeTab === 'journal'
+                ? 'bg-zinc-900 border-zinc-850 text-white font-bold shadow-sm'
+                : 'bg-transparent border-transparent hover:border-zinc-900 text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
+            <span className="hidden sm:inline">{getTranslation(lang, 'journal')}</span>
+            <span className="sm:hidden">{getTranslation(lang, 'journalShort')}</span>
+          </button>
+        </div>
+
+      </div>
+
+      {/* 3. Main Dashboard Window Area */}
+      <main className="flex-grow p-4 md:p-8 max-w-7xl xl:max-w-[1550px] 2xl:max-w-[1750px] w-full mx-auto space-y-6 overflow-y-auto min-h-[75vh]">
+               {activeTab === 'backtesting' && (
+          /* ============================================================= */
+          /* BACKTESTING SECTION                                           */
+          /* ============================================================= */
+          <div id="backtesting-grid" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start min-h-[600px] w-full">
+            {blockConfigs
+              .filter(b => b.tab === 'backtesting')
+              .sort((a, b) => a.order - b.order)
+              .map((block) => {
+                if (!block.visible) return null;
+
+                // Handle comparison mode display
+                const isCompBlock = ['comp-ledger', 'comp-matrix', 'comp-equity', 'comp-mc-ruin', 'comp-mc-paths'].includes(block.id);
+                if (backtestSubTab === 'comparison') {
+                  if (!isCompBlock && block.id !== 'systems-sidebar' && block.id !== 'backtest-selector') {
+                    return null;
+                  }
+                } else {
+                  if (isCompBlock) {
+                    return null;
+                  }
+                }
+
+                // Handle system selection requirement: 
+                // Only render workspace detail blocks if a system actually exists/is selected, unless it's the sidebar block itself or the selector
+                const isSidebarOrSelector = block.id === 'systems-sidebar' || block.id === 'backtest-selector' || isCompBlock;
+                if (!isSidebarOrSelector && systems.length === 0) return null;
+
+                const isDragging = draggedMainId === block.id;
+                const isDragOver = dragOverMainId === block.id;
+
+                let colSpanClass = 'lg:col-span-12';
+                if (block.id === 'systems-sidebar') {
+                  colSpanClass = 'lg:col-span-4';
+                } else if (['workspace-header', 'backtest-selector', 'streak', 'metrics', 'system-details', 'trade-maturation', 'session-pace', 'pie', 'equity-overlay', 'cumulative-progression', 'hourly-heatmap', 'operational-edges', 'monthly-calendar', 'comp-ledger', 'comp-matrix', 'comp-equity', 'comp-mc-ruin', 'comp-mc-paths'].includes(block.id)) {
+                  colSpanClass = 'lg:col-span-8';
+                }
+
+                return (
+                  <div
+                    key={block.id}
+                    id={`block-${block.id}`}
+                    style={{
+                      ...getBlockStyle(block.id),
+                      borderColor: block.color || undefined,
+                      boxShadow: block.neon && block.color ? `0 0 10px ${block.color}40, inset 0 0 3px ${block.color}15` : undefined
+                    }}
+                    className={`w-full group/block relative transition-all duration-200 border border-transparent rounded-2xl ${colSpanClass} ${
+                      isDragging ? 'opacity-30 border-dashed border-emerald-500 bg-zinc-955/20' : ''
+                    } ${
+                      isDragOver ? 'ring-2 ring-emerald-500/85 border-emerald-500/85 scale-[1.015] brightness-125 bg-emerald-950/10 shadow-2xl z-40' : ''
+                    }`}
+                    draggable={true}
+                    onDragStart={(e) => {
+                      setDraggedMainId(block.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (draggedMainId && draggedMainId !== block.id) {
+                        setDragOverMainId(block.id);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverMainId === block.id) {
+                        setDragOverMainId(null);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (draggedMainId && draggedMainId !== block.id) {
+                        reorderBlocks(draggedMainId, block.id);
+                      }
+                      setDraggedMainId(null);
+                      setDragOverMainId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedMainId(null);
+                      setDragOverMainId(null);
+                    }}
+                  >
+                    {/* Floating Hover Drag Handle */}
+                    <div className="absolute top-2.5 right-2.5 opacity-0 group-hover/block:opacity-100 transition-opacity bg-zinc-950 border border-zinc-800 rounded-lg p-1 text-zinc-500 hover:text-emerald-400 cursor-grab active:cursor-grabbing z-30 flex items-center gap-1.5 shadow-lg select-none">
+                      <GripVertical className="w-3.5 h-3.5" />
+                      <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider pr-1">CUSTOMIZE drag layout</span>
+                    </div>
+
+                    {renderBlockContent(block.id)}
+                  </div>
+                );
+              })}
+
+            {systems.length === 0 && (
+              <div className="lg:col-span-12 border border-zinc-800 bg-zinc-900 rounded-2xl p-16 text-center text-zinc-550 w-full">
+                Select a system from the explorer rail or click Define to build a new structured trade model.
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'live' && (
+          /* ============================================================= */
+          /* LIVE SECTION                                                  */
+          /* ============================================================= */
+          <div id="live-grid" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start min-h-[600px] w-full">
+            {blockConfigs
+              .filter(b => b.tab === 'live')
+              .sort((a, b) => a.order - b.order)
+              .map((block) => {
+                if (!block.visible) return null;
+
+                const isDragging = draggedMainId === block.id;
+                const isDragOver = dragOverMainId === block.id;
+
+                let colSpanClass = 'lg:col-span-12';
+                if (['journal-live-journal', 'live-summary-cards', 'active-positions', 'fwd-journal', 'live-streak', 'live-metrics', 'live-system-details', 'live-pie', 'live-calendar', 'live-heatmap', 'monthly-calendar-live'].includes(block.id)) {
+                  colSpanClass = 'lg:col-span-8';
+                }
+
+                return (
+                  <div
+                    key={block.id}
+                    id={`block-${block.id}`}
+                    style={{
+                      ...getBlockStyle(block.id),
+                      borderColor: block.color || undefined,
+                      boxShadow: block.neon && block.color ? `0 0 10px ${block.color}40, inset 0 0 3px ${block.color}15` : undefined
+                    }}
+                    className={`bg-zinc-900 border rounded-2xl p-6 relative transition-all duration-200 group/block ${colSpanClass} ${
+                      isDragging ? 'opacity-30 border-dashed border-emerald-500 bg-zinc-955/20' : 'border-zinc-800'
+                    } ${
+                      isDragOver ? 'ring-2 ring-emerald-500/85 border-emerald-500/85 scale-[1.015] brightness-125 bg-emerald-950/10 shadow-2xl z-40' : ''
+                    }`}
+                    draggable={true}
+                    onDragStart={(e) => {
+                      setDraggedMainId(block.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (draggedMainId && draggedMainId !== block.id) {
+                        setDragOverMainId(block.id);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverMainId === block.id) {
+                        setDragOverMainId(null);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (draggedMainId && draggedMainId !== block.id) {
+                        reorderBlocks(draggedMainId, block.id);
+                      }
+                      setDraggedMainId(null);
+                      setDragOverMainId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedMainId(null);
+                      setDragOverMainId(null);
+                    }}
+                  >
+                    {/* Floating Hover Drag Handle */}
+                    <div className="absolute top-2.5 right-2.5 opacity-0 group-hover/block:opacity-100 transition-opacity bg-zinc-955 border border-zinc-800/80 rounded-lg p-1 text-zinc-500 hover:text-emerald-400 cursor-grab active:cursor-grabbing z-30 flex items-center gap-1.5 shadow-lg select-none pointer-events-auto">
+                      <GripVertical className="w-3.5 h-3.5" />
+                      <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider pr-1">CUSTOMIZE drag layout</span>
+                    </div>
+
+                    {renderLiveBlockContent(block.id)}
+                  </div>
+                );
+              })}
+
+            {systems.length === 0 && (
+              <div className="lg:col-span-12 border border-zinc-800 bg-zinc-900 rounded-2xl p-16 text-center text-zinc-550 w-full">
+                Select a system from the explorer rail or click Define to build a new structured trade model.
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'notes' && (
+          <TradingNotesCenter 
+            systems={systems} 
+            liveTrades={liveTrades} 
+            onUpdateLiveTrade={handleUpdateLiveTrade}
+          />
+        )}
+
+        {activeTab === 'journal' && (
+          <TradingJournal 
+            systems={systems} 
+            liveTrades={liveTrades} 
+          />
+        )}
+
+      </main>
+
+      {/* 4. Footer Section */}
+      <footer id="swiss-footer" className="bg-zinc-950/70 border-t border-zinc-900 py-4 px-6 md:px-12 flex justify-between items-center text-[10px] font-mono text-zinc-500 shrink-0">
+        <span>© 2026 CRAFT TRADING CO. SYSTEM JOURNAL APPARATUS</span>
+        <span>powered by sassquatch</span>
+      </footer>
+
+      {/* 5. Add System Modal Overlay */}
+      {showAddModal && (
+        <AddSystemModal 
+          onClose={() => setShowAddModal(false)} 
+          onSave={handleAddSystem} 
+        />
+      )}
+
+      {showImportSidebarModal && (
+        <ImportSpreadsheetModal
+          onClose={() => setShowImportSidebarModal(false)}
+          targetSystem={activeSystem}
+          onSaveNewSystem={handleAddSystem}
+          onUpdateExistingTrades={handleUpdateBacktests}
+          existingTrades={activeSystem?.backtests || []}
+        />
+      )}
+
+      {/* Dynamic Layout Customization Modal */}
+      {showLayoutModal && (
+        <div id="layout-customizer-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-2xl overflow-hidden flex flex-col shadow-2xl max-h-[90vh]">
+            
+            {/* Header */}
+            <div className="p-5 border-b border-zinc-800 flex justify-between items-center bg-zinc-950/40">
+              <div className="flex items-center gap-2.5">
+                <Sparkles className="w-5 h-5 text-emerald-400" />
+                <div>
+                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">Layout Orchestrator Center</h3>
+                  <p className="text-[10.5px] text-zinc-550 font-sans mt-0.5">Show/hide blocks, pick outlines with color wheel, order sequence & toggle glowing neon</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setShowLayoutModal(false)}
+                className="text-zinc-500 hover:text-white font-mono text-xs uppercase px-2 py-1 rounded hover:bg-zinc-800 transition-all cursor-pointer"
+              >
+                ✕ Close
+              </button>
+            </div>
+
+            {/* Selector Tabs inside modal */}
+            <div className="flex bg-zinc-950/45 p-1 border-b border-zinc-800 shrink-0">
+              <button
+                type="button"
+                onClick={() => setLayoutMode('backtesting')}
+                className={`flex-1 py-1.5 text-center font-mono text-xs font-bold uppercase tracking-wider transition-all border-r border-zinc-850/50 cursor-pointer ${
+                  layoutMode === 'backtesting'
+                    ? 'bg-zinc-905 text-emerald-400 font-extrabold'
+                    : 'text-zinc-500 hover:text-zinc-305'
+                }`}
+              >
+                📊 Backtesting Workstation Blocks
+              </button>
+              <button
+                type="button"
+                onClick={() => setLayoutMode('live')}
+                className={`flex-1 py-1.5 text-center font-mono text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                  layoutMode === 'live'
+                    ? 'bg-zinc-905 text-emerald-400 font-extrabold'
+                    : 'text-zinc-500 hover:text-zinc-305'
+                }`}
+              >
+                ⚡ Forward Live Journal Cards
+              </button>
+            </div>
+
+            {/* Block control items list */}
+            <div className="p-5 overflow-y-auto space-y-3 flex-grow bg-zinc-955">
+              <div className="space-y-2">
+                {blockConfigs
+                  .filter(b => b.tab === layoutMode)
+                  .sort((a, b) => a.order - b.order)
+                  .map((block, idx, sortedArr) => {
+                    return (
+                      <div 
+                        key={block.id} 
+                        draggable={true}
+                        onDragStart={(e) => {
+                          setDraggedModalId(block.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          if (draggedModalId && draggedModalId !== block.id) {
+                            setDragOverModalId(block.id);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverModalId === block.id) {
+                            setDragOverModalId(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (draggedModalId && draggedModalId !== block.id) {
+                            reorderBlocks(draggedModalId, block.id);
+                          }
+                          setDraggedModalId(null);
+                          setDragOverModalId(null);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedModalId(null);
+                          setDragOverModalId(null);
+                        }}
+                        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-3.5 bg-zinc-905 border border-zinc-850/80 rounded-xl shadow-sm transition-all hover:bg-zinc-900 cursor-grab active:cursor-grabbing ${
+                          draggedModalId === block.id ? 'opacity-30 border-dashed border-emerald-500 bg-zinc-900/50' : ''
+                        } ${
+                          dragOverModalId === block.id ? 'border-emerald-500 ring-2 ring-emerald-500 scale-[1.015] z-10 bg-zinc-900' : ''
+                        }`}
+                        style={{
+                          borderColor: block.color || undefined,
+                          boxShadow: block.neon && block.color ? `0 0 10px ${block.color}40, inset 0 0 3px ${block.color}15` : undefined
+                        }}
+                      >
+                        {/* Title and visibility switch with drag grip handle */}
+                        <div className="flex items-center gap-3">
+                          <div className="text-zinc-600 hover:text-zinc-400 p-0.5 cursor-grab active:cursor-grabbing">
+                            <GripVertical className="w-3.5 h-3.5" />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => updateBlockConfig(block.id, { visible: !block.visible })}
+                            className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
+                              block.visible 
+                                ? 'bg-emerald-505/10 border-emerald-900 text-emerald-400' 
+                                : 'bg-zinc-950 border-zinc-800 text-zinc-650'
+                            }`}
+                            title={block.visible ? "Hide Block" : "Show Block"}
+                          >
+                            {block.visible ? (
+                              <Eye className="w-3.5 h-3.5" />
+                            ) : (
+                              <EyeOff className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <div>
+                            <span className="text-[9px] font-mono text-zinc-600 uppercase tracking-widest block font-bold leading-none mb-0.5">Block ID: {block.id}</span>
+                            <span className={`text-xs font-bold font-mono ${block.visible ? 'text-zinc-150' : 'text-zinc-550 line-through'}`}>{block.name}</span>
+                          </div>
+                        </div>
+
+                        {/* Visual Customizers */}
+                        <div className="flex items-center gap-3 self-end sm:self-auto">
+                          {/* Colour Wheel Picker */}
+                          <div className="flex items-center gap-1.5 bg-zinc-950 px-2 py-1 rounded-lg border border-zinc-850">
+                            <span className="text-[9px] font-mono text-zinc-550 uppercase tracking-wide">Color:</span>
+                            <div className="relative w-5 h-5 rounded-full border border-zinc-705 overflow-hidden cursor-pointer bg-zinc-900">
+                              <input 
+                                type="color"
+                                value={block.color}
+                                onChange={(e) => updateBlockConfig(block.id, { color: e.target.value })}
+                                className="absolute inset-0 w-full h-full p-0 m-0 border-0 cursor-pointer opacity-100 scale-150"
+                                title="Choose outline color using color wheel"
+                              />
+                            </div>
+                            <span className="text-[10px] font-mono text-zinc-400 uppercase">{block.color}</span>
+                          </div>
+
+                          {/* Neon effect toggle */}
+                          <button
+                            type="button"
+                            onClick={() => updateBlockConfig(block.id, { neon: !block.neon })}
+                            className={`px-2.5 py-1.5 rounded-lg border text-[9.5px] font-mono font-bold transition-all cursor-pointer leading-none flex items-center gap-1 ${
+                              block.neon
+                                ? 'bg-emerald-500/15 border-emerald-800 text-emerald-350 shadow-[0_0_8px_rgba(16,185,129,0.18)]'
+                                : 'bg-zinc-950/40 border-zinc-800 text-zinc-550 hover:text-zinc-400'
+                            }`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${block.neon ? 'bg-emerald-400' : 'bg-zinc-750'}`}></span>
+                            <span>GLOW OUTLINE</span>
+                          </button>
+
+                          {/* Arrange sequence buttons */}
+                          <div className="flex items-center bg-zinc-950 rounded-lg border border-zinc-800">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => moveBlock(block.id, 'up')}
+                              className={`p-1.5 rounded cursor-pointer ${
+                                idx === 0 
+                                  ? 'text-zinc-800 cursor-not-allowed opacity-20' 
+                                  : 'text-zinc-455 hover:text-white transition-colors'
+                              }`}
+                              title="Move block up in workstation stack"
+                            >
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === sortedArr.length - 1}
+                              onClick={() => moveBlock(block.id, 'down')}
+                              className={`p-1.5 rounded cursor-pointer ${
+                                idx === sortedArr.length - 1 
+                                  ? 'text-zinc-800 cursor-not-allowed opacity-20' 
+                                  : 'text-zinc-455 hover:text-white transition-colors'
+                              }`}
+                              title="Move block down in workstation stack"
+                            >
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                      </div>
+                    );
+                  })
+                }
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 border-t border-zinc-800 flex justify-between items-center bg-zinc-950/40 shrink-0">
+              <button
+                type="button"
+                onClick={resetBlockConfigs}
+                className="px-3 py-1.5 border border-zinc-800 hover:bg-zinc-900 hover:text-white rounded-lg text-[9.5px] font-mono tracking-wider text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer uppercase font-bold"
+              >
+                Reset layout and colors
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLayoutModal(false)}
+                className="px-4.5 py-1.5 bg-zinc-100 hover:bg-zinc-250 rounded-xl text-xs font-mono text-zinc-950 font-black transition-all cursor-pointer shadow-md uppercase tracking-wider"
+              >
+                Apply Layout preferences
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* 6. Settings Popup Modal */}
+      {showSettingsModal && (
+        <div id="settings-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-lg overflow-hidden flex flex-col shadow-2xl modal-content max-h-[90vh]">
+            
+            {/* Header */}
+            <div className="p-5 border-b border-zinc-800 flex justify-between items-center bg-zinc-950/40">
+              <div className="flex items-center gap-2">
+                <Settings className="w-5 h-5 text-emerald-400" />
+                <h3 className="text-sm font-bold font-mono uppercase tracking-wider text-white">System Settings Control</h3>
+              </div>
+              <button 
+                onClick={() => {
+                  setShowSettingsModal(false);
+                  setLangSearch('');
+                }} 
+                className="text-zinc-500 hover:text-white font-mono text-sm uppercase px-2 py-1 rounded hover:bg-zinc-800 transition-all cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="p-5 space-y-6 overflow-y-auto">
+              
+              {/* Day / Night Theme */}
+              <div className="space-y-2.5">
+                <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Theme Mode (Day / Night)</label>
+                <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                  <button
+                    onClick={() => setTheme('dark')}
+                    className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 p-2 sm:p-3 rounded-xl border text-[10px] sm:text-xs font-mono font-bold tracking-wide transition-all cursor-pointer text-center ${
+                      theme === 'dark'
+                        ? 'bg-zinc-800 border-zinc-650 text-white shadow-md'
+                        : 'bg-zinc-950/20 border-zinc-850 text-zinc-500 hover:text-zinc-300'
+                    }`}
+                  >
+                    <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-purple-400 shrink-0" />
+                    <span className="leading-tight">NIGHT MODE</span>
+                  </button>
+                  
+                  <button
+                    onClick={() => setTheme('light')}
+                    className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 p-2 sm:p-3 rounded-xl border text-[10px] sm:text-xs font-mono font-bold tracking-wide transition-all cursor-pointer text-center ${
+                      theme === 'light'
+                        ? 'bg-zinc-100 border-zinc-300 text-zinc-900 shadow-md'
+                        : 'bg-zinc-950/20 border-zinc-850 text-zinc-500 hover:text-zinc-305'
+                    }`}
+                  >
+                    <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500 shrink-0" />
+                    <span className="leading-tight">DAY MODE</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Layout Customizer Section */}
+              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
+                <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Dashboard Grid & Elements</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLayoutMode(activeTab === 'live' ? 'live' : 'backtesting');
+                    setShowLayoutModal(true);
+                    setShowSettingsModal(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500/10 to-teal-500/10 hover:from-emerald-500/20 hover:to-teal-500/20 border border-emerald-500/30 hover:border-emerald-500/50 p-3 rounded-xl text-[11px] font-mono font-bold tracking-wider text-emerald-400 hover:text-emerald-300 transition-all cursor-pointer shadow-sm uppercase"
+                  title="Configure Screen Layout, Block order, Colors, and Neon outline glow"
+                >
+                  <Sparkles className="w-4 h-4 text-emerald-400 animate-pulse" />
+                  <span>Customize App Layout</span>
+                </button>
+              </div>
+
+              {/* Language Selector with Search */}
+              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
+                <div className="flex justify-between items-center">
+                  <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Active Language</label>
+                  <span className="text-[10px] font-mono font-bold text-emerald-400 uppercase bg-emerald-500/10 px-2 py-0.5 rounded">
+                    Selected: {LANGUAGES.find(l => l.code === lang)?.name || 'English'}
+                  </span>
+                </div>
+
+                {/* Search field */}
+                <div className="relative">
+                  <Search className="absolute left-3 top-2.5 w-4 h-4 text-zinc-500" />
+                  <input
+                    type="text"
+                    placeholder="Search languages..."
+                    value={langSearch}
+                    onChange={(e) => setLangSearch(e.target.value)}
+                    className="w-full pl-9 pr-4 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs font-mono text-zinc-200 placeholder-zinc-650 focus:outline-none focus:border-zinc-700"
+                  />
+                  {langSearch && (
+                    <button
+                      onClick={() => setLangSearch('')}
+                      className="absolute right-3 top-2 text-xs text-zinc-500 hover:text-zinc-300 font-mono"
+                    >
+                      CLEAR
+                    </button>
+                  )}
+                </div>
+
+                {/* Scrollable Language Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 border border-zinc-850 bg-zinc-950/50 rounded-xl p-2 max-h-40 overflow-y-auto">
+                  {filteredLanguages.length === 0 ? (
+                    <div className="col-span-2 py-4 text-center text-zinc-500 text-xs font-mono">
+                      No matching languages found
+                    </div>
+                  ) : (
+                    filteredLanguages.map((l) => {
+                      const isActive = l.code === lang;
+                      return (
+                        <button
+                          key={l.code}
+                          onClick={() => setLang(l.code)}
+                          className={`flex items-center justify-between p-2 rounded-lg text-left transition-all cursor-pointer ${
+                            isActive
+                              ? 'bg-zinc-800 text-white font-bold'
+                              : 'hover:bg-zinc-800/20 text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          <div className="truncate pr-1">
+                            <span className="text-xs block font-mono font-semibold truncate text-zinc-200">{l.name}</span>
+                            <span className="text-[9px] text-zinc-500 font-sans block truncate">{l.nativeName}</span>
+                          </div>
+                          <span className={`text-[9px] font-mono font-bold px-1 py-0.5 rounded ${
+                            isActive ? 'bg-emerald-500/10 text-emerald-400' : 'bg-zinc-904 text-zinc-600'
+                          }`}>
+                            {l.code.toUpperCase()}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Dynamic Win / Loss Colors */}
+              <div className="space-y-4 border-t border-zinc-800/60 pt-5">
+                <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest leading-tight">Win / Loss Color Wheel Customizer</label>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Win Color Selector */}
+                  <div className="p-3 bg-zinc-950/40 border border-zinc-850 rounded-xl space-y-3">
+                    <div className="flex justify-between items-center">
+                      <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">Win (Profit) Color</span>
+                      <span className="w-3.5 h-3.5 rounded-full border border-zinc-800" style={{ backgroundColor: winColor }} />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={winColor}
+                        onChange={(e) => setWinColor(e.target.value)}
+                        className="w-8 h-8 rounded bg-transparent border-0 cursor-pointer flex-shrink-0"
+                      />
+                      <input
+                        type="text"
+                        value={winColor}
+                        onChange={(e) => setWinColor(e.target.value)}
+                        placeholder="#10b981"
+                        className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-center font-mono text-zinc-300 uppercase flex-grow"
+                      />
+                    </div>
+
+                    {/* Quick win presets */}
+                    <div className="flex gap-1.5 justify-center">
+                      {['#10b981', '#06b6d4', '#3b82f6', '#eab308'].map((preset) => (
+                        <button
+                          key={preset}
+                          onClick={() => setWinColor(preset)}
+                          className="w-4 h-4 rounded-full border border-zinc-800 hover:scale-125 transition-all cursor-pointer"
+                          style={{ backgroundColor: preset }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Loss Color Selector */}
+                  <div className="p-3 bg-zinc-950/40 border border-zinc-850 rounded-xl space-y-3">
+                    <div className="flex justify-between items-center">
+                      <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">Loss (Deficit) Color</span>
+                      <span className="w-3.5 h-3.5 rounded-full border border-zinc-800" style={{ backgroundColor: lossColor }} />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={lossColor}
+                        onChange={(e) => setLossColor(e.target.value)}
+                        className="w-8 h-8 rounded bg-transparent border-0 cursor-pointer flex-shrink-0"
+                      />
+                      <input
+                        type="text"
+                        value={lossColor}
+                        onChange={(e) => setLossColor(e.target.value)}
+                        placeholder="#f43f5e"
+                        className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-center font-mono text-zinc-300 uppercase flex-grow"
+                      />
+                    </div>
+
+                    {/* Quick loss presets */}
+                    <div className="flex gap-1.5 justify-center">
+                      {['#f43f5e', '#ef4444', '#f97316', '#a855f7'].map((preset) => (
+                        <button
+                          key={preset}
+                          onClick={() => setLossColor(preset)}
+                          className="w-4 h-4 rounded-full border border-zinc-800 hover:scale-125 transition-all cursor-pointer"
+                          style={{ backgroundColor: preset }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Daily Drawdown Limits & Custom Risk per Trade Settings */}
+              {(() => {
+                const safeYellowForMath = yellowLimit !== '' ? yellowLimit : 2.0;
+                const safeRedForMath = redLimit !== '' ? redLimit : 5.0;
+                const safeRiskForMath = riskPerTrade !== '' ? riskPerTrade : 1.0;
+                const tradesLossYellow = Math.ceil(safeYellowForMath / safeRiskForMath);
+                const tradesLossRed = Math.ceil(safeRedForMath / safeRiskForMath);
+
+                return (
+                  <div className="space-y-4 border-t border-zinc-800/60 pt-5">
+                    <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest leading-tight">Live Risk & Drawdown Monitor Limits</label>
+                    
+                    <div className="grid grid-cols-1 gap-3.5 text-left text-[11px] font-mono">
+                      {/* Yellow Limit Slider & Input */}
+                      <div className="p-3 bg-zinc-950/40 border border-zinc-850 rounded-xl space-y-3">
+                        <div className="flex justify-between items-center">
+                          <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                            <span>Caution Zone Threshold</span>
+                          </span>
+                          <span className="text-amber-400 font-bold font-mono text-[10px]">{yellowLimit !== '' ? yellowLimit : '—'}%</span>
+                        </div>
+
+                        <div className="flex gap-3 items-center">
+                          <input
+                            type="range"
+                            min="0.5"
+                            max="10"
+                            step="0.5"
+                            value={yellowLimit === '' ? 2.0 : yellowLimit}
+                            onChange={(e) => {
+                              const val = parseFloat(e.target.value);
+                              setYellowLimit(val);
+                              if (val >= (redLimit === '' ? 5.0 : redLimit)) {
+                                setRedLimit(Math.min(15, val + 1.0));
+                              }
+                            }}
+                            className="flex-grow accent-amber-500 h-1 bg-zinc-900 rounded-lg appearance-none cursor-pointer"
+                          />
+                          <input
+                            type="number"
+                            step="any"
+                            placeholder="e.g. 2.0"
+                            value={yellowLimit}
+                            onChange={(e) => {
+                              const valStr = e.target.value;
+                              if (valStr === '') {
+                                setYellowLimit('');
+                              } else {
+                                const val = parseFloat(valStr);
+                                setYellowLimit(isNaN(val) ? '' : val);
+                              }
+                            }}
+                            onBlur={() => {
+                              const numVal = yellowLimit === '' ? 2.0 : parseFloat(yellowLimit as any);
+                              if (isNaN(numVal)) {
+                                setYellowLimit(2.0);
+                              } else {
+                                const bounded = Math.max(0.1, Math.min(20, numVal));
+                                setYellowLimit(bounded);
+                                if (redLimit !== '' && bounded >= redLimit) {
+                                  setRedLimit(Math.min(25, bounded + 1.0));
+                                }
+                              }
+                            }}
+                            className="w-12 bg-zinc-950 border border-zinc-800 text-zinc-100 text-center text-[10px] rounded py-0.5 outline-none focus:border-zinc-700 font-mono"
+                          />
+                        </div>
+                        <p className="text-[9px] text-zinc-500 leading-relaxed font-sans">
+                          Triggers the <span className="text-amber-400 font-semibold font-mono font-bold">Yellow Warning</span>. Perfect for {tradesLossYellow} trades of loss.
+                        </p>
+                      </div>
+
+                      {/* Red Limit Slider & Input */}
+                      <div className="p-3 bg-zinc-950/40 border border-zinc-850 rounded-xl space-y-3">
+                        <div className="flex justify-between items-center">
+                          <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+                            <span>Cease Trading Thread</span>
+                          </span>
+                          <span className="text-rose-455 font-bold font-mono text-[10px]">{redLimit !== '' ? redLimit : '—'}%</span>
+                        </div>
+
+                        <div className="flex gap-3 items-center">
+                          <input
+                            type="range"
+                            min="1.0"
+                            max="20"
+                            step="0.5"
+                            value={redLimit === '' ? 5.0 : redLimit}
+                            onChange={(e) => {
+                              const val = parseFloat(e.target.value);
+                              setRedLimit(val);
+                              if (val <= (yellowLimit === '' ? 2.0 : yellowLimit)) {
+                                setYellowLimit(Math.max(0.5, val - 1.0));
+                              }
+                            }}
+                            className="flex-grow accent-rose-500 h-1 bg-zinc-900 rounded-lg appearance-none cursor-pointer"
+                          />
+                          <input
+                            type="number"
+                            step="any"
+                            placeholder="e.g. 5.0"
+                            value={redLimit}
+                            onChange={(e) => {
+                              const valStr = e.target.value;
+                              if (valStr === '') {
+                                setRedLimit('');
+                              } else {
+                                const val = parseFloat(valStr);
+                                setRedLimit(isNaN(val) ? '' : val);
+                              }
+                            }}
+                            onBlur={() => {
+                              const numVal = redLimit === '' ? 5.0 : parseFloat(redLimit as any);
+                              if (isNaN(numVal)) {
+                                setRedLimit(5.0);
+                              } else {
+                                const bounded = Math.max(0.2, Math.min(40, numVal));
+                                setRedLimit(bounded);
+                                if (yellowLimit !== '' && bounded <= yellowLimit) {
+                                  setYellowLimit(Math.max(0.1, bounded - 1.0));
+                                }
+                              }
+                            }}
+                            className="w-12 bg-zinc-950 border border-zinc-800 text-zinc-100 text-center text-[10px] rounded py-0.5 outline-none focus:border-zinc-700 font-mono"
+                          />
+                        </div>
+                        <p className="text-[9px] text-zinc-500 leading-relaxed font-sans">
+                          Triggers the <span className="text-rose-455 font-semibold font-mono font-bold">Red Cease Trading</span>. Perfect for {tradesLossRed} trades of loss.
+                        </p>
+                      </div>
+
+                      {/* % Risk per Trade */}
+                      <div className="p-3 bg-zinc-950/40 border border-zinc-850 rounded-xl space-y-3">
+                        <div className="flex justify-between items-center">
+                          <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-purple-500"></span>
+                            <span>Live % Risk per Trade</span>
+                          </span>
+                          <span className="text-purple-400 font-bold font-mono text-[10px]">{riskPerTrade !== '' ? riskPerTrade : '—'}%</span>
+                        </div>
+
+                        <div className="flex gap-3 items-center">
+                          <input
+                            type="range"
+                            min="0.1"
+                            max="5.0"
+                            step="0.1"
+                            value={riskPerTrade === '' ? 1.0 : riskPerTrade}
+                            onChange={(e) => setRiskPerTrade(parseFloat(e.target.value))}
+                            className="flex-grow accent-purple-500 h-1 bg-zinc-900 rounded-lg appearance-none cursor-pointer"
+                          />
+                          <input
+                            type="number"
+                            step="any"
+                            placeholder="e.g. 1.0"
+                            value={riskPerTrade}
+                            onChange={(e) => {
+                              const valStr = e.target.value;
+                              if (valStr === '') {
+                                setRiskPerTrade('');
+                              } else {
+                                const val = parseFloat(valStr);
+                                setRiskPerTrade(isNaN(val) ? '' : val);
+                              }
+                            }}
+                            onBlur={() => {
+                              const numVal = riskPerTrade === '' ? 1.0 : parseFloat(riskPerTrade as any);
+                              if (isNaN(numVal)) {
+                                setRiskPerTrade(1.0);
+                              } else {
+                                setRiskPerTrade(Math.max(0.01, Math.min(10, numVal)));
+                              }
+                            }}
+                            className="w-12 bg-zinc-950 border border-zinc-800 text-zinc-100 text-center text-[10px] rounded py-0.5 outline-none focus:border-zinc-700 font-mono"
+                          />
+                        </div>
+                        <div className="flex gap-1.5 items-center justify-center">
+                          {[0.5, 1.0, 1.5, 2.0].map((val) => (
+                            <button
+                              type="button"
+                              key={val}
+                              onClick={() => setRiskPerTrade(val)}
+                              className={`px-3 py-1 rounded text-[9px] font-bold border transition-all cursor-pointer ${
+                                riskPerTrade === val
+                                  ? 'bg-purple-500/10 text-purple-400 border-purple-500/30'
+                                  : 'bg-zinc-900 hover:bg-zinc-850 border-zinc-800 text-zinc-455 hover:text-zinc-200'
+                              }`}
+                            >
+                              {val}%
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Predefined Custom Entry Tags Templates */}
+              <div className="space-y-3 border-t border-zinc-800/60 pt-5 text-left">
+                <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest leading-tight flex items-center gap-1.5">
+                  <span className="w-3.5 h-3.5 rounded border border-purple-500 bg-purple-500/20 text-center text-[9px] font-bold flex items-center justify-center text-purple-400">T</span>
+                  <span>Predefined Suggested Tags</span>
+                </label>
+                <p className="text-[10px] text-zinc-500 font-sans leading-relaxed">
+                  These custom tags appear as clickable quick suggestions when logging new backtests or live setups. Add or remove templates to fit your workflow.
+                </p>
+
+                <div className="flex flex-wrap gap-1.5 bg-zinc-950 p-3 rounded-xl border border-zinc-900">
+                  {quickTags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 px-2.5 py-1 rounded-lg text-zinc-300"
+                    >
+                      <span>{tag}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeQuickTag(tag)}
+                        className="text-zinc-550 hover:text-rose-455 cursor-pointer font-black select-none text-[11px] ml-1"
+                        title={`Delete suggestion template "${tag}"`}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  {quickTags.length === 0 && (
+                    <span className="text-[10px] text-zinc-550 italic font-mono">No predefined tags. Add one below or reset to defaults.</span>
+                  )}
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    id="setup-settings-new-tag"
+                    placeholder="E.g. High Liquidity, Daily Bias, FOMO"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const val = e.currentTarget.value.trim();
+                        if (val) {
+                          addQuickTag(val);
+                          e.currentTarget.value = '';
+                        }
+                      }
+                    }}
+                    className="flex-grow bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs font-mono text-zinc-200 placeholder:text-zinc-700 focus:outline-none focus:border-zinc-700 min-w-0"
+                  />
+                  <div className="flex gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const input = document.getElementById('setup-settings-new-tag') as HTMLInputElement;
+                        if (input && input.value.trim()) {
+                          addQuickTag(input.value.trim());
+                          input.value = '';
+                        }
+                      }}
+                      className="flex-1 sm:flex-initial bg-zinc-800 hover:bg-zinc-750 text-zinc-200 hover:text-white border border-zinc-700 text-xs font-mono font-bold px-4 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap text-center"
+                    >
+                      Add Tag
+                    </button>
+                    <button
+                      type="button"
+                      onClick={resetToDefault}
+                      className="flex-1 sm:flex-initial bg-rose-950/20 text-rose-400 hover:text-rose-300 border border-rose-900/40 text-xs font-mono px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap text-center"
+                      title="Reset to default suggestions (News, Breakout, Momentum)"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Data Portability & Backup */}
+              <div className="space-y-3 border-t border-zinc-800/60 pt-5">
+                <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest leading-tight flex items-center gap-1.5">
+                  <Database className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Data Portability & Backup</span>
+                </label>
+                <p className="text-[10px] text-zinc-500 font-sans leading-relaxed">
+                  Back up your localized trading performance, systems configuration, backtests, active live trades, and journaling ledger files offline.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <button
+                    type="button"
+                    onClick={exportToJSON}
+                    className="flex flex-col items-center justify-center p-3 bg-zinc-950 hover:bg-zinc-850 border border-zinc-800 hover:border-zinc-700 rounded-xl text-center transition-all cursor-pointer text-zinc-200 hover:text-white gap-1.5"
+                  >
+                    <Download className="w-4 h-4 text-emerald-400" />
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider block">Backup JSON</span>
+                    <span className="text-[8px] text-zinc-550 font-sans block">Full Vault Snapshot</span>
+                  </button>
+
+                  <label
+                    className="flex flex-col items-center justify-center p-3 bg-zinc-950 hover:bg-zinc-850 border border-zinc-800 hover:border-zinc-700 rounded-xl text-center transition-all cursor-pointer text-zinc-205 hover:text-white gap-1.5 select-none"
+                  >
+                    <Upload className="w-4 h-4 text-purple-400" />
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider block">Restore JSON</span>
+                    <span className="text-[8px] text-zinc-550 font-sans block">Upload Backup File</span>
+                    <input
+                      type="file"
+                      accept=".json"
+                      onChange={importJSON}
+                      className="hidden"
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={exportToCSV}
+                    className="flex flex-col items-center justify-center p-3 bg-zinc-950 hover:bg-zinc-850 border border-zinc-800 hover:border-zinc-700 rounded-xl text-center transition-all cursor-pointer text-zinc-200 hover:text-white gap-1.5"
+                  >
+                    <Download className="w-4 h-4 text-indigo-400" />
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider block">Download CSV</span>
+                    <span className="text-[8px] text-zinc-550 font-sans block">Excel Ledger Sheet</span>
+                  </button>
+                </div>
+              </div>
+
+
+
+            </div>
+
+            {/* Footer */}
+            <div className="p-5 border-t border-zinc-800 flex justify-end gap-2 bg-zinc-950/40">
+              <button
+                onClick={() => {
+                  setShowSettingsModal(false);
+                  setLangSearch('');
+                }}
+                className="w-full py-2.5 bg-zinc-800 hover:bg-zinc-700 hover:text-white text-zinc-200 text-xs font-mono font-bold uppercase rounded-lg transition-all cursor-pointer"
+              >
+                APPLY & CLOSE SETTINGS
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}
