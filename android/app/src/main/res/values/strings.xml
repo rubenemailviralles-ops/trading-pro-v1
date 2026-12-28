@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Trading Pro</string>
+    <string name="saved_to_downloads">Saved to Downloads: %1$s</string>
+    <string name="save_failed">Could not save %1$s. Nothing was written. Check that the phone has free space and try again.</string>
+    <string name="no_file_picker">No app on this phone can pick a file.</string>
+    <string name="webview_too_old">Trading Pro needs a newer Android System WebView. Update it in the Play Store, then open the app again.</string>
+</resources>
