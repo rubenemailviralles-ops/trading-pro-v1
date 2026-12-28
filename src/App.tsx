@@ -416,8 +416,8 @@ export default function App() {
     if (storedSystems) {
       try {
         const parsed = JSON.parse(storedSystems) as TradingSystem[];
-        const totalBacktests = parsed.reduce((acc, s) => acc + (s.backtests?.length || 0), 0);
-        if (parsed.length > 0 && totalBacktests > 0) {
+        // Samples are only for an empty store: saved systems are kept even when they have no backtests yet
+        if (Array.isArray(parsed) && parsed.length > 0) {
           const sanitized = parsed.map(s => {
             if (s.name === 'London Alpha Breakout Pro' || s.name === 'H4 Trend Breakout System') {
               return {
