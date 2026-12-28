@@ -183,11 +183,7 @@ describe('backup and restore', () => {
     expect(readSaved('live_trades_data')).toEqual(backup.liveTrades);
   });
 
-  // KNOWN BUG: restore writes systems and journals under storage keys the app
-  // never reads (trading_systems_data_v3 and trading_journals), so the old ones
-  // come back after the reload. `it.fails` passes only while the bug exists. Once
-  // restore is fixed these two go red: change `it.fails` to `it`.
-  it.fails('restores systems from a backup file', async () => {
+  it('restores systems from a backup file', async () => {
     const backup = makeVault('Backup');
     saveToBrowser(makeVault('Current'));
     render(<App />);
@@ -197,7 +193,7 @@ describe('backup and restore', () => {
     expect(readSaved('trading_systems_data')).toEqual(backup.systems);
   });
 
-  it.fails('restores journals from a backup file', async () => {
+  it('restores journals from a backup file', async () => {
     const backup = makeVault('Backup');
     saveToBrowser(makeVault('Current'));
     render(<App />);
