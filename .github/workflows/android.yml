@@ -87,36 +87,35 @@ jobs:
       - name: Build the web app
         run: npm ci && npm run build
 
-      # The secret holds "<password>:<base64 of the PKCS12 key file>".
+      # The secret holds the private key (base64 of its PKCS8 form). The matching public
+      # certificate is android/signing-certificate.pem. Never replace either one: phones
+      # refuse an update signed with a different key, and the only way round that is
+      # uninstalling, which erases the saved trades.
       - name: Build the signed APK
         working-directory: android
         env:
           SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
           APP_VERSION_CODE: ${{ github.run_number }}
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/signing.p12
         run: |
           if [ -z "$SIGNING_KEY" ]; then
             echo "::error::The ANDROID_SIGNING_KEY secret is missing, so the app can't be signed. Add it under Settings > Secrets and variables > Actions, then run this again."
             exit 1
           fi
-          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/signing.p12"
-          export ANDROID_KEYSTORE_PASSWORD="${SIGNING_KEY%%:*}"
-          echo "::add-mask::$ANDROID_KEYSTORE_PASSWORD"
-          trap 'rm -f "$ANDROID_KEYSTORE_FILE"' EXIT
-          printf '%s' "${SIGNING_KEY#*:}" | base64 -d > "$ANDROID_KEYSTORE_FILE"
-          ./gradlew --no-daemon assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/trading-pro.apk"
-
-      # Phones refuse an update signed with a different key, and the only way round
-      # that is uninstalling, which erases the saved trades.
-      - name: Check the APK is signed with the usual key
-        run: |
-          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          actual="$("$apksigner" verify --print-certs "$RUNNER_TEMP/trading-pro.apk" | grep -m1 -oE 'SHA-256 digest: [0-9a-f]+' | cut -d' ' -f3)"
-          expected="$(cat android/signing-certificate.sha256)"
-          if [ "$actual" != "$expected" ]; then
-            echo "::error::The APK is signed with key $actual, but installed copies expect $expected."
+          export ANDROID_KEYSTORE_PASSWORD="$(openssl rand -hex 16)"
+          key="$RUNNER_TEMP/signing-key.pem"
+          trap 'rm -f "$key" "$ANDROID_KEYSTORE_FILE"' EXIT
+          umask 077
+          if ! printf '%s' "$SIGNING_KEY" | tr -d '[:space:]' | base64 -d | openssl pkey -inform DER -out "$key" ||
+             [ "$(openssl pkey -in "$key" -pubout)" != "$(openssl x509 -in signing-certificate.pem -noout -pubkey)" ]; then
+            echo "::error::The ANDROID_SIGNING_KEY secret isn't the key this app is signed with. Check that it was copied completely."
             exit 1
           fi
+          openssl pkcs12 -export -inkey "$key" -in signing-certificate.pem -name trading-pro \
+            -out "$ANDROID_KEYSTORE_FILE" -passout env:ANDROID_KEYSTORE_PASSWORD
+          ./gradlew --no-daemon assembleRelease
+          "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify app/build/outputs/apk/release/app-release.apk
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/trading-pro.apk"
 
       - name: Publish the release
         env:
