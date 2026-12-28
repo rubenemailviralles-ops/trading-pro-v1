@@ -2445,7 +2445,7 @@ export const SessionPaceInfo: React.FC<SessionPaceInfoProps> = ({
         </div>
 
         {!isSessionPaceMinimized && (
-          <div className="shrink-0 animate-in fade-in duration-200 flex gap-2">
+          <div className="shrink-0 animate-in fade-in duration-200 flex flex-wrap gap-2">
             <select
               value={selectedSession}
               onChange={(e) => setSelectedSession(e.target.value)}

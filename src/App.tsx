@@ -72,6 +72,7 @@ import { LANGUAGES, getTranslation } from './translations';
 import { flush, readData, saveData, saveSetting } from './storage';
 import { SaveStatusBanner } from './components/SaveStatusBanner';
 import { DesktopSidebar } from './components/shell/DesktopSidebar';
+import { MobileHeader, MobileNav } from './components/shell/MobileShell';
 import { useMediaQuery } from './hooks/useMediaQuery';
 
 const ImportSpreadsheetModal = lazy(() => import('./components/ImportSpreadsheetModal').then(m => ({ default: m.ImportSpreadsheetModal })));
@@ -173,6 +174,15 @@ const ZONES: { zone: BlockZone; label: string; className: string }[] = [
   { zone: 'side', label: 'Side column', className: 'zone-side' },
   { zone: 'wide', label: 'Full width', className: 'zone-wide' },
   { zone: 'lower', label: 'Lower pair', className: 'zone-lower' },
+];
+
+const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal' };
+
+// Phones show one group of panels at a time, because all of them make a very long page
+const PHONE_GROUPS = [
+  { id: 'trades', label: 'Trades', blocks: ['systems-sidebar', 'trade-log', 'journal-live-journal', 'active-positions', 'fwd-journal'] },
+  { id: 'results', label: 'Results', blocks: ['streak', 'metrics', 'system-details', 'pie', 'equity-overlay', 'cumulative-progression', 'live-equity-curve', 'live-breakdown', 'live-streak', 'live-system-details', 'live-metrics', 'live-pie'] },
+  { id: 'timing', label: 'Timing', blocks: ['trade-maturation', 'session-pace', 'hourly-heatmap', 'operational-edges', 'monthly-calendar', 'live-heatmap', 'live-calendar', 'monthly-calendar-live'] },
 ];
 
 const NO_TRADES: BacktestTrade[] = [];
@@ -337,6 +347,8 @@ export default function App() {
   });
 
   const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const isPhone = useMediaQuery('(max-width: 639px)');
+  const [phoneGroup, setPhoneGroup] = useState(PHONE_GROUPS[0].id);
   const [showNewTrade, setShowNewTrade] = useState(false);
   // Only the grip starts a drag, so text inside panels can still be selected
   const [grabbedBlockId, setGrabbedBlockId] = useState<string | null>(null);
@@ -1430,15 +1442,26 @@ export default function App() {
   );
 
   const renderDashboard = () => {
-    const shown = blockConfigs.filter(isBlockShown).sort((a, b) => a.order - b.order);
-    return (
+    const usesGroups = isPhone && (activeTab === 'live' || backtestSubTab === 'individual');
+    const isInAnotherGroup = (id: string) => PHONE_GROUPS.some(g => g.id !== phoneGroup && g.blocks.includes(id));
+    const shown = blockConfigs
+      .filter(block => isBlockShown(block) && !(usesGroups && isInAnotherGroup(block.id)))
+      .sort((a, b) => a.order - b.order);
+    return (<>
+      {usesGroups && (
+        <div className="phone-groups" role="group" aria-label="Show">
+          {PHONE_GROUPS.map(({ id, label }) => (
+            <button key={id} type="button" aria-pressed={phoneGroup === id} onClick={() => setPhoneGroup(id)}>{label}</button>
+          ))}
+        </div>
+      )}
       <div id={`${activeTab}-grid`} key={activeTab} className="dashboard">
         {ZONES.map(({ zone, className }) => {
           const panels = shown.filter(b => b.zone === zone);
           return panels.length > 0 && <div key={zone} className={className}>{panels.map(renderPanel)}</div>;
         })}
       </div>
-    );
+    </>);
   };
 
   const navItems = [
@@ -1467,103 +1490,14 @@ export default function App() {
         />
       )}
 
-      {!isDesktop && (<>
-      {/* 1. Header Area with Live Metrics and Swiss Minimal Branding */}
-      <header id="swiss-header" className="bg-zinc-950 border-b border-zinc-900 py-4 px-6 md:px-12 flex flex-col md:flex-row justify-between items-center gap-4 shadow-lg shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="bg-zinc-900 border border-zinc-800 p-2.5 rounded-xl text-zinc-100 flex items-center justify-center shadow-md">
-            <TrendingUp className="w-5 h-5 text-emerald-400" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg font-black tracking-tight font-sans text-white uppercase">{getTranslation(lang, 'title')}</h1>
-            </div>
-            <p className="text-[11px] text-zinc-500 font-sans tracking-wide">{getTranslation(lang, 'sub')}</p>
-          </div>
-        </div>
-
-        {/* Global info status widgets */}
-        <div className="flex items-center gap-5">
-          <div className="hidden lg:flex flex-col text-right">
-            <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider">{getTranslation(lang, 'sysState')}</span>
-            <span className="text-xs font-mono font-bold text-zinc-305">{systems.length} {getTranslation(lang, 'activeSystems')}</span>
-          </div>
-
-          <button
-            onClick={() => setShowSettingsModal(true)}
-            className="flex items-center gap-2 bg-zinc-905 hover:bg-zinc-800 border border-zinc-800 px-4 py-2 rounded-xl text-zinc-350 hover:text-white transition-all cursor-pointer shadow-md"
-            title="Open Application Settings"
-            id="settings-trigger"
-          >
-            <Settings className="w-4 h-4 text-emerald-400" />
-            <span className="text-xs font-semibold font-mono tracking-wide uppercase">Settings</span>
-          </button>
-        </div>
-      </header>
-
-      {/* 2. Top-level Persistent Sub-Navigation (Live vs Backtesting Sections) */}
-      <div id="navigation-rail" className="bg-zinc-950/70 border-b border-zinc-900 px-3 sm:px-6 md:px-12 py-2 sm:py-3 flex justify-between items-center shrink-0">
-        <div className="flex gap-1.5 sm:gap-2 w-full sm:w-auto">
-          {/* Backtesting Segment Button */}
-          <button
-            onClick={() => setActiveTab('backtesting')}
-            className={`flex items-center gap-1 sm:gap-2 px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold font-mono tracking-wide transition-all border cursor-pointer flex-1 sm:flex-initial justify-center ${
-              activeTab === 'backtesting'
-                ? 'bg-zinc-900 border-zinc-805 text-white font-bold shadow-sm'
-                : 'bg-transparent border-transparent hover:border-zinc-900 text-zinc-500 hover:text-zinc-300'
-            }`}
-          >
-            <BarChart2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            <span className="hidden sm:inline">{getTranslation(lang, 'backtest')}</span>
-            <span className="sm:hidden">{getTranslation(lang, 'backtestShort')}</span>
-          </button>
-
-          {/* Live Segment Button */}
-          <button
-            onClick={() => setActiveTab('live')}
-            className={`flex items-center gap-1 sm:gap-2 px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold font-mono tracking-wide transition-all border cursor-pointer flex-1 sm:flex-initial justify-center ${
-              activeTab === 'live'
-                ? 'bg-zinc-900 border-zinc-805 text-white font-bold shadow-sm'
-                : 'bg-transparent border-transparent hover:border-zinc-900 text-zinc-500 hover:text-zinc-300'
-            }`}
-          >
-            <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
-            <span className="hidden sm:inline">{getTranslation(lang, 'live')}</span>
-            <span className="sm:hidden">{getTranslation(lang, 'liveShort')}</span>
-          </button>
-
-          {/* Trading Notes Center Button */}
-          <button
-            onClick={() => setActiveTab('notes')}
-            className={`flex items-center gap-1 sm:gap-2 px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold font-mono tracking-wide transition-all border cursor-pointer flex-1 sm:flex-initial justify-center ${
-              activeTab === 'notes'
-                ? 'bg-zinc-900 border-zinc-850 text-white font-bold shadow-sm'
-                : 'bg-transparent border-transparent hover:border-zinc-900 text-zinc-500 hover:text-zinc-300'
-            }`}
-          >
-            <Notebook className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
-            <span className="hidden sm:inline">{getTranslation(lang, 'notes')}</span>
-            <span className="sm:hidden">{getTranslation(lang, 'notesShort')}</span>
-          </button>
-
-          {/* Trading Journal Button */}
-          <button
-            onClick={() => setActiveTab('journal')}
-            className={`flex items-center gap-1 sm:gap-2 px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold font-mono tracking-wide transition-all border cursor-pointer flex-1 sm:flex-initial justify-center ${
-              activeTab === 'journal'
-                ? 'bg-zinc-900 border-zinc-850 text-white font-bold shadow-sm'
-                : 'bg-transparent border-transparent hover:border-zinc-900 text-zinc-500 hover:text-zinc-300'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
-            <span className="hidden sm:inline">{getTranslation(lang, 'journal')}</span>
-            <span className="sm:hidden">{getTranslation(lang, 'journalShort')}</span>
-          </button>
-        </div>
-
-      </div>
-
-      </>)}
+      {!isDesktop && (
+        <MobileHeader
+          title={getTranslation(lang, 'title')}
+          liveTrades={liveTrades}
+          lossLimitR={redLimit}
+          onOpenSettings={() => setShowSettingsModal(true)}
+        />
+      )}
 
       <div className="flex-1 min-w-0 flex flex-col">
       {/* 3. Main Dashboard Window Area */}
@@ -1590,11 +1524,23 @@ export default function App() {
       </main>
 
       {/* 4. Footer Section */}
-      <footer id="swiss-footer" className="bg-zinc-950/70 border-t border-zinc-900 py-4 px-6 md:px-12 flex justify-between items-center text-[10px] font-mono text-zinc-500 shrink-0">
+      <footer id="swiss-footer" className="hidden lg:flex bg-zinc-950/70 border-t border-zinc-900 py-4 px-6 md:px-12 justify-between items-center text-[10px] font-mono text-zinc-500 shrink-0">
         <span>© 2026 CRAFT TRADING CO. SYSTEM JOURNAL APPARATUS</span>
         <span>powered by sassquatch</span>
       </footer>
       </div>
+
+      {!isDesktop && (
+        <MobileNav
+          items={navItems.map(item => ({ ...item, label: lang === 'en' ? MOBILE_LABELS[item.tab] : item.label }))}
+          activeTab={activeTab}
+          onSelectTab={(tab) => {
+            setActiveTab(tab);
+            window.scrollTo(0, 0);
+          }}
+          onNewTrade={() => setShowNewTrade(true)}
+        />
+      )}
 
       {showNewTrade && (
         <LiveTradesTracker
@@ -1776,9 +1722,9 @@ export default function App() {
                           <select
                             value={block.zone}
                             onChange={(e) => updateBlockConfig(block.id, { zone: e.target.value as BlockZone })}
-                            aria-label={`Position of ${block.name} on a PC screen`}
-                            title="Position on a PC screen"
-                            className="hidden lg:block bg-zinc-950 border border-zinc-850 rounded-lg px-2 py-1.5 text-[10px] text-zinc-300"
+                            aria-label={`Position of ${block.name} on tablets and PCs`}
+                            title="Position on tablets and PCs"
+                            className="hidden sm:block bg-zinc-950 border border-zinc-850 rounded-lg px-2 py-1.5 text-[10px] text-zinc-300"
                           >
                             {ZONES.map(({ zone, label }) => <option key={zone} value={zone}>{label}</option>)}
                           </select>

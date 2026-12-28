@@ -844,28 +844,28 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                         />
                       </div>
 
-                      <div>
+                      <div className="col-span-full">
                         <label className="block text-[9px] font-mono uppercase tracking-wider text-zinc-500 mb-0.5">Date, Time & Duration</label>
-                        <div className="flex flex-col gap-1">
+                        <div className="grid grid-cols-[1.3fr_1fr] gap-1.5">
                           <input
                             type="date"
                             value={trade.date || ''}
                             onChange={(e) => handleFieldChange(idx, 'date', e.target.value)}
                             className="text-[10px] font-mono text-zinc-300 w-full bg-zinc-900 border border-zinc-800 rounded px-1.5 py-1 focus:outline-none"
                           />
-                          <div className="flex gap-1.5">
+                          <div className="contents">
                             <input
                               type="time"
                               value={trade.time || ''}
                               onChange={(e) => handleFieldChange(idx, 'time', e.target.value)}
-                              className="text-[10px] font-mono text-zinc-300 w-1/2 bg-zinc-900 border border-zinc-800 rounded px-1.5 py-1 focus:outline-none"
+                              className="text-[10px] font-mono text-zinc-300 w-full min-w-0 bg-zinc-900 border border-zinc-800 rounded px-1.5 py-1 focus:outline-none"
                             />
                             <input
                               type="number"
-                              placeholder="Min duration"
+                              placeholder="Duration (min)"
                               value={trade.duration || ''}
                               onChange={(e) => handleFieldChange(idx, 'duration', e.target.value === '' ? '' : parseInt(e.target.value, 10))}
-                              className="text-[10px] font-mono text-zinc-300 w-1/2 bg-zinc-900 border border-zinc-800 rounded px-1.5 py-1 focus:outline-none text-center"
+                              className="text-[10px] font-mono text-zinc-300 w-full min-w-0 bg-zinc-900 border border-zinc-800 rounded px-1.5 py-1 focus:outline-none text-center"
                             />
                           </div>
                         </div>
@@ -947,12 +947,12 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
 
           {/* Desktop Table View - Hidden on mobile screens but scrollable where applicable */}
           {showsTable && (<div className="overflow-x-auto rounded-lg border border-zinc-800/80 max-h-[500px] overflow-y-auto w-full">
-            <table className="w-full text-left border-collapse bg-zinc-950/40 min-w-[700px]">
+            <table className="w-full text-left border-collapse bg-zinc-950/40 min-w-[1060px]">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-zinc-950 border-b border-zinc-800 text-zinc-400 text-[10px] uppercase tracking-wider font-mono">
                   <th className="py-3 px-2 w-12 text-center">Trade #</th>
                   <th className="py-3 px-2 w-28">Pair</th>
-                  <th className="py-3 px-2 w-20 text-center">Dir</th>
+                  <th className="py-3 px-2 w-24 text-center">Dir</th>
                   <th className="py-3 px-2 w-28">Entry</th>
                   <th className="py-3 px-2 w-28">Stop Loss</th>
                   <th className="py-3 px-2 w-28">Exit</th>

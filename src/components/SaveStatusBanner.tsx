@@ -23,7 +23,7 @@ export const SaveStatusBanner: React.FC<SaveStatusBannerProps> = ({ onDownloadBa
     <div
       id="save-status-banner"
       role="alert"
-      className="fixed bottom-4 inset-x-4 z-[100] mx-auto max-w-2xl bg-zinc-950 border border-rose-500 rounded-xl p-4 shadow-2xl text-left"
+      className="fixed bottom-20 lg:bottom-4 inset-x-4 z-[100] mx-auto max-w-2xl bg-zinc-950 border border-rose-500 rounded-xl p-4 shadow-2xl text-left"
     >
       <div className="flex items-start gap-3">
         <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />

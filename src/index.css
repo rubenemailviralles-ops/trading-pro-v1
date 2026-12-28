@@ -259,6 +259,14 @@
   color: #2563eb !important;
 }
 
+.theme-light :is(.bg-zinc-805, .bg-zinc-750, .hover\:bg-zinc-805:hover, .hover\:bg-zinc-750:hover) {
+  background-color: #e2e8f0 !important;
+}
+
+.theme-light :is(.bg-zinc-904, .bg-zinc-905, .hover\:bg-zinc-905:hover) {
+  background-color: #f8fafc !important;
+}
+
 /* ACTIVE HIGHLIGHTS (Tabs, Selected List Items, Selected segment buttons) */
 .theme-light button.bg-zinc-800,
 .theme-light button.bg-zinc-900,
@@ -502,7 +510,83 @@ html:has(.theme-light) {
   color: #0f172a;
 }
 
-/* Phones: every panel in one column, in the user's chosen order */
+/* Labels were as small as 8px, which is hard to read on any screen */
+.text-\[8px\], .text-\[8\.5px\] { font-size: 10px; }
+.text-\[9px\], .text-\[9\.5px\] { font-size: 10.5px; }
+.text-\[10px\], .text-\[10\.5px\] { font-size: 11px; }
+.text-\[11px\] { font-size: 12px; }
+
+.mobile-nav {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.phone-groups {
+  position: sticky;
+  top: 3.5rem;
+  z-index: 20;
+  display: flex;
+  gap: 0.25rem;
+  margin: -1rem -1rem 1rem;
+  padding: 0.5rem 1rem;
+  background-color: var(--app-bg);
+}
+
+.phone-groups button {
+  flex: 1;
+  min-height: 2.5rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--color-zinc-400);
+  cursor: pointer;
+}
+
+.phone-groups button[aria-pressed="true"] {
+  background-color: var(--color-zinc-800);
+  color: var(--color-zinc-100);
+  font-weight: 600;
+}
+
+.theme-light .phone-groups {
+  background-color: #f8fafc;
+}
+
+.theme-light .phone-groups button {
+  color: #475569;
+}
+
+.theme-light .phone-groups button[aria-pressed="true"] {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+
+@media (max-width: 1023px) {
+  .app-shell {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+
+  /* Leaves the space above the on-screen keyboard to the field being filled in */
+  .app-shell:has(:is(input:not([type="checkbox"]), textarea):focus) .mobile-nav {
+    display: none;
+  }
+}
+
+/* Fingers need larger targets, and phones zoom in on fields under 16px */
+@media (pointer: coarse) {
+  .panel button,
+  .panel select {
+    min-height: 2.25rem;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Phones: panels in one column, in the user's chosen order */
 .dashboard {
   display: flex;
   flex-direction: column;
@@ -562,6 +646,27 @@ html:has(.theme-light) {
 
 .panel-grip {
   display: none;
+}
+
+/* Upright tablets: the smaller panels pair up around full-width ones */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .dashboard > div {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .dashboard > .zone-side,
+  .dashboard > .zone-lower {
+    display: block;
+    columns: 2;
+    column-gap: 1rem;
+  }
+
+  :is(.zone-side, .zone-lower) > .panel {
+    break-inside: avoid;
+    margin-bottom: 1rem;
+  }
 }
 
 @media (min-width: 1024px) {
@@ -640,12 +745,6 @@ html:has(.theme-light) {
   .panel:hover > .panel-grip {
     opacity: 1;
   }
-
-  /* The smallest labels were sized for phones */
-  .text-\[8px\], .text-\[8\.5px\] { font-size: 10px; }
-  .text-\[9px\], .text-\[9\.5px\] { font-size: 10.5px; }
-  .text-\[10px\], .text-\[10\.5px\] { font-size: 11px; }
-  .text-\[11px\] { font-size: 12px; }
 }
 
 @media (min-width: 1700px) {

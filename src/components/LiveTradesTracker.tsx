@@ -1833,7 +1833,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                                 type="text"
                                 value={trade.pair || ''}
                                 onChange={(e) => onUpdateLiveTrade({ ...trade, pair: e.target.value.toUpperCase() })}
-                                className="text-xs font-mono font-bold w-20 bg-zinc-900 border border-zinc-800 rounded text-zinc-100 uppercase focus:outline-none text-center px-1 py-0.5"
+                                className="text-xs font-mono font-bold w-28 bg-zinc-900 border border-zinc-800 rounded text-zinc-100 uppercase focus:outline-none text-center px-1 py-0.5"
                               />
                             </div>
                             <div className="flex items-center gap-2">
@@ -3640,7 +3640,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                           type="text"
                           value={trade.pair || ''}
                           onChange={(e) => onUpdateLiveTrade({ ...trade, pair: e.target.value.toUpperCase() })}
-                          className="text-xs font-mono font-bold w-20 bg-zinc-900 border border-zinc-800 rounded text-zinc-100 uppercase focus:outline-none text-center px-1 py-0.5"
+                          className="text-xs font-mono font-bold w-28 bg-zinc-900 border border-zinc-800 rounded text-zinc-100 uppercase focus:outline-none text-center px-1 py-0.5"
                         />
                       </div>
 
