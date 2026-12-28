@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
 
     private final ExecutorService fileWriter = Executors.newSingleThreadExecutor();
     private DownloadSaver downloads;
+    private AppUpdater updater;
     private WebView webView;
     private ValueCallback<Uri[]> pendingPick;
 
@@ -57,6 +58,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         downloads = new DownloadSaver(getContentResolver());
+        updater = new AppUpdater(this);
 
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
                 || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -94,7 +96,14 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        updater.checkIfDue();
+    }
+
+    @Override
     protected void onDestroy() {
+        updater.close();
         // The page that was sending the file is gone, so the rest will never come.
         fileWriter.execute(downloads::discard);
         fileWriter.shutdown();

@@ -47,6 +47,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # The high version number keeps the app from offering the published release
+      # as an update in the middle of the first test.
       - name: Test on an emulator
         uses: ReactiveCircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
         with:
@@ -56,7 +58,9 @@ jobs:
           profile: pixel_6
           disable-animations: true
           working-directory: android
-          script: ./gradlew connectedDebugAndroidTest
+          script: |
+            APP_VERSION_CODE=1000000 ./gradlew connectedDebugAndroidTest
+            python3 test-update.py
 
       - name: Show the test results
         if: always()
@@ -128,6 +132,32 @@ jobs:
           "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify app/build/outputs/apk/release/app-release.apk
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/trading-pro.apk"
 
+      # The app updates itself from the latest release, so a release that can't install
+      # over the previous one would leave phones stuck.
+      - name: Check it can install over the previous release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')"
+          if [ -z "$previous" ]; then
+            echo "There is no earlier release."
+            exit 0
+          fi
+          gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern trading-pro.apk --dir "$RUNNER_TEMP/previous"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          package() { "$tools/aapt2" dump badging "$1" | sed -nE "s/^package: name='([^']+)'.*/\1/p"; }
+          version() { "$tools/aapt2" dump badging "$1" | sed -nE "s/^package: .*versionCode='([0-9]+)'.*/\1/p"; }
+          signer() { "$tools/apksigner" verify --print-certs "$1" | grep -m1 -oE 'SHA-256 digest: [0-9a-f]+'; }
+          old="$RUNNER_TEMP/previous/trading-pro.apk"
+          new="$RUNNER_TEMP/trading-pro.apk"
+          echo "Previous: $(package "$old") $(version "$old") $(signer "$old")"
+          echo "New:      $(package "$new") $(version "$new") $(signer "$new")"
+          if [ "$(package "$old")" != "$(package "$new")" ] || [ "$(signer "$old")" != "$(signer "$new")" ] ||
+             [ "$(version "$new")" -le "$(version "$old")" ]; then
+            echo "::error::Phones with $previous could not update to this build. It needs the same app id and signing key, and a higher version number."
+            exit 1
+          fi
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -136,4 +166,4 @@ jobs:
           gh release create "android-v$VERSION" "$RUNNER_TEMP/trading-pro.apk" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Trading Pro for Android $VERSION" \
-            --notes "Download trading-pro.apk on an Android 10 or newer phone and open it to install or update. Updating keeps your data. Uninstalling erases it, so save a backup first."
+            --notes "Download trading-pro.apk on an Android 10 or newer phone and open it to install or update. The app also offers updates by itself. Updating keeps your data. Uninstalling erases it, so save a backup first."
