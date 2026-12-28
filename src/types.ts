@@ -35,6 +35,10 @@ export interface LiveTrade {
   image?: string; // Optional setup diagram or URL path
   duration?: number; // duration in minutes
   tags?: string[];
+  mistakes?: string[];
+  // Copied from the system when the trade is logged, so later rule edits don't rewrite history
+  rulesFollowed?: string[];
+  rulesBroken?: string[];
 }
 
 export interface TradingSystem {
@@ -42,6 +46,7 @@ export interface TradingSystem {
   name: string;
   description: string;
   notes: string;
+  rules?: string[]; // setup checklist, ticked off when logging a live trade
   images: string[]; // URLs or Base64 data
   backtests: BacktestTrade[];
   createdAt: string;
@@ -65,6 +70,9 @@ export interface JournalEntry {
   updatedAt?: string;
 }
 
+// Where a panel sits on a PC screen. Phones show every panel in one column.
+export type BlockZone = 'top' | 'main' | 'side' | 'wide' | 'lower';
+
 export interface BlockLayoutItem {
   id: string;
   name: string;
@@ -73,6 +81,7 @@ export interface BlockLayoutItem {
   neon: boolean;
   order: number;
   tab: 'backtesting' | 'live';
+  zone: BlockZone;
 }
 
 

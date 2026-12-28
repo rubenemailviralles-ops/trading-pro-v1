@@ -1,13 +1,22 @@
 import React, { useState } from 'react';
-import { LiveTrade, TradingSystem, LiveTradeStatus, BlockLayoutItem } from '../types';
+import { BacktestTrade, LiveTrade, TradingSystem, LiveTradeStatus, BlockLayoutItem } from '../types';
 import { useQuickTags } from '../hooks/useQuickTags';
+import { useMediaQuery } from '../hooks/useMediaQuery';
+import { saveSetting } from '../storage';
 import { Plus, Check, Play, TrendingUp, TrendingDown, Clock, HelpCircle, Archive, Trash2, Image, Camera, ChevronDown, ChevronUp, FileText, Target, BarChart2, Award, Zap, Calendar, ChevronLeft, ChevronRight, Sliders, ShieldAlert, DollarSign, AlertTriangle, X, GripVertical, Percent } from 'lucide-react';
+import { ModalPortal } from './ModalPortal';
+import { sortChronologically } from '../analytics';
+import { PerformanceBreakdown } from './PerformanceBreakdown';
+import { PositionSizer } from './PositionSizer';
+import { SetupChecklist } from './SetupChecklist';
+import { TradeReview } from './TradeReview';
 import { PieChartContent } from './PieChart';
 import { StreakProgress } from './StreakProgress';
 import { LiveRMultipleHeatmap } from './LiveRMultipleHeatmap';
-import { StatsSection, DataFiltersSection, SystemDetailsSection, getSessionForTime } from './StatsCard';
+import { StatsSection, DataFiltersSection, SystemDetailsSection } from './StatsCard';
+import { getSessionForTime } from '../sessions';
 import { MonthlyCalendar } from './MonthlyCalendar';
-import { EquityAndMonteCarloSuite } from './EquityAndMonteCarloSuite';
+import { CumulativeCurveProgression, EquityAndMonteCarloSuite } from './EquityAndMonteCarloSuite';
 
 export const computeOutcomeAndR = (
   trade: { direction: 'long' | 'short'; entryPrice: number; stopLoss: number },
@@ -65,6 +74,8 @@ interface LiveTradesTrackerProps {
   blockConfigs?: BlockLayoutItem[];
   onReorderBlocks?: (draggedId: string, targetId: string) => void;
   onlyBlockId?: string;
+  onUpdateSystemRules?: (systemId: string, rules: string[]) => void;
+  onFormClose?: () => void;
   selectedSession?: string;
   setSelectedSession?: (val: string) => void;
   selectedTags?: string[];
@@ -73,7 +84,10 @@ interface LiveTradesTrackerProps {
   setTimezoneMode?: (val: 'UTC' | 'Local') => void;
 }
 
-export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({ 
+// Rows are full of inputs, so long journals are shown in steps to keep typing fast
+const ROWS_PER_STEP = 25;
+
+const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({ 
   systems, 
   liveTrades, 
   onAddLiveTrade, 
@@ -88,6 +102,8 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
   blockConfigs = [],
   onReorderBlocks,
   onlyBlockId,
+  onUpdateSystemRules,
+  onFormClose,
   selectedSession,
   setSelectedSession,
   selectedTags,
@@ -145,7 +161,15 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
       transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
     };
   };
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(onlyBlockId === 'new-trade-form');
+  // Only one of the two trade views is built, because each row holds a dozen inputs
+  const showsTable = useMediaQuery('(min-width: 768px)');
+  const [checkedRules, setCheckedRules] = useState<string[]>([]);
+  const [isCurveMinimized, setIsCurveMinimized] = useState(false);
+  const [tradeSearch, setTradeSearch] = useState('');
+  const [outcomeFilter, setOutcomeFilter] = useState<'all' | LiveTradeStatus>('all');
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'best' | 'worst'>('newest');
+  const [visibleRows, setVisibleRows] = useState(ROWS_PER_STEP);
   const [formError, setFormError] = useState<string | null>(null);
   const [idxDeletingLiveId, setIdxDeletingLiveId] = useState<string | null>(null);
   
@@ -161,7 +185,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
   const [notes, setNotes] = useState('');
   const [liveImage, setLiveImage] = useState('');
   const [tradeDate, setTradeDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [tradeTime, setTradeTime] = useState(() => new Date().toTimeString().slice(0, 5));
+  const [tradeTime, setTradeTime] = useState(() => new Date().toISOString().slice(11, 16));
   const [formTags, setFormTags] = useState('');
 
   // Tagging system states for completed trades table rows
@@ -489,32 +513,32 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
   }, [entryPrice, stopLoss]);
 
   React.useEffect(() => {
-    localStorage.setItem('live_daily_balances', JSON.stringify(dailyBalances));
+    saveSetting('live_daily_balances', JSON.stringify(dailyBalances));
   }, [dailyBalances]);
 
   React.useEffect(() => {
-    localStorage.setItem('live_daily_drawdowns', JSON.stringify(dailyDrawdowns));
+    saveSetting('live_daily_drawdowns', JSON.stringify(dailyDrawdowns));
   }, [dailyDrawdowns]);
 
   React.useEffect(() => {
-    localStorage.setItem('live_daily_drawdown_limits', JSON.stringify(dailyDrawdownLimits));
+    saveSetting('live_daily_drawdown_limits', JSON.stringify(dailyDrawdownLimits));
   }, [dailyDrawdownLimits]);
 
   React.useEffect(() => {
     if (yellowLimit !== '' && !isNaN(yellowLimit)) {
-      localStorage.setItem('live_yellow_limit', yellowLimit.toString());
+      saveSetting('live_yellow_limit', yellowLimit.toString());
     }
   }, [yellowLimit]);
 
   React.useEffect(() => {
     if (redLimit !== '' && !isNaN(redLimit)) {
-      localStorage.setItem('live_red_limit', redLimit.toString());
+      saveSetting('live_red_limit', redLimit.toString());
     }
   }, [redLimit]);
 
   React.useEffect(() => {
     if (riskPerTrade !== '' && !isNaN(riskPerTrade)) {
-      localStorage.setItem('live_risk_per_trade', riskPerTrade.toString());
+      saveSetting('live_risk_per_trade', riskPerTrade.toString());
     }
   }, [riskPerTrade]);
 
@@ -534,6 +558,19 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
       reader.readAsDataURL(file);
     }
   };
+
+  React.useEffect(() => {
+    if (onlyBlockId === 'new-trade-form' && !showForm) onFormClose?.();
+  }, [onlyBlockId, showForm]);
+
+  React.useEffect(() => {
+    if (!showForm) return;
+    const closeOnEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowForm(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [showForm]);
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -574,6 +611,11 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
       time: tradeTime,
       tags: parsedTags
     };
+    const rules = systems.find(s => s.id === activeSystemId)?.rules ?? [];
+    if (rules.length > 0) {
+      newTrade.rulesFollowed = rules.filter(rule => checkedRules.includes(rule));
+      newTrade.rulesBroken = rules.filter(rule => !checkedRules.includes(rule));
+    }
 
     onAddLiveTrade(newTrade);
     setEntryPrice('');
@@ -582,8 +624,9 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
     setNotes('');
     setLiveImage('');
     setFormTags('');
+    setCheckedRules([]);
     setTradeDate(new Date().toISOString().split('T')[0]);
-    setTradeTime(new Date().toTimeString().slice(0, 5));
+    setTradeTime(new Date().toISOString().slice(11, 16));
     setShowForm(false);
   };
 
@@ -634,6 +677,17 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
   // Split trades for active rendering and forwarding log rows
   const activeTrades = React.useMemo(() => filteredLiveTrades.filter(t => t.status === 'active'), [filteredLiveTrades]);
   const completedTrades = React.useMemo(() => filteredLiveTrades.filter(t => t.status !== 'active'), [filteredLiveTrades]);
+  const matchingTrades = React.useMemo(() => {
+    const query = tradeSearch.trim().toLowerCase();
+    const matches = completedTrades.filter(t =>
+      (outcomeFilter === 'all' || t.status === outcomeFilter) &&
+      (query === '' || [t.pair, t.notes, t.date, ...(t.tags ?? []), ...(t.mistakes ?? [])].some(text => text?.toLowerCase().includes(query)))
+    );
+    if (sortBy === 'best') return matches.sort((a, b) => (b.rMultiple ?? 0) - (a.rMultiple ?? 0));
+    if (sortBy === 'worst') return matches.sort((a, b) => (a.rMultiple ?? 0) - (b.rMultiple ?? 0));
+    const oldestFirst = sortChronologically(matches);
+    return sortBy === 'oldest' ? oldestFirst : oldestFirst.reverse();
+  }, [completedTrades, tradeSearch, outcomeFilter, sortBy]);
 
   // Compute filtered list of live trades for Trading Notes Center
   const filteredCenterTrades = React.useMemo(() => {
@@ -746,9 +800,20 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
         rMultiple: t.rMultiple ?? '',
         notes: t.notes,
         date: t.date,
-        time: t.time
+        time: t.time,
+        tags: t.tags,
+        duration: t.duration
       }));
   }, [filteredLiveTrades]);
+
+  // Numbered by date, because each system counts its own trades from 1
+  const chronologicalTrades = React.useMemo(() => {
+    const byId = new Map<string, BacktestTrade>(mappedBacktestTrades.map(t => [t.id, t]));
+    return sortChronologically(filteredLiveTrades)
+      .map(t => byId.get(t.id))
+      .filter((t): t is BacktestTrade => t !== undefined)
+      .map((t, index) => ({ ...t, tradeNumber: index + 1 }));
+  }, [filteredLiveTrades, mappedBacktestTrades]);
 
   const isBlockActive = (id: string) => {
     if (!onlyBlockId) return true;
@@ -764,7 +829,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
       return <MonthlyCalendar trades={calendarTrades} />;
     }
     if (onlyBlockId === 'live-streak') {
-      return <StreakProgress trades={mappedBacktestTrades} />;
+      return <StreakProgress trades={chronologicalTrades} />;
     }
     if (onlyBlockId === 'live-metrics') {
       return (
@@ -782,12 +847,28 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
     if (onlyBlockId === 'live-system-details') {
       return (
         <SystemDetailsSection
-          trades={mappedBacktestTrades}
+          trades={chronologicalTrades}
           selectedSession={activeSession}
           selectedTags={activeTags}
           timezoneMode={activeTimezone}
         />
       );
+    }
+    if (onlyBlockId === 'live-equity-curve') {
+      return (
+        <CumulativeCurveProgression
+          trades={chronologicalTrades}
+          startingBalance={10000}
+          riskPct={riskPerTrade}
+          riskType="compounding"
+          metricType="rMultiple"
+          isEquityMinimized={isCurveMinimized}
+          setIsEquityMinimized={setIsCurveMinimized}
+        />
+      );
+    }
+    if (onlyBlockId === 'live-breakdown') {
+      return <PerformanceBreakdown trades={filteredLiveTrades} systems={systems} />;
     }
     if (onlyBlockId === 'live-pie') {
       return <PieChartContent key={`pie-live-${liveTrades.length}`} trades={mappedBacktestTrades} title="Forward Live Trade Outcome Breakdown" />;
@@ -796,114 +877,14 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
       return <LiveRMultipleHeatmap trades={liveTrades} />;
     }
 
-    if (onlyBlockId === 'journal-live-journal') {
-      return (
-        <div className="space-y-4 text-left">
-          {formError && (
-            <div className="p-3 bg-rose-955/40 border border-rose-900/65 text-rose-400 rounded-xl text-xs font-mono">
-              {formError}
-            </div>
-          )}
-
-          <div className="bg-zinc-950/40 p-4 rounded-lg border border-zinc-805 flex flex-col gap-3">
-            {/* Collapsible Header */}
-            <div 
-              className="flex items-center justify-between cursor-pointer select-none group/live-j"
-              onClick={() => setIsLiveJournalMinimized(!isLiveJournalMinimized)}
-            >
-              <div className="flex items-center gap-1.5 text-zinc-200">
-                <button
-                  type="button"
-                  className="p-1 hover:bg-zinc-800 rounded text-zinc-400 group-hover/live-j:text-white transition-all cursor-pointer flex items-center justify-center"
-                  title={isLiveJournalMinimized ? "Expand Live Journal" : "Collapse Live Journal"}
-                >
-                  <ChevronDown className={`w-4 h-4 transform transition-transform duration-200 ${isLiveJournalMinimized ? '-rotate-90 text-zinc-550' : 'text-zinc-400'}`} />
-                </button>
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <h3 className="text-zinc-200 text-xs font-mono font-bold uppercase tracking-wider group-hover/live-j:text-zinc-100 transition-colors">
-                  Live Journal
-                </h3>
-              </div>
-
-              {isLiveJournalMinimized && (
-                <span className="text-[10px] font-mono text-zinc-500">
-                  Click to expand live setup and active logging controls
-                </span>
-              )}
-            </div>
-
-            {!isLiveJournalMinimized && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-zinc-850/60 animate-in fade-in duration-200">
-                <div className="px-1">
-                  <p className="text-[11px] text-zinc-500">Bridge systems from backtesting into real active logging with setup charts.</p>
-                </div>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowForm(!showForm);
-                    setFormError(null);
-                  }}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-950 font-bold font-mono text-xs rounded-lg shadow-md transition-all active:scale-95 cursor-pointer shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Post Live Log</span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Risk limits inline config section */}
-          {!isLiveJournalMinimized && (
-            <div className="bg-zinc-950/20 border border-zinc-850 rounded-xl p-3.5 space-y-3.5 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Sliders className="w-4 h-4 text-purple-400" />
-                  <h4 className="text-zinc-200 text-xs font-mono font-bold uppercase tracking-wider">Risk Limit & Execution Parameters</h4>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Yellow Warning Limit (R)</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={yellowLimit}
-                    onChange={(e) => setYellowLimit(e.target.value === '' ? '' : parseFloat(e.target.value))}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded p-2 text-xs font-mono text-zinc-300 focus:outline-none focus:border-zinc-700"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Red Drawdown Limit (R)</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={redLimit}
-                    onChange={(e) => setRedLimit(e.target.value === '' ? '' : parseFloat(e.target.value))}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded p-2 text-xs font-mono text-zinc-300 focus:outline-none focus:border-zinc-700"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Risk Per Trade (%)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={riskPerTrade}
-                    onChange={(e) => setRiskPerTrade(e.target.value === '' ? '' : parseFloat(e.target.value))}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded p-2 text-xs font-mono text-zinc-300 focus:outline-none focus:border-zinc-700"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Modal Form */}
-          {showForm && (
-            <div id="add-live-trade-modal" className="fixed inset-0 bg-zinc-950/80 backdrop-blur-md flex items-center justify-center p-4 z-50 overflow-y-auto animate-in fade-in duration-200">
+    const formSystem = systems.find(s => s.id === systemId) ?? systems[0];
+    const newTradeForm = showForm && (
+            <ModalPortal><div id="add-live-trade-modal" className="fixed inset-0 bg-zinc-950/80 backdrop-blur-md flex items-center justify-center p-4 z-50 overflow-y-auto animate-in fade-in duration-200">
               <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl my-8">
                 <div className="bg-zinc-950 px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
                   <div className="flex items-center gap-2 text-emerald-400">
                     <Play className="w-4 h-4 text-emerald-450 animate-pulse" />
-                    <h3 className="text-zinc-150 font-bold font-sans tracking-tight text-zinc-200">Instantiate Live Execution Slot</h3>
+                    <h3 className="text-zinc-150 font-bold font-sans tracking-tight text-zinc-200">New live trade</h3>
                   </div>
                   <button 
                     type="button" 
@@ -915,6 +896,9 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                 </div>
 
                 <form onSubmit={handleCreate} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-left">
+                  {formError && (
+                    <p role="alert" className="p-3 border border-rose-500 text-rose-400 rounded-lg text-xs">{formError}</p>
+                  )}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-left">
                     <div>
                       <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Select System</label>
@@ -973,7 +957,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                       <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Entry Price</label>
                       <input
                         type="number"
-                        step="0.0001"
+                        step="any"
                         value={entryPrice}
                         onChange={(e) => setEntryPrice(e.target.value)}
                         placeholder="0.0"
@@ -985,7 +969,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                       <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Stop Loss</label>
                       <input
                         type="number"
-                        step="0.0001"
+                        step="any"
                         value={stopLoss}
                         onChange={(e) => setStopLoss(e.target.value)}
                         placeholder="0.0"
@@ -997,15 +981,13 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                       <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Take Profit</label>
                       <input
                         type="number"
-                        step="0.0001"
+                        step="any"
                         value={takeProfit}
                         onChange={(e) => setTakeProfit(e.target.value)}
                         placeholder="0.0"
                         className="w-full bg-zinc-950 border border-zinc-800 text-zinc-200 text-xs rounded p-2 focus:outline-none focus:border-zinc-505"
                       />
                     </div>
-
-
 
                     <div>
                       <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Date</label>
@@ -1027,6 +1009,19 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                         className="w-full bg-zinc-950 border border-zinc-800 text-zinc-200 text-xs rounded p-2 focus:outline-none focus:border-zinc-505 font-mono"
                       />
                     </div>
+
+                    <PositionSizer pair={pair} entryPrice={entryPrice} stopLoss={stopLoss} takeProfit={takeProfit} riskPerTrade={riskPerTrade} />
+
+                    {formSystem && onUpdateSystemRules && (
+                      <SetupChecklist
+                        key={formSystem.id}
+                        systemName={formSystem.name}
+                        rules={formSystem.rules ?? []}
+                        checked={checkedRules}
+                        onCheckedChange={setCheckedRules}
+                        onRulesChange={(rules) => onUpdateSystemRules(formSystem.id, rules)}
+                      />
+                    )}
                   </div>
 
                   <div>
@@ -1133,13 +1128,116 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                       type="submit"
                       className="px-5 py-2 bg-emerald-500 hover:bg-emerald-600 text-zinc-950 font-bold font-mono text-xs rounded shadow transition-all active:scale-95 cursor-pointer"
                     >
-                      Instantiate Active Slot
+                      Log trade
                     </button>
                   </div>
                 </form>
               </div>
+            </div></ModalPortal>
+    );
+    if (onlyBlockId === 'new-trade-form') return <>{newTradeForm}</>;
+
+    if (onlyBlockId === 'journal-live-journal') {
+      return (
+        <div className="space-y-4 text-left">
+          {formError && (
+            <div className="p-3 bg-rose-955/40 border border-rose-900/65 text-rose-400 rounded-xl text-xs font-mono">
+              {formError}
             </div>
           )}
+
+          <div className="bg-zinc-950/40 p-4 rounded-lg border border-zinc-805 flex flex-col gap-3">
+            {/* Collapsible Header */}
+            <div 
+              className="flex items-center justify-between cursor-pointer select-none group/live-j"
+              onClick={() => setIsLiveJournalMinimized(!isLiveJournalMinimized)}
+            >
+              <div className="flex items-center gap-1.5 text-zinc-200">
+                <button
+                  type="button"
+                  className="p-1 hover:bg-zinc-800 rounded text-zinc-400 group-hover/live-j:text-white transition-all cursor-pointer flex items-center justify-center"
+                  title={isLiveJournalMinimized ? "Expand Live Journal" : "Collapse Live Journal"}
+                >
+                  <ChevronDown className={`w-4 h-4 transform transition-transform duration-200 ${isLiveJournalMinimized ? '-rotate-90 text-zinc-550' : 'text-zinc-400'}`} />
+                </button>
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <h3 className="text-zinc-200 text-xs font-mono font-bold uppercase tracking-wider group-hover/live-j:text-zinc-100 transition-colors">
+                  Live Journal
+                </h3>
+              </div>
+
+              {isLiveJournalMinimized && (
+                <span className="text-[10px] font-mono text-zinc-500">
+                  Click to expand live setup and active logging controls
+                </span>
+              )}
+            </div>
+
+            {!isLiveJournalMinimized && (
+              <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 pt-3 border-t border-zinc-850/60 animate-in fade-in duration-200">
+                <div className="px-1">
+                  <p className="text-[11px] text-zinc-500">Bridge systems from backtesting into real active logging with setup charts.</p>
+                </div>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowForm(!showForm);
+                    setFormError(null);
+                  }}
+                  className="flex items-center gap-1.5 px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-950 font-bold font-mono text-xs rounded-lg shadow-md transition-all active:scale-95 cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Post Live Log</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Risk limits inline config section */}
+          {!isLiveJournalMinimized && (
+            <div className="bg-zinc-950/20 border border-zinc-850 rounded-xl p-3.5 space-y-3.5 animate-in fade-in duration-200">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Sliders className="w-4 h-4 text-purple-400" />
+                  <h4 className="text-zinc-200 text-xs font-mono font-bold uppercase tracking-wider">Risk Limit & Execution Parameters</h4>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 @xl:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Yellow Warning Limit (R)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={yellowLimit}
+                    onChange={(e) => setYellowLimit(e.target.value === '' ? '' : parseFloat(e.target.value))}
+                    className="w-full bg-zinc-950 border border-zinc-800 rounded p-2 text-xs font-mono text-zinc-300 focus:outline-none focus:border-zinc-700"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Red Drawdown Limit (R)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={redLimit}
+                    onChange={(e) => setRedLimit(e.target.value === '' ? '' : parseFloat(e.target.value))}
+                    className="w-full bg-zinc-950 border border-zinc-800 rounded p-2 text-xs font-mono text-zinc-300 focus:outline-none focus:border-zinc-700"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Risk Per Trade (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={riskPerTrade}
+                    onChange={(e) => setRiskPerTrade(e.target.value === '' ? '' : parseFloat(e.target.value))}
+                    className="w-full bg-zinc-950 border border-zinc-800 rounded p-2 text-xs font-mono text-zinc-300 focus:outline-none focus:border-zinc-700"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {newTradeForm}
         </div>
       );
     }
@@ -1179,7 +1277,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 @2xl:grid-cols-2 gap-4">
                   {activeTrades.map((trade) => {
                     const system = systems.find(s => s.id === trade.systemId);
                     const isEditingExit = editingExitId === trade.id;
@@ -1191,7 +1289,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                       >
                         <div className="space-y-3">
                           {/* Master summary bar */}
-                          <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-900/40">
+                          <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-900/40">
                             <div className="flex items-center gap-3">
                               <span className={`p-2 rounded-lg ${
                                 trade.direction === 'long' 
@@ -1295,8 +1393,8 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
 
                           {/* Optional closing modal inline */}
                           {isEditingExit && (
-                            <div className="px-5 py-4 border-b border-zinc-805 bg-zinc-950/55 flex flex-col md:flex-row md:items-end justify-between gap-4 animate-in fade-in duration-100">
-                              <div className="grid grid-cols-1 md:grid-cols-4 gap-3 flex-grow">
+                            <div className="px-5 py-4 border-b border-zinc-805 bg-zinc-950/55 flex flex-col @2xl:flex-row @2xl:items-end justify-between gap-4 animate-in fade-in duration-100">
+                              <div className="grid grid-cols-1 @2xl:grid-cols-4 gap-3 flex-grow">
                                 <div>
                                   <label className="block text-[10px] uppercase text-zinc-400 font-mono mb-1">Exit Price Achieved</label>
                                   <input
@@ -1421,7 +1519,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
       return (
         <div id="completed-forward-journal-block" className="space-y-4 text-left animate-in fade-in duration-200">
           <div 
-            className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 pb-2 border-b border-zinc-800/60 cursor-pointer select-none group/fwd"
+            className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-1.5 pb-2 border-b border-zinc-800/60 cursor-pointer select-none group/fwd"
             onClick={() => setIsJournalMinimized(!isJournalMinimized)}
           >
             <div>
@@ -1436,7 +1534,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                 Completed executions registered on live market. Toggle notes to expand detailed logs. {isJournalMinimized ? 'Click to expand.' : 'Click to collapse.'}
               </p>
             </div>
-            <div className="flex items-center gap-2 self-start sm:self-auto">
+            <div className="flex items-center gap-2 self-start @xl:self-auto">
               <span className="text-[10px] font-mono font-bold px-2.5 py-1 bg-zinc-950 border border-zinc-800 text-zinc-400 rounded-lg">
                 {completedTrades.length} Completed Trades
               </span>
@@ -1455,43 +1553,71 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                 </div>
               ) : (
                 <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="search"
+                      value={tradeSearch}
+                      onChange={(e) => setTradeSearch(e.target.value)}
+                      aria-label="Search closed trades"
+                      placeholder="Search pair, notes, tags, mistakes"
+                      className="flex-1 min-w-[180px] max-w-sm bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-200"
+                    />
+                    <select value={outcomeFilter} onChange={(e) => setOutcomeFilter(e.target.value as 'all' | LiveTradeStatus)} aria-label="Filter by outcome" className="bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200">
+                      <option value="all">All outcomes</option>
+                      <option value="won">Wins</option>
+                      <option value="lost">Losses</option>
+                      <option value="breakeven">Breakeven</option>
+                    </select>
+                    <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Sort trades" className="bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200">
+                      <option value="newest">Newest first</option>
+                      <option value="oldest">Oldest first</option>
+                      <option value="best">Best R first</option>
+                      <option value="worst">Worst R first</option>
+                    </select>
+                  </div>
+                  <datalist id="quick-tag-options">
+                    {quickTags.map(tag => <option key={tag} value={tag} />)}
+                  </datalist>
+                  {matchingTrades.length === 0 && (
+                    <p className="py-6 text-center text-xs text-zinc-500">No closed trades match. Clear the search or choose All outcomes.</p>
+                  )}
                   {/* Desktop Table View */}
-                  <div className="hidden md:block overflow-x-auto rounded-xl border border-zinc-805 bg-zinc-955/40">
+                  {showsTable && (<div className="overflow-auto max-h-[640px] rounded-xl border border-zinc-805 bg-zinc-955/40">
                     <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-zinc-950/80 border-b border-zinc-800 text-[10px] font-mono text-zinc-400 uppercase tracking-wider">
-                          <th className="py-3 px-3 text-center w-12">#</th>
-                          <th className="py-3 px-3 w-28">Pair / Asset</th>
-                          <th className="py-3 px-3 text-center w-24">Direction</th>
-                          <th className="py-3 px-3">Entry Price</th>
-                          <th className="py-3 px-3">Stop Loss</th>
-                          <th className="py-3 px-3">Take Profit</th>
-                          <th className="py-3 px-3 w-28">Exit Price</th>
-                          <th className="py-3 px-3 w-32">Outcome</th>
-                          <th className="py-3 px-3 w-28 text-center">Net R-Mult</th>
-                          <th className="py-3 px-3 w-48">Close Date & Time</th>
-                          <th className="py-3 px-3 w-64">Tags</th>
-                          <th className="py-3 px-3 text-center w-28">Notes & Del</th>
+                      <thead className="sticky top-0 z-10">
+                        <tr className="bg-zinc-950 border-b border-zinc-800 text-[10px] font-mono text-zinc-400 uppercase tracking-wider">
+                          <th className="py-1 px-2 text-center w-12">#</th>
+                          <th className="py-1 px-2 w-28">Pair / Asset</th>
+                          <th className="py-1 px-2 text-center w-24">Direction</th>
+                          <th className="py-1 px-2">Entry Price</th>
+                          <th className="py-1 px-2">Stop Loss</th>
+                          <th className="py-1 px-2">Take Profit</th>
+                          <th className="py-1 px-2 w-28">Exit Price</th>
+                          <th className="py-1 px-2 w-32">Outcome</th>
+                          <th className="py-1 px-2 w-28 text-center">Net R-Mult</th>
+                          <th className="py-1 px-2 w-48">Close Date & Time</th>
+                          <th className="py-1 px-2 w-64">Tags</th>
+                          <th className="py-1 px-2 text-center w-28 sticky right-0 bg-zinc-950">Review</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-900 font-mono text-xs">
-                        {completedTrades.map((trade) => {
+                        {matchingTrades.slice(0, visibleRows).map((trade) => {
                           const isNotesExpanded = !!expandedNotesIds[trade.id];
                           return (
                             <React.Fragment key={trade.id}>
                               <tr className="hover:bg-zinc-900/35 transition-colors border-b border-zinc-900">
-                                <td className="py-2.5 px-3 text-center text-zinc-500 font-semibold">
+                                <td className="py-1 px-2 text-center text-zinc-500 font-semibold">
                                   #{trade.tradeNumber}
                                 </td>
-                                <td className="py-2 px-2">
+                                <td className="py-1 px-2">
                                   <input
                                     type="text"
                                     value={trade.pair || ''}
                                     onChange={(e) => onUpdateLiveTrade({ ...trade, pair: e.target.value.toUpperCase() })}
-                                    className="text-xs font-mono font-bold w-full bg-transparent border-0 text-zinc-100 hover:bg-zinc-805 rounded px-1.5 py-0.5 focus:outline-none focus:bg-zinc-900 uppercase"
+                                    className="text-xs font-mono font-bold w-full bg-transparent border-0 text-zinc-100 hover:bg-zinc-805 rounded px-1.5 py-0.5 focus:outline-none focus:bg-zinc-900 uppercase min-w-[86px]"
                                   />
                                 </td>
-                                <td className="py-2 px-3 text-center">
+                                <td className="py-1 px-2 text-center">
                                   <span className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full select-none ${
                                     trade.direction === 'long' 
                                       ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-950' 
@@ -1500,16 +1626,16 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                                     {trade.direction.toUpperCase()}
                                   </span>
                                 </td>
-                                <td className="py-2 px-3 text-zinc-350">
+                                <td className="py-1 px-2 text-zinc-350">
                                   {trade.entryPrice}
                                 </td>
-                                <td className="py-2 px-3 text-rose-450/80">
+                                <td className="py-1 px-2 text-rose-450/80">
                                   {trade.stopLoss}
                                 </td>
-                                <td className="py-2 px-3 text-emerald-400/80">
+                                <td className="py-1 px-2 text-emerald-400/80">
                                   {trade.takeProfit !== undefined ? trade.takeProfit : 'None'}
                                 </td>
-                                <td className="py-2 px-2">
+                                <td className="py-1 px-2">
                                   <input
                                     type="number"
                                     step="any"
@@ -1523,10 +1649,10 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                                         onUpdateLiveTrade({ ...trade, exitPrice: undefined, rMultiple: undefined });
                                       }
                                     }}
-                                    className="text-xs font-mono w-full bg-transparent border-0 text-zinc-100 hover:bg-zinc-805 rounded px-1.5 py-0.5 focus:outline-none focus:bg-zinc-900"
+                                    className="text-xs font-mono w-full bg-transparent border-0 text-zinc-100 hover:bg-zinc-805 rounded px-1.5 py-0.5 focus:outline-none focus:bg-zinc-900 min-w-[92px]"
                                   />
                                 </td>
-                                <td className="py-2 px-2">
+                                <td className="py-1 px-2">
                                   <select
                                     value={trade.status}
                                     onChange={(e) => {
@@ -1537,7 +1663,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                                       }
                                       onUpdateLiveTrade({ ...trade, status: newStatus });
                                     }}
-                                    className={`text-xs font-mono font-semibold px-2 py-0.5 rounded-md w-full bg-zinc-950 border ${
+                                    className={`text-xs font-mono font-semibold px-2 py-0.5 rounded-md w-full min-w-[84px] bg-zinc-950 border ${
                                       trade.status === 'won' 
                                         ? 'border-emerald-950 text-emerald-400' 
                                         : trade.status === 'lost' 
@@ -1545,12 +1671,12 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                                         : 'border-zinc-800 text-zinc-400'
                                     }`}
                                   >
-                                    <option value="won">WON (Profit)</option>
-                                    <option value="lost">LOST (Loss)</option>
-                                    <option value="breakeven">BREAKEVEN</option>
+                                    <option value="won">Won</option>
+                                    <option value="lost">Lost</option>
+                                    <option value="breakeven">Breakeven</option>
                                   </select>
                                 </td>
-                                <td className="py-2 px-2 text-center">
+                                <td className="py-1 px-2 text-center">
                                   <input
                                     type="number"
                                     step="0.01"
@@ -1579,30 +1705,30 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                                     }`}
                                   />
                                 </td>
-                                <td className="py-2 px-2">
+                                <td className="py-1 px-2">
                                   <div className="flex items-center gap-1 min-w-[170px]">
                                     <input
                                       type="date"
                                       value={trade.date || ''}
                                       onChange={(e) => onUpdateLiveTrade({ ...trade, date: e.target.value })}
-                                      className="text-[10px] font-mono text-zinc-300 bg-zinc-950 border border-zinc-850 hover:border-zinc-750 rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-zinc-700 w-24"
+                                      className="text-xs font-mono text-zinc-300 bg-zinc-950 border border-zinc-850 hover:border-zinc-750 rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-zinc-700 w-[116px]"
                                     />
                                     <input
                                       type="time"
                                       value={trade.time || ''}
                                       onChange={(e) => onUpdateLiveTrade({ ...trade, time: e.target.value })}
-                                      className="text-[10px] font-mono text-zinc-300 bg-zinc-950 border border-zinc-850 hover:border-zinc-750 rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-zinc-700 w-20"
+                                      className="text-xs font-mono text-zinc-300 bg-zinc-950 border border-zinc-850 hover:border-zinc-750 rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-zinc-700 w-[92px]"
                                     />
                                   </div>
                                 </td>
                                 <td className="py-1 px-2">
-                                  <div className="flex flex-col gap-1.5 min-w-[170px] max-w-[240px]">
+                                  <div className="flex items-center gap-1">
                                     {trade.tags && trade.tags.length > 0 && (
-                                      <div className="flex flex-wrap gap-1 max-h-[60px] overflow-y-auto pt-0.5">
+                                      <div className="flex flex-wrap gap-1 ">
                                         {trade.tags.map(t => (
                                           <span 
                                             key={t}
-                                            className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold bg-zinc-900 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800"
+                                            className="inline-flex items-center gap-0.5 whitespace-nowrap text-[9px] font-mono font-bold bg-zinc-900 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800"
                                           >
                                             <span>{t}</span>
                                             <button
@@ -1616,26 +1742,11 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                                         ))}
                                       </div>
                                     )}
-                                    <div className="flex flex-wrap gap-1">
-                                      {quickTags.map(suggestedTag => {
-                                        const alreadyHas = trade.tags?.includes(suggestedTag);
-                                        if (alreadyHas) return null;
-                                        return (
-                                          <button
-                                            type="button"
-                                            key={suggestedTag}
-                                            onClick={() => addTagToLiveTrade(trade.id, suggestedTag)}
-                                            className="text-[8px] font-mono px-1.5 py-0.5 bg-zinc-900/60 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 rounded border border-zinc-805/60 transition-colors cursor-pointer"
-                                          >
-                                            +{suggestedTag}
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex items-center gap-1.5 w-20">
                                       <input
                                         type="text"
-                                        placeholder="Type tag & Enter"
+                                        placeholder="Add tag"
+                                        list="quick-tag-options"
                                         value={rowTagInputs[trade.id] || ''}
                                         onChange={(e) => setRowTagInputs(prev => ({ ...prev, [trade.id]: e.target.value }))}
                                         onKeyDown={(e) => {
@@ -1650,14 +1761,17 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                                     </div>
                                   </div>
                                 </td>
-                                <td className="py-2 px-2 text-center">
+                                <td className="py-1 px-2 text-center sticky right-0 bg-zinc-950">
                                   <div className="flex items-center justify-center gap-1.5">
                                     <button
                                       type="button"
                                       onClick={() => toggleNotes(trade.id)}
+                                      title={trade.mistakes?.length ? `Review: ${trade.mistakes.join(', ')}` : 'Review trade'}
                                       className={`p-1.5 rounded-lg transition-all cursor-pointer ${
                                         isNotesExpanded
                                           ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-905/30'
+                                          : trade.mistakes?.length
+                                          ? 'text-amber-400 hover:bg-zinc-800/60'
                                           : 'text-zinc-450 hover:text-zinc-200 hover:bg-zinc-800/60'
                                       }`}
                                     >
@@ -1690,28 +1804,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                               {isNotesExpanded && (
                                 <tr className="bg-zinc-950/50 border-b border-zinc-900/80">
                                   <td colSpan={12} className="p-4">
-                                    <div className="flex flex-col gap-3 max-w-4xl text-left font-sans">
-                                      <textarea
-                                        value={trade.notes || ''}
-                                        onChange={(e) => onUpdateLiveTrade({ ...trade, notes: e.target.value })}
-                                        placeholder="Type notes on market context, execution nuances..."
-                                        rows={3}
-                                        className="w-full bg-zinc-900 border border-zinc-800 rounded-lg text-xs p-3 text-zinc-200 outline-none focus:border-zinc-505"
-                                      />
-                                      {trade.image && (
-                                        <div className="mt-1 space-y-1 max-w-lg">
-                                          <span className="block text-[10px] text-zinc-500 font-mono uppercase">Reference Chart preview</span>
-                                          <div className="relative max-h-36 overflow-hidden rounded-lg border border-zinc-800 bg-black/40">
-                                            <img 
-                                              src={trade.image} 
-                                              alt="Setup Chart preview" 
-                                              className="w-full h-auto object-contain max-h-36" 
-                                              referrerPolicy="no-referrer"
-                                            />
-                                          </div>
-                                        </div>
-                                      )}
-                                    </div>
+                                    <TradeReview trade={trade} onUpdate={onUpdateLiveTrade} />
                                   </td>
                                 </tr>
                               )}
@@ -1720,11 +1813,11 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                         })}
                       </tbody>
                     </table>
-                  </div>
+                  </div>)}
 
                   {/* Mobile Stacked Table Cards */}
-                  <div className="block md:hidden space-y-3">
-                    {completedTrades.map((trade) => {
+                  {!showsTable && (<div className="space-y-3">
+                    {matchingTrades.slice(0, visibleRows).map((trade) => {
                       const isNotesExpanded = !!expandedNotesIds[trade.id];
                       return (
                         <div 
@@ -1740,12 +1833,16 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                                 type="text"
                                 value={trade.pair || ''}
                                 onChange={(e) => onUpdateLiveTrade({ ...trade, pair: e.target.value.toUpperCase() })}
-                                className="text-xs font-mono font-bold w-20 bg-zinc-900 border border-zinc-800 rounded text-zinc-100 uppercase focus:outline-none text-center px-1 py-0.5"
+                                className="text-xs font-mono font-bold w-28 bg-zinc-900 border border-zinc-800 rounded text-zinc-100 uppercase focus:outline-none text-center px-1 py-0.5"
                               />
                             </div>
                             <div className="flex items-center gap-2">
+                              <span className={`text-xs font-mono font-bold ${trade.status === 'won' ? 'text-emerald-400' : trade.status === 'lost' ? 'text-rose-400' : 'text-zinc-400'}`}>
+                                {(trade.rMultiple ?? 0) > 0 ? '+' : ''}{(trade.rMultiple ?? 0).toFixed(2)}R
+                              </span>
                               <button
                                 type="button"
+                                aria-label={`Review trade ${trade.tradeNumber}`}
                                 onClick={() => toggleNotes(trade.id)}
                                 className={`p-1 hover:bg-zinc-800 rounded ${isNotesExpanded ? 'text-emerald-400' : 'text-zinc-550'}`}
                               >
@@ -1760,10 +1857,21 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                               </button>
                             </div>
                           </div>
+                          <p className="text-xs text-zinc-500">{trade.date} {trade.time}, {trade.direction === 'long' ? 'Long' : 'Short'}</p>
+                          {isNotesExpanded && <TradeReview trade={trade} onUpdate={onUpdateLiveTrade} />}
                         </div>
                       );
                     })}
-                  </div>
+                  </div>)}
+                  {matchingTrades.length > visibleRows && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleRows(count => count + ROWS_PER_STEP * 4)}
+                      className="w-full py-2 rounded-lg border border-zinc-800 text-xs text-zinc-300 hover:text-white cursor-pointer"
+                    >
+                      Show more ({matchingTrades.length - visibleRows} hidden)
+                    </button>
+                  )}
                 </div>
               )}
             </>
@@ -1776,7 +1884,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
       return (
         <div id="live-calendar-ledger-block" className="space-y-6 text-left animate-in fade-in duration-200">
           <div 
-            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-855/80 pb-3 cursor-pointer select-none"
+            className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 border-b border-zinc-855/80 pb-3 cursor-pointer select-none"
             onClick={() => setIsCalendarMinimized(!isCalendarMinimized)}
           >
             <div>
@@ -1793,7 +1901,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
             </div>
             
             {!isCalendarMinimized && (
-              <div className="flex items-center gap-2 self-start sm:self-auto">
+              <div className="flex items-center gap-2 self-start @xl:self-auto">
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
@@ -1839,7 +1947,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
           {!isCalendarMinimized && (
             <div className="space-y-4">
               {/* Calendar stats strip */}
-              <div className="grid grid-cols-3 gap-3 md:max-w-xl">
+              <div className="grid grid-cols-3 gap-3 @2xl:max-w-xl">
                 <div className="bg-zinc-950/80 p-2.5 rounded-lg border border-zinc-850 text-left">
                   <span className="block text-[9px] uppercase font-mono text-zinc-500">Month Trades</span>
                   <span className="text-xs font-mono font-bold text-zinc-300">{monthlyStats.totalCount} Trades</span>
@@ -1857,16 +1965,16 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
               </div>
 
               {/* Grid Wrapper */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="grid grid-cols-1 @4xl:grid-cols-12 gap-5">
                 {/* Calendar Grid */}
-                <div className="lg:col-span-8 bg-zinc-950/20 border border-zinc-855 p-4 rounded-xl">
+                <div className="@4xl:col-span-8 bg-zinc-950/20 border border-zinc-855 p-4 rounded-xl">
                   <div className="grid grid-cols-7 text-center border-b border-zinc-850/60 pb-2 mb-2">
                     {['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'].map(day => (
                       <span key={day} className="text-[10px] font-mono font-bold text-zinc-500 tracking-wider">{day}</span>
                     ))}
                   </div>
 
-                  <div className="grid grid-cols-7 gap-1.5 md:gap-2">
+                  <div className="grid grid-cols-7 gap-1.5 @2xl:gap-2">
                     {calendarCells.map((cell) => {
                       const isSelected = selectedCalendarDate === cell.dateStr;
                       const cellTrades = liveTrades.filter(t => t.date === cell.dateStr);
@@ -1897,7 +2005,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                           key={cell.dateStr}
                           type="button"
                           onClick={() => setSelectedCalendarDate(cell.dateStr)}
-                          className={`min-h-[56px] md:min-h-[68px] flex flex-col justify-between p-1.5 border rounded-lg transition-all text-left cursor-pointer hover:scale-[1.01] active:scale-[0.99] ${cellStyle}`}
+                          className={`min-h-[56px] @2xl:min-h-[68px] flex flex-col justify-between p-1.5 border rounded-lg transition-all text-left cursor-pointer hover:scale-[1.01] active:scale-[0.99] ${cellStyle}`}
                         >
                           <div className="flex items-center justify-between w-full">
                             <span className={`text-[11px] font-mono leading-none ${cell.isToday ? 'bg-zinc-100 text-zinc-950 px-1 py-0.5 rounded font-black' : ''}`}>
@@ -1928,7 +2036,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                 </div>
 
                 {/* Day Trades Ledger */}
-                <div className="lg:col-span-4 flex flex-col justify-between bg-zinc-950/40 rounded-xl p-4 border border-zinc-850">
+                <div className="@4xl:col-span-4 flex flex-col justify-between bg-zinc-950/40 rounded-xl p-4 border border-zinc-850">
                   <div className="space-y-4">
                     <div className="border-b border-zinc-850 pb-2">
                       <span className="block text-[9px] font-mono font-bold text-zinc-500 uppercase tracking-wider">Day Journal Panel</span>
@@ -3532,7 +3640,7 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
                           type="text"
                           value={trade.pair || ''}
                           onChange={(e) => onUpdateLiveTrade({ ...trade, pair: e.target.value.toUpperCase() })}
-                          className="text-xs font-mono font-bold w-20 bg-zinc-900 border border-zinc-800 rounded text-zinc-100 uppercase focus:outline-none text-center px-1 py-0.5"
+                          className="text-xs font-mono font-bold w-28 bg-zinc-900 border border-zinc-800 rounded text-zinc-100 uppercase focus:outline-none text-center px-1 py-0.5"
                         />
                       </div>
 
@@ -4666,3 +4774,5 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
   );
 };
 }
+
+export const LiveTradesTracker = React.memo(LiveTradesTrackerView);

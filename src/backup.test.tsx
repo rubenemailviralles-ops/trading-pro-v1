@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import App from './App';
+import type { DataKey } from './storage';
 import { BacktestTrade, JournalEntry, LiveTrade, TradingSystem } from './types';
 
 // These tests drive the real app through its Settings window, so they check what
@@ -60,13 +61,21 @@ const makeVault = (label: string) => ({
 
 type Vault = ReturnType<typeof makeVault>;
 
+// Written the way older versions saved it, so these tests also cover moving that
+// data into IndexedDB.
 const saveToBrowser = (vault: Vault) => {
   localStorage.setItem('trading_systems_data', JSON.stringify(vault.systems));
   localStorage.setItem('live_trades_data', JSON.stringify(vault.liveTrades));
   localStorage.setItem('trading_journals_data', JSON.stringify(vault.journals));
 };
 
-const readSaved = (key: string) => JSON.parse(localStorage.getItem(key) ?? 'null');
+// Loads the storage code afresh, as a new page would, and returns what it finds.
+const readSaved = async (key: DataKey) => {
+  vi.resetModules();
+  const storage = await import('./storage');
+  await storage.loadAppData();
+  return storage.readData(key);
+};
 
 const openSettings = () => fireEvent.click(screen.getByTitle('Open Application Settings'));
 
@@ -93,38 +102,57 @@ const uploadBackup = (contents: string) => {
   fireEvent.change(input, { target: { files: [file] } });
 };
 
-// A browser reload: a new app reading the same storage.
-const reloadApp = () => {
+// Opens the page: a new app with nothing in memory, reading what is in storage.
+const openApp = async () => {
   cleanup();
+  vi.resetModules();
+  const { loadAppData } = await import('./storage');
+  await loadAppData();
+  const { default: App } = await import('./App');
   render(<App />);
 };
 
-// What was in storage when the app announced success, its last step before
-// asking the browser to reload.
-let storageAtReload: Record<string, string> | null = null;
+// Closes the page once its saves are written, then opens it again.
+const reloadApp = async () => {
+  const { flush } = await import('./storage');
+  await flush();
+  await openApp();
+};
 
-// Uploads a valid backup and follows the reload the app asks for. A real reload
-// drops any state React has not saved yet, so anything written to storage after
-// that moment is discarded here too.
+// Set when the app announces success, its last step before asking the browser to
+// reload. A real reload drops anything not saved yet, so from that moment every
+// further write is refused here too.
+let unfreezeStorage: (() => void) | null = null;
+
+const freezeStorage = () => {
+  const refuse = () => { throw new Error('The page is already reloading'); };
+  const spies = [
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(refuse),
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(refuse),
+  ];
+  unfreezeStorage = () => spies.forEach(spy => spy.mockRestore());
+};
+
+// Uploads a valid backup and follows the reload the app asks for.
 const restoreBackup = async (contents: string) => {
   uploadBackup(contents);
-  await waitFor(() => expect(storageAtReload).not.toBeNull());
+  await waitFor(() => expect(unfreezeStorage).not.toBeNull());
   cleanup();
-  localStorage.clear();
-  Object.entries(storageAtReload!).forEach(([key, value]) => localStorage.setItem(key, value));
-  render(<App />);
+  unfreezeStorage!();
+  await openApp();
 };
 
 beforeEach(() => {
   localStorage.clear();
-  storageAtReload = null;
+  unfreezeStorage = null;
+  vi.stubGlobal('indexedDB', new IDBFactory());
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     unobserve() {}
     disconnect() {}
   });
   vi.stubGlobal('alert', vi.fn((message: string) => {
-    if (message.includes('restored successfully')) storageAtReload = { ...localStorage };
+    if (message.includes('restored successfully')) freezeStorage();
   }));
   URL.createObjectURL = vi.fn(() => 'blob:backup');
   URL.revokeObjectURL = vi.fn();
@@ -137,30 +165,54 @@ afterEach(() => {
 });
 
 describe('saving', () => {
-  it('keeps systems, live trades and journals across a reload', () => {
+  it('keeps systems, live trades and journals across a reload', async () => {
     const vault = makeVault('Mine');
     saveToBrowser(vault);
 
-    render(<App />);
-    reloadApp();
+    await openApp();
+    await reloadApp();
 
     expect(screen.getAllByText('Mine system').length).toBeGreaterThan(0);
-    expect(readSaved('trading_systems_data')).toEqual(vault.systems);
-    expect(readSaved('live_trades_data')).toEqual(vault.liveTrades);
-    expect(readSaved('trading_journals_data')).toEqual(vault.journals);
+    expect(await readSaved('trading_systems_data')).toEqual(vault.systems);
+    expect(await readSaved('live_trades_data')).toEqual(vault.liveTrades);
+    expect(await readSaved('trading_journals_data')).toEqual(vault.journals);
   });
 
-  it('saves a journal entry as it is typed and shows it after a reload', () => {
-    render(<App />);
-    fireEvent.click(screen.getByText('TRADING JOURNAL'));
-    fireEvent.change(screen.getByPlaceholderText(/^Log sleep quality/), {
+  it('saves a journal entry as it is typed and shows it after a reload', async () => {
+    await openApp();
+    fireEvent.click(screen.getByText('Journal'));
+    fireEvent.change(await screen.findByPlaceholderText(/^Log sleep quality/), {
       target: { value: 'Slept well, no rush today' },
     });
 
-    reloadApp();
-    fireEvent.click(screen.getByText('TRADING JOURNAL'));
+    await reloadApp();
+    fireEvent.click(screen.getByText('Journal'));
 
-    expect(screen.getByDisplayValue('Slept well, no rush today')).toBeTruthy();
+    expect(await screen.findByDisplayValue('Slept well, no rush today')).toBeTruthy();
+  });
+
+  it('warns when a save fails, keeps the earlier data and saves on retry', async () => {
+    const vault = makeVault('Mine');
+    saveToBrowser(vault);
+    await openApp();
+    const full = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('Storage is full', 'QuotaExceededError');
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    fireEvent.click(screen.getByText('Journal'));
+    fireEvent.change(await screen.findByPlaceholderText(/^Log sleep quality/), {
+      target: { value: 'Written while storage was full' },
+    });
+
+    expect(await screen.findByText('Your latest changes are not saved')).toBeTruthy();
+    full.mockRestore();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByText('Your latest changes are not saved')).toBeNull());
+
+    const journals = await readSaved('trading_journals_data');
+    expect(journals).toMatchObject(vault.journals);
+    expect(JSON.stringify(journals)).toContain('Written while storage was full');
   });
 });
 
@@ -168,7 +220,7 @@ describe('backup and restore', () => {
   it('puts systems, live trades and journals in the backup file', async () => {
     const vault = makeVault('Mine');
     saveToBrowser(vault);
-    render(<App />);
+    await openApp();
 
     expect(JSON.parse(await downloadBackup())).toMatchObject(vault);
   });
@@ -176,46 +228,46 @@ describe('backup and restore', () => {
   it('restores live trades from a backup file', async () => {
     const backup = makeVault('Backup');
     saveToBrowser(makeVault('Current'));
-    render(<App />);
+    await openApp();
 
     await restoreBackup(JSON.stringify(backup));
 
-    expect(readSaved('live_trades_data')).toEqual(backup.liveTrades);
+    expect(await readSaved('live_trades_data')).toEqual(backup.liveTrades);
   });
 
   it('restores systems from a backup file', async () => {
     const backup = makeVault('Backup');
     saveToBrowser(makeVault('Current'));
-    render(<App />);
+    await openApp();
 
     await restoreBackup(JSON.stringify(backup));
 
-    expect(readSaved('trading_systems_data')).toEqual(backup.systems);
+    expect(await readSaved('trading_systems_data')).toEqual(backup.systems);
   });
 
   it('restores journals from a backup file', async () => {
     const backup = makeVault('Backup');
     saveToBrowser(makeVault('Current'));
-    render(<App />);
+    await openApp();
 
     await restoreBackup(JSON.stringify(backup));
 
-    expect(readSaved('trading_journals_data')).toEqual(backup.journals);
+    expect(await readSaved('trading_journals_data')).toEqual(backup.journals);
   });
 
   it('leaves saved data alone when the file is not a valid backup', async () => {
     const vault = makeVault('Current');
     saveToBrowser(vault);
-    render(<App />);
+    await openApp();
 
     uploadBackup('this is not JSON');
     await waitFor(() =>
       expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('Failed to restore')),
     );
-    reloadApp();
+    await reloadApp();
 
-    expect(readSaved('trading_systems_data')).toEqual(vault.systems);
-    expect(readSaved('live_trades_data')).toEqual(vault.liveTrades);
-    expect(readSaved('trading_journals_data')).toEqual(vault.journals);
+    expect(await readSaved('trading_systems_data')).toEqual(vault.systems);
+    expect(await readSaved('live_trades_data')).toEqual(vault.liveTrades);
+    expect(await readSaved('trading_journals_data')).toEqual(vault.journals);
   });
 });
