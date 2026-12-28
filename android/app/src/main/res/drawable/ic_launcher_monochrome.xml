@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Single-colour version of ic_launcher_foreground, which Android 13+ tints for themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="55"
+        android:scaleX="0.89"
+        android:scaleY="0.89"
+        android:translateY="-1">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M56,46 C67,46 75,41 77,26 C86,41 81,57 67,58.5 L69,49.5 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M68,61.5 L81,59.5 L75.5,67.5 L66.6,69 Z" />
+        <group
+            android:pivotX="54"
+            android:scaleX="-1">
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M56,46 C67,46 75,41 77,26 C86,41 81,57 67,58.5 L69,49.5 Z" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M68,61.5 L81,59.5 L75.5,67.5 L66.6,69 Z" />
+        </group>
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M49,48.5 L40,48.5 L42.6,60.1 L47.6,64.6 L43.9,65.6 L47.5,79 L54,84 V74 H52 V66 H49 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M59,48.5 L68,48.5 L65.4,60.1 L60.4,64.6 L64.1,65.6 L60.5,79 L54,84 V74 H56 V66 H59 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M52.7,37 h2.6 v7 h1 q1.2,0 1.2,1.2 V62.8 q0,1.2 -1.2,1.2 h-1 v8 h-2.6 v-8 h-1 q-1.2,0 -1.2,-1.2 V45.2 q0,-1.2 1.2,-1.2 h1 Z" />
+    </group>
+</vector>
