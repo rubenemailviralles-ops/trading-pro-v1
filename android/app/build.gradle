@@ -20,7 +20,15 @@ android {
         // Must go up with every published APK, or phones refuse the update.
         versionCode = (System.getenv('APP_VERSION_CODE') ?: '1').toInteger()
         versionName = "1.0.${versionCode}"
+        // A test build can look for updates on a local server instead.
+        def releasesUrl = providers.gradleProperty('releasesUrl')
+                .getOrElse('https://github.com/rubenemailviralles-ops/trading-pro-v1/releases')
+        buildConfigField('String', 'RELEASES_URL', "\"${releasesUrl}\"")
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     sourceSets {
@@ -71,6 +79,7 @@ def checkWebBuild = tasks.register('checkWebBuild') {
 tasks.named('preBuild') { dependsOn checkWebBuild }
 
 dependencies {
+    implementation 'androidx.core:core:1.20.0'
     implementation 'androidx.webkit:webkit:1.18.0'
     androidTestImplementation 'androidx.test:runner:1.7.0'
     androidTestImplementation 'androidx.test:core:1.7.0'

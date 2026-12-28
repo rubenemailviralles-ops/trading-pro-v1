@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Only used for the Google Sheets import and for pictures linked by URL. -->
+    <!-- For updates, the Google Sheets import and pictures linked by URL. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lets the app open Android's install screen for its own updates. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:icon="@mipmap/ic_launcher"
