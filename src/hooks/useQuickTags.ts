@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { saveSetting } from '../storage';
 
 const DEFAULT_TAGS = ['News', 'Breakout', 'Momentum'];
 const STORAGE_KEY = 'predefined_custom_tags';
@@ -23,7 +24,7 @@ export function saveQuickTags(tags: string[]): void {
   try {
     // Unique, trimmed, and non-empty elements
     const cleaned = Array.from(new Set(tags.map(t => t.trim()).filter(t => t.length > 0)));
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
+    saveSetting(STORAGE_KEY, JSON.stringify(cleaned));
     window.dispatchEvent(new Event(SYNC_EVENT));
   } catch (e) {
     console.error('Error saving quick tags', e);

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { LiveTrade, TradingSystem, LiveTradeStatus, BlockLayoutItem } from '../types';
 import { useQuickTags } from '../hooks/useQuickTags';
+import { saveSetting } from '../storage';
 import { Plus, Check, Play, TrendingUp, TrendingDown, Clock, HelpCircle, Archive, Trash2, Image, Camera, ChevronDown, ChevronUp, FileText, Target, BarChart2, Award, Zap, Calendar, ChevronLeft, ChevronRight, Sliders, ShieldAlert, DollarSign, AlertTriangle, X, GripVertical, Percent } from 'lucide-react';
 import { PieChartContent } from './PieChart';
 import { StreakProgress } from './StreakProgress';
@@ -489,32 +490,32 @@ export const LiveTradesTracker: React.FC<LiveTradesTrackerProps> = ({
   }, [entryPrice, stopLoss]);
 
   React.useEffect(() => {
-    localStorage.setItem('live_daily_balances', JSON.stringify(dailyBalances));
+    saveSetting('live_daily_balances', JSON.stringify(dailyBalances));
   }, [dailyBalances]);
 
   React.useEffect(() => {
-    localStorage.setItem('live_daily_drawdowns', JSON.stringify(dailyDrawdowns));
+    saveSetting('live_daily_drawdowns', JSON.stringify(dailyDrawdowns));
   }, [dailyDrawdowns]);
 
   React.useEffect(() => {
-    localStorage.setItem('live_daily_drawdown_limits', JSON.stringify(dailyDrawdownLimits));
+    saveSetting('live_daily_drawdown_limits', JSON.stringify(dailyDrawdownLimits));
   }, [dailyDrawdownLimits]);
 
   React.useEffect(() => {
     if (yellowLimit !== '' && !isNaN(yellowLimit)) {
-      localStorage.setItem('live_yellow_limit', yellowLimit.toString());
+      saveSetting('live_yellow_limit', yellowLimit.toString());
     }
   }, [yellowLimit]);
 
   React.useEffect(() => {
     if (redLimit !== '' && !isNaN(redLimit)) {
-      localStorage.setItem('live_red_limit', redLimit.toString());
+      saveSetting('live_red_limit', redLimit.toString());
     }
   }, [redLimit]);
 
   React.useEffect(() => {
     if (riskPerTrade !== '' && !isNaN(riskPerTrade)) {
-      localStorage.setItem('live_risk_per_trade', riskPerTrade.toString());
+      saveSetting('live_risk_per_trade', riskPerTrade.toString());
     }
   }, [riskPerTrade]);
 
