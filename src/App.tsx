@@ -111,6 +111,18 @@ const DEFAULT_BLOCKS: BlockLayoutItem[] = [
   { id: 'monthly-calendar-live', name: 'Monthly Performance Calendar', visible: true, color: '#14b8a6', neon: false, order: 9, tab: 'live' },
 ];
 
+// User-entered data kept only in localStorage, copied as-is into JSON backups
+const BACKUP_LOCAL_DATA_KEYS = [
+  'live_daily_balances',
+  'live_daily_drawdowns',
+  'live_daily_drawdown_limits',
+  'live_yellow_limit',
+  'live_red_limit',
+  'live_risk_per_trade',
+  'predefined_custom_tags',
+  'app_block_layouts'
+];
+
 export default function App() {
   const { quickTags, addQuickTag, removeQuickTag, resetToDefault } = useQuickTags();
   // Navigation Tabs: 'backtesting' | 'live' | 'notes' | 'journal'
@@ -401,8 +413,8 @@ export default function App() {
     let systemsLoaded = false;
     if (storedSystems) {
       try {
-        const totalBacktests = storedSystems.reduce((acc, s) => acc + (s.backtests?.length || 0), 0);
-        if (storedSystems.length > 0 && totalBacktests > 0) {
+        // Samples are only for an empty store: saved systems are kept even when they have no backtests yet
+        if (Array.isArray(storedSystems) && storedSystems.length > 0) {
           const sanitized = storedSystems.map(s => {
             if (s.name === 'London Alpha Breakout Pro' || s.name === 'H4 Trend Breakout System') {
               return {
@@ -545,6 +557,12 @@ export default function App() {
   const exportToJSON = () => {
     const journals = readData<Record<string, JournalEntry>>('trading_journals_data') ?? {};
 
+    const localData: Record<string, string> = {};
+    BACKUP_LOCAL_DATA_KEYS.forEach(key => {
+      const value = localStorage.getItem(key);
+      if (value !== null) localData[key] = value;
+    });
+
     const exportData = {
       version: "1.0.0",
       exportDate: new Date().toISOString(),
@@ -556,7 +574,8 @@ export default function App() {
         lang,
         winColor,
         lossColor
-      }
+      },
+      localData
     };
 
     const jsonString = JSON.stringify(exportData, null, 2);
@@ -591,6 +610,19 @@ export default function App() {
         }
         if (data.journals) {
           saveData('trading_journals_data', data.journals);
+        }
+        if (data.settings) {
+          (['theme', 'lang', 'winColor', 'lossColor'] as const).forEach(name => {
+            const value = data.settings[name];
+            if (typeof value === 'string') saveSetting(`setting_${name}`, value);
+          });
+        }
+        // Backups made before this section existed leave these values untouched
+        if (data.localData) {
+          BACKUP_LOCAL_DATA_KEYS.forEach(key => {
+            const value = data.localData[key];
+            if (typeof value === 'string') saveSetting(key, value);
+          });
         }
       } catch (err) {
         alert("Failed to restore backup: Invalid JSON backup file.");
