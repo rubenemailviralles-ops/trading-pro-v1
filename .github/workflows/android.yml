@@ -58,8 +58,8 @@ jobs:
           working-directory: android
           script: ./gradlew --no-daemon connectedDebugAndroidTest
 
-      - name: Show what failed
-        if: failure()
+      - name: Show the test results
+        if: always()
         working-directory: android/app/build/outputs/androidTest-results
         run: |
           find . -name '*.xml' -exec cat {} +
