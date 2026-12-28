@@ -348,7 +348,7 @@ export const EquityAndMonteCarloSuite: React.FC<EquityAndMonteCarloSuiteProps> =
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
                   data={actualEquityData}
-                  margin={{ top: 10, right: 10, left: -20, bottom: 5 }}
+                  margin={{ top: 10, right: 10, left: 0, bottom: 5 }}
                 >
                   <defs>
                     <linearGradient id="actualGradient" x1="0" y1="0" x2="0" y2="1">
@@ -361,19 +361,19 @@ export const EquityAndMonteCarloSuite: React.FC<EquityAndMonteCarloSuiteProps> =
                     dataKey="tradeIndex" 
                     stroke="#71717a" 
                     fontSize={10} 
-                    fontFamily="JetBrains Mono, monospace" 
+                    fontFamily="inherit" 
                     tickLine={false}
                   />
                   <YAxis 
                     stroke="#71717a" 
                     fontSize={10} 
-                    fontFamily="JetBrains Mono, monospace" 
+                    fontFamily="inherit" 
                     tickLine={false}
                     tickFormatter={(val) => metricType === 'balance' ? `$${val.toLocaleString()}` : `${val}R`}
                     domain={['auto', 'auto']}
                   />
                   <Tooltip 
-                    contentStyle={{ backgroundColor: '#09090b', borderColor: '#27272a', borderRadius: '12px', fontSize: '11px', fontFamily: 'JetBrains Mono, monospace', color: '#f4f4f5' }}
+                    contentStyle={{ backgroundColor: '#09090b', borderColor: '#27272a', borderRadius: '12px', fontSize: '11px', fontFamily: 'inherit', color: '#f4f4f5' }}
                     labelFormatter={(label) => `Trade: #${label}`}
                     formatter={(value: any, name: any) => {
                       if (name === 'balance') return [`$${value.toLocaleString()}`, 'Account Equity'];
@@ -460,7 +460,7 @@ export const EquityProgressionOverlay: React.FC<EquityProgressionOverlayProps> =
   return (
     <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4 text-left w-full">
       <div 
-        className={`flex flex-col md:flex-row md:items-center justify-between gap-3 text-left cursor-pointer select-none group/title ${isParamsMinimized ? '' : 'pb-3 border-b border-zinc-805'}`}
+        className={`flex flex-col @2xl:flex-row @2xl:items-center justify-between gap-3 text-left cursor-pointer select-none group/title ${isParamsMinimized ? '' : 'pb-3 border-b border-zinc-805'}`}
         onClick={() => setIsParamsMinimized(!isParamsMinimized)}
       >
         <div className="space-y-0.5">
@@ -473,13 +473,13 @@ export const EquityProgressionOverlay: React.FC<EquityProgressionOverlayProps> =
               </h3>
             </div>
           </div>
-          <p className="text-[10px] text-zinc-550 font-sans pl-5 sm:pl-6">
+          <p className="text-[10px] text-zinc-550 font-sans pl-5 @xl:pl-6">
             Analyzes and projects historical actual equity progression and variance based on settled trade sequences.
           </p>
         </div>
 
         {!isParamsMinimized && (
-          <div className="flex bg-zinc-950 p-1 border border-zinc-800 rounded-xl space-x-1 self-start md:self-auto shrink-0" onClick={(e) => e.stopPropagation()}>
+          <div className="flex bg-zinc-950 p-1 border border-zinc-800 rounded-xl space-x-1 self-start @2xl:self-auto shrink-0" onClick={(e) => e.stopPropagation()}>
             <button
               onClick={() => setMetricType('balance')}
               className={`px-3 py-1 font-mono text-[9.5px] font-bold uppercase rounded-lg transition-all cursor-pointer ${
@@ -501,7 +501,7 @@ export const EquityProgressionOverlay: React.FC<EquityProgressionOverlayProps> =
       </div>
 
       {!isParamsMinimized && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-left">
+        <div className="grid grid-cols-1 @xl:grid-cols-3 gap-3.5 text-left">
           <div className="space-y-1">
             <label className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider block font-bold">Initial Balance</label>
             <div className="relative">
@@ -750,7 +750,7 @@ export const CumulativeCurveProgression: React.FC<CumulativeCurveProgressionProp
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
                   data={actualEquityData}
-                  margin={{ top: 10, right: 10, left: -20, bottom: 5 }}
+                  margin={{ top: 10, right: 10, left: 0, bottom: 5 }}
                 >
                   <defs>
                     <linearGradient id="actualGradient" x1="0" y1="0" x2="0" y2="1">
@@ -763,19 +763,19 @@ export const CumulativeCurveProgression: React.FC<CumulativeCurveProgressionProp
                     dataKey="tradeIndex" 
                     stroke="#71717a" 
                     fontSize={10} 
-                    fontFamily="JetBrains Mono, monospace" 
+                    fontFamily="inherit" 
                     tickLine={false}
                   />
                   <YAxis 
                     stroke="#71717a" 
                     fontSize={10} 
-                    fontFamily="JetBrains Mono, monospace" 
+                    fontFamily="inherit" 
                     tickLine={false}
                     tickFormatter={(val) => metricType === 'balance' ? `$${val.toLocaleString()}` : `${val}R`}
                     domain={['auto', 'auto']}
                   />
                   <Tooltip 
-                    contentStyle={{ backgroundColor: '#09090b', borderColor: '#27272a', borderRadius: '12px', fontSize: '11px', fontFamily: 'JetBrains Mono, monospace', color: '#f4f4f5' }}
+                    contentStyle={{ backgroundColor: '#09090b', borderColor: '#27272a', borderRadius: '12px', fontSize: '11px', fontFamily: 'inherit', color: '#f4f4f5' }}
                     labelFormatter={(label) => `Trade: #${label}`}
                     formatter={(value: any, name: any) => {
                       if (name === 'balance') return [`$${value.toLocaleString()}`, 'Account Equity'];
@@ -785,6 +785,7 @@ export const CumulativeCurveProgression: React.FC<CumulativeCurveProgressionProp
                   />
 
                   <Line 
+                    isAnimationActive={false}
                     type="monotone" 
                     dataKey={() => metricType === 'balance' ? startingBalance : 0} 
                     stroke="#444" 
@@ -795,6 +796,7 @@ export const CumulativeCurveProgression: React.FC<CumulativeCurveProgressionProp
                   />
 
                   <Area 
+                    isAnimationActive={false}
                     type="monotone" 
                     dataKey={metricType === 'balance' ? 'balance' : 'cumR'} 
                     stroke="#10b981" 

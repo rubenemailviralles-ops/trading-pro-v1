@@ -1,3 +1,4 @@
+import { ModalPortal } from './ModalPortal';
 import React, { useState, useMemo, useEffect } from 'react';
 import { BacktestTrade } from '../types';
 import { MonthlyCalendar } from './MonthlyCalendar';
@@ -1582,7 +1583,7 @@ export const HourlyHeatmapGrid: React.FC<HourlyHeatmapGridProps> = ({
 
   return (
     <div id="rmultiple-heatmap-block" className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 shadow-lg space-y-6 relative text-left">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800/60 pb-3">
+      <div className="flex flex-col @5xl:flex-row @5xl:items-center justify-between gap-3 border-b border-zinc-800/60 pb-3">
         <div>
           <div 
             className="flex items-center gap-2 cursor-pointer select-none group/title"
@@ -1683,7 +1684,7 @@ export const HourlyHeatmapGrid: React.FC<HourlyHeatmapGridProps> = ({
               24-Hour Timeline Distribution (System Local Time)
             </span>
             
-            <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-12 gap-2">
+            <div className="grid grid-cols-4 @xl:grid-cols-6 @2xl:grid-cols-8 @4xl:grid-cols-12 gap-2">
               {hourlyData.hours.map((stat) => {
                 const isSelected = selectedHour === stat.hour;
                 const tradeCount = stat.tradesList.length;
@@ -1808,7 +1809,7 @@ export const HourlyHeatmapGrid: React.FC<HourlyHeatmapGridProps> = ({
                 No trades recorded for {hourStr}. Add chronological trade executions with timestamp parameters to generate cluster mapping.
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[180px] overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 @2xl:grid-cols-2 @4xl:grid-cols-3 gap-3 max-h-[180px] overflow-y-auto pr-1">
                 {stat.tradesList.map((t: any) => {
                   let rVal = t.rMultiple;
                   return (
@@ -2189,7 +2190,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
       </div>
 
       {!isEdgesMinimized && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-1">
+        <div className="grid grid-cols-1 @4xl:grid-cols-2 gap-6 pt-1">
           {dualInsights.best ? (
             <div id="optimal-window-insight" className="space-y-4 bg-zinc-900/40 border border-zinc-850/60 p-4 rounded-xl flex flex-col justify-between hover:border-emerald-950/30 transition-all">
               <div className="space-y-3">
@@ -2204,7 +2205,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                 </div>
 
                 <div className="flex flex-col gap-2 bg-zinc-950/40 p-3 rounded-xl border border-zinc-900/60 w-full font-mono">
-                  <div className="flex justify-between items-center sm:px-1">
+                  <div className="flex justify-between items-center @xl:px-1">
                     <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-bold">Select Day Rank:</span>
                     <span className="text-[9px] text-emerald-400 font-bold uppercase tracking-wide">Interactive Controls</span>
                   </div>
@@ -2293,7 +2294,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                 </div>
 
                 <div className="flex flex-col gap-2 bg-zinc-950/40 p-3 rounded-xl border border-zinc-900/60 w-full font-mono">
-                  <div className="flex justify-between items-center sm:px-1">
+                  <div className="flex justify-between items-center @xl:px-1">
                     <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-bold">Select Day Rank:</span>
                     <span className="text-[9px] text-rose-455 font-bold uppercase tracking-wide font-black">Caveat Points</span>
                   </div>
@@ -2366,7 +2367,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
       )}
 
       {modalWindow && modalType && modalData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-300">
+        <ModalPortal><div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-300">
           <div className="w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4 shadow-2xl relative text-left">
             <button
               type="button"
@@ -2502,7 +2503,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
             </div>
 
           </div>
-        </div>
+        </div></ModalPortal>
       )}
     </div>
   );

@@ -1,5 +1,94 @@
 @import "tailwindcss";
 
+/* Latin letters and digits only; other alphabets use the system font */
+@font-face {
+  font-family: "Inter Variable";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+@theme {
+  /* One typeface throughout. font-mono marks labels and figures across the app,
+     so it keeps equal-width digits to line prices up in columns. */
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono--font-feature-settings: "tnum", "zero";
+
+  /* Cool graphite scale. The in-between steps are used throughout the app but
+     do not exist in Tailwind, which left borders and text at plain white. */
+  --color-zinc-90: #f1f3f6;
+  --color-zinc-100: #eceff3;
+  --color-zinc-105: #e8ebf0;
+  --color-zinc-150: #e2e6ec;
+  --color-zinc-200: #d8dde5;
+  --color-zinc-205: #d5dae2;
+  --color-zinc-250: #ccd2dc;
+  --color-zinc-255: #ccd2dc;
+  --color-zinc-300: #bfc6d2;
+  --color-zinc-305: #bdc4d0;
+  --color-zinc-330: #b6bdca;
+  --color-zinc-350: #b0b8c6;
+  --color-zinc-355: #aeb6c4;
+  --color-zinc-400: #a0a9b8;
+  --color-zinc-404: #9fa8b7;
+  --color-zinc-405: #9ea7b6;
+  --color-zinc-450: #969fb0;
+  --color-zinc-455: #959eaf;
+  --color-zinc-500: #8b95a6;
+  --color-zinc-505: #8a94a5;
+  --color-zinc-550: #848ea0;
+  --color-zinc-555: #838d9f;
+  --color-zinc-600: #7c8698;
+  --color-zinc-605: #7b8597;
+  --color-zinc-650: #6b7588;
+  --color-zinc-655: #697386;
+  --color-zinc-700: #3a4352;
+  --color-zinc-705: #394251;
+  --color-zinc-750: #303847;
+  --color-zinc-755: #2f3746;
+  --color-zinc-800: #262d39;
+  --color-zinc-805: #252c38;
+  --color-zinc-850: #1f2530;
+  --color-zinc-855: #1e242f;
+  --color-zinc-900: #141820;
+  --color-zinc-904: #13171f;
+  --color-zinc-905: #13171f;
+  --color-zinc-910: #12161d;
+  --color-zinc-950: #0e1117;
+  --color-zinc-955: #0d1016;
+
+  --color-amber-404: #fbbf24;
+  --color-amber-405: #fbbf24;
+  --color-amber-450: #f8ad13;
+  --color-amber-850: #86390f;
+  --color-amber-955: #3f1704;
+  --color-blue-405: #60a5fa;
+  --color-indigo-405: #818cf8;
+  --color-purple-250: #e0c8fe;
+  --color-purple-350: #cb9bfd;
+  --color-purple-355: #ca99fd;
+  --color-purple-420: #bb78fb;
+  --color-purple-450: #b56cf9;
+  --color-purple-550: #9d43ee;
+  --color-purple-650: #862ad6;
+  --color-purple-850: #611f97;
+  --color-purple-905: #561b86;
+  --color-purple-955: #38076a;
+
+  /* Solid greens and reds follow the Win and Loss colors from Settings (below);
+     these cover see-through fills such as bg-rose-955/40. */
+  --color-emerald-505: #10b981;
+  --color-emerald-555: #0ea773;
+  --color-emerald-905: #064e3b;
+  --color-emerald-915: #064a38;
+  --color-rose-405: #fb7185;
+  --color-rose-450: #f7576f;
+  --color-rose-455: #f7566e;
+  --color-rose-905: #881337;
+  --color-rose-955: #4c0519;
+}
+
 :root {
   --win-color: #10b981;
   --loss-color: #f43f5e;
@@ -170,12 +259,20 @@
   color: #2563eb !important;
 }
 
+.theme-light :is(.bg-zinc-805, .bg-zinc-750, .hover\:bg-zinc-805:hover, .hover\:bg-zinc-750:hover) {
+  background-color: #e2e8f0 !important;
+}
+
+.theme-light :is(.bg-zinc-904, .bg-zinc-905, .hover\:bg-zinc-905:hover) {
+  background-color: #f8fafc !important;
+}
+
 /* ACTIVE HIGHLIGHTS (Tabs, Selected List Items, Selected segment buttons) */
 .theme-light button.bg-zinc-800,
 .theme-light button.bg-zinc-900,
 .theme-light .active-tab,
-.theme-light [class*="bg-zinc-800"][class*="text-white"],
-.theme-light [class*="bg-zinc-900"][class*="text-white"],
+.theme-light [class~="bg-zinc-800"][class~="text-white"],
+.theme-light [class~="bg-zinc-900"][class~="text-white"],
 .theme-light #navigation-rail .bg-zinc-900,
 .theme-light #navigation-rail .bg-zinc-850,
 .theme-light #navigation-rail .bg-zinc-800 {
@@ -188,8 +285,8 @@
 .theme-light .bg-zinc-800\/80,
 .theme-light .bg-zinc-800,
 .theme-light .bg-zinc-850,
-.theme-light [class*="bg-zinc-800"],
-.theme-light [class*="bg-zinc-850"] {
+.theme-light [class~="bg-zinc-800"],
+.theme-light [class~="bg-zinc-850"] {
   background-color: #eff6ff !important; /* Soft blue accent background */
   color: #1e40af !important; /* Deep blue contrast text */
   border-color: #93c5fd !important; /* Sky blue border highlight */
@@ -371,4 +468,324 @@
 
 .theme-light .inner-donut-hole {
   fill: #ffffff !important;
+}
+
+/* ==========================================================================
+   APP SHELL AND DASHBOARD PANELS
+   ========================================================================== */
+
+:root {
+  --app-bg: #0a0c11;
+  color-scheme: dark;
+}
+
+html:has(.theme-light) {
+  color-scheme: light;
+}
+
+.app-shell {
+  background-color: var(--app-bg);
+}
+
+.sidebar-primary {
+  background-color: var(--win-color);
+  color: #04110c;
+}
+
+.sidebar-primary:hover {
+  filter: brightness(1.08);
+}
+
+.sidebar-active {
+  background-color: var(--color-zinc-850);
+  color: var(--color-zinc-100);
+}
+
+.theme-light .sidebar-primary {
+  color: #ffffff;
+}
+
+.theme-light #desktop-sidebar .sidebar-active {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+
+/* Labels were as small as 8px, which is hard to read on any screen */
+.text-\[8px\], .text-\[8\.5px\] { font-size: 10px; }
+.text-\[9px\], .text-\[9\.5px\] { font-size: 10.5px; }
+.text-\[10px\], .text-\[10\.5px\] { font-size: 11px; }
+.text-\[11px\] { font-size: 12px; }
+
+.mobile-nav {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.phone-groups {
+  position: sticky;
+  top: 3.5rem;
+  z-index: 20;
+  display: flex;
+  gap: 0.25rem;
+  margin: -1rem -1rem 1rem;
+  padding: 0.5rem 1rem;
+  background-color: var(--app-bg);
+}
+
+.phone-groups button {
+  flex: 1;
+  min-height: 2.5rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--color-zinc-400);
+  cursor: pointer;
+}
+
+.phone-groups button[aria-pressed="true"] {
+  background-color: var(--color-zinc-800);
+  color: var(--color-zinc-100);
+  font-weight: 600;
+}
+
+.theme-light .phone-groups {
+  background-color: #f8fafc;
+}
+
+.theme-light .phone-groups button {
+  color: #475569;
+}
+
+.theme-light .phone-groups button[aria-pressed="true"] {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+
+@media (max-width: 1023px) {
+  .app-shell {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+
+  /* Leaves the space above the on-screen keyboard to the field being filled in */
+  .app-shell:has(:is(input:not([type="checkbox"]), textarea):focus) .mobile-nav {
+    display: none;
+  }
+}
+
+/* Fingers need larger targets, and phones zoom in on fields under 16px */
+@media (pointer: coarse) {
+  .panel button,
+  .panel select {
+    min-height: 2.25rem;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Phones: panels in one column, in the user's chosen order */
+.dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.dashboard > div {
+  display: contents;
+}
+
+.panel {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--color-zinc-850);
+  border-radius: 0.75rem;
+  background-color: var(--color-zinc-900);
+}
+
+.theme-light .panel {
+  background-color: #ffffff;
+  border-color: #e2e8f0;
+}
+
+/* The panel is the card, so the component inside drops its own */
+.panel > :not(.panel-grip),
+.theme-light .panel > :not(.panel-grip) {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* These two wrap their content in a second card */
+#block-metrics > :not(.panel-grip) > :first-child,
+#block-live-metrics > :not(.panel-grip) > :first-child,
+#block-journal-live-journal > :not(.panel-grip) > div {
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.inner-donut-hole {
+  fill: var(--color-zinc-900);
+}
+
+/* The section switch and system name are controls, not content */
+#block-backtest-selector,
+#block-workspace-header {
+  padding: 0;
+  border-width: 0;
+  background: transparent;
+}
+
+.panel-grip {
+  display: none;
+}
+
+/* Upright tablets: the smaller panels pair up around full-width ones */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .dashboard > div {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .dashboard > .zone-side,
+  .dashboard > .zone-lower {
+    display: block;
+    columns: 2;
+    column-gap: 1rem;
+  }
+
+  :is(.zone-side, .zone-lower) > .panel {
+    break-inside: avoid;
+    margin-bottom: 1rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .dashboard {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+    align-items: start;
+  }
+
+  .dashboard > div {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+  }
+
+  .dashboard > .zone-top,
+  .dashboard > .zone-wide,
+  .dashboard > .zone-lower {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard > .zone-top {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  #block-workspace-header {
+    flex: 1 1 0;
+  }
+
+  #block-backtest-selector {
+    flex: 0 0 440px;
+  }
+
+  .dashboard > .zone-main {
+    grid-column: 1;
+  }
+
+  .dashboard > .zone-side {
+    grid-column: 2;
+  }
+
+  /* When one column is empty, the other takes the whole width */
+  .dashboard:not(:has(> .zone-side)) > .zone-main,
+  .dashboard:not(:has(> .zone-main)) > .zone-side {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard > .zone-lower {
+    display: block;
+    columns: 2;
+    column-gap: 1rem;
+  }
+
+  .zone-lower > .panel {
+    break-inside: avoid;
+    margin-bottom: 1rem;
+  }
+
+  .panel-grip {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    z-index: 20;
+    display: block;
+    padding: 0 0.75rem;
+    transform: translateX(-50%);
+    color: var(--color-zinc-500);
+    cursor: grab;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .panel:hover > .panel-grip {
+    opacity: 1;
+  }
+}
+
+@media (min-width: 1700px) {
+  .dashboard {
+    grid-template-columns: minmax(0, 1fr) 420px;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Leaves room for the value beside the picker icon in table cells */
+td input::-webkit-calendar-picker-indicator {
+  margin-left: 0;
+  padding: 0;
+}
+
+/* Day mode: purple controls and chart grids were drawn for a dark background */
+.theme-light [class*=" bg-purple-9"] {
+  background-color: #f5f3ff !important;
+  border-color: #ddd6fe !important;
+}
+
+.theme-light [class*="text-purple-"]:not([class~="bg-purple-600"]) {
+  color: #6d28d9 !important;
+}
+
+.theme-light .recharts-cartesian-grid line {
+  stroke: #e2e8f0;
+}
+
+.theme-light #reusable-streak-bar {
+  background-color: #f1f5f9 !important;
 }

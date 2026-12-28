@@ -51,7 +51,8 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
   const [isNavigateDateMinimized, setIsNavigateDateMinimized] = useState<boolean>(() => {
     try {
       const stored = localStorage.getItem('isNavigateDateMinimized');
-      return stored !== null ? stored === 'true' : true;
+      // A PC has room for the date picker beside the editor; a phone does not
+      return stored !== null ? stored === 'true' : !window.matchMedia?.('(min-width: 1024px)').matches;
     } catch {
       return true;
     }

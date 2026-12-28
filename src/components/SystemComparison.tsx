@@ -369,7 +369,7 @@ export const SystemComparisonSelector: React.FC<SystemComparisonSelectorProps> =
             Toggle checkboxes on up to 4 trading systems to cross-examine their risk profiles, compounding models, R accumulation, and probability profiles.
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 @xl:grid-cols-2 @2xl:grid-cols-4 gap-3">
             {systems.map((system) => {
               const isSelected = selectedSystemIds.includes(system.id);
               const sysIdx = selectedSystemIds.indexOf(system.id);
@@ -698,18 +698,18 @@ export const CumulativeEquityOverlay: React.FC<CumulativeEquityOverlayProps> = (
                     dataKey="name" 
                     stroke="#71717a" 
                     fontSize={11} 
-                    fontFamily="JetBrains Mono, monospace" 
+                    fontFamily="inherit" 
                     tickLine={false}
                   />
                   <YAxis 
                     stroke="#71717a" 
                     fontSize={11} 
-                    fontFamily="JetBrains Mono, monospace" 
+                    fontFamily="inherit" 
                     tickLine={false}
-                    label={{ value: 'R Accumulation', angle: -90, position: 'insideLeft', offset: -2, style: { fill: '#71717a', fontSize: 10, fontFamily: 'JetBrains Mono, monospace' } }}
+                    label={{ value: 'R Accumulation', angle: -90, position: 'insideLeft', offset: -2, style: { fill: '#71717a', fontSize: 10, fontFamily: 'inherit' } }}
                   />
                   <Tooltip 
-                    contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '12px', fontSize: '11px', fontFamily: 'JetBrains Mono, monospace', color: '#f4f4f5' }}
+                    contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '12px', fontSize: '11px', fontFamily: 'inherit', color: '#f4f4f5' }}
                     itemStyle={{ color: '#f4f4f5' }}
                   />
                   
@@ -801,9 +801,9 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
 
   const gridCols = useMemo(() => {
     const len = selectedSystems.length;
-    if (len === 2) return 'grid-cols-1 md:grid-cols-2';
-    if (len === 3) return 'grid-cols-1 md:grid-cols-3';
-    return 'grid-cols-1 md:grid-cols-2 lg:grid-cols-4';
+    if (len === 2) return 'grid-cols-1 @2xl:grid-cols-2';
+    if (len === 3) return 'grid-cols-1 @2xl:grid-cols-3';
+    return 'grid-cols-1 @2xl:grid-cols-2 @4xl:grid-cols-4';
   }, [selectedSystems]);
 
   if (selectedSystems.length < 2) {
@@ -813,7 +813,7 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
   return (
     <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-5 shadow-sm text-left">
       {/* Collapsible Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-805 text-left">
+      <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 pb-3 border-b border-zinc-805 text-left">
         <div 
           className="flex items-center gap-1.5 text-zinc-200 cursor-pointer select-none group/title"
           onClick={() => setIsCollapsed(!isCollapsed)}
@@ -845,7 +845,7 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
       {!isCollapsed ? (
         <>
           {/* Inputs panel */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 text-left bg-zinc-950/30 p-3 rounded-xl border border-zinc-850/40">
+          <div className="grid grid-cols-2 @2xl:grid-cols-3 @4xl:grid-cols-6 gap-3 text-left bg-zinc-950/30 p-3 rounded-xl border border-zinc-850/40">
             {/* Input: Starting capital */}
             <div className="space-y-1">
               <label className="text-[9px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Starting Capital</label>
@@ -1200,20 +1200,20 @@ export const MonteCarloPathsChart: React.FC<MonteCarloPathsChartProps> = ({
                   dataKey="name" 
                   stroke="#71717a" 
                   fontSize={10} 
-                  fontFamily="JetBrains Mono, monospace" 
+                  fontFamily="inherit" 
                   tickLine={false}
                 />
                 <YAxis 
                   stroke="#71717a" 
                   fontSize={10} 
-                  fontFamily="JetBrains Mono, monospace" 
+                  fontFamily="inherit" 
                   tickLine={false}
                   tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`}
                   domain={['auto', 'auto']}
                 />
                 <Tooltip 
                   formatter={(value: any) => [`$${Number(value).toLocaleString()}`, 'Simulation Balance']}
-                  contentStyle={{ backgroundColor: '#09090b', borderColor: '#27272a', borderRadius: '12px', fontSize: '11px', fontFamily: 'JetBrains Mono, monospace', color: '#f4f4f5' }}
+                  contentStyle={{ backgroundColor: '#09090b', borderColor: '#27272a', borderRadius: '12px', fontSize: '11px', fontFamily: 'inherit', color: '#f4f4f5' }}
                 />
 
                 {selectedSystems.map((sys, idx) => {

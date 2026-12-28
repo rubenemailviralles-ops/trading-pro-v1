@@ -6,7 +6,13 @@ import './index.css';
 
 const root = createRoot(document.getElementById('root')!);
 
-loadAppData().then(
+// Having the font before the first draw avoids laying out the whole dashboard twice
+const fontReady = Promise.race([
+  document.fonts?.load('16px "Inter Variable"').catch(() => undefined),
+  new Promise(resolve => setTimeout(resolve, 300)),
+]);
+
+Promise.all([loadAppData(), fontReady]).then(
   () => root.render(
     <StrictMode>
       <App />

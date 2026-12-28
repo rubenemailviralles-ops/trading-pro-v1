@@ -67,7 +67,7 @@ export const StreakProgress: React.FC<StreakProgressProps> = ({ trades, maxCount
 
       {!isCollapsed && (
         <>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-1">
+          <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-2 mb-1">
             <div>
               <p className="text-[11px] text-zinc-500 font-sans">
                 Green = Win | Red = Loss | Grey = Breakeven | Empty = Unlogged Slots

@@ -183,8 +183,8 @@ export const PieChartContent: React.FC<PieChartProps> = ({ trades, title = "Trad
       </div>
 
       {!isCollapsed && (
-        <div className="flex flex-col md:flex-row items-center gap-6 w-full">
-          <div className="relative w-44 h-44 flex-shrink-0 mx-auto md:mx-0">
+        <div className="flex flex-col @2xl:flex-row items-center gap-6 w-full">
+          <div className="relative w-44 h-44 flex-shrink-0 mx-auto @2xl:mx-0">
             <svg viewBox="0 0 180 180" className="w-full h-full transform -rotate-12 transition-transform duration-500 hover:rotate-3">
               <circle cx={cx} cy={cy} r={radius + 4} fill="none" stroke="#27272a" strokeWidth="2" />
               {slices.map((slice, i) => (
@@ -224,7 +224,7 @@ export const PieChartContent: React.FC<PieChartProps> = ({ trades, title = "Trad
 
             {/* Dynamic Average R Period Selector */}
             <div id="average-r-box" className="p-3 bg-zinc-950/45 border border-zinc-800 rounded-lg flex flex-col gap-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-850 pb-2">
+              <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-2 border-b border-zinc-850 pb-2">
                 <div>
                   <span className="text-xs font-semibold text-zinc-300 font-sans flex items-center gap-1.5">
                     Average R-Multiple over Time
@@ -235,7 +235,7 @@ export const PieChartContent: React.FC<PieChartProps> = ({ trades, title = "Trad
                 </div>
                 
                 {/* Range Unit Selector Toggle */}
-                <div className="flex items-center bg-zinc-900 border border-zinc-800/80 p-0.5 rounded-md self-start sm:self-auto">
+                <div className="flex items-center bg-zinc-900 border border-zinc-800/80 p-0.5 rounded-md self-start @xl:self-auto">
                   <button
                     type="button"
                     onClick={() => {

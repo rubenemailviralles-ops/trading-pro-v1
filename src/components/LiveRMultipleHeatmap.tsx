@@ -1,3 +1,4 @@
+import { ModalPortal } from './ModalPortal';
 import React, { useState, useMemo, useEffect } from 'react';
 import { LiveTrade, LiveTradeStatus } from '../types';
 import { 
@@ -445,7 +446,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
   return (
     <div id="live-rmultiple-heatmap-container" className="bg-zinc-900/55 border border-zinc-800/80 p-5 rounded-2xl space-y-5 shadow-sm text-left">
       {/* Header section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800/60 pb-4">
+      <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 border-b border-zinc-800/60 pb-4">
         <div className="space-y-1">
           <span className="block text-[10px] uppercase font-black text-purple-450 tracking-widest font-mono select-none leading-none pl-6">
             Distribution clustering
@@ -555,7 +556,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
           24-Hour Timeline Distribution (System Local Time)
         </span>
         
-        <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-12 gap-2">
+        <div className="grid grid-cols-4 @xl:grid-cols-6 @2xl:grid-cols-8 @4xl:grid-cols-12 gap-2">
           {hourlyData.hours.map((stat) => {
             const isSelected = selectedHour === stat.hour;
             const tradeCount = stat.tradesList.length;
@@ -688,7 +689,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                 No live trades recorded for {hourStr}. Add active/resolved trades with timestamp parameters to generate cluster mapping.
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[180px] overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 @2xl:grid-cols-2 @4xl:grid-cols-3 gap-3 max-h-[180px] overflow-y-auto pr-1">
                 {stat.tradesList.map((t) => {
                   const rVal = t.rMultiple !== undefined ? t.rMultiple : 0;
                   return (
@@ -745,7 +746,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
           </div>
 
           {!isEdgesMinimized && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in duration-200">
+            <div className="grid grid-cols-1 @2xl:grid-cols-2 gap-4 animate-in fade-in duration-200">
               {/* Best continuous 3hr window block */}
               {dualInsights.best && (
                 <div className="bg-zinc-900/40 border border-zinc-850/60 rounded-xl p-4 text-left space-y-3 flex flex-col justify-between hover:border-emerald-900/30 transition-all">
@@ -844,7 +845,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
 
       {/* Recharts Modal popup for continuous sliding curves */}
       {modalWindow && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 text-left font-mono">
+        <ModalPortal><div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 text-left font-mono">
           <div className="bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-xl overflow-hidden shadow-2xl animate-in scale-in duration-150">
             {/* Modal Header */}
             <div className={`p-4 flex items-center justify-between border-b ${
@@ -963,7 +964,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
               </div>
             </div>
           </div>
-        </div>
+        </div></ModalPortal>
       )}
     </div>
   );
