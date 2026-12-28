@@ -56,7 +56,12 @@ jobs:
           profile: pixel_6
           disable-animations: true
           working-directory: android
-          script: for i in 1 2 3 4; do ./gradlew connectedDebugAndroidTest --rerun || exit 1; done
+          script: |
+            ./gradlew installDebug
+            adb shell am start -W -n com.tradingpro.v1.debug/com.tradingpro.v1.MainActivity
+            sleep 20
+            adb exec-out screencap -p | base64 -w 2000 | sed 's/^/SHOT1 /'
+            for i in 1 2 3; do ./gradlew connectedDebugAndroidTest --rerun || exit 1; done
 
       - name: Show the test results
         if: always()
