@@ -150,7 +150,7 @@ export async function flush(): Promise<boolean> {
     draining ??= drain().finally(() => { draining = null; });
     await draining;
   }
-  return !DATA_KEYS.some(key => failed.has(key) || unsaved.has(key));
+  return failed.size === 0;
 }
 
 // One write at a time, always of the newest value, so quick edits (such as
