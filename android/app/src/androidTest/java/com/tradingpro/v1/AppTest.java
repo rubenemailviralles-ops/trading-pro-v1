@@ -34,9 +34,12 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.io.BufferedInputStream;
+import java.io.DataInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Scanner;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -68,17 +71,32 @@ public class AppTest {
         app.close();
     }
 
+    /** Backups carry screenshots, so they can be far larger than one message to the app. */
     @Test
-    public void savedDataSurvivesClosingTheApp() throws Exception {
-        js("localStorage.setItem('android_test', 'kept')");
-        app.close();
-        app = ActivityScenario.launch(MainActivity.class);
-        waitForPage();
-        assertEquals("\"kept\"", js("localStorage.getItem('android_test')"));
+    public void largeFilesAreSavedWhole() throws Exception {
+        js("(() => { const part = '0123456789abcdef'.repeat(65536);"
+                + "const link = document.createElement('a');"
+                + "link.href = URL.createObjectURL(new Blob([...Array(40).fill(part), 'end']));"
+                + "link.download = 'large.txt'; link.click(); URL.revokeObjectURL(link.href); })()");
+        try (DataInputStream data = new DataInputStream(new BufferedInputStream(
+                resolver.openInputStream(waitForDownload("large%")), 1 << 20))) {
+            byte[] buffer = new byte[16];
+            byte[] expected = "0123456789abcdef".getBytes(StandardCharsets.UTF_8);
+            for (int i = 0; i < 40 * 65536; i++) {
+                data.readFully(buffer);
+                if (!Arrays.equals(expected, buffer)) {
+                    fail("Wrong content in block " + i);
+                }
+            }
+            assertEquals('e', data.read());
+            assertEquals('n', data.read());
+            assertEquals('d', data.read());
+            assertEquals(-1, data.read());
+        }
     }
 
     @Test
-    public void backupIsSavedToDownloadsAndCanBeRestored() throws Exception {
+    public void backupIsSavedAndRestoredDataSurvivesClosingTheApp() throws Exception {
         openSettings();
         tap("Backup JSON");
         Uri backupFile = waitForDownload("trading_vault_backup_%.json");
@@ -104,25 +122,34 @@ public class AppTest {
         picker.addDataType("*/*");
         Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(picker,
                 new Instrumentation.ActivityResult(Activity.RESULT_OK, new Intent().setData(edited)), true);
+        js("window.beforeRestore = true");
         tap("Restore JSON");
 
+        // The app confirms the restore with a dialog and then reloads the page.
         long deadline = SystemClock.uptimeMillis() + TIMEOUT_MS;
-        while (!js("localStorage.getItem('live_trades_data')").contains("restored-by-test")) {
+        while (!"true".equals(js("window.beforeRestore === undefined"))) {
             if (SystemClock.uptimeMillis() > deadline) {
-                fail("The restored trade never appeared. File picker opened: " + monitor.getHits());
+                fail("The page never reloaded after the restore. File picker opened: " + monitor.getHits());
             }
             acceptDialog();
             SystemClock.sleep(500);
         }
         assertEquals(1, monitor.getHits());
         instrumentation.removeMonitor(monitor);
-
-        // The page reloads after a restore. The trade has to be there afterwards too.
-        acceptDialog();
-        SystemClock.sleep(3000);
-        acceptDialog();
         waitForPage();
-        assertTrue(js("localStorage.getItem('live_trades_data')").contains("restored-by-test"));
+
+        // Closing the app must not lose the restored data. A second backup shows what the
+        // app holds, wherever the web app chooses to store it.
+        app.close();
+        app = ActivityScenario.launch(MainActivity.class);
+        waitForPage();
+        resolver.delete(DOWNLOADS, null, null);
+        openSettings();
+        tap("Backup JSON");
+        JSONArray liveTrades = new JSONObject(read(waitForDownload("trading_vault_backup_%.json")))
+                .getJSONArray("liveTrades");
+        assertEquals(1, liveTrades.length());
+        assertEquals("restored-by-test", liveTrades.getJSONObject(0).getString("id"));
     }
 
     private void openSettings() throws Exception {

@@ -2,7 +2,6 @@ package com.tradingpro.v1;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
-import android.content.Context;
 import android.net.Uri;
 import android.os.Environment;
 import android.provider.MediaStore;
@@ -15,64 +14,103 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/** Writes a file that downloads.js handed over into the phone's Downloads folder. */
+/**
+ * Writes the files that downloads.js sends into the phone's Downloads folder.
+ * Files arrive one at a time, in pieces. Use from a single thread.
+ */
 final class DownloadSaver {
 
-    static final class Result {
-        final String name;
-        final boolean saved;
+    enum Outcome { CONTINUE, SAVED, FAILED }
 
-        Result(String name, boolean saved) {
-            this.name = name;
-            this.saved = saved;
+    private final ContentResolver resolver;
+    private String name = "download";
+    private Uri file;
+    private OutputStream out;
+
+    DownloadSaver(ContentResolver resolver) {
+        this.resolver = resolver;
+    }
+
+    /** The name of the file handled last. */
+    String name() {
+        return name;
+    }
+
+    Outcome handle(String message) {
+        try {
+            JSONObject json = new JSONObject(message);
+            switch (json.getString("step")) {
+                case "start":
+                    discard();
+                    start(json.getString("name"), json.getString("type"));
+                    return Outcome.CONTINUE;
+                case "data":
+                    if (out == null) {
+                        throw new IOException("No file is open");
+                    }
+                    out.write(Base64.decode(json.getString("data"), Base64.DEFAULT));
+                    return Outcome.CONTINUE;
+                case "finish":
+                    finish();
+                    return Outcome.SAVED;
+                default:
+                    throw new IOException("The page could not read the file");
+            }
+        } catch (IOException | JSONException | RuntimeException e) {
+            Log.e("TradingPro", "Saving " + name + " failed", e);
+            discard();
+            return Outcome.FAILED;
         }
     }
 
-    private DownloadSaver() {}
-
-    static Result save(Context context, String message) {
-        String name = "download";
-        ContentResolver resolver = context.getContentResolver();
-        Uri file = null;
-        try {
-            JSONObject json = new JSONObject(message);
-            name = json.getString("name").replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
-            if (json.optBoolean("failed")) {
-                return new Result(name, false);
-            }
-            byte[] bytes = Base64.decode(json.getString("data"), Base64.DEFAULT);
-
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.Downloads.DISPLAY_NAME, name);
-            String type = json.optString("type");
-            values.put(MediaStore.Downloads.MIME_TYPE, type.isEmpty() ? "application/octet-stream" : type);
-            values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-            // Hidden from other apps until it is complete.
-            values.put(MediaStore.Downloads.IS_PENDING, 1);
-            file = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (file == null) {
-                throw new IOException("MediaStore refused the file");
-            }
-            try (OutputStream out = resolver.openOutputStream(file)) {
-                if (out == null) {
-                    throw new IOException("MediaStore gave no output stream");
-                }
-                out.write(bytes);
-            }
-            values.clear();
-            values.put(MediaStore.Downloads.IS_PENDING, 0);
-            resolver.update(file, values, null, null);
-            return new Result(name, true);
-        } catch (IOException | JSONException | RuntimeException e) {
-            Log.e("TradingPro", "Saving " + name + " failed", e);
-            if (file != null) {
-                try {
-                    resolver.delete(file, null, null);
-                } catch (RuntimeException ignored) {
-                    // The system clears unfinished files by itself after a week.
-                }
-            }
-            return new Result(name, false);
+    private void start(String requestedName, String type) throws IOException {
+        name = requestedName.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+        values.put(MediaStore.Downloads.MIME_TYPE, type.isEmpty() ? "application/octet-stream" : type);
+        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+        // Hidden from other apps until it is complete.
+        values.put(MediaStore.Downloads.IS_PENDING, 1);
+        file = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (file == null) {
+            throw new IOException("MediaStore refused the file");
         }
+        out = resolver.openOutputStream(file);
+        if (out == null) {
+            throw new IOException("MediaStore gave no output stream");
+        }
+    }
+
+    private void finish() throws IOException {
+        if (out == null) {
+            throw new IOException("No file is open");
+        }
+        out.close();
+        out = null;
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.IS_PENDING, 0);
+        resolver.update(file, values, null, null);
+        file = null;
+    }
+
+    /** Removes a file that was started but not finished. */
+    void discard() {
+        try {
+            if (out != null) {
+                out.close();
+            }
+        } catch (IOException e) {
+            Log.w("TradingPro", "Closing an unfinished file failed", e);
+        }
+        out = null;
+        if (file != null) {
+            try {
+                resolver.delete(file, null, null);
+            } catch (RuntimeException e) {
+                // Android clears unfinished files by itself after a week.
+                Log.w("TradingPro", "Removing an unfinished file failed", e);
+            }
+        }
+        file = null;
     }
 }

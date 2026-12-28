@@ -24,6 +24,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -48,12 +49,14 @@ public class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
 
     private final ExecutorService fileWriter = Executors.newSingleThreadExecutor();
+    private DownloadSaver downloads;
     private WebView webView;
     private ValueCallback<Uri[]> pendingPick;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        downloads = new DownloadSaver(getContentResolver());
 
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
                 || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -84,7 +87,7 @@ public class MainActivity extends Activity {
 
         Set<String> origins = Set.of(ORIGIN);
         WebViewCompat.addWebMessageListener(webView, "AndroidDownloads", origins,
-                (view, message, sourceOrigin, isMainFrame, replyProxy) -> saveDownload(message.getData()));
+                (view, message, sourceOrigin, isMainFrame, replyProxy) -> saveDownload(message.getData(), replyProxy));
         WebViewCompat.addDocumentStartJavaScript(webView, readScript(), origins);
 
         webView.loadUrl(ORIGIN + BASE_PATH + "index.html");
@@ -92,7 +95,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        // Lets a save that is already running finish.
+        // The page that was sending the file is gone, so the rest will never come.
+        fileWriter.execute(downloads::discard);
         fileWriter.shutdown();
         if (webView != null) {
             webView.destroy();
@@ -124,17 +128,21 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void saveDownload(String message) {
+    private void saveDownload(String message, JavaScriptReplyProxy reply) {
         fileWriter.execute(() -> {
-            DownloadSaver.Result result = DownloadSaver.save(getApplicationContext(), message);
+            DownloadSaver.Outcome outcome = downloads.handle(message);
+            String name = downloads.name();
             runOnUiThread(() -> {
-                if (result.saved) {
-                    Toast.makeText(getApplicationContext(),
-                            getString(R.string.saved_to_downloads, result.name), Toast.LENGTH_LONG).show();
-                } else if (!isFinishing() && !isDestroyed()) {
+                if (isDestroyed()) {
+                    return;
+                }
+                reply.postMessage(outcome == DownloadSaver.Outcome.FAILED ? "failed" : "ok");
+                if (outcome == DownloadSaver.Outcome.SAVED) {
+                    Toast.makeText(this, getString(R.string.saved_to_downloads, name), Toast.LENGTH_LONG).show();
+                } else if (outcome == DownloadSaver.Outcome.FAILED && !isFinishing()) {
                     // A failed backup must not go unnoticed, so this one has to be dismissed.
                     new AlertDialog.Builder(this)
-                            .setMessage(getString(R.string.save_failed, result.name))
+                            .setMessage(getString(R.string.save_failed, name))
                             .setPositiveButton(android.R.string.ok, null)
                             .show();
                 }
