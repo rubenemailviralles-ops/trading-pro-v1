@@ -1,0 +1,220 @@
+package com.tradingpro.v1;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.provider.MediaStore;
+import android.view.ViewGroup;
+import android.webkit.WebView;
+
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.UiDevice;
+import androidx.test.uiautomator.UiObject2;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Scanner;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+/** Drives the real web app inside the real Android app, with real taps. */
+@RunWith(AndroidJUnit4.class)
+public class AppTest {
+
+    private static final long TIMEOUT_MS = 60_000;
+    private static final Uri DOWNLOADS = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+
+    private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+    private final Context context = instrumentation.getTargetContext();
+    private final ContentResolver resolver = context.getContentResolver();
+    private final UiDevice device = UiDevice.getInstance(instrumentation);
+    private ActivityScenario<MainActivity> app;
+
+    @Before
+    public void open() throws Exception {
+        resolver.delete(DOWNLOADS, null, null);
+        app = ActivityScenario.launch(MainActivity.class);
+        waitForPage();
+    }
+
+    @After
+    public void close() {
+        resolver.delete(DOWNLOADS, null, null);
+        app.close();
+    }
+
+    @Test
+    public void savedDataSurvivesClosingTheApp() throws Exception {
+        js("localStorage.setItem('android_test', 'kept')");
+        app.close();
+        app = ActivityScenario.launch(MainActivity.class);
+        waitForPage();
+        assertEquals("\"kept\"", js("localStorage.getItem('android_test')"));
+    }
+
+    @Test
+    public void backupIsSavedToDownloadsAndCanBeRestored() throws Exception {
+        openSettings();
+        tap("Backup JSON");
+        Uri backupFile = waitForDownload("trading_vault_backup_%.json");
+        JSONObject backup = new JSONObject(read(backupFile));
+        assertTrue(backup.getJSONArray("systems").length() > 0);
+
+        // Restore an edited copy, so that finding the edit proves the restore ran.
+        backup.put("liveTrades", new JSONArray().put(new JSONObject()
+                .put("id", "restored-by-test")
+                .put("systemId", backup.getJSONArray("systems").getJSONObject(0).getString("id"))
+                .put("tradeNumber", 1)
+                .put("pair", "EUR/USD")
+                .put("direction", "long")
+                .put("entryPrice", 1.1)
+                .put("stopLoss", 1.09)
+                .put("status", "active")
+                .put("notes", "")
+                .put("date", "2026-01-02")));
+        Uri edited = write("edited_backup.json", backup.toString());
+
+        IntentFilter picker = new IntentFilter(Intent.ACTION_GET_CONTENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.addDataType("*/*");
+        Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(picker,
+                new Instrumentation.ActivityResult(Activity.RESULT_OK, new Intent().setData(edited)), true);
+        tap("Restore JSON");
+
+        long deadline = SystemClock.uptimeMillis() + TIMEOUT_MS;
+        while (!js("localStorage.getItem('live_trades_data')").contains("restored-by-test")) {
+            if (SystemClock.uptimeMillis() > deadline) {
+                fail("The restored trade never appeared. File picker opened: " + monitor.getHits());
+            }
+            acceptDialog();
+            SystemClock.sleep(500);
+        }
+        assertEquals(1, monitor.getHits());
+        instrumentation.removeMonitor(monitor);
+
+        // The page reloads after a restore. The trade has to be there afterwards too.
+        acceptDialog();
+        SystemClock.sleep(3000);
+        acceptDialog();
+        waitForPage();
+        assertTrue(js("localStorage.getItem('live_trades_data')").contains("restored-by-test"));
+    }
+
+    private void openSettings() throws Exception {
+        waitFor("!!document.getElementById('settings-trigger')");
+        tapElement("document.getElementById('settings-trigger')");
+        waitFor("document.body.innerText.toLowerCase().includes('restore json')");
+    }
+
+    private void tap(String text) throws Exception {
+        tapElement("[...document.querySelectorAll('span')].find(e => e.textContent.trim() === '" + text + "')");
+    }
+
+    /** Sends a real touch, because file pickers only open after one. */
+    private void tapElement(String element) throws Exception {
+        js(element + ".scrollIntoView({block: 'center', behavior: 'instant'})");
+        SystemClock.sleep(1000);
+        JSONObject point = new JSONObject(js("(() => { const r = " + element + ".getBoundingClientRect();"
+                + "return {x: (r.left + r.width / 2) * devicePixelRatio, y: (r.top + r.height / 2) * devicePixelRatio}; })()"));
+        int[] corner = new int[2];
+        app.onActivity(activity -> webView(activity).getLocationOnScreen(corner));
+        assertTrue(device.click(corner[0] + (int) point.getDouble("x"), corner[1] + (int) point.getDouble("y")));
+    }
+
+    private void acceptDialog() {
+        UiObject2 ok = device.findObject(By.res("android:id/button1"));
+        if (ok != null) {
+            ok.click();
+        }
+    }
+
+    private void waitForPage() throws Exception {
+        waitFor("document.readyState === 'complete' && document.getElementById('root')?.childElementCount > 0");
+    }
+
+    private void waitFor(String condition) throws Exception {
+        long deadline = SystemClock.uptimeMillis() + TIMEOUT_MS;
+        while (!"true".equals(js(condition))) {
+            if (SystemClock.uptimeMillis() > deadline) {
+                fail("Timed out waiting for: " + condition);
+            }
+            SystemClock.sleep(250);
+        }
+    }
+
+    /** Returns the JSON result, or "" while the page is blocked, for example by a dialog. */
+    private String js(String script) throws Exception {
+        AtomicReference<String> result = new AtomicReference<>("");
+        CountDownLatch done = new CountDownLatch(1);
+        app.onActivity(activity -> webView(activity).evaluateJavascript(script, value -> {
+            result.set(value);
+            done.countDown();
+        }));
+        done.await(5, TimeUnit.SECONDS);
+        return result.get();
+    }
+
+    private static WebView webView(Activity activity) {
+        ViewGroup content = activity.findViewById(android.R.id.content);
+        return (WebView) ((ViewGroup) content.getChildAt(0)).getChildAt(0);
+    }
+
+    private Uri waitForDownload(String namePattern) {
+        long deadline = SystemClock.uptimeMillis() + TIMEOUT_MS;
+        while (SystemClock.uptimeMillis() < deadline) {
+            try (Cursor cursor = resolver.query(DOWNLOADS, new String[]{MediaStore.Downloads._ID},
+                    MediaStore.Downloads.DISPLAY_NAME + " LIKE ? AND " + MediaStore.Downloads.IS_PENDING + " = 0",
+                    new String[]{namePattern}, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    return ContentUris.withAppendedId(DOWNLOADS, cursor.getLong(0));
+                }
+            }
+            SystemClock.sleep(250);
+        }
+        throw new AssertionError("Nothing matching " + namePattern + " reached Downloads");
+    }
+
+    private String read(Uri file) throws Exception {
+        try (InputStream in = resolver.openInputStream(file);
+             Scanner scanner = new Scanner(in, StandardCharsets.UTF_8.name()).useDelimiter("\\A")) {
+            return scanner.next();
+        }
+    }
+
+    private Uri write(String name, String text) throws Exception {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+        values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+        Uri file = resolver.insert(DOWNLOADS, values);
+        assertNotNull(file);
+        try (OutputStream out = resolver.openOutputStream(file)) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        }
+        return file;
+    }
+}

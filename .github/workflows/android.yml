@@ -1,0 +1,129 @@
+# Builds the Android app. Pull requests test it on an emulator. A push to main
+# also signs it and publishes it as a GitHub release, which is where the
+# download link points:
+# https://github.com/rubenemailviralles-ops/trading-pro-v1/releases/latest/download/trading-pro.apk
+name: Android app
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build the web app
+        run: npm ci && npm run build
+
+      - name: Build and check the Android app
+        working-directory: android
+        run: ./gradlew --no-daemon lintDebug assembleDebug assembleDebugAndroidTest
+
+      - name: Allow the emulator to use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Test on an emulator
+        uses: ReactiveCircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          working-directory: android
+          script: ./gradlew --no-daemon connectedDebugAndroidTest
+
+      - name: Keep the test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-report
+          path: android/app/build/reports/androidTests
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build the web app
+        run: npm ci && npm run build
+
+      # The secret holds "<password>:<base64 of the PKCS12 key file>".
+      - name: Build the signed APK
+        working-directory: android
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+          APP_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::The ANDROID_SIGNING_KEY secret is missing, so the app can't be signed. Add it under Settings > Secrets and variables > Actions, then run this again."
+            exit 1
+          fi
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/signing.p12"
+          export ANDROID_KEYSTORE_PASSWORD="${SIGNING_KEY%%:*}"
+          echo "::add-mask::$ANDROID_KEYSTORE_PASSWORD"
+          trap 'rm -f "$ANDROID_KEYSTORE_FILE"' EXIT
+          printf '%s' "${SIGNING_KEY#*:}" | base64 -d > "$ANDROID_KEYSTORE_FILE"
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/trading-pro.apk"
+
+      # Phones refuse an update signed with a different key, and the only way round
+      # that is uninstalling, which erases the saved trades.
+      - name: Check the APK is signed with the usual key
+        run: |
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          actual="$("$apksigner" verify --print-certs "$RUNNER_TEMP/trading-pro.apk" | grep -m1 -oE 'SHA-256 digest: [0-9a-f]+' | cut -d' ' -f3)"
+          expected="$(cat android/signing-certificate.sha256)"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::The APK is signed with key $actual, but installed copies expect $expected."
+            exit 1
+          fi
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: 1.0.${{ github.run_number }}
+        run: |
+          gh release create "android-v$VERSION" "$RUNNER_TEMP/trading-pro.apk" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Trading Pro for Android $VERSION" \
+            --notes "Download trading-pro.apk on an Android 10 or newer phone and open it to install or update. Updating keeps your data. Uninstalling erases it, so save a backup first."
