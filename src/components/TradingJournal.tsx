@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { LiveTrade, TradingSystem, JournalEntry } from '../types';
+import { flush, readData, saveData } from '../storage';
 import { 
   Calendar as CalendarIcon, 
   ChevronLeft, 
@@ -101,27 +102,17 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayDateStr());
 
   // Store of all journals (keyed by date string YYYY-MM-DD)
-  const [journals, setJournals] = useState<Record<string, JournalEntry>>({});
+  const [journals, setJournals] = useState<Record<string, JournalEntry>>(
+    () => readData<Record<string, JournalEntry>>('trading_journals_data') ?? {}
+  );
   
   // Action state feedback
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved'>('idle');
 
-  // Load Journals on Mount
-  useEffect(() => {
-    const stored = localStorage.getItem('trading_journals_data');
-    if (stored) {
-      try {
-        setJournals(JSON.parse(stored));
-      } catch (e) {
-        console.error("Failed to parse journals data", e);
-      }
-    }
-  }, []);
-
   // Sync Journals storage helper
   const saveJournalsToStorage = (updated: Record<string, JournalEntry>) => {
     setJournals(updated);
-    localStorage.setItem('trading_journals_data', JSON.stringify(updated));
+    saveData('trading_journals_data', updated);
   };
 
   // Check if a date is today
@@ -351,7 +342,8 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
   }, [journals, liveTrades, currentYear, currentMonth]);
 
   // Quick save button feedback
-  const handleManualSave = () => {
+  const handleManualSave = async () => {
+    if (!(await flush())) return; // The save banner explains the failure
     setSaveStatus('saved');
     setTimeout(() => setSaveStatus('idle'), 3000);
   };

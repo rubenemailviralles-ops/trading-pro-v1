@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { TradingSystem, LiveTrade, BacktestTrade, BlockLayoutItem } from './types';
+import { TradingSystem, LiveTrade, BacktestTrade, BlockLayoutItem, JournalEntry } from './types';
 import { INITIAL_SYSTEMS, generateMockTrades } from './data';
 import { useQuickTags } from './hooks/useQuickTags';
 import { 
@@ -72,6 +72,8 @@ import {
   GripVertical
 } from 'lucide-react';
 import { LANGUAGES, getTranslation } from './translations';
+import { flush, readData, saveData, saveSetting } from './storage';
+import { SaveStatusBanner } from './components/SaveStatusBanner';
 
 const DEFAULT_BLOCKS: BlockLayoutItem[] = [
   // Backtesting blocks
@@ -118,7 +120,7 @@ export default function App() {
   // App state
   const [systems, setSystems] = useState<TradingSystem[]>([]);
   const [selectedSystemId, setSelectedSystemId] = useState<string>('');
-  const [liveTrades, setLiveTrades] = useState<LiveTrade[]>([]);
+  const [liveTrades, setLiveTrades] = useState<LiveTrade[]>(() => readData<LiveTrade[]>('live_trades_data') ?? []);
   
   // Modals / Editors state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -243,11 +245,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    try {
-      localStorage.setItem('app_block_layouts', JSON.stringify(blockConfigs));
-    } catch (e) {
-      console.error(e);
-    }
+    saveSetting('app_block_layouts', JSON.stringify(blockConfigs));
   }, [blockConfigs]);
 
   const updateBlockConfig = (id: string, updates: Partial<BlockLayoutItem>) => {
@@ -399,14 +397,13 @@ export default function App() {
     const interval = setInterval(updateTime, 60000);
 
     // Systems hydrate
-    const storedSystems = localStorage.getItem('trading_systems_data');
+    const storedSystems = readData<TradingSystem[]>('trading_systems_data');
     let systemsLoaded = false;
     if (storedSystems) {
       try {
-        const parsed = JSON.parse(storedSystems) as TradingSystem[];
-        const totalBacktests = parsed.reduce((acc, s) => acc + (s.backtests?.length || 0), 0);
-        if (parsed.length > 0 && totalBacktests > 0) {
-          const sanitized = parsed.map(s => {
+        const totalBacktests = storedSystems.reduce((acc, s) => acc + (s.backtests?.length || 0), 0);
+        if (storedSystems.length > 0 && totalBacktests > 0) {
+          const sanitized = storedSystems.map(s => {
             if (s.name === 'London Alpha Breakout Pro' || s.name === 'H4 Trend Breakout System') {
               return {
                 ...s,
@@ -433,7 +430,6 @@ export default function App() {
           setSystems(sanitized);
           setSelectedSystemId(sanitized[0].id);
           setSystemNotes(sanitized[0].notes);
-          localStorage.setItem('trading_systems_data', JSON.stringify(sanitized));
           systemsLoaded = true;
         }
       } catch (e) {
@@ -445,31 +441,20 @@ export default function App() {
       setSystems(INITIAL_SYSTEMS);
       setSelectedSystemId(INITIAL_SYSTEMS[0].id);
       setSystemNotes(INITIAL_SYSTEMS[0].notes);
-      localStorage.setItem('trading_systems_data', JSON.stringify(INITIAL_SYSTEMS));
-    }
-
-    // Live trades hydrate
-    const storedLive = localStorage.getItem('live_trades_data');
-    if (storedLive) {
-      try {
-        setLiveTrades(JSON.parse(storedLive));
-      } catch (e) {
-        console.error(e);
-      }
     }
 
     return () => clearInterval(interval);
   }, []);
 
-  // Sync state changes to browser LocalStorage automatically
+  // Save state changes automatically
   useEffect(() => {
     if (systems.length > 0) {
-      localStorage.setItem('trading_systems_data', JSON.stringify(systems));
+      saveData('trading_systems_data', systems);
     }
   }, [systems]);
 
   useEffect(() => {
-    localStorage.setItem('live_trades_data', JSON.stringify(liveTrades));
+    saveData('live_trades_data', liveTrades);
   }, [liveTrades]);
 
   // Load settings on mount
@@ -496,37 +481,37 @@ export default function App() {
   // Sync settings of win/loss colors dynamically to root style + LocalStorage
   useEffect(() => {
     document.documentElement.style.setProperty('--win-color', winColor);
-    localStorage.setItem('setting_winColor', winColor);
+    saveSetting('setting_winColor', winColor);
   }, [winColor]);
 
   useEffect(() => {
     document.documentElement.style.setProperty('--loss-color', lossColor);
-    localStorage.setItem('setting_lossColor', lossColor);
+    saveSetting('setting_lossColor', lossColor);
   }, [lossColor]);
 
   useEffect(() => {
-    localStorage.setItem('setting_theme', theme);
+    saveSetting('setting_theme', theme);
   }, [theme]);
 
   useEffect(() => {
-    localStorage.setItem('setting_lang', lang);
+    saveSetting('setting_lang', lang);
   }, [lang]);
 
   useEffect(() => {
     if (yellowLimit !== '' && !isNaN(yellowLimit)) {
-      localStorage.setItem('live_yellow_limit', yellowLimit.toString());
+      saveSetting('live_yellow_limit', yellowLimit.toString());
     }
   }, [yellowLimit]);
 
   useEffect(() => {
     if (redLimit !== '' && !isNaN(redLimit)) {
-      localStorage.setItem('live_red_limit', redLimit.toString());
+      saveSetting('live_red_limit', redLimit.toString());
     }
   }, [redLimit]);
 
   useEffect(() => {
     if (riskPerTrade !== '' && !isNaN(riskPerTrade)) {
-      localStorage.setItem('live_risk_per_trade', riskPerTrade.toString());
+      saveSetting('live_risk_per_trade', riskPerTrade.toString());
     }
   }, [riskPerTrade]);
 
@@ -558,15 +543,7 @@ export default function App() {
 
   // Export Data as JSON Backup
   const exportToJSON = () => {
-    const journalsRaw = localStorage.getItem('trading_journals_data');
-    let journals = {};
-    if (journalsRaw) {
-      try {
-        journals = JSON.parse(journalsRaw);
-      } catch (e) {
-        console.error("Failed to export journals, ignoring...", e);
-      }
-    }
+    const journals = readData<Record<string, JournalEntry>>('trading_journals_data') ?? {};
 
     const exportData = {
       version: "1.0.0",
@@ -601,24 +578,29 @@ export default function App() {
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
         const data = JSON.parse(e.target?.result as string);
         if (data.systems && Array.isArray(data.systems)) {
           setSystems(data.systems);
-          localStorage.setItem('trading_systems_data_v3', JSON.stringify(data.systems));
+          saveData('trading_systems_data', data.systems);
         }
         if (data.liveTrades && Array.isArray(data.liveTrades)) {
           setLiveTrades(data.liveTrades);
-          localStorage.setItem('live_trades_data', JSON.stringify(data.liveTrades));
+          saveData('live_trades_data', data.liveTrades);
         }
         if (data.journals) {
-          localStorage.setItem('trading_journals', JSON.stringify(data.journals));
+          saveData('trading_journals_data', data.journals);
         }
-        alert("Backup restored successfully!");
-        window.location.reload();
       } catch (err) {
         alert("Failed to restore backup: Invalid JSON backup file.");
+        return;
+      }
+      if (await flush()) {
+        alert("Backup restored successfully!");
+        window.location.reload();
+      } else {
+        alert("The backup is open in this tab, but it could not be saved to this browser. Keep the backup file.");
       }
     };
     reader.readAsText(file);
@@ -733,7 +715,6 @@ export default function App() {
     setSystems(seeded);
     setSelectedSystemId(seeded[0].id);
     setSystemNotes(seeded[0].notes || '');
-    localStorage.setItem('trading_systems_data', JSON.stringify(seeded));
   };
 
   // System actions
@@ -2434,6 +2415,7 @@ export default function App() {
         </div>
       )}
 
+      <SaveStatusBanner onDownloadBackup={exportToJSON} />
     </div>
   );
 }
