@@ -1,53 +1,15 @@
 import React, { useState, useMemo } from 'react';
 import { BacktestTrade, LiveTrade } from '../types';
 import { Target, BarChart2, Award, Zap, Clock, HelpCircle, Download, Printer, TrendingUp, TrendingDown, ChevronDown } from 'lucide-react';
-import { jsPDF } from 'jspdf';
+import { ModalPortal } from './ModalPortal';
+import { maxDrawdownR } from '../analytics';
+import { getSessionForTime } from '../sessions';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, CartesianGrid, LineChart, Line, Legend } from 'recharts';
 import { motion } from 'motion/react';
 
 interface StatsCardProps {
   trades: (BacktestTrade | LiveTrade)[];
 }
-
-export const getSessionForTime = (timeStr?: string, dateStr?: string, mode: 'UTC' | 'Local' = 'UTC'): string => {
-  if (!timeStr || typeof timeStr !== 'string') return 'Unknown';
-  const parts = timeStr.trim().split(':');
-  if (parts.length >= 1) {
-    const hour = parseInt(parts[0], 10);
-    const min = parts.length >= 2 ? parseInt(parts[1], 10) : 0;
-    if (!isNaN(hour) && hour >= 0 && hour < 24) {
-      if (mode === 'UTC') {
-        if (hour >= 8 && hour <= 15) return 'London';
-        if (hour >= 16 && hour <= 21) return 'New York';
-        return 'Asian';
-      } else {
-        // Local Time translating browser timezone offset
-        let year = 2026;
-        let month = 6;
-        let day = 11;
-        if (dateStr && typeof dateStr === 'string' && dateStr.includes('-')) {
-          const dateParts = dateStr.trim().split('-');
-          if (dateParts.length >= 3) {
-            const y = parseInt(dateParts[0], 10);
-            const m = parseInt(dateParts[1], 10);
-            const d = parseInt(dateParts[2], 10);
-            if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
-              year = y;
-              month = m;
-              day = d;
-            }
-          }
-        }
-        const utcDate = new Date(Date.UTC(year, month - 1, day, hour, isNaN(min) ? 0 : min));
-        const localHour = utcDate.getHours();
-        if (localHour >= 8 && localHour <= 15) return 'London';
-        if (localHour >= 16 && localHour <= 21) return 'New York';
-        return 'Asian';
-      }
-    }
-  }
-  return 'Unknown';
-};
 
 export interface DataFiltersSectionProps {
   trades: (BacktestTrade | LiveTrade)[];
@@ -412,7 +374,9 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
     document.body.removeChild(link);
   };
 
-  const handleExportPDF = () => {
+  const handleExportPDF = async () => {
+    // Loaded on demand: it is large and only needed here
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF();
     doc.setFillColor(15, 15, 15);
     doc.rect(0, 0, 210, 297, 'F');
@@ -588,9 +552,9 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
       transition={{ duration: 0.35, ease: "easeOut" }}
       className="w-full"
     >
-      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 md:p-5 shadow space-y-4 text-left">
+      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 @2xl:p-5 shadow space-y-4 text-left">
         <div 
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-805/80 pb-3 cursor-pointer select-none group/suite"
+          className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 border-b border-zinc-805/80 pb-3 cursor-pointer select-none group/suite"
           onClick={() => setIsDataSuiteMinimized(!isDataSuiteMinimized)}
         >
           <div className="space-y-0.5">
@@ -605,14 +569,14 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
               Configure session liquidity filters, toggle execution tags, and back up or export your localized trading performance offline. {isDataSuiteMinimized ? "Click to expand." : "Click to collapse."}
             </p>
           </div>
-          <div className="text-[9.5px] font-mono text-zinc-450 bg-zinc-950 px-2.5 py-1 rounded-lg border border-zinc-850 self-start sm:self-center">
+          <div className="text-[9.5px] font-mono text-zinc-450 bg-zinc-950 px-2.5 py-1 rounded-lg border border-zinc-850 self-start @xl:self-center">
             Unified Control Desk
           </div>
         </div>
 
         {!isDataSuiteMinimized && (
           <div className="space-y-4 animate-in fade-in duration-200">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 @4xl:grid-cols-2 gap-4">
               
               <div className="bg-zinc-955 border border-zinc-850/60 p-3.5 rounded-xl space-y-3">
                 <div className="flex items-center justify-between">
@@ -748,7 +712,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
 
             </div>
 
-            <div className="pt-3 border-t border-zinc-800/80 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+            <div className="pt-3 border-t border-zinc-800/80 flex flex-col @xl:flex-row justify-between items-start @xl:items-center gap-3">
               <div className="space-y-0.5">
                 <h5 className="text-[9.5px] font-mono font-bold tracking-wider text-zinc-455 uppercase leading-tight">
                   Export Segment Benchmarks & Logs
@@ -758,11 +722,11 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
                 </p>
               </div>
               
-              <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+              <div className="flex items-center gap-2 w-full @xl:w-auto shrink-0">
                 <button
                   type="button"
                   onClick={handleExportCSV}
-                  className="flex-grow sm:flex-grow-0 text-[10px] uppercase tracking-wider font-mono font-bold bg-zinc-900 hover:bg-zinc-850 border border-zinc-800 text-purple-400 hover:text-purple-350 px-3 py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 hover:border-zinc-700"
+                  className="flex-grow @xl:flex-grow-0 text-[10px] uppercase tracking-wider font-mono font-bold bg-zinc-900 hover:bg-zinc-850 border border-zinc-800 text-purple-400 hover:text-purple-350 px-3 py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 hover:border-zinc-700"
                   title="Download CSV file formatted for Google Sheets or Microsoft Excel"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -771,7 +735,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
                 <button
                   type="button"
                   onClick={handleExportPDF}
-                  className="flex-grow sm:flex-grow-0 text-[10px] uppercase tracking-wider font-mono font-bold bg-purple-600/10 hover:bg-purple-600/20 border border-purple-900/30 text-purple-300 hover:text-purple-200 px-3 py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                  className="flex-grow @xl:flex-grow-0 text-[10px] uppercase tracking-wider font-mono font-bold bg-purple-600/10 hover:bg-purple-600/20 border border-purple-900/30 text-purple-300 hover:text-purple-200 px-3 py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95"
                   title="Download formatted executive PDF report for offline review"
                 >
                   <Printer className="w-3.5 h-3.5" />
@@ -784,7 +748,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
       </div>
 
       {isTagsPopupOpen && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <ModalPortal><div className="fixed inset-0 bg-black/85 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-zinc-900 border border-zinc-805 rounded-2xl w-full max-w-sm p-5 shadow-2xl relative space-y-4 text-left animate-in zoom-in-95 duration-200 max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between border-b border-zinc-850 pb-2.5">
               <div className="space-y-0.5">
@@ -844,7 +808,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
               )}
             </div>
           </div>
-        </div>
+        </div></ModalPortal>
       )}
     </motion.div>
   );
@@ -913,7 +877,10 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
         totalR: 0,
         profitFactor: 0,
         consecWins: 0,
-        consecLosses: 0
+        consecLosses: 0,
+        avgWin: 0,
+        avgLoss: 0,
+        maxDrawdown: 0
       };
     }
 
@@ -963,7 +930,10 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
       totalR: sumR,
       profitFactor,
       consecWins: maxWinsStreak,
-      consecLosses: maxLossStreak
+      consecLosses: maxLossStreak,
+      avgWin: wins > 0 ? winRSum / wins : 0,
+      avgLoss: losses > 0 ? lossRSum / losses : 0,
+      maxDrawdown: maxDrawdownR(chronoTrades.map(t => t.rMultiple))
     };
   }, [normalizedTrades, selectedSession, selectedTags]);
 
@@ -972,10 +942,10 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
       initial={{ opacity: 0, y: 15 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: "easeOut" }}
-      className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 md:p-5 shadow space-y-4 text-left w-full" 
+      className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 @2xl:p-5 shadow space-y-4 text-left w-full" 
       id="system-details-metrics-block"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-805/80 pb-3">
+      <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 border-b border-zinc-805/80 pb-3">
         <div 
           className="flex-1 space-y-0.5 cursor-pointer select-none group/title"
           onClick={() => setIsCollapsed(!isCollapsed)}
@@ -999,7 +969,7 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex items-center gap-2 self-start @xl:self-auto">
           {selectedSession !== 'all' && (
             <span className="text-[9.5px] font-mono text-purple-450 bg-purple-950/40 px-2 py-0.5 rounded border border-purple-900/30 font-bold uppercase">
               {selectedSession}
@@ -1018,77 +988,30 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
               <span>Total R: <strong className={stats.totalR >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{stats.totalR >= 0 ? '+' : ''}{stats.totalR.toFixed(1)}R</strong></span>
               <span>PF: <strong className="text-zinc-200">{stats.total === 0 ? '0.00' : stats.profitFactor.toFixed(2)}</strong></span>
             </div>
-          ) : (
-            <div className="text-[9.5px] font-mono text-zinc-450 bg-zinc-950 px-2.5 py-1 rounded-lg border border-zinc-850">
-              Performance Core
-            </div>
-          )}
+          ) : null}
         </div>
       </div>
 
       {!isCollapsed && (
-        <div id="quick-metrics-grid" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          {/* Total Trades Metric */}
-          <div className="bg-zinc-955 border border-zinc-850/60 rounded-xl p-3 sm:p-4 flex items-center justify-between shadow-inner min-w-0">
-            <div className="min-w-0 flex-1 pr-1.5">
-              <span className="text-zinc-400 text-[10px] sm:text-xs font-medium uppercase tracking-wider font-mono block truncate">Logged Trades</span>
-              <h3 className="text-xl sm:text-2xl font-bold font-mono text-zinc-100 mt-1">{stats.total}</h3>
-              <p className="text-[10px] sm:text-[11px] text-zinc-500 mt-1 truncate">Total count for selection</p>
+        <dl id="quick-metrics-grid" className="grid grid-cols-2 @2xl:grid-cols-4 @5xl:grid-cols-8 gap-x-6 gap-y-4">
+          {[
+            { label: 'Net R', value: `${stats.totalR > 0 ? '+' : ''}${stats.totalR.toFixed(1)}R`, tone: stats.totalR },
+            { label: 'Win rate', value: `${stats.winRate.toFixed(1)}%` },
+            { label: 'Profit factor', value: stats.profitFactor.toFixed(2) },
+            { label: 'Average trade', value: `${stats.avgR > 0 ? '+' : ''}${stats.avgR.toFixed(2)}R`, tone: stats.avgR },
+            { label: 'Max drawdown', value: `${stats.maxDrawdown > 0 ? '-' : ''}${stats.maxDrawdown.toFixed(1)}R`, tone: -stats.maxDrawdown },
+            { label: 'Avg win / loss', value: `${stats.avgWin.toFixed(2)} / ${stats.avgLoss.toFixed(2)}` },
+            { label: 'Best / worst streak', value: `${stats.consecWins}W / ${stats.consecLosses}L` },
+            { label: 'Closed trades', value: String(stats.total) },
+          ].map(({ label, value, tone }) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-xs text-zinc-400 truncate">{label}</dt>
+              <dd className={`mt-0.5 text-lg font-semibold tabular-nums whitespace-nowrap ${
+                tone === undefined || tone === 0 ? 'text-zinc-100' : tone > 0 ? 'text-emerald-400' : 'text-rose-400'
+              }`}>{value}</dd>
             </div>
-            <div className="bg-zinc-900 border border-zinc-800/80 p-1.5 sm:p-2.5 rounded-md sm:rounded-lg text-zinc-300 shrink-0">
-              <BarChart2 className="w-4 h-4 sm:w-5 h-5" />
-            </div>
-          </div>
-
-          {/* Win Rate Metric */}
-          <div className="bg-zinc-955 border border-zinc-850/60 rounded-xl p-3 sm:p-4 flex items-center justify-between shadow-inner min-w-0">
-            <div className="min-w-0 flex-1 pr-1.5">
-              <span className="text-zinc-400 text-[10px] sm:text-xs font-medium uppercase tracking-wider font-mono block truncate">Win Rate</span>
-              <h3 className="text-xl sm:text-2xl font-bold font-mono text-zinc-100 mt-1">{stats.winRate.toFixed(1)}%</h3>
-              <div className="w-16 sm:w-24 bg-zinc-900 border border-zinc-800/50 h-1 rounded-full mt-2 overflow-hidden">
-                <div 
-                  className="bg-emerald-500 h-full rounded-full transition-all duration-500" 
-                  style={{ width: `${Math.min(100, stats.winRate)}%` }}
-                />
-              </div>
-            </div>
-            <div className="bg-zinc-900 border border-zinc-800/80 p-1.5 sm:p-2.5 rounded-md sm:rounded-lg text-emerald-400 shrink-0">
-              <Target className="w-4 h-4 sm:w-5 h-5" />
-            </div>
-          </div>
-
-          {/* Total Accrued R Multiple */}
-          <div className="bg-zinc-955 border border-zinc-850/60 rounded-xl p-3 sm:p-4 flex items-center justify-between shadow-inner min-w-0">
-            <div className="min-w-0 flex-1 pr-1.5">
-              <span className="text-zinc-400 text-[10px] sm:text-xs font-medium uppercase tracking-wider font-mono block truncate">Total R-Value</span>
-              <h3 className={`text-xl sm:text-2xl font-bold font-mono mt-1 ${stats.totalR >= 0 ? 'text-emerald-400' : 'text-rose-400'} truncate`}>
-                {stats.totalR >= 0 ? '+' : ''}{stats.totalR.toFixed(1)} R
-              </h3>
-              <p className="text-[10px] sm:text-[11px] text-zinc-500 mt-1 truncate">
-                Avg: {stats.avgR.toFixed(2)}R/trade
-              </p>
-            </div>
-            <div className="bg-zinc-900 border border-zinc-800/80 p-1.5 sm:p-2.5 rounded-md sm:rounded-lg text-zinc-400 shrink-0">
-              <Award className="w-4 h-4 sm:w-5 h-5" />
-            </div>
-          </div>
-
-          {/* Profit Factor */}
-          <div className="bg-zinc-955 border border-zinc-850/60 rounded-xl p-3 sm:p-4 flex items-center justify-between shadow-inner min-w-0">
-            <div className="min-w-0 flex-1 pr-1.5">
-              <span className="text-zinc-400 text-[10px] sm:text-xs font-medium uppercase tracking-wider font-mono block truncate">Profit Factor</span>
-              <h3 className={`text-xl sm:text-2xl font-bold font-mono mt-1 ${stats.profitFactor >= 2.0 ? 'text-emerald-400 font-extrabold' : stats.profitFactor >= 1.0 ? 'text-emerald-550' : 'text-zinc-400'} truncate`}>
-                {stats.total === 0 ? '0.00' : stats.profitFactor.toFixed(2)}
-              </h3>
-              <p className="text-[10px] sm:text-[11px] text-zinc-500 mt-1 truncate">
-                Streak: <span className="text-emerald-400 font-mono">{stats.consecWins}W</span>/<span className="text-rose-400 font-mono">{stats.consecLosses}L</span>
-              </p>
-            </div>
-            <div className="bg-zinc-900 border border-zinc-800/80 p-1.5 sm:p-2.5 rounded-md sm:rounded-lg text-amber-400 shrink-0">
-              <Zap className="w-4 h-4 sm:w-5 h-5" />
-            </div>
-          </div>
-        </div>
+          ))}
+        </dl>
       )}
     </motion.div>
   );
@@ -1531,7 +1454,9 @@ const LegacyStatsSection: React.FC<StatsCardProps> = ({ trades }) => {
     document.body.removeChild(link);
   };
 
-  const handleExportPDF = () => {
+  const handleExportPDF = async () => {
+    // Loaded on demand: it is large and only needed here
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',
@@ -2481,9 +2406,9 @@ export const SessionPaceInfo: React.FC<SessionPaceInfoProps> = ({
 
   return (
     <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 shadow space-y-4 text-left w-full">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-4">
         <div 
-          className="flex items-start sm:items-center gap-3 cursor-pointer select-none group/pace flex-grow"
+          className="flex items-start @xl:items-center gap-3 cursor-pointer select-none group/pace flex-grow"
           onClick={() => setIsSessionPaceMinimized(!isSessionPaceMinimized)}
         >
           <div className="p-2.5 bg-purple-950/30 text-purple-400 border border-purple-900/30 rounded-xl shrink-0">
@@ -2544,7 +2469,7 @@ export const SessionPaceInfo: React.FC<SessionPaceInfoProps> = ({
       </div>
 
       {!isSessionPaceMinimized && showPaceBreakdown && (
-        <div className="mt-4 pt-4 border-t border-zinc-800/80 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in duration-200">
+        <div className="mt-4 pt-4 border-t border-zinc-800/80 grid grid-cols-1 @2xl:grid-cols-2 gap-4 animate-in fade-in duration-200">
           <div className="space-y-3">
             <h5 className="text-[10px] uppercase font-mono tracking-widest text-zinc-450 font-bold">
               Liquidity Session Velocity
@@ -2781,7 +2706,7 @@ export const TradeMaturationHorizon: React.FC<TradeMaturationHorizonProps> = ({
 
   return (
     <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 shadow space-y-4 text-left w-full" id="outcome-duration-heatmap-insights">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-805/80 pb-3">
+      <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 border-b border-zinc-805/80 pb-3">
         <div className="space-y-0.5">
           <div 
             className="flex items-center gap-2 flex-row cursor-pointer select-none group/title"
@@ -2854,9 +2779,9 @@ export const TradeMaturationHorizon: React.FC<TradeMaturationHorizonProps> = ({
           <p className="text-[10px] text-zinc-655 font-sans mt-0.5">Add or filter closed trades with duration parameters to populate stats.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+        <div className="grid grid-cols-1 @2xl:grid-cols-12 gap-5 items-center">
           
-          <div className="md:col-span-7 h-52 w-full min-h-[180px]">
+          <div className="@2xl:col-span-7 h-52 w-full min-h-[180px]">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 data={intervalChartData}
@@ -2867,18 +2792,18 @@ export const TradeMaturationHorizon: React.FC<TradeMaturationHorizonProps> = ({
                   dataKey="name" 
                   stroke="#71717a" 
                   fontSize={9} 
-                  fontFamily="JetBrains Mono, monospace" 
+                  fontFamily="inherit" 
                   tickLine={false}
                 />
                 <YAxis 
                   stroke="#71717a" 
                   fontSize={9} 
-                  fontFamily="JetBrains Mono, monospace" 
+                  fontFamily="inherit" 
                   tickLine={false}
                   allowDecimals={false}
                 />
                 <Tooltip 
-                  contentStyle={{ backgroundColor: '#09090b', borderColor: '#272712', borderRadius: '12px', fontSize: '11px', fontFamily: 'JetBrains Mono, monospace', color: '#f4f4f5' }}
+                  contentStyle={{ backgroundColor: '#09090b', borderColor: '#272712', borderRadius: '12px', fontSize: '11px', fontFamily: 'inherit', color: '#f4f4f5' }}
                   formatter={(value: any, name: any) => {
                     const label = name === 'wins' ? 'Wins Closed' : 'Losses Closed';
                     return [value, label];
@@ -2890,7 +2815,7 @@ export const TradeMaturationHorizon: React.FC<TradeMaturationHorizonProps> = ({
                   height={28} 
                   iconType="circle" 
                   iconSize={6}
-                  wrapperStyle={{ fontSize: '9px', fontFamily: 'JetBrains Mono, monospace', paddingBottom: '10px' }}
+                  wrapperStyle={{ fontSize: '9px', fontFamily: 'inherit', paddingBottom: '10px' }}
                 />
                 <Line 
                   type="monotone" 
@@ -2912,7 +2837,7 @@ export const TradeMaturationHorizon: React.FC<TradeMaturationHorizonProps> = ({
             </ResponsiveContainer>
           </div>
 
-          <div className="md:col-span-5 bg-zinc-950/50 p-4 border border-zinc-855 rounded-xl space-y-3 shadow-inner">
+          <div className="@2xl:col-span-5 bg-zinc-950/50 p-4 border border-zinc-855 rounded-xl space-y-3 shadow-inner">
             <span className="text-[8.5px] font-mono tracking-widest text-zinc-500 uppercase block font-bold leading-none">Maturation Axiom</span>
             <div className="space-y-2.5 text-[11px] leading-relaxed text-zinc-400 font-sans">
               <p className="italic">

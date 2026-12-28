@@ -1,7 +1,8 @@
+import { ModalPortal } from './ModalPortal';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import React, { useState, useMemo } from 'react';
 import { BacktestTrade } from '../types';
 import { useQuickTags } from '../hooks/useQuickTags';
-import { ImportSpreadsheetModal } from './ImportSpreadsheetModal';
 import { 
   Plus, 
   Trash2, 
@@ -20,6 +21,8 @@ import {
   ChevronDown,
   Eye 
 } from 'lucide-react';
+
+const ImportSpreadsheetModal = React.lazy(() => import('./ImportSpreadsheetModal').then(m => ({ default: m.ImportSpreadsheetModal })));
 
 // Help parsing spreadsheet tabular data (TSV from Excel/Sheets pasting, or standard CSV)
 function parseSpreadsheetText(text: string): string[][] {
@@ -126,6 +129,8 @@ interface TradeLogTableProps {
 }
 
 export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTrades, systemName }) => {
+  // Only one of the two trade views is built, because each row holds a dozen inputs
+  const showsTable = useMediaQuery('(min-width: 768px)');
   const { quickTags, addQuickTag, removeQuickTag } = useQuickTags();
   const [showAddPopup, setShowAddPopup] = useState(false);
   const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
@@ -384,7 +389,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
 
   return (
     <div className="bg-zinc-900 border border-zinc-850 rounded-xl p-5 shadow-sm">
-      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-4">
+      <div className="flex flex-col @xl:flex-row @xl:justify-between @xl:items-center gap-3 mb-4">
         <div>
           <div 
             className="flex items-center gap-2 cursor-pointer select-none group/title"
@@ -496,12 +501,14 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
         <>
           {/* Spreadsheet Importer Drawer */}
       {showImportModal && (
+        <React.Suspense fallback={null}>
         <ImportSpreadsheetModal
           onClose={() => setShowImportModal(false)}
           targetSystem={{ name: systemName || 'Active System' } as any}
           onUpdateExistingTrades={onUpdateTrades}
           existingTrades={trades}
         />
+        </React.Suspense>
       )}
 
       {showImporter && (
@@ -567,7 +574,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
 
       {/* Save space pop-up modal overlay for selecting log table tags */}
       {isTagsPopupOpen && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <ModalPortal><div className="fixed inset-0 bg-black/85 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-zinc-900 border border-zinc-805 rounded-2xl w-full max-w-sm p-5 shadow-2xl relative space-y-4 text-left animate-in zoom-in-95 duration-200 max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between border-b border-zinc-850 pb-2.5">
               <div className="space-y-0.5">
@@ -649,7 +656,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
               </button>
             </div>
           </div>
-        </div>
+        </div></ModalPortal>
       )}
 
       {trades.length === 0 ? (
@@ -681,8 +688,8 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                 Reset Filters
               </button>
             </div>
-          ) : (
-            <div className="block md:hidden space-y-3 max-h-[500px] overflow-y-auto pr-1">
+          ) : !showsTable && (
+            <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
               {filteredTrades.map((trade) => {
                 const idx = trades.findIndex(t => t.id === trade.id);
                 if (idx === -1) return null;
@@ -939,9 +946,9 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
           )}
 
           {/* Desktop Table View - Hidden on mobile screens but scrollable where applicable */}
-          <div className="hidden md:block overflow-x-auto rounded-lg border border-zinc-800/80 max-h-[500px] overflow-y-auto w-full">
+          {showsTable && (<div className="overflow-x-auto rounded-lg border border-zinc-800/80 max-h-[500px] overflow-y-auto w-full">
             <table className="w-full text-left border-collapse bg-zinc-950/40 min-w-[700px]">
-              <thead>
+              <thead className="sticky top-0 z-10">
                 <tr className="bg-zinc-950 border-b border-zinc-800 text-zinc-400 text-[10px] uppercase tracking-wider font-mono">
                   <th className="py-3 px-2 w-12 text-center">Trade #</th>
                   <th className="py-3 px-2 w-28">Pair</th>
@@ -1111,13 +1118,13 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                             type="date"
                             value={trade.date || ''}
                             onChange={(e) => handleFieldChange(idx, 'date', e.target.value)}
-                            className="text-xs font-mono text-zinc-300 bg-zinc-900 border border-zinc-805 rounded px-1.5 py-1 focus:outline-none focus:border-zinc-500 w-24"
+                            className="text-xs font-mono text-zinc-300 bg-zinc-900 border border-zinc-805 rounded px-1.5 py-1 focus:outline-none focus:border-zinc-500 w-[122px]"
                           />
                           <input
                             type="time"
                             value={trade.time || ''}
                             onChange={(e) => handleFieldChange(idx, 'time', e.target.value)}
-                            className="text-xs font-mono text-zinc-300 bg-zinc-900 border border-zinc-805 rounded px-1.5 py-1 focus:outline-none focus:border-zinc-500 w-16"
+                            className="text-xs font-mono text-zinc-300 bg-zinc-900 border border-zinc-805 rounded px-1.5 py-1 focus:outline-none focus:border-zinc-500 w-[96px]"
                           />
                         </div>
                       </td>
@@ -1129,7 +1136,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                           placeholder="Min"
                           value={trade.duration || ''}
                           onChange={(e) => handleFieldChange(idx, 'duration', e.target.value === '' ? '' : parseInt(e.target.value, 10))}
-                          className="text-xs font-mono text-zinc-300 bg-zinc-900 border border-zinc-850 hover:border-zinc-700 rounded px-1.5 py-1 focus:outline-none focus:border-zinc-500 w-16 text-center"
+                          className="text-xs font-mono text-zinc-300 bg-zinc-900 border border-zinc-850 hover:border-zinc-700 rounded px-1.5 py-1 focus:outline-none focus:border-zinc-500 w-[96px] text-center"
                         />
                       </td>
 
@@ -1148,7 +1155,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                 })}
               </tbody>
             </table>
-          </div>
+          </div>)}
         </>
       )}
 

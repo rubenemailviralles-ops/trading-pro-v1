@@ -285,7 +285,7 @@ export function MonthlyCalendar({ trades }: MonthlyCalendarProps) {
     <div id="monthly-trades-calendar" className="bg-zinc-900/80 border border-zinc-800/90 rounded-xl p-5 shadow-xl space-y-5 text-left animate-in fade-in duration-300">
       
       {/* Calendar Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800/60 pb-3">
+      <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 border-b border-zinc-800/60 pb-3">
         <div className="space-y-0.5">
           <div 
             className="flex items-center gap-2 cursor-pointer select-none group/title"
@@ -309,7 +309,7 @@ export function MonthlyCalendar({ trades }: MonthlyCalendarProps) {
         </div>
 
         {/* Date Selector Navigation Controls */}
-        <div className="flex items-center gap-1.5 self-start sm:self-center">
+        <div className="flex items-center gap-1.5 self-start @xl:self-center">
           <button
             type="button"
             onClick={handlePrevMonth}
@@ -348,7 +348,7 @@ export function MonthlyCalendar({ trades }: MonthlyCalendarProps) {
       ) : (
         <>
           {/* Monthly Statistics Overview */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 @xl:grid-cols-4 gap-3">
         <div className="bg-zinc-950/70 p-2.5 rounded-xl border border-zinc-850/60 font-mono">
           <span className="block text-[8px] text-zinc-500 uppercase tracking-widest font-bold mb-1">Monthly Return</span>
           <div className="flex items-center gap-1.5">
@@ -416,7 +416,7 @@ export function MonthlyCalendar({ trades }: MonthlyCalendarProps) {
               return (
                 <div 
                   key={cell.key} 
-                  className="aspect-square w-full p-1 sm:p-1.5 border border-zinc-900/10 text-zinc-750 font-mono text-[9px] sm:text-[10px] bg-zinc-950/10 cursor-not-allowed select-none rounded-lg flex flex-col justify-between"
+                  className="aspect-square w-full p-1 @xl:p-1.5 border border-zinc-900/10 text-zinc-750 font-mono text-[9px] @xl:text-[10px] bg-zinc-950/10 cursor-not-allowed select-none rounded-lg flex flex-col justify-between"
                 >
                   <span className="font-bold opacity-60">{cell.dayNum}</span>
                 </div>
@@ -437,20 +437,20 @@ export function MonthlyCalendar({ trades }: MonthlyCalendarProps) {
                     setSelectedDayNum(isSelected ? null : cell.dayNum);
                   }
                 }}
-                className={`aspect-square w-full p-1 sm:p-1.5 border hover:shadow-md transition-all text-left flex flex-col justify-between rounded-lg cursor-pointer ${styleClass} group relative outline-none`}
+                className={`aspect-square w-full p-1 @xl:p-1.5 border hover:shadow-md transition-all text-left flex flex-col justify-between rounded-lg cursor-pointer ${styleClass} group relative outline-none`}
                 title={dayTrades.length > 0 ? `${dayTrades.length} trades, ${dayNetR >= 0 ? '+' : ''}${dayNetR.toFixed(1)}R net` : 'No trades'}
               >
                 <div className="flex items-start justify-between w-full">
-                  <span className="font-mono text-[9px] sm:text-[11px] font-bold leading-none">{cell.dayNum}</span>
+                  <span className="font-mono text-[9px] @xl:text-[11px] font-bold leading-none">{cell.dayNum}</span>
                   {dayTrades.length > 0 && (
-                    <span className="text-[7px] sm:text-[8px] px-1 bg-zinc-955/70 rounded text-zinc-400 font-bold border border-zinc-800/80 group-hover:bg-zinc-950 group-hover:border-zinc-700 transition-all font-mono leading-none py-0.5">
+                    <span className="text-[7px] @xl:text-[8px] px-1 bg-zinc-955/70 rounded text-zinc-400 font-bold border border-zinc-800/80 group-hover:bg-zinc-950 group-hover:border-zinc-700 transition-all font-mono leading-none py-0.5">
                       {dayTrades.length}t
                     </span>
                   )}
                 </div>
                 {dayTrades.length > 0 && (
                   <div className="text-right leading-none w-full select-none mt-1">
-                    <span className="text-[8px] sm:text-[11.5px] font-mono font-black tracking-tighter">
+                    <span className="text-[8px] @xl:text-[11.5px] font-mono font-black tracking-tighter">
                       {dayNetR >= 0 ? '+' : ''}{dayNetR.toFixed(1)}
                     </span>
                   </div>
@@ -511,7 +511,7 @@ export function MonthlyCalendar({ trades }: MonthlyCalendarProps) {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[220px] overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 @2xl:grid-cols-2 @4xl:grid-cols-3 gap-3 max-h-[220px] overflow-y-auto pr-1">
             {selectedDayTrades.map((t) => (
               <div key={t.id} className="p-3 bg-zinc-900 border border-zinc-850 rounded-lg flex items-center justify-between text-[11px] font-mono hover:border-zinc-700 transition-all">
                 <div className="space-y-1">

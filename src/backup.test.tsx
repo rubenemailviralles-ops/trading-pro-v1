@@ -181,14 +181,14 @@ describe('saving', () => {
   it('saves a journal entry as it is typed and shows it after a reload', async () => {
     await openApp();
     fireEvent.click(screen.getByText('TRADING JOURNAL'));
-    fireEvent.change(screen.getByPlaceholderText(/^Log sleep quality/), {
+    fireEvent.change(await screen.findByPlaceholderText(/^Log sleep quality/), {
       target: { value: 'Slept well, no rush today' },
     });
 
     await reloadApp();
     fireEvent.click(screen.getByText('TRADING JOURNAL'));
 
-    expect(screen.getByDisplayValue('Slept well, no rush today')).toBeTruthy();
+    expect(await screen.findByDisplayValue('Slept well, no rush today')).toBeTruthy();
   });
 
   it('warns when a save fails, keeps the earlier data and saves on retry', async () => {
@@ -201,7 +201,7 @@ describe('saving', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     fireEvent.click(screen.getByText('TRADING JOURNAL'));
-    fireEvent.change(screen.getByPlaceholderText(/^Log sleep quality/), {
+    fireEvent.change(await screen.findByPlaceholderText(/^Log sleep quality/), {
       target: { value: 'Written while storage was full' },
     });
 
