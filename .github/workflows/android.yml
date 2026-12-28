@@ -58,6 +58,17 @@ jobs:
           working-directory: android
           script: ./gradlew --no-daemon connectedDebugAndroidTest
 
+      - name: Show what failed
+        if: failure()
+        working-directory: android/app/build/outputs/androidTest-results
+        run: |
+          find . -name '*.xml' -exec cat {} +
+          for log in $(find . -name 'logcat-*.txt'); do
+            echo "::group::$log"
+            grep -E 'TradingPro|chromium|cr_|AndroidRuntime|TestRunner|ActivityTaskManager|ANR' "$log" | tail -150
+            echo "::endgroup::"
+          done
+
       - name: Keep the test report
         if: failure()
         uses: actions/upload-artifact@v4
