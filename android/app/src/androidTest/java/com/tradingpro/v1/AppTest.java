@@ -24,6 +24,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.Configurator;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 
@@ -35,6 +36,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -44,6 +46,8 @@ import java.util.Scanner;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Drives the real web app inside the real Android app, with real taps. */
 @RunWith(AndroidJUnit4.class)
@@ -60,6 +64,9 @@ public class AppTest {
 
     @Before
     public void open() throws Exception {
+        // The web app has endless animations, so the screen never counts as idle and
+        // every lookup would wait out the full 10 seconds.
+        Configurator.getInstance().setWaitForIdleTimeout(0);
         resolver.delete(DOWNLOADS, null, null);
         app = ActivityScenario.launch(MainActivity.class);
         waitForPage();
@@ -129,7 +136,8 @@ public class AppTest {
         long deadline = SystemClock.uptimeMillis() + TIMEOUT_MS;
         while (!"true".equals(js("window.beforeRestore === undefined"))) {
             if (SystemClock.uptimeMillis() > deadline) {
-                fail("The page never reloaded after the restore. File picker opened: " + monitor.getHits());
+                fail("The page never reloaded after the restore. File picker opened: " + monitor.getHits()
+                        + ". On screen: " + screen());
             }
             acceptDialog();
             SystemClock.sleep(500);
@@ -180,6 +188,17 @@ public class AppTest {
         }
     }
 
+    private String screen() throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        device.dumpWindowHierarchy(out);
+        Matcher text = Pattern.compile(" text=\"([^\"]+)\"").matcher(out.toString(StandardCharsets.UTF_8.name()));
+        StringBuilder found = new StringBuilder();
+        while (text.find() && found.length() < 1500) {
+            found.append(text.group(1)).append(" | ");
+        }
+        return found.toString();
+    }
+
     private void waitForPage() throws Exception {
         waitFor("document.readyState === 'complete' && document.getElementById('root')?.childElementCount > 0");
     }
@@ -188,7 +207,7 @@ public class AppTest {
         long deadline = SystemClock.uptimeMillis() + TIMEOUT_MS;
         while (!"true".equals(js(condition))) {
             if (SystemClock.uptimeMillis() > deadline) {
-                fail("Timed out waiting for: " + condition);
+                fail("Timed out waiting for: " + condition + ". On screen: " + screen());
             }
             SystemClock.sleep(250);
         }

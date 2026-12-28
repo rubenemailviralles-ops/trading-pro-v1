@@ -56,16 +56,16 @@ jobs:
           profile: pixel_6
           disable-animations: true
           working-directory: android
-          script: ./gradlew --no-daemon connectedDebugAndroidTest
+          script: for i in 1 2 3 4; do ./gradlew connectedDebugAndroidTest --rerun || exit 1; done
 
       - name: Show the test results
         if: always()
         working-directory: android/app/build/outputs/androidTest-results
         run: |
           find . -name '*.xml' -exec cat {} +
-          for log in $(find . -name 'logcat-*.txt'); do
+          find . -name 'logcat-*.txt' -print0 | while IFS= read -r -d '' log; do
             echo "::group::$log"
-            grep -E 'TradingPro|chromium|cr_|AndroidRuntime|TestRunner|ActivityTaskManager|ANR' "$log" | tail -150
+            grep -E 'TradingPro|chromium|cr_|AndroidRuntime|TestRunner|ActivityTaskManager|ANR' "$log" | tail -150 || true
             echo "::endgroup::"
           done
 
