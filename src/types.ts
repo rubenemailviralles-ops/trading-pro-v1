@@ -55,6 +55,7 @@ export interface LiveTrade {
     currency?: string;
     fees?: number; // already taken off the profit. While the trade is open, what entering cost
     live?: {
+      broker?: 'binance' | 'okx' | 'bybit' | 'gate' | 'oanda'; // Bybit when it is missing, from when that was the only one
       account: 'demo' | 'real';
       symbol: string;
       openedAt: number; // in UTC milliseconds

@@ -10,6 +10,8 @@ export class FakeBybit {
   ask = 100_000;
   equity = 10_000;
   leverage = '10';
+  /** Bybit's order ids are unique, so a second account in one test needs its own. */
+  idPrefix = 'order';
   permissions: Record<string, string[]> = { ContractTrade: ['Order', 'Position'], Wallet: [] };
   readOnly = 0;
   /** What goes wrong with the next order. */
@@ -88,13 +90,13 @@ export class FakeBybit {
     const price = body.side === 'Buy' ? this.ask : this.bid;
     const size = fault === 'notFilled' ? 0 : Number(body.qty) * (fault === 'halfFilled' ? 0.5 : 1);
     this.orders.set(body.orderLinkId, {
-      orderId: 'order-1', orderStatus: size === Number(body.qty) ? 'Filled' : 'Cancelled', avgPrice: size ? String(price) : '', cumExecQty: String(size),
+      orderId: `${this.idPrefix}-${this.orders.size + 1}`, orderStatus: size === Number(body.qty) ? 'Filled' : 'Cancelled', avgPrice: size ? String(price) : '', cumExecQty: String(size),
       cumFeeDetail: { USDT: String(size * price * FEE) }, createdTime: String(Date.now()),
     });
     if (size) {
       this.position = { side: body.side, size, avgPrice: price, stopLoss: fault === 'stopIgnored' ? '' : body.stopLoss, takeProfit: body.takeProfit ?? '', trailingStop: '0' };
     }
     if (fault === 'answerLost') throw new TypeError('Failed to fetch');
-    return this.ok({ orderId: 'order-1', orderLinkId: body.orderLinkId });
+    return this.ok({ orderLinkId: body.orderLinkId });
   }
 }
