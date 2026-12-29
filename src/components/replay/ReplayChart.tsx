@@ -164,11 +164,11 @@ export const ReplayChart: React.FC<ReplayChartProps> = ({
     if (isContinuation) {
       candles.slice(before.candles.length - 1).forEach(c => {
         series.current!.update(asPoint(c));
-        volume.current!.update(asVolume(c));
+        if (c.volume > 0) volume.current!.update(asVolume(c));
       });
     } else {
       series.current!.setData(candles.map(asPoint));
-      volume.current!.setData(candles.map(asVolume));
+      volume.current!.setData(candles.filter(c => c.volume > 0).map(asVolume)); // forex has no volume
       if (before.viewKey !== viewKey) {
         const isNarrow = host.current!.clientWidth < 640;
         chart.current!.timeScale().setVisibleLogicalRange({ from: candles.length - (isNarrow ? 55 : 130), to: candles.length + (isNarrow ? 6 : 12) });
@@ -292,7 +292,7 @@ export const ReplayChart: React.FC<ReplayChartProps> = ({
         {([['O', shown.open], ['H', shown.high], ['L', shown.low], ['C', shown.close]] as const).map(([name, price]) => (
           <span key={name}>{name} <span className={tone}>{price.toFixed(digits)}</span></span>
         ))}
-        <span className={tone}>{change >= 0 ? '+' : ''}{change.toFixed(2)}%</span>
+        <span className={`hidden sm:inline ${tone}`}>{change >= 0 ? '+' : ''}{change.toFixed(2)}%</span>
         {shown.volume > 0 && <span className="hidden sm:inline">Vol <span className="text-zinc-300">{formatVolume(shown.volume)}</span></span>}
       </div>
 
