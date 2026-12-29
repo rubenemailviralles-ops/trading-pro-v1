@@ -289,7 +289,7 @@ export function TradingNotesCenter({
                 </div>
                 <div>
                   <span className="block text-[9px] text-rose-400/80 uppercase tracking-wider">Stop Loss</span>
-                  <span className="text-rose-400 font-bold text-sm">{activeTrade.stopLoss}</span>
+                  <span className="text-rose-400 font-bold text-sm">{activeTrade.stopLoss ?? 'None'}</span>
                 </div>
                 <div>
                   <span className="block text-[9px] text-emerald-400/80 uppercase tracking-wider">Take Profit</span>
