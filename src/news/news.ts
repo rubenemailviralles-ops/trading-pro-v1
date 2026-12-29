@@ -10,7 +10,7 @@ const OLD_AFTER = 4 * DAY; // the calendars are read daily
 /** Every currency the app has dates for. */
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'CHF', 'NZD', 'ZAR'];
 const NAMES: [RegExp, string][] = [
-  [/^(US\d|SPX|SP500|NAS|NDX|DJI|DOW|ES|NQ|YM|WTI|USOIL|UKOIL|BRENT|XAU|XAG|GOLD|SILVER|BTC|XBT|ETH|SOL|XRP)/, 'USD'],
+  [/^(US\d|SPX|SP500|NAS|NDX|DJI|DOW|ES\d|NQ|YM|WTI|USOIL|UKOIL|BRENT|XAU|XAG|GOLD|SILVER|BTC|XBT|ETH|SOL|XRP)/, 'USD'],
   [/^(GER|DE\d|DAX|EU\d|EUSTX|FRA|CAC)/, 'EUR'], [/^(UK\d|FTSE)/, 'GBP'], [/^(JP\d|JPN|NIK)/, 'JPY'], [/^(AUS\d)/, 'AUD'],
 ];
 
@@ -42,7 +42,7 @@ const dayText = (moment: number) => new Date(moment * 1000).toLocaleDateString('
 
 /** What is wrong with one calendar, or null. */
 export const problemOf = (source: NewsSource, now: number): string | null => {
-  if (source.until < now + LOOK_AHEAD) return `No ${source.covers} dates after ${dayText(source.until)}`;
+  if (source.until < now + LOOK_AHEAD) return `${source.name} dates are only known up to ${dayText(source.until)}`;
   if (isOld(source, now)) return `${source.name} dates were last checked on ${dayText(source.checkedAt)} and may have changed`;
   return null;
 };

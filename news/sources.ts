@@ -49,7 +49,7 @@ const rate = (currency: string, time: number, isAbout = false): NewsEvent => ({ 
 
 export const readFed = (html: string): NewsEvent[] => byYear(textOf(html), /\|(20\d\d) FOMC Meetings(?=\|)/g).flatMap(([year, text]) =>
   // The October 2027 meeting is about strategy and announces no decision. Votes between meetings are not scheduled news.
-  [...text.matchAll(/\|([A-Z][a-z]+)(?:\/([A-Z][a-z]+))?\|(\d+)(?:-(\d+))?(\*?)( \([^)|]*\))?(?=\|(Monetary Policy Strategy Meeting)?)/g)]
+  [...text.matchAll(/\|([A-Z][a-z]+)(?:\/([A-Z][a-z]+))?\|(\d+)(?:-(\d+))?(\*?)( \([^)|]*\))?(?=$|\|(Monetary Policy Strategy Meeting)?)/g)]
     .filter(m => !m[6] && !m[7])
     .map(m => rate('USD', momentIn('America/New_York', year, monthOf(m[2] ?? m[1]), Number(m[4] ?? m[3]), 14, 0))));
 

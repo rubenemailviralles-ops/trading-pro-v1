@@ -3,6 +3,9 @@ import { ArrowDown, ArrowUp, Maximize2, Minimize2, X } from 'lucide-react';
 import { LiveTrade, TradingSystem } from '../../types';
 import { computeOutcomeAndR } from '../LiveTradesTracker';
 import { SetupChecklist } from '../SetupChecklist';
+import { NewsWarning } from '../NewsWarning';
+import { currenciesOf, eventsFor } from '../../news/news';
+import { useNews } from '../../news/useNews';
 import { averageRange, Candle, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, Position, rMultiple, trailAfterMove, trailWithout } from '../../replay/engine';
 import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
 import { advance, isPairOf, marketOf, openedAt, pricesBetween, pricesSince, Progress, toPosition } from '../../replay/live';
@@ -82,7 +85,9 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   const [isFocused, setIsFocused] = useState(false);
 
   const { digits } = market;
-  const { timezone } = useChartLook();
+  const { timezone, hasNews } = useChartLook();
+  const newsDates = useNews();
+  const news = useMemo(() => (hasNews ? eventsFor(newsDates, currenciesOf(market.pair)) : []), [hasNews, newsDates, market.pair]);
   const asClock = (seconds: number) => `${zonedText(seconds, timezone, { weekday: 'short', hour: '2-digit', minute: '2-digit' })} ${offsetText(timezone, seconds)}`;
   const drawings = useDrawings({ place: 'live', marketId: market.id, pair: market.pair, candles, timezone, isIntraday: timeframe.seconds < 86400 });
   useDrawingKeys(drawings, tools.isDialogOpen);
@@ -435,7 +440,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
               <div className="replay-stage">
               <ReplayChart onReady={drawings.attach}
                 viewKey={viewKey} candles={candles} digits={digits} seconds={timeframe.seconds} pair={market.pair} levels={levels} markers={markers}
-                indicators={tools.indicators} recipes={tools.recipes} isLight={isLight} winColor={winColor} lossColor={lossColor} isLive
+                indicators={tools.indicators} recipes={tools.recipes} isLight={isLight} winColor={winColor} lossColor={lossColor} news={news} isLive
                 onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={tools.markFailed}
               />
               <DrawingLayer drawings={drawings} digits={digits} onTrade={newTradeSystem ? takeDrawnTrade : undefined} />
@@ -475,6 +480,8 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
               <button type="button" onClick={() => { onUpdateLiveTrade(closed.before); setPicked(closed.before.id); setClosed(null); }}>Undo</button>
             </p>
           )}
+
+          {last && newTradeSystem && <NewsWarning pair={market.pair} />}
 
           {orderProblem && <p role="alert" className="p-3 rounded-lg border border-rose-500 text-xs leading-relaxed text-rose-400">{orderProblem}</p>}
 

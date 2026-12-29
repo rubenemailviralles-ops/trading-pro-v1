@@ -60,7 +60,7 @@ const moment = (timeZone: string, day: string, at: string) => {
 
 export const BY_HAND: NewsSource[] = LISTS.map(({ id, name, currency, covers, url, checkedOn, lastDay, timeZone, isAbout, events }) => ({
   id, name, currency, covers, url, isAutomatic: false,
-  checkedAt: Date.parse(checkedOn) / 1000, until: moment(timeZone, lastDay, '23:59'),
+  checkedAt: Date.parse(checkedOn) / 1000, until: moment(timeZone, lastDay, '12:00'),
   events: events.flatMap(({ title, at, days }) => days.map((day): NewsEvent => ({ time: moment(timeZone, day, at), currency, title, ...(isAbout ? { isAbout } : {}) })))
     .sort((a, b) => a.time - b.time),
 }));

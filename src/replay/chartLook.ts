@@ -33,6 +33,7 @@ export interface ChartLook {
   hasPriceLine: boolean;
   hasCountdown: boolean;
   hasWatermark: boolean;
+  hasNews: boolean; // big economic events, on the live chart
   isLog: boolean;
   timezone: string; // "UTC", "local" or a name such as "Africa/Johannesburg"
 }
@@ -40,7 +41,7 @@ export interface ChartLook {
 export const DEFAULT_LOOK: ChartLook = {
   type: 'candles', up: '', down: '', hasBorders: false, borderUp: '', borderDown: '', hasWicks: true, wickUp: '', wickDown: '', line: '',
   background: '', backgroundEnd: '', text: '', textSize: 11, gridVertical: true, gridHorizontal: true, grid: '', crosshair: '', crosshairLine: 'dashed',
-  hasVolume: true, hasPrices: true, hasPriceLine: true, hasCountdown: true, hasWatermark: false, isLog: false, timezone: 'UTC',
+  hasVolume: true, hasPrices: true, hasPriceLine: true, hasCountdown: true, hasWatermark: false, hasNews: true, isLog: false, timezone: 'UTC',
 };
 
 const TYPES: ChartType[] = ['candles', 'hollow', 'bars', 'heikin', 'line', 'area'];
