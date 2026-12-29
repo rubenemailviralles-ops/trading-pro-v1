@@ -46,13 +46,20 @@ export interface LiveTrade {
     since: number; // prices were checked against these levels up to this moment, in UTC seconds
     hit?: { price: number; reason: 'stop' | 'target'; time: number; isDismissed?: boolean };
   };
-  // Set on trades that came from a broker's file
+  // Set on trades that came from a broker, or were sent to one
   broker?: {
     key: string; // identifies the trade, so importing it twice adds it once
     name: string;
     volume?: number;
     profit?: number; // in the account's currency
     currency?: string;
+    fees?: number; // already taken off the profit. While the trade is open, what entering cost
+    live?: {
+      account: 'demo' | 'real';
+      symbol: string;
+      openedAt: number; // in UTC milliseconds
+      risk: number; // money lost at the first stop, fees included
+    };
   };
 }
 

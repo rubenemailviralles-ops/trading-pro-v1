@@ -75,9 +75,10 @@ export const TradeReview: React.FC<TradeReviewProps> = ({ trade, onUpdate }) => 
       {broker && (
         <p className="@4xl:col-span-2 text-xs text-zinc-400">
           {[
-            `Imported from ${broker.name}`,
+            broker.live ? `Traded on ${broker.name}${broker.live.account === 'demo' ? ' demo' : ''}` : `Imported from ${broker.name}`,
             broker.volume !== undefined && `size ${broker.volume}`,
-            broker.profit !== undefined && `result ${formatMoney(broker.profit, broker.currency)}`,
+            broker.profit !== undefined && `result ${formatMoney(broker.profit, broker.currency)}${broker.fees === undefined ? '' : ' after fees'}`,
+            broker.fees !== undefined && `fees ${formatMoney(-broker.fees, broker.currency)}`,
           ].filter(Boolean).join(' · ')}
         </p>
       )}

@@ -6,10 +6,10 @@ import { TradingSystem } from '../types';
 
 const PERIODS: [number, string][] = [[30, 'Last 30 days'], [90, 'Last 3 months'], [180, 'Last 6 months'], [365, 'Last 12 months']];
 
-const field = 'w-full bg-zinc-950 border border-zinc-800 text-zinc-200 text-xs rounded-lg px-3 h-10';
-const primary = 'sidebar-primary h-10 px-5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
+export const field = 'w-full bg-zinc-950 border border-zinc-800 text-zinc-200 text-xs rounded-lg px-3 h-10';
+export const primary = 'sidebar-primary h-10 px-5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
 
-const Labelled: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+export const Labelled: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
   <label className="space-y-1.5">
     <span className="block text-xs text-zinc-400">{label}</span>
     {children}
@@ -46,7 +46,7 @@ export const BybitPanel: React.FC<BybitPanelProps> = ({ systems, bybit }) => {
     ? `Reading your trades, ${percent}%`
     : connection?.lastSync
       ? `Last checked ${new Date(connection.lastSync).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`
-      : 'New trades appear on their own, with no files to export.';
+      : 'Import your closed trades. New ones then appear on their own.';
 
   return (
     <section className="rounded-xl border border-zinc-800 overflow-hidden" aria-label="Bybit">

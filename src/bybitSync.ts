@@ -5,6 +5,7 @@ import { saveSetting } from './storage';
 import { LiveTrade } from './types';
 
 // Left out of backups on purpose, because it holds the key
+const SWITCH_KEY = 'broker_connections';
 const CONNECTION_KEY = 'bybit_connection';
 const DELETED_KEY = 'broker_deleted_trades';
 const AUTO_SYNC_MS = 10 * 60_000;
@@ -26,6 +27,13 @@ const load = <T,>(key: string): T | null => {
   }
 };
 
+/** Whether broker connections are shown and used. Off at first, unless one was already set up before there was a switch. */
+export const readBrokerSwitch = (): boolean => {
+  const saved = localStorage.getItem(SWITCH_KEY);
+  return saved === null ? localStorage.getItem(CONNECTION_KEY) !== null : saved === 'on';
+};
+export const saveBrokerSwitch = (isOn: boolean): void => saveSetting(SWITCH_KEY, isOn ? 'on' : 'off');
+
 /** Remembers a trade the trader deleted, so the next sync does not bring it back. */
 export const rememberDeleted = (trade?: LiveTrade): void => {
   if (trade?.broker?.name !== 'Bybit') return;
@@ -43,7 +51,7 @@ export interface BybitSync {
   disconnect: () => void;
 }
 
-export function useBybitSync(liveTrades: LiveTrade[], onChange: (trades: LiveTrade[]) => void): BybitSync {
+export function useBybitSync(liveTrades: LiveTrade[], onChange: (trades: LiveTrade[]) => void, isOn: boolean): BybitSync {
   const [connection, setConnection] = useState(() => load<BybitConnection>(CONNECTION_KEY));
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +114,7 @@ export function useBybitSync(liveTrades: LiveTrade[], onChange: (trades: LiveTra
   }, [run]);
 
   useEffect(() => {
+    if (!isOn) return;
     const syncIfDue = () => {
       if (document.visibilityState === 'visible' && Date.now() - lastTry.current > AUTO_SYNC_MS) void sync();
     };
@@ -116,7 +125,7 @@ export function useBybitSync(liveTrades: LiveTrade[], onChange: (trades: LiveTra
       clearInterval(timer);
       document.removeEventListener('visibilitychange', syncIfDue);
     };
-  }, [sync]);
+  }, [sync, isOn]);
 
   // Messages clear themselves; errors stay in the import window
   useEffect(() => {

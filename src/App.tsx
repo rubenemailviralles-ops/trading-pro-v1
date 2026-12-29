@@ -71,7 +71,8 @@ import { ChartCandlestick,
   GripVertical
 } from 'lucide-react';
 import { LANGUAGES, getTranslation } from './translations';
-import { rememberDeleted, useBybitSync } from './bybitSync';
+import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } from './bybitSync';
+import { useBybitTrading } from './useBybitTrading';
 import { REVIEWS_KEY } from './reviewStore';
 import { flush, readData, saveData, saveSetting } from './storage';
 import { SaveStatusBanner } from './components/SaveStatusBanner';
@@ -897,7 +898,13 @@ export default function App() {
 
   const liveTradesRef = useRef(liveTrades);
   liveTradesRef.current = liveTrades;
-  const bybit = useBybitSync(liveTrades, setLiveTrades);
+  const [hasBrokers, setHasBrokers] = useState(readBrokerSwitch);
+  const switchBrokers = (isOn: boolean) => {
+    setHasBrokers(isOn);
+    saveBrokerSwitch(isOn);
+  };
+  const bybit = useBybitSync(liveTrades, setLiveTrades, hasBrokers);
+  const trading = useBybitTrading(liveTrades, setLiveTrades, hasBrokers);
 
   // Live trades actions
   const handleAddLiveTrade = useCallback((newTrade: LiveTrade) => {
@@ -1418,6 +1425,9 @@ export default function App() {
             onAddLiveTrade={handleAddLiveTrade}
             onUpdateLiveTrade={handleUpdateLiveTrade}
             onUpdateSystemRules={handleUpdateSystemRules}
+            trading={hasBrokers ? trading : null}
+            riskPerTrade={riskPerTrade === '' ? 1 : riskPerTrade}
+            onOpenBrokers={openBrokerImport}
           />
         </Suspense>
       );
@@ -1432,6 +1442,7 @@ export default function App() {
         onDeleteLiveTrade={handleDeleteLiveTrade}
         onUpdateSystemRules={handleUpdateSystemRules}
         onOpenImport={openBrokerImport}
+        importLabel={hasBrokers ? 'Import from broker' : 'Import trades'}
         yellowLimit={yellowLimit}
         setYellowLimit={setYellowLimit}
         redLimit={redLimit}
@@ -1652,10 +1663,17 @@ export default function App() {
         />
       )}
 
-      {bybit.message && !showBrokerImport && (
+      {hasBrokers && bybit.message && !showBrokerImport && (
         <p role="status" className="fixed inset-x-4 bottom-20 lg:bottom-6 z-40 mx-auto w-fit max-w-sm px-4 py-3 rounded-lg border border-zinc-700 bg-zinc-900 text-xs text-zinc-100 shadow-2xl">
           {bybit.message}
         </p>
+      )}
+
+      {hasBrokers && trading.notice && (
+        <div role={trading.notice.isProblem ? 'alert' : 'status'} className={`fixed inset-x-4 bottom-20 lg:bottom-6 z-50 mx-auto flex w-fit max-w-md items-start gap-3 px-4 py-3 rounded-lg border bg-zinc-900 text-xs leading-relaxed text-zinc-100 shadow-2xl ${trading.notice.isProblem ? 'border-rose-500' : 'border-zinc-700'}`}>
+          <span>{trading.notice.text}</span>
+          <button type="button" onClick={trading.clearNotice} className="shrink-0 underline underline-offset-4 cursor-pointer">OK</button>
+        </div>
       )}
 
       {showBrokerImport && (
@@ -1665,6 +1683,8 @@ export default function App() {
             liveTrades={liveTrades}
             onChange={setLiveTrades}
             bybit={bybit}
+            trading={trading}
+            hasConnections={hasBrokers}
             onClose={() => setShowBrokerImport(false)}
           />
         </Suspense>
@@ -2002,6 +2022,17 @@ export default function App() {
                     <span className="block text-xs text-zinc-500">Candles, colours, background, grid, crosshair and scale</span>
                   </span>
                 </button>
+              </div>
+
+              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
+                <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Broker connections</p>
+                <div className="flex items-center justify-between gap-4 p-3 rounded-xl border border-zinc-800">
+                  <span>
+                    <span className="block text-[13px] font-semibold text-zinc-100">Connect a broker</span>
+                    <span className="block text-xs text-zinc-500">Import trades from Bybit and place trades there. Turning this off hides it and pauses your connections. Trades open on Bybit stay open.</span>
+                  </span>
+                  <button type="button" role="switch" aria-label="Broker connections" aria-checked={hasBrokers} onClick={() => switchBrokers(!hasBrokers)} className="replay-switch shrink-0"><span /></button>
+                </div>
               </div>
 
               {/* Language Selector with Search */}
