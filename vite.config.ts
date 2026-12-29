@@ -8,6 +8,8 @@ export default defineConfig(() => {
   return {
     base: '/trading-pro-v1/',
     plugins: [react(), tailwindcss(), indicatorPlugin()],
+    // The second page has no screen: the Android app runs it to check price alerts while it is closed
+    build: {rollupOptions: {input: ['index.html', 'alerts.html']}},
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

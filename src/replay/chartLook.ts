@@ -97,7 +97,7 @@ export const parseLook = (json: string | null): ChartLook => {
 const listeners = new Set<() => void>();
 let cache: { json: string | null; look: ChartLook } = { json: null, look: DEFAULT_LOOK };
 
-const readLook = (): ChartLook => {
+export const readLook = (): ChartLook => {
   const json = localStorage.getItem(CHART_LOOK_SETTING);
   if (json !== cache.json) cache = { json, look: parseLook(json) };
   return cache.look;
