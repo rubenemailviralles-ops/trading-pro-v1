@@ -52,6 +52,7 @@ import { ChartCandlestick,
   Lock,
   Globe,
   Settings,
+  FlaskConical,
   Zap,
   Save,
   CheckCircle2,
@@ -86,6 +87,7 @@ const ImportSpreadsheetModal = lazy(() => import('./components/ImportSpreadsheet
 const TradingNotesCenter = lazy(() => import('./components/TradingNotesCenter').then(m => ({ default: m.TradingNotesCenter })));
 const LiveChart = lazy(() => import('./components/replay/LiveChart').then(m => ({ default: m.LiveChart })));
 const ChartLookDialog = lazy(() => import('./components/replay/ChartLookDialog').then(m => ({ default: m.ChartLookDialog })));
+const StrategyTester = lazy(() => import('./components/replay/StrategyTester').then(m => ({ default: m.StrategyTester })));
 const ChartReplay = lazy(() => import('./components/replay/ChartReplay').then(m => ({ default: m.ChartReplay })));
 const TradingJournal = lazy(() => import('./components/TradingJournal').then(m => ({ default: m.TradingJournal })));
 const WeeklyReview = lazy(() => import('./components/WeeklyReview').then(m => ({ default: m.WeeklyReview })));
@@ -227,6 +229,7 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'replay_own_indicators',
   'replay_favourites',
   'replay_exit_plans',
+  'strategy_tests',
   'live_chart',
   'chart_look',
   'saved_charts',
@@ -267,7 +270,7 @@ const loadSystems = (): TradingSystem[] => {
 export default function App() {
   const { quickTags, addQuickTag, removeQuickTag, resetToDefault } = useQuickTags();
   const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review'>('backtesting');
-  const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison' | 'replay'>('individual');
+  const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison' | 'replay' | 'strategy'>('individual');
   
   // App state
   const [systems, setSystems] = useState<TradingSystem[]>(loadSystems);
@@ -1171,6 +1174,7 @@ export default function App() {
         { id: 'individual' as const, label: 'Results', icon: <BarChart2 className="w-4 h-4" /> },
         { id: 'comparison' as const, label: 'Compare', icon: <GitCompare className="w-4 h-4" /> },
         { id: 'replay' as const, label: 'Chart replay', icon: <Rewind className="w-4 h-4" /> },
+        { id: 'strategy' as const, label: 'Strategy test', icon: <FlaskConical className="w-4 h-4" /> },
       ];
       return (
         <div className="replay-segment" role="group" aria-label="Backtesting view">
@@ -1464,7 +1468,7 @@ export default function App() {
 
   const isBlockShown = (block: BlockLayoutItem) => {
     if (!block.visible || block.tab !== activeTab) return false;
-    if (block.tab === 'backtesting' && backtestSubTab === 'replay') return block.id === 'backtest-selector';
+    if (block.tab === 'backtesting' && ['replay', 'strategy'].includes(backtestSubTab)) return block.id === 'backtest-selector';
     if (block.tab === 'live' || block.id === 'systems-sidebar' || block.id === 'backtest-selector') return true;
     if (COMPARISON_BLOCKS.includes(block.id)) return backtestSubTab === 'comparison';
     return backtestSubTab === 'individual' && systems.length > 0;
@@ -1544,6 +1548,16 @@ export default function App() {
             lossColor={lossColor}
             onLogTrade={handleLogReplayTrade}
             onRemoveTrade={handleRemoveReplayTrade}
+          />
+        </Suspense>
+      )}
+      {activeTab === 'backtesting' && backtestSubTab === 'strategy' && (
+        <Suspense fallback={<p className="p-8 text-center text-sm text-zinc-500">Loading…</p>}>
+          <StrategyTester
+            isLight={theme === 'light'}
+            winColor={winColor}
+            lossColor={lossColor}
+            onSaveSystem={system => { handleAddSystem(system); setBacktestSubTab('individual'); }}
           />
         </Suspense>
       )}
