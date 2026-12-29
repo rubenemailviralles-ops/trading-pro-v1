@@ -3,7 +3,7 @@ import { BacktestTrade, LiveTrade, TradingSystem, LiveTradeStatus, BlockLayoutIt
 import { useQuickTags } from '../hooks/useQuickTags';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { saveSetting } from '../storage';
-import { Plus, Check, Play, TrendingUp, TrendingDown, Clock, HelpCircle, Archive, Trash2, Image, Camera, ChevronDown, ChevronUp, FileText, Target, BarChart2, Award, Zap, Calendar, ChevronLeft, ChevronRight, Sliders, ShieldAlert, DollarSign, AlertTriangle, X, GripVertical, Percent } from 'lucide-react';
+import { Plus, Check, Play, TrendingUp, TrendingDown, Clock, HelpCircle, Archive, Trash2, Image, Camera, ChevronDown, ChevronUp, FileText, Target, BarChart2, Award, Zap, Calendar, ChevronLeft, ChevronRight, Sliders, ShieldAlert, DollarSign, AlertTriangle, X, GripVertical, Percent, Download } from 'lucide-react';
 import { ModalPortal } from './ModalPortal';
 import { sortChronologically } from '../analytics';
 import { PerformanceBreakdown } from './PerformanceBreakdown';
@@ -19,10 +19,15 @@ import { MonthlyCalendar } from './MonthlyCalendar';
 import { CumulativeCurveProgression, EquityAndMonteCarloSuite } from './EquityAndMonteCarloSuite';
 
 export const computeOutcomeAndR = (
-  trade: { direction: 'long' | 'short'; entryPrice: number; stopLoss: number },
+  trade: { direction: 'long' | 'short'; entryPrice: number; stopLoss?: number },
   exitPrice: number,
   preferredStatus?: LiveTradeStatus
-): { status: LiveTradeStatus; rMultiple: number } => {
+): { status: LiveTradeStatus; rMultiple?: number } => {
+  // Without a stop loss the risk is unknown, so there is an outcome but no R
+  if (trade.stopLoss === undefined) {
+    const move = trade.direction === 'long' ? exitPrice - trade.entryPrice : trade.entryPrice - exitPrice;
+    return { status: move > 0 ? 'won' : move < 0 ? 'lost' : 'breakeven' };
+  }
   const risk = Math.abs(trade.entryPrice - trade.stopLoss);
   let rMultiple = 0;
 
@@ -76,6 +81,7 @@ interface LiveTradesTrackerProps {
   onlyBlockId?: string;
   onUpdateSystemRules?: (systemId: string, rules: string[]) => void;
   onFormClose?: () => void;
+  onOpenImport?: () => void;
   selectedSession?: string;
   setSelectedSession?: (val: string) => void;
   selectedTags?: string[];
@@ -104,6 +110,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   onlyBlockId,
   onUpdateSystemRules,
   onFormClose,
+  onOpenImport,
   selectedSession,
   setSelectedSession,
   selectedTags,
@@ -1178,17 +1185,29 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                 <div className="px-1">
                   <p className="text-[11px] text-zinc-500">Bridge systems from backtesting into real active logging with setup charts.</p>
                 </div>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowForm(!showForm);
-                    setFormError(null);
-                  }}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-950 font-bold font-mono text-xs rounded-lg shadow-md transition-all active:scale-95 cursor-pointer shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Post Live Log</span>
-                </button>
+                <div className="flex flex-col gap-2 shrink-0">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowForm(!showForm);
+                      setFormError(null);
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-950 font-bold font-mono text-xs rounded-lg shadow-md transition-all active:scale-95 cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Post Live Log</span>
+                  </button>
+                  {onOpenImport && (
+                    <button
+                      type="button"
+                      onClick={onOpenImport}
+                      className="flex items-center gap-1.5 px-4 py-2 border border-zinc-700 text-zinc-200 hover:text-white text-xs font-bold rounded-lg cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Import from broker</span>
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -1374,7 +1393,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                             </div>
                             <div>
                               <span className="block text-[9px] text-rose-400 uppercase">Stop Loss</span>
-                              <span className="text-rose-400 font-bold text-sm">{trade.stopLoss}</span>
+                              <span className="text-rose-400 font-bold text-sm">{trade.stopLoss ?? 'None'}</span>
                             </div>
                             <div>
                               <span className="block text-[9px] text-emerald-400 uppercase">Take Profit</span>
@@ -1630,7 +1649,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                                   {trade.entryPrice}
                                 </td>
                                 <td className="py-1 px-2 text-rose-450/80">
-                                  {trade.stopLoss}
+                                  {trade.stopLoss ?? 'None'}
                                 </td>
                                 <td className="py-1 px-2 text-emerald-400/80">
                                   {trade.takeProfit !== undefined ? trade.takeProfit : 'None'}
@@ -1838,7 +1857,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                             </div>
                             <div className="flex items-center gap-2">
                               <span className={`text-xs font-mono font-bold ${trade.status === 'won' ? 'text-emerald-400' : trade.status === 'lost' ? 'text-rose-400' : 'text-zinc-400'}`}>
-                                {(trade.rMultiple ?? 0) > 0 ? '+' : ''}{(trade.rMultiple ?? 0).toFixed(2)}R
+                                {trade.rMultiple === undefined ? 'No R' : `${trade.rMultiple > 0 ? '+' : ''}${trade.rMultiple.toFixed(2)}R`}
                               </span>
                               <button
                                 type="button"
@@ -2831,7 +2850,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                       </div>
                       <div>
                         <span className="block text-[9px] text-rose-400/80 uppercase">Stop Loss</span>
-                        <span className="text-rose-455 font-bold text-sm text-rose-400">{trade.stopLoss}</span>
+                        <span className="text-rose-455 font-bold text-sm text-rose-400">{trade.stopLoss ?? 'None'}</span>
                       </div>
                       <div>
                         <span className="block text-[9px] text-emerald-400/80 uppercase">Take Profit</span>
@@ -3360,7 +3379,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
 
                           {/* SL */}
                           <td className="py-2 px-3 text-rose-450/80">
-                            {trade.stopLoss}
+                            {trade.stopLoss ?? 'None'}
                           </td>
 
                           {/* TP */}
@@ -3699,7 +3718,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                       </div>
                       <div>
                         <span className="block text-[8px] text-zinc-550 uppercase font-mono">StopLoss</span>
-                        <span className="text-rose-405">{trade.stopLoss}</span>
+                        <span className="text-rose-405">{trade.stopLoss ?? 'None'}</span>
                       </div>
                       <div>
                         <span className="block text-[8px] text-zinc-550 uppercase font-mono">TakeProfit</span>

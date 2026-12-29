@@ -77,6 +77,7 @@ import { DesktopSidebar } from './components/shell/DesktopSidebar';
 import { MobileHeader, MobileNav } from './components/shell/MobileShell';
 import { useMediaQuery } from './hooks/useMediaQuery';
 
+const BrokerImportModal = lazy(() => import('./components/BrokerImportModal').then(m => ({ default: m.BrokerImportModal })));
 const ImportSpreadsheetModal = lazy(() => import('./components/ImportSpreadsheetModal').then(m => ({ default: m.ImportSpreadsheetModal })));
 const TradingNotesCenter = lazy(() => import('./components/TradingNotesCenter').then(m => ({ default: m.TradingNotesCenter })));
 const TradingJournal = lazy(() => import('./components/TradingJournal').then(m => ({ default: m.TradingJournal })));
@@ -353,6 +354,7 @@ export default function App() {
   const isPhone = useMediaQuery('(max-width: 639px)');
   const [phoneGroup, setPhoneGroup] = useState(PHONE_GROUPS[0].id);
   const [showNewTrade, setShowNewTrade] = useState(false);
+  const [showBrokerImport, setShowBrokerImport] = useState(false);
   // Only the grip starts a drag, so text inside panels can still be selected
   const [grabbedBlockId, setGrabbedBlockId] = useState<string | null>(null);
 
@@ -864,6 +866,8 @@ export default function App() {
     setSystems(prev => prev.map(s => s.id === systemId ? { ...s, rules } : s));
   }, []);
 
+  const openBrokerImport = useCallback(() => setShowBrokerImport(true), []);
+
   // Charts and statistics follow the trades a moment later, so typing stays responsive
   const deferredLiveTrades = useDeferredValue(liveTrades);
   const deferredSystems = useDeferredValue(systems);
@@ -1374,6 +1378,7 @@ export default function App() {
         onUpdateLiveTrade={handleUpdateLiveTrade}
         onDeleteLiveTrade={handleDeleteLiveTrade}
         onUpdateSystemRules={handleUpdateSystemRules}
+        onOpenImport={openBrokerImport}
         yellowLimit={yellowLimit}
         setYellowLimit={setYellowLimit}
         redLimit={redLimit}
@@ -1577,6 +1582,17 @@ export default function App() {
           onClose={() => setShowAddModal(false)} 
           onSave={handleAddSystem} 
         />
+      )}
+
+      {showBrokerImport && (
+        <Suspense fallback={null}>
+          <BrokerImportModal
+            systems={systems}
+            liveTrades={liveTrades}
+            onChange={setLiveTrades}
+            onClose={() => setShowBrokerImport(false)}
+          />
+        </Suspense>
       )}
 
       {showImportSidebarModal && (

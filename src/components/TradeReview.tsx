@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatMoney } from '../brokerImport';
 import { LiveTrade } from '../types';
 
 const COMMON_MISTAKES = ['Entered too early', 'Chased price', 'Moved stop loss', 'Exited too early', 'Held too long', 'Risked too much', 'Revenge trade', 'Outside plan'];
@@ -15,6 +16,8 @@ export const TradeReview: React.FC<TradeReviewProps> = ({ trade, onUpdate }) => 
   const choices = [...COMMON_MISTAKES, ...mistakes.filter(m => !COMMON_MISTAKES.includes(m))];
   const toggle = (mistake: string) =>
     onUpdate({ ...trade, mistakes: mistakes.includes(mistake) ? mistakes.filter(m => m !== mistake) : [...mistakes, mistake] });
+
+  const { broker } = trade;
 
   return (
     <div className="grid grid-cols-1 @4xl:grid-cols-2 gap-4 text-left">
@@ -68,6 +71,16 @@ export const TradeReview: React.FC<TradeReviewProps> = ({ trade, onUpdate }) => 
           </ul>
         )}
       </div>
+
+      {broker && (
+        <p className="@4xl:col-span-2 text-xs text-zinc-400">
+          {[
+            `Imported from ${broker.name}`,
+            broker.volume !== undefined && `size ${broker.volume}`,
+            broker.profit !== undefined && `result ${formatMoney(broker.profit, broker.currency)}`,
+          ].filter(Boolean).join(' · ')}
+        </p>
+      )}
 
       {trade.image && (
         <img src={trade.image} alt={`Chart for ${trade.pair}`} className="@4xl:col-span-2 max-h-96 max-w-full rounded-lg border border-zinc-800 object-contain" referrerPolicy="no-referrer" />
