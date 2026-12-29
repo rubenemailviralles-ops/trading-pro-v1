@@ -36,15 +36,24 @@ def screen():
     return ET.fromstring(adb('exec-out', 'cat', '/sdcard/window.xml'))
 
 
+def read_screen(timeout=90):
+    """Everything on the screen. Reading it can fail while it is moving or the emulator is busy, so that is retried."""
+    deadline = time.time() + timeout
+    while True:
+        try:
+            return list(screen().iter('node'))
+        except (subprocess.CalledProcessError, ET.ParseError) as error:
+            if time.time() > deadline:
+                raise SystemExit(f'The screen could not be read: {error}')
+            time.sleep(1)
+
+
 def tap(*labels, timeout=90):
     """Taps the first button with one of these labels, once it appears."""
     seen = []
     deadline = time.time() + timeout
     while time.time() < deadline:
-        try:
-            nodes = list(screen().iter('node'))
-        except (subprocess.CalledProcessError, ET.ParseError):
-            nodes = []  # the screen was still moving
+        nodes = read_screen()
         seen = [n.get('text') for n in nodes if n.get('text')]
         for node in nodes:
             if node.get('text', '').lower() in labels and node.get('clickable') == 'true':
@@ -106,7 +115,7 @@ def main():
 
     adb('shell', 'am', 'start', '-W', '-n', ACTIVITY)
     time.sleep(10)
-    texts = [n.get('text') for n in screen().iter('node')]
+    texts = [n.get('text') for n in read_screen()]
     assert 'Update available' not in texts, 'The newest version still offers an update'
     assert adb('shell', 'pidof', PACKAGE).strip(), 'The updated app is not running'
     print(f'Updated from {OLD} to {NEW} and kept the data.')

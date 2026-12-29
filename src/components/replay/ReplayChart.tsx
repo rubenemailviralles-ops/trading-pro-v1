@@ -7,7 +7,8 @@ import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { IndicatorRenderer } from 'lightweight-charts-indicators/render';
 import type { Bar } from 'oakscriptjs';
 import { Candle, Direction } from '../../replay/engine';
-import { ActiveIndicator, findIndicator } from '../../replay/indicators';
+import { ActiveIndicator, findIndicator, findRecipe } from '../../replay/indicators';
+import { calculateRecipe, drawsOnPrice, Recipe, RecipeDrawing } from '../../replay/recipe';
 
 export type LevelName = 'stop' | 'target';
 
@@ -35,11 +36,14 @@ interface ReplayChartProps {
   levels: Level[];
   markers: ChartMarker[];
   indicators: ActiveIndicator[];
+  /** The user's own indicators, which "indicators" can name */
+  recipes: Recipe[];
   isLight: boolean;
   winColor: string;
   lossColor: string;
   onMoveLevel: (name: LevelName, price: number) => void;
   onIndicatorFailed: (key: string, failed: boolean) => void;
+  onRecipeDrawn?: (drawing: RecipeDrawing) => void;
 }
 
 const asBar = (c: Candle): Bar => ({ ...c, time: c.time as Bar['time'] });
@@ -48,7 +52,7 @@ const formatVolume = (v: number) => Intl.NumberFormat('en', { notation: 'compact
 const chartTimeframe = (seconds: number) => (seconds >= 86400 ? '1D' : String(seconds / 60));
 
 export const ReplayChart: React.FC<ReplayChartProps> = ({
-  viewKey, candles, digits, seconds, pair, levels, markers, indicators, isLight, winColor, lossColor, onMoveLevel, onIndicatorFailed,
+  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, isLight, winColor, lossColor, onMoveLevel, onIndicatorFailed, onRecipeDrawn,
 }) => {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -199,16 +203,19 @@ export const ReplayChart: React.FC<ReplayChartProps> = ({
   }, [markers, isLight, winColor, lossColor]);
 
   // Which indicators have a drawing layer. Panes are numbered from the top, so all are laid out again.
-  const layout = indicators.map(i => `${i.key}:${i.id}`).join('|');
+  const isOverlay = (id: string) => {
+    const recipe = findRecipe(id, recipes);
+    return recipe ? drawsOnPrice(recipe) : findIndicator(id)?.overlay ?? true;
+  };
+  const layout = indicators.map(i => `${i.key}:${i.id}:${isOverlay(i.id)}`).join('|');
   useEffect(() => {
     const layers = renderers.current;
     layers.forEach(({ renderer }) => renderer.clear());
     layers.clear();
     let pane = 1;
     indicators.forEach(({ key, id }) => {
-      const entry = findIndicator(id);
-      if (!entry) return;
-      const paneIndex = entry.overlay ? 0 : pane++;
+      if (!findIndicator(id) && !findRecipe(id, recipes)) return;
+      const paneIndex = isOverlay(id) ? 0 : pane++;
       layers.set(key, { id, renderer: new IndicatorRenderer(chart.current!, { paneIndex: paneIndex || 1, mainSeries: series.current!, preserveEmptyPane: true }) });
     });
     return () => {
@@ -232,9 +239,21 @@ export const ReplayChart: React.FC<ReplayChartProps> = ({
     };
     void Promise.all(indicators.map(async ({ key, id, inputs, plots }) => {
       const entry = findIndicator(id);
+      const recipe = findRecipe(id, recipes);
       const layer = renderers.current.get(key);
-      if (!entry || !layer) return;
+      if ((!entry && !recipe) || !layer) return;
       try {
+        if (recipe) {
+          const drawing = await calculateRecipe(recipe, candles, seconds, context, loadIndicator);
+          if (isStale) return;
+          const isNewPane = !drawing.entry.overlay && layer.renderer.series().length === 0;
+          layer.renderer.render(drawing.entry, drawing.result, bars, { reuseSeries: true, lastValueVisible: !drawing.entry.overlay, autoscale: false });
+          if (isNewPane) sizePanes();
+          onRecipeDrawn?.(drawing);
+          onIndicatorFailed(key, false);
+          return;
+        }
+        if (!entry) return;
         const loaded = await loadIndicator(id);
         if (isStale || !loaded) return;
         const values = { ...entry.defaultInputs, ...inputs };
@@ -252,7 +271,7 @@ export const ReplayChart: React.FC<ReplayChartProps> = ({
       }
     }));
     return () => { isStale = true; };
-  }, [layout, indicators, candles, seconds, pair, digits, isLight, onIndicatorFailed]);
+  }, [layout, indicators, recipes, candles, seconds, pair, digits, isLight, onIndicatorFailed, onRecipeDrawn]);
 
   /** Prices keep most of the height, however many indicators sit below them. */
   const sizePanes = () => {
