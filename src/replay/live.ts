@@ -75,3 +75,13 @@ export const mergeCandles = (candles: Candle[], fresh: Candle[]): Candle[] => {
   if (newest.time === last.time && newest.close === last.close && newest.volume === last.volume && newest.high === last.high && newest.low === last.low) return candles;
   return [...candles.filter(c => c.time < fresh[0].time), ...fresh];
 };
+
+/**
+ * When a trade that was drawn on the chart was entered. Drawn on an earlier candle it began then, and prices count
+ * from the next candle on, as nobody knows what came first within that one. Anywhere later, it begins now.
+ */
+export const drawnStart = (candles: Candle[], drawnAt: number, seconds: number, now: number): { openedAt: number; since: number } => {
+  const last = candles[candles.length - 1];
+  const candle = Math.floor(drawnAt / seconds) * seconds;
+  return !last || candle >= last.time || candle + seconds > now ? { openedAt: now, since: now } : { openedAt: candle, since: candle + seconds };
+};
