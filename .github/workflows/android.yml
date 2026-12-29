@@ -47,6 +47,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # The emulator's own home screen sometimes freezes while starting up. Its "isn't
+      # responding" window then covers the app and takes the taps meant for it, so such
+      # windows are hidden. If this app freezes or crashes, it closes and the test fails.
       # The high version number keeps the app from offering the published release
       # as an update in the middle of the first test.
       - name: Test on an emulator
@@ -59,6 +62,7 @@ jobs:
           disable-animations: true
           working-directory: android
           script: |
+            adb shell settings put global hide_error_dialogs 1
             APP_VERSION_CODE=1000000 ./gradlew connectedDebugAndroidTest
             python3 test-update.py
 
