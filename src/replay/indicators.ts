@@ -1,0 +1,68 @@
+import catalogue from 'virtual:indicator-catalogue';
+import type { InputConfig } from 'oakscriptjs';
+import type { PlotOverride } from 'lightweight-charts-indicators/render';
+import { saveSetting } from '../storage';
+
+export type IndicatorEntry = (typeof catalogue)[number];
+
+/** An indicator on the chart, with the settings that differ from its defaults. */
+export interface ActiveIndicator {
+  key: string;
+  id: string;
+  inputs: Record<string, unknown>;
+  plots: Record<string, PlotOverride>;
+}
+
+export const INDICATORS_SETTING = 'replay_indicators';
+export const INDICATORS: IndicatorEntry[] = [...catalogue].sort((a, b) => a.name.localeCompare(b.name));
+export const CATEGORIES = [...new Set(INDICATORS.map(i => i.category))].sort();
+
+const byId = new Map(INDICATORS.map(i => [i.id, i]));
+export const findIndicator = (id: string) => byId.get(id);
+
+export const newIndicator = (id: string): ActiveIndicator => ({
+  key: `${id}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, id, inputs: {}, plots: {},
+});
+
+const STARTERS: ActiveIndicator[] = [
+  { key: 'ema-20', id: 'ema', inputs: { length: 20 }, plots: {} },
+  { key: 'ema-50', id: 'ema', inputs: { length: 50 }, plots: { plot0: { color: '#f59e0b' } } },
+];
+
+export const readIndicators = (): ActiveIndicator[] => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(INDICATORS_SETTING) ?? 'null');
+    if (Array.isArray(saved)) return saved.filter(i => byId.has(i?.id)).map(i => ({ ...i, inputs: i.inputs ?? {}, plots: i.plots ?? {} }));
+  } catch (e) {
+    console.error('Could not read saved indicators', e);
+  }
+  return STARTERS;
+};
+
+export const saveIndicators = (indicators: ActiveIndicator[]) => saveSetting(INDICATORS_SETTING, JSON.stringify(indicators));
+
+/** The first few numbers that tell two copies apart, such as "14, 3". */
+export const inputSummary = (entry: IndicatorEntry, inputs: Record<string, unknown>) =>
+  entry.inputConfig
+    .filter(i => (i.type === 'int' || i.type === 'float') && i.display !== 'none')
+    .slice(0, 3)
+    .map(i => String(inputs[i.id] ?? i.defval))
+    .join(', ');
+
+type Rule = string | { input: string; eq?: unknown; ne?: unknown } | { not: Rule } | { any: Rule[] } | { all: Rule[] };
+
+const isMet = (rule: Rule, values: Record<string, unknown>): boolean => {
+  if (typeof rule === 'string') return Boolean(values[rule]);
+  if ('not' in rule) return !isMet(rule.not, values);
+  if ('any' in rule) return rule.any.some(r => isMet(r, values));
+  if ('all' in rule) return rule.all.every(r => isMet(r, values));
+  if ('eq' in rule) return values[rule.input] === rule.eq;
+  if ('ne' in rule) return values[rule.input] !== rule.ne;
+  return Boolean(values[rule.input]);
+};
+
+/** Whether an input has any effect, given the other settings. */
+export const isInputActive = (input: InputConfig, values: Record<string, unknown>): boolean => {
+  const { active } = input as { active?: Rule };
+  return active === undefined || isMet(active, values);
+};

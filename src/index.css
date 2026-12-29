@@ -789,3 +789,564 @@ td input::-webkit-calendar-picker-indicator {
 .theme-light #reusable-streak-bar {
   background-color: #f1f5f9 !important;
 }
+
+/* ==========================================================================
+   CHART REPLAY
+   ========================================================================== */
+
+#block-backtest-selector .replay-segment {
+  width: 100%;
+}
+
+.replay-segment {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.625rem;
+  background-color: var(--color-zinc-950);
+}
+
+.panel > .replay-segment,
+.theme-light .panel > .replay-segment:not(.panel-grip) {
+  padding: 3px !important;
+  border: 1px solid var(--color-zinc-800) !important;
+  border-radius: 0.625rem !important;
+  background-color: var(--color-zinc-950) !important;
+}
+
+.replay-segment button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: 0.4375rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  color: var(--color-zinc-400);
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.replay-segment button:hover {
+  color: var(--color-zinc-100);
+}
+
+.replay-segment button[aria-pressed="true"] {
+  background-color: var(--color-zinc-800);
+  color: var(--color-zinc-100);
+  font-weight: 600;
+}
+
+.replay-segment.is-compact button {
+  min-width: 2.25rem;
+  min-height: 1.75rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.replay-chip {
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.625rem;
+  color: var(--color-zinc-200);
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.replay-chip:hover {
+  border-color: var(--color-zinc-600);
+}
+
+.replay-chip.is-selected {
+  border-color: var(--win-color);
+  background-color: color-mix(in srgb, var(--win-color) 10%, transparent);
+}
+
+.replay-chip.is-small {
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.replay-button,
+.replay-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  height: 2.25rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--color-zinc-200);
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.replay-icon {
+  flex-shrink: 0;
+  width: 2.25rem;
+  padding: 0;
+  border-color: transparent;
+  color: var(--color-zinc-400);
+}
+
+.replay-button:hover:not(:disabled),
+.replay-icon:hover {
+  border-color: var(--color-zinc-700);
+  background-color: var(--color-zinc-850);
+  color: var(--color-zinc-100);
+}
+
+.replay-button.is-strong {
+  border-color: transparent;
+  background-color: var(--color-zinc-100);
+  color: var(--color-zinc-950);
+}
+
+.replay-button.is-strong:hover {
+  background-color: #ffffff;
+  color: var(--color-zinc-950);
+}
+
+.replay-button.is-danger {
+  color: var(--loss-color);
+}
+
+.replay-button:disabled,
+.replay-trade:disabled,
+.replay-play:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.replay-trade {
+  --side: var(--win-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: 2.75rem;
+  border: 1px solid color-mix(in srgb, var(--side) 45%, transparent);
+  border-radius: 0.625rem;
+  background-color: color-mix(in srgb, var(--side) 12%, transparent);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--side);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.replay-trade.is-sell {
+  --side: var(--loss-color);
+}
+
+.replay-trade:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--side) 22%, transparent);
+}
+
+.replay-trade.is-solid,
+.replay-trade.is-solid:hover:not(:disabled) {
+  border-color: transparent;
+  background-color: var(--side);
+  color: #04110c;
+}
+
+.replay-trade.is-solid.is-sell,
+.theme-light .replay-trade.is-solid {
+  color: #ffffff;
+}
+
+/* The chart and its controls form one card, edge to edge */
+.replay-session {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+  text-align: left;
+}
+
+.replay-main.panel {
+  padding: 0;
+  overflow: hidden;
+}
+
+.replay-layout {
+  display: flex;
+  flex-direction: column;
+}
+
+.replay-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+}
+
+.replay-active {
+  display: flex;
+  gap: 0.375rem;
+  padding: 0 0.75rem 0.625rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.replay-active li {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 999px;
+  background-color: var(--color-zinc-850);
+  font-size: 0.75rem;
+  color: var(--color-zinc-200);
+}
+
+.replay-active li.has-failed {
+  outline: 1px solid var(--loss-color);
+}
+
+.panel .replay-active button {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.75rem;
+  padding: 0 0.25rem 0 0.625rem;
+  cursor: pointer;
+}
+
+.panel .replay-active button:last-child {
+  padding: 0 0.5rem 0 0.25rem;
+  color: var(--color-zinc-500);
+}
+
+.replay-active button:last-child:hover {
+  color: var(--color-zinc-100);
+}
+
+.replay-active i {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+}
+
+.replay-canvas {
+  height: clamp(320px, 52svh, 560px);
+  border-block: 1px solid var(--color-zinc-850);
+}
+
+.replay-transport {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+}
+
+.replay-play {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  background-color: var(--win-color);
+  color: #04110c;
+  cursor: pointer;
+  transition: filter 0.15s;
+}
+
+.replay-play:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.theme-light .replay-play {
+  color: #ffffff;
+}
+
+.replay-start {
+  margin-top: 1rem;
+}
+
+.replay-side {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+}
+
+.replay-credit {
+  padding: 0 0.25rem;
+  font-size: 0.75rem;
+  color: var(--color-zinc-600);
+}
+
+.replay-credit a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.replay-delete {
+  color: var(--color-zinc-600);
+  cursor: pointer;
+}
+
+.replay-delete:hover {
+  color: var(--loss-color);
+}
+
+/* Trade levels drawn over the chart */
+.replay-level {
+  --level: var(--color-zinc-400);
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  height: 0;
+  border-top: 1px dashed var(--level);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.replay-level-stop {
+  --level: var(--loss-color);
+}
+
+.replay-level-target {
+  --level: var(--win-color);
+}
+
+.panel .replay-level button {
+  position: absolute;
+  right: 0.5rem;
+  min-height: 1.5rem;
+  padding: 0 0.625rem;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background-color: var(--level);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #0a0c11;
+}
+
+.replay-level-stop button {
+  color: #ffffff !important;
+}
+
+.replay-level button.is-draggable {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ns-resize;
+}
+
+/* A larger target for fingers than the label itself */
+.replay-level button.is-draggable::after {
+  content: "";
+  position: absolute;
+  inset: -0.6rem -0.5rem;
+}
+
+/* Indicator windows */
+.replay-categories {
+  scrollbar-width: none;
+}
+
+.replay-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.5rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.replay-row:hover {
+  background-color: var(--color-zinc-850);
+}
+
+.replay-color {
+  width: 2.25rem;
+  height: 1.75rem;
+  padding: 2px;
+  border: 1px solid var(--color-zinc-700);
+  border-radius: 0.375rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+.replay-switch {
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 1.25rem;
+  padding: 2px;
+  border-radius: 999px;
+  background-color: var(--color-zinc-700);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.replay-switch span {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 999px;
+  background-color: #ffffff;
+  transition: transform 0.15s;
+}
+
+.replay-switch[aria-checked="true"] {
+  background-color: var(--win-color);
+}
+
+.replay-switch[aria-checked="true"] span {
+  transform: translateX(1rem);
+}
+
+.replay-switch:disabled {
+  opacity: 0.4;
+}
+
+@media (max-width: 639px) {
+  .replay-toolbar {
+    flex-wrap: wrap;
+  }
+
+  /* Its own row, scrolling sideways when there are many sizes */
+  .replay-views {
+    order: 1;
+    width: 100%;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .replay-side {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .replay-credit {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1024px) {
+  .replay-session {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+
+  .replay-canvas {
+    height: max(420px, calc(100vh - 17rem));
+  }
+}
+
+.replay-session.is-focused {
+  margin: 0;
+  padding: 0.75rem;
+  overflow-y: auto;
+  background-color: var(--app-bg);
+}
+
+.replay-session.is-focused .replay-layout {
+  height: calc(100svh - 1.5rem);
+}
+
+.replay-session.is-focused .replay-canvas {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+@media (max-width: 1023px) {
+  /* Leaves the trade buttons in view below the chart */
+  .replay-session.is-focused .replay-layout {
+    height: calc(100svh - 11rem);
+    min-height: 260px;
+  }
+}
+
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 520px) {
+  .replay-session.is-focused {
+    grid-template-columns: minmax(0, 1fr) 240px;
+  }
+
+  .replay-session.is-focused .replay-layout {
+    height: calc(100svh - 1.5rem);
+  }
+
+  .replay-session.is-focused .replay-side {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Day mode */
+.theme-light .replay-segment,
+.theme-light .panel > .replay-segment:not(.panel-grip) {
+  border-color: #e2e8f0 !important;
+  background-color: #f1f5f9 !important;
+}
+
+.theme-light .replay-segment button[aria-pressed="true"] {
+  background-color: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+.theme-light :is(.replay-segment button, .replay-icon) {
+  color: #475569;
+}
+
+.theme-light :is(.replay-chip, .replay-button) {
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.theme-light .replay-chip.is-selected {
+  border-color: var(--win-color);
+}
+
+.theme-light :is(.replay-button, .replay-icon, .replay-row):hover:not(:disabled) {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.theme-light .replay-button.is-strong {
+  background-color: #0f172a;
+  color: #ffffff;
+}
+
+.theme-light .replay-button.is-danger {
+  color: var(--loss-color);
+}
+
+.theme-light .replay-active li {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.theme-light .replay-canvas {
+  border-color: #e2e8f0;
+}
+
+.theme-light .replay-switch {
+  background-color: #cbd5e1;
+}
+
+.theme-light .replay-switch[aria-checked="true"] {
+  background-color: var(--win-color);
+}
+
+.theme-light .replay-session.is-focused {
+  background-color: #f8fafc;
+}
+
+.theme-light .replay-dialog > div {
+  background-color: #ffffff;
+}
