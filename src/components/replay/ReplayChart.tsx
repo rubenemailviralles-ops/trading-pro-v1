@@ -8,9 +8,12 @@ import { IndicatorRenderer } from 'lightweight-charts-indicators/render';
 import type { Bar } from 'oakscriptjs';
 import { Candle, Direction } from '../../replay/engine';
 import { ChartType, heikinAshi, LineLook, resolveLook, useChartLook } from '../../replay/chartLook';
-import { zonedFormats, zonedScale } from '../../replay/timezone';
+import { offsetText, zonedFormats, zonedScale, zonedText } from '../../replay/timezone';
 import { ActiveIndicator, findIndicator, findRecipe } from '../../replay/indicators';
+import { NewsEvent } from '../../news/types';
+import { nameOf } from '../../news/news';
 import { calculateRecipe, drawsOnPrice, Recipe, RecipeDrawing } from '../../replay/recipe';
+import { NewsMark, NewsMarks, placeNews } from './newsMarks';
 
 export type LevelName = 'stop' | 'target';
 
@@ -50,10 +53,13 @@ interface ReplayChartProps {
   onRecipeDrawn?: (drawing: RecipeDrawing) => void;
   /** Called with each new chart, for the drawings. What it returns is called before the chart goes. */
   onReady?: (chart: IChartApi, series: ISeriesApi<any>) => () => void;
+  /** Big economic events, drawn as upright lines. Coming ones are drawn ahead of the candles. */
+  news?: NewsEvent[];
   /** The last candle is still forming */
   isLive?: boolean;
 }
 
+const NO_NEWS: NewsEvent[] = [];
 const asBar = (c: Candle): Bar => ({ ...c, time: c.time as Bar['time'] });
 const asPoint = (c: Candle) => ({ time: c.time as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close });
 const asValue = (c: Candle) => ({ time: c.time as UTCTimestamp, value: c.close });
@@ -85,7 +91,7 @@ export const ReplayChart: React.FC<ReplayChartProps> = props => {
 };
 
 const ChartOfKind: React.FC<ReplayChartProps> = ({
-  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, onReady, isLive = false,
+  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, onReady, news = NO_NEWS, isLive = false,
 }) => {
   const look = useChartLook();
   const kind = seriesKind(look.type);
@@ -105,6 +111,8 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
   const secondsRef = useRef(seconds);
   secondsRef.current = seconds;
   const [hovered, setHovered] = useState<number | null>(null);
+  const newsLayer = useRef<NewsMarks | null>(null);
+  const [pointed, setPointed] = useState<NewsMark | null>(null);
 
   const digitsOptions = { type: 'price' as const, precision: digits, minMove: 1 / 10 ** digits };
 
@@ -150,7 +158,15 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
     volume.current = volumeSeries;
     markerLayer.current = createSeriesMarkers(candleSeries, []);
     const release = onReady?.(created, candleSeries);
-    created.subscribeCrosshairMove(({ time }) => setHovered(typeof time === 'number' ? time : null));
+    const newsMarks = new NewsMarks();
+    candleSeries.attachPrimitive(newsMarks);
+    newsLayer.current = newsMarks;
+    const point = ({ point: at }: { point?: { x: number } }) => setPointed(at ? newsMarks.at(at.x) : null);
+    created.subscribeCrosshairMove(param => {
+      setHovered(typeof param.time === 'number' ? param.time : null);
+      if (param.sourceEvent) point(param); // not when prices move under a pointer that rests, or after a finger lifts
+    });
+    created.subscribeClick(point);
 
     // The trade levels are page elements, so they can be dragged. The chart has no event for every
     // change of its price scale, so their position is read on each frame.
@@ -256,6 +272,14 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
       };
     }).sort((a, b) => a.time - b.time));
   }, [markers, isLight, winColor, lossColor]);
+
+  // News
+  const firstTime = candles[0]?.time;
+  const lastTime = candles[candles.length - 1]?.time;
+  useEffect(() => {
+    newsLayer.current!.set(placeNews(news, candles, seconds), isLight ? '#b45309' : '#fbbf24', colors.background);
+    setPointed(null);
+  }, [news, firstTime, lastTime, candles.length, seconds, isLight, colors.background]);
 
   // Which indicators have a drawing layer. Panes are numbered from the top, so all are laid out again.
   const isOverlay = (id: string) => {
@@ -376,6 +400,16 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
         </>}
         {isLive && look.hasCountdown && <Countdown until={candles[candles.length - 1].time + seconds} />}
       </div>
+
+      {pointed && (
+        <div role="status" className="news-tip">
+          {pointed.events.map(e => (
+            <span key={`${e.time}${e.currency}${e.title}`}>
+              <b>{nameOf(e)}</b> {zonedText(e.time, look.timezone, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} {offsetText(look.timezone, e.time)}{e.isAbout && ', time not fixed'}
+            </span>
+          ))}
+        </div>
+      )}
 
       {levels.map(({ name, label, isDraggable, canRemove, price }) => (
         <div

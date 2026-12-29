@@ -8,6 +8,7 @@ import { ModalPortal } from './ModalPortal';
 import { sortChronologically } from '../analytics';
 import { PerformanceBreakdown } from './PerformanceBreakdown';
 import { PositionSizer } from './PositionSizer';
+import { NewsWarning } from './NewsWarning';
 import { SetupChecklist } from './SetupChecklist';
 import { TradeReview } from './TradeReview';
 import { TradeSnapshots } from './TradeSnapshots';
@@ -1044,6 +1045,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                     </div>
 
                     <PositionSizer pair={pair} entryPrice={entryPrice} stopLoss={stopLoss} takeProfit={takeProfit} riskPerTrade={riskPerTrade} />
+                    <NewsWarning pair={pair} className="md:col-span-3" />
 
                     {formSystem && onUpdateSystemRules && (
                       <SetupChecklist
@@ -2543,6 +2545,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                 </div>
 
                 <div className="hidden md:block"></div>
+                <NewsWarning pair={pair} className="md:col-span-3" />
 
                 {/* Place to add picture for live trading */}
                 <div className="md:col-span-3 bg-zinc-950/40 p-3 rounded-lg border border-zinc-850 space-y-2">

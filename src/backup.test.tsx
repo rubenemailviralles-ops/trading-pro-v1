@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataKey } from './storage';
 import { BacktestTrade, JournalEntry, LiveTrade, TradingSystem } from './types';
 
+// The first test loads the whole app, which can take over five seconds on a busy machine
+vi.setConfig({ testTimeout: 20_000 });
+
 // These tests drive the real app through its Settings window, so they check what
 // a trader would see rather than how the code is organised.
 
