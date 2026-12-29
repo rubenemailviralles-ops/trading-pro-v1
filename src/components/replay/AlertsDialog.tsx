@@ -99,7 +99,7 @@ export const AlertsDialog: React.FC<{ alerts: ChartAlerts; recipes: Recipe[]; on
         {isPhoneApp()
           ? 'Alerts keep working while the app is closed. If your phone was off or had no internet, they come once it is back. '
           : 'On this device, alerts only come while this page is open. What you missed shows when you open it again. The Android app also alerts you while it is closed. '}
-        Forex can be about 5 minutes late. Signals come when their candle closes.
+        Markets that use your Twelve Data key, such as forex, can be about 5 minutes late. Signals come when their candle closes.
       </p>
     </ReplayDialog>
   );

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Drawing, DrawingKind, DrawingStyle, LevelDef } from 'lightweight-charts-drawing';
 import {
-  ArrowDownToLine, ArrowRightCircle, ArrowUpToLine, Baseline, BellPlus, BellRing, Brush, CandlestickChart, ChevronRight, Copy, Eraser, Eye, EyeOff, GitFork, Lock, LockOpen, Magnet,
+  ArrowDownToLine, ArrowRightCircle, ArrowUpToLine, Baseline, BellPlus, BellRing, Brush, CandlestickChart, Check, ChevronRight, Copy, Eraser, Eye, EyeOff, GitFork, Lock, LockOpen, Magnet,
   MousePointer2, PenLine, Redo2, Settings2, Shapes, Trash2, TrendingUp, Type, Undo2, X,
 } from 'lucide-react';
 import { ICONS, TOOL_GROUPS, TOOL_KEYS, TOOL_NAMES } from '../../replay/drawingTools';
@@ -156,7 +156,7 @@ const FILL_ONLY = ['long-position', 'short-position', 'font-icon', 'table'];
 const LINE_STYLES = { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted' };
 
 /** What can be done with the selected drawing, floating over the chart. */
-const SelectedBar: React.FC<{ drawings: Drawings; onOpenSettings: () => void; onTrade?: (trade: DrawnTrade) => void; alerts?: ChartAlerts }> = ({ drawings, onOpenSettings, onTrade, alerts }) => {
+const SelectedBar: React.FC<{ drawings: Drawings; onOpenSettings: () => void; onTrade?: (trade: DrawnTrade) => void; onRecord?: (trade: DrawnTrade) => void; alerts?: ChartAlerts }> = ({ drawings, onOpenSettings, onTrade, onRecord, alerts }) => {
   const { selected, change } = drawings;
   if (selected.length === 0) return null;
   const [d] = selected;
@@ -168,7 +168,8 @@ const SelectedBar: React.FC<{ drawings: Drawings; onOpenSettings: () => void; on
   const isAlertOn = hasAlert && alerts.isOnFor(d);
   return (
     <div className="draw-selected" role="toolbar" aria-label="Selected drawing">
-      {trade && onTrade && <button type="button" className="is-trade" onClick={() => onTrade(trade)} title="Fill in the trade form with these prices"><ArrowRightCircle /> Use for trade</button>}
+      {trade && onRecord && <button type="button" className={`is-record ${trade.direction === 'long' ? 'is-buy' : 'is-sell'}`} onClick={() => onRecord(trade)} title="Save this as a live trade in your journal"><Check /> Save {trade.direction === 'long' ? 'buy' : 'sell'}</button>}
+      {trade && onTrade && <button type="button" className={onRecord ? 'is-form' : 'is-trade'} onClick={() => onTrade(trade)} title="Fill in the trade form with these prices"><ArrowRightCircle /> {onRecord ? 'Fill in form' : 'Use for trade'}</button>}
       {hasAlert && (
         <button type="button" className="is-alert" aria-pressed={isAlertOn} onClick={() => alerts.toggleFor(d)} title={isAlertOn ? 'Remove the alert' : 'Alert me when price touches this'} aria-label={isAlertOn ? 'Remove the alert' : 'Alert me when price touches this'}>
           {isAlertOn ? <BellRing /> : <BellPlus />}
@@ -306,7 +307,7 @@ const DrawingSettings: React.FC<{ drawing: Drawing; digits: number; drawings: Dr
 };
 
 /** What lies over the chart for drawing: the selected drawing's buttons, its settings and the text field. */
-export const DrawingLayer: React.FC<{ drawings: Drawings; digits: number; onTrade?: (trade: DrawnTrade) => void; alerts?: ChartAlerts }> = ({ drawings, digits, onTrade, alerts }) => {
+export const DrawingLayer: React.FC<{ drawings: Drawings; digits: number; onTrade?: (trade: DrawnTrade) => void; onRecord?: (trade: DrawnTrade) => void; alerts?: ChartAlerts }> = ({ drawings, digits, onTrade, onRecord, alerts }) => {
   const [settingsId, setSettingsId] = useState<string | null>(null);
   const { tool, selected, editing } = drawings;
   const edited = selected.length === 1 && selected[0].id === settingsId ? selected[0] : null;
@@ -318,7 +319,7 @@ export const DrawingLayer: React.FC<{ drawings: Drawings; digits: number; onTrad
           <button type="button" onClick={() => drawings.setTool(null)} aria-label="Stop drawing"><X className="w-3.5 h-3.5" /></button>
         </p>
       )}
-      {!tool && !editing && <SelectedBar drawings={drawings} onOpenSettings={() => setSettingsId(selected[0].id)} onTrade={onTrade} alerts={alerts} />}
+      {!tool && !editing && <SelectedBar drawings={drawings} onOpenSettings={() => setSettingsId(selected[0].id)} onTrade={onTrade} onRecord={onRecord} alerts={alerts} />}
       {editing && <TextEditor key={`${editing.id}-${editing.cell?.ref.join() ?? ''}`} drawings={drawings} />}
       {edited && <DrawingSettings drawing={edited} digits={digits} drawings={drawings} onClose={() => setSettingsId(null)} />}
     </>

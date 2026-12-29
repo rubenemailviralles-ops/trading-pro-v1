@@ -243,6 +243,7 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
     undo: () => go(-1),
     redo: () => go(1),
     remove: (ids: string[]) => ids.forEach(id => manager.current?.remove(id)),
+    restore: (d: Drawing) => { manager.current?.add(d); },
     clear: () => { manager.current?.clear(); setSelected([]); },
     clone: (d: Drawing) => {
       const step = (data.current.candles[data.current.candles.length - 1]?.time ?? 0) - (data.current.candles[data.current.candles.length - 4]?.time ?? 0);
@@ -300,11 +301,11 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
 export type Drawings = ReturnType<typeof useDrawings>;
 
 /** The prices of a long or short position drawing, to trade it as drawn. */
-export const tradeOf = (d: Drawing): { direction: 'long' | 'short'; entry: number; stop: number; target: number } | null => {
+export const tradeOf = (d: Drawing): { direction: 'long' | 'short'; entry: number; stop: number; target: number; drawing: Drawing } | null => {
   if (d.kind !== 'long-position' && d.kind !== 'short-position') return null;
   const { stopLevel, profitLevel } = d.style;
   if (!stopLevel || !profitLevel) return null;
   const entry = d.points[0].price;
   const side = d.kind === 'long-position' ? 1 : -1;
-  return { direction: side === 1 ? 'long' : 'short', entry, stop: entry - side * stopLevel, target: entry + side * profitLevel };
+  return { direction: side === 1 ? 'long' : 'short', entry, stop: entry - side * stopLevel, target: entry + side * profitLevel, drawing: d };
 };

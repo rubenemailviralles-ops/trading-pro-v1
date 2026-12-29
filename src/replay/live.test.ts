@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { LiveTrade } from '../types';
 import { Candle } from './engine';
-import { advance, isPairOf, marketOf, mergeCandles, pricesBetween, pricesSince, toPosition } from './live';
+import { advance, drawnStart, isPairOf, marketOf, mergeCandles, pricesBetween, pricesSince, toPosition } from './live';
 import { findMarket } from './markets';
 
 const candle = (time: number, open: number, high: number, low: number, close: number): Candle => ({ time, open, high, low, close, volume: 1 });
@@ -54,5 +54,17 @@ describe('mergeCandles', () => {
   it('replaces the forming candle and adds new ones', () => {
     expect(mergeCandles(old, [candle(60, 2, 4, 2, 4), candle(120, 4, 5, 4, 5)]).map(c => c.close)).toEqual([2, 4, 5]);
     expect(mergeCandles(old, [old[1]])).toBe(old);
+  });
+});
+
+describe('trades drawn on the chart', () => {
+  const candles = [candle(0, 1, 1, 1, 1), candle(60, 1, 1, 1, 1), candle(120, 1, 1, 1, 1)];
+  it('begin at an earlier candle, and are checked from the one after it', () => {
+    expect(drawnStart(candles, 60, 60, 150)).toEqual({ openedAt: 60, since: 120 });
+    expect(drawnStart(candles, 75, 60, 150)).toEqual({ openedAt: 60, since: 120 }); // drawn on a shorter candle size
+  });
+  it('begin now on the newest candle or to the right of it', () => {
+    expect(drawnStart(candles, 120, 60, 150)).toEqual({ openedAt: 150, since: 150 });
+    expect(drawnStart(candles, 600, 60, 150)).toEqual({ openedAt: 150, since: 150 });
   });
 });

@@ -398,6 +398,12 @@ export default function App() {
     if (first) show(first);
     return onOpenMarket(show);
   }, []);
+  const [chartPair, setChartPair] = useState<string>();
+  const tradesBefore = useRef(0);
+  const openNewTrade = () => {
+    tradesBefore.current = liveTrades.length;
+    setShowNewTrade(true);
+  };
   const [showBrokerImport, setShowBrokerImport] = useState(false);
   // Only the grip starts a drag, so text inside panels can still be selected
   const [grabbedBlockId, setGrabbedBlockId] = useState<string | null>(null);
@@ -947,6 +953,9 @@ export default function App() {
   const deferredLiveTrades = useDeferredValue(liveTrades);
   const deferredSystems = useDeferredValue(systems);
 
+  const openNewTradeRef = useRef(openNewTrade);
+  openNewTradeRef.current = openNewTrade;
+
   // Shortcuts: 1-5 switch section, N logs a live trade
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -957,7 +966,7 @@ export default function App() {
       if (tab) setActiveTab(tab);
       else if (e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        setShowNewTrade(true);
+        openNewTradeRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -1429,25 +1438,30 @@ export default function App() {
     return null;
   };
 
+  const renderLiveChart = () => (
+    <Suspense fallback={<p className="grid place-items-center h-96 text-sm text-zinc-500">Loading…</p>}>
+      <LiveChart
+        systems={systems}
+        liveTrades={liveTrades}
+        isLight={theme === 'light'}
+        winColor={winColor}
+        lossColor={lossColor}
+        onAddLiveTrade={handleAddLiveTrade}
+        onUpdateLiveTrade={handleUpdateLiveTrade}
+        onDeleteLiveTrade={handleDeleteLiveTrade}
+        onUpdateSystemRules={handleUpdateSystemRules}
+        trading={hasBrokers ? trading : null}
+        riskPerTrade={riskPerTrade === '' ? 1 : riskPerTrade}
+        onOpenBrokers={openBrokerImport}
+        onMarketChange={setChartPair}
+      />
+    </Suspense>
+  );
+
   const renderLiveBlockContent = (blockId: string) => {
     if (blockId === 'live-chart') {
-      return (
-        <Suspense fallback={<p className="grid place-items-center h-96 text-sm text-zinc-500">Loading…</p>}>
-          <LiveChart
-            systems={systems}
-            liveTrades={liveTrades}
-            isLight={theme === 'light'}
-            winColor={winColor}
-            lossColor={lossColor}
-            onAddLiveTrade={handleAddLiveTrade}
-            onUpdateLiveTrade={handleUpdateLiveTrade}
-            onUpdateSystemRules={handleUpdateSystemRules}
-            trading={hasBrokers ? trading : null}
-            riskPerTrade={riskPerTrade === '' ? 1 : riskPerTrade}
-            onOpenBrokers={openBrokerImport}
-          />
-        </Suspense>
-      );
+      // The new trade window has the same chart. Two at once would save over each other's drawings and trades.
+      return showNewTrade ? <div className="h-96" /> : renderLiveChart();
     }
     const isEditable = EDITABLE_LIVE_BLOCKS.includes(blockId);
     return (
@@ -1587,7 +1601,7 @@ export default function App() {
           items={navItems}
           activeTab={activeTab}
           onSelectTab={setActiveTab}
-          onNewTrade={() => setShowNewTrade(true)}
+          onNewTrade={openNewTrade}
           onOpenSettings={() => setShowSettingsModal(true)}
           liveTrades={liveTrades}
           lossLimitR={redLimit}
@@ -1651,7 +1665,7 @@ export default function App() {
             setActiveTab(tab);
             window.scrollTo(0, 0);
           }}
-          onNewTrade={() => setShowNewTrade(true)}
+          onNewTrade={openNewTrade}
         />
       )}
 
@@ -1668,7 +1682,13 @@ export default function App() {
           onDeleteLiveTrade={handleDeleteLiveTrade}
           onUpdateSystemRules={handleUpdateSystemRules}
           riskPerTrade={riskPerTrade}
-          onFormClose={() => setShowNewTrade(false)}
+          chart={renderLiveChart()}
+          chartPair={chartPair}
+          onFormClose={() => {
+            setShowNewTrade(false);
+            // Trades placed on the chart are open now, so show them
+            if (liveTrades.length > tradesBefore.current) setActiveTab('live');
+          }}
         />
       )}
 
