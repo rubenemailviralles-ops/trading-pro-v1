@@ -184,7 +184,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
             <h2 className="text-base font-semibold text-zinc-100">Test a strategy</h2>
             <form className="maker-ask" onSubmit={e => { e.preventDefault(); if (sentence.trim()) describe(); }}>
               <textarea
-                rows={2} value={sentence} aria-label="Describe a strategy" placeholder="Buy when RSI crosses above 30, sell on the opposite"
+                rows={2} value={sentence} aria-label="Describe a strategy" placeholder="Buy when RSI crosses above 30"
                 onChange={e => { setSentence(e.target.value); setNote(''); }}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form!.requestSubmit(); } }}
               />
