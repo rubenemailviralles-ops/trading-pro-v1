@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActiveIndicator, findIndicator, isInputActive } from '../../replay/indicators';
+import { ActiveIndicator, findIndicator, IndicatorEntry, isInputActive } from '../../replay/indicators';
 import { ReplayDialog } from './IndicatorPicker';
 
 const SOURCES: Record<string, string> = {
@@ -20,14 +20,37 @@ const splitColor = (color: string): { hex: string; alpha: string } => {
   return { hex: /^#[0-9a-f]{6}/i.test(color) ? color.slice(0, 7) : '#888888', alpha: /^#[0-9a-f]{8}$/i.test(color) ? color.slice(7) : '' };
 };
 
-const ColorField: React.FC<{ label: string; value: string; onChange: (color: string) => void }> = ({ label, value, onChange }) => {
+export const ColorField: React.FC<{ label: string; value: string; onChange: (color: string) => void }> = ({ label, value, onChange }) => {
   const { hex, alpha } = splitColor(value);
   return <input type="color" aria-label={label} value={hex} onChange={e => onChange(e.target.value + alpha)} className="replay-color" />;
 };
 
-const Toggle: React.FC<{ label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }> = ({ label, checked, disabled, onChange }) => (
+export const Toggle: React.FC<{ label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }> = ({ label, checked, disabled, onChange }) => (
   <button type="button" role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)} className="replay-switch"><span /></button>
 );
+
+const FIELD = 'w-40 h-9 px-2.5 rounded-lg border border-zinc-800 bg-zinc-950 text-[13px] text-zinc-100 tabular-nums disabled:opacity-40';
+
+/** The control for one indicator setting. */
+export const InputField: React.FC<{ input: IndicatorEntry['inputConfig'][number]; values: Record<string, unknown>; onChange: (value: unknown) => void }> = ({ input, values, onChange }) => {
+  const label = input.title || input.id;
+  const value = values[input.id];
+  const disabled = !isInputActive(input, values);
+  const select = (options: Record<string, string>) => (
+    <select aria-label={label} disabled={disabled} value={String(value)} onChange={e => onChange(input.options?.find(o => String(o) === e.target.value) ?? e.target.value)} className={FIELD}>
+      {Object.entries(String(value) in options ? options : { ...options, [String(value)]: String(value) }).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+    </select>
+  );
+  if (input.type === 'bool') return <Toggle label={label} checked={Boolean(value)} disabled={disabled} onChange={onChange} />;
+  if (input.type === 'color') return <ColorField label={label} value={String(value)} onChange={onChange} />;
+  if (input.type === 'source') return select(SOURCES);
+  if (input.type === 'timeframe' && !input.options) return select(TIMEFRAMES);
+  if (input.options) return select(Object.fromEntries(input.options.map(o => [String(o), input.optionsTitles?.[String(o)] ?? String(o)])));
+  if (input.type === 'int' || input.type === 'float') {
+    return <NumberField label={label} className={FIELD} disabled={disabled} value={Number(value)} min={input.min} max={input.max} isWhole={input.type === 'int'} step={input.step} onChange={onChange} />;
+  }
+  return <input type="text" aria-label={label} disabled={disabled} value={String(value ?? '')} onChange={e => onChange(e.target.value)} className={FIELD} />;
+};
 
 interface IndicatorSettingsProps {
   indicator: ActiveIndicator;
@@ -41,29 +64,6 @@ export const IndicatorSettings: React.FC<IndicatorSettingsProps> = ({ indicator,
   const values: Record<string, unknown> = { ...entry.defaultInputs, ...indicator.inputs };
   const setInput = (id: string, value: unknown) => onChange({ ...indicator, inputs: { ...indicator.inputs, [id]: value } });
   const plots = entry.plotConfig.filter(p => p.display !== 'none' && p.color !== 'transparent');
-  const field = 'w-40 h-9 px-2.5 rounded-lg border border-zinc-800 bg-zinc-950 text-[13px] text-zinc-100 tabular-nums disabled:opacity-40';
-
-  const renderInput = (input: (typeof entry.inputConfig)[number], label: string) => {
-    const value = values[input.id];
-    const disabled = !isInputActive(input, values);
-    const select = (options: Record<string, string>) => (
-      <select aria-label={label} disabled={disabled} value={String(value)} onChange={e => {
-        const picked = input.options?.find(o => String(o) === e.target.value);
-        setInput(input.id, picked ?? e.target.value);
-      }} className={field}>
-        {Object.entries(String(value) in options ? options : { ...options, [String(value)]: String(value) }).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select>
-    );
-    if (input.type === 'bool') return <Toggle label={label} checked={Boolean(value)} disabled={disabled} onChange={checked => setInput(input.id, checked)} />;
-    if (input.type === 'color') return <ColorField label={label} value={String(value)} onChange={color => setInput(input.id, color)} />;
-    if (input.type === 'source') return select(SOURCES);
-    if (input.type === 'timeframe' && !input.options) return select(TIMEFRAMES);
-    if (input.options) return select(Object.fromEntries(input.options.map(o => [String(o), input.optionsTitles?.[String(o)] ?? String(o)])));
-    if (input.type === 'int' || input.type === 'float') {
-      return <NumberField label={label} className={field} disabled={disabled} value={Number(value)} min={input.min} max={input.max} isWhole={input.type === 'int'} step={input.step} onChange={number => setInput(input.id, number)} />;
-    }
-    return <input type="text" aria-label={label} disabled={disabled} value={String(value ?? '')} onChange={e => setInput(input.id, e.target.value)} className={field} />;
-  };
 
   let group: string | undefined;
   return (
@@ -78,7 +78,7 @@ export const IndicatorSettings: React.FC<IndicatorSettingsProps> = ({ indicator,
               {heading && <h4 className="pt-4 pb-1 text-xs font-semibold text-zinc-500">{heading}</h4>}
               <div className="flex items-center justify-between gap-4 min-h-11 py-1" title={input.tooltip}>
                 <span className={`text-[13px] ${isInputActive(input, values) ? 'text-zinc-300' : 'text-zinc-600'}`}>{label}</span>
-                {renderInput(input, label)}
+                <InputField input={input} values={values} onChange={value => setInput(input.id, value)} />
               </div>
             </React.Fragment>
           );
@@ -107,8 +107,8 @@ export const IndicatorSettings: React.FC<IndicatorSettingsProps> = ({ indicator,
 };
 
 /** Lets the field be empty or half typed, and passes on only numbers the indicator accepts. */
-const NumberField: React.FC<{
-  label: string; className: string; disabled: boolean; value: number; min?: number; max?: number; step?: number; isWhole: boolean; onChange: (value: number) => void;
+export const NumberField: React.FC<{
+  label: string; className: string; disabled?: boolean; value: number; min?: number; max?: number; step?: number; isWhole: boolean; onChange: (value: number) => void;
 }> = ({ label, className, disabled, value, min, max, step, isWhole, onChange }) => {
   const [text, setText] = React.useState(String(value));
   React.useEffect(() => { setText(current => (Number(current) === value && current !== '' ? current : String(value))); }, [value]);

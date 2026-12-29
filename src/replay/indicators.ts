@@ -1,9 +1,11 @@
-import catalogue from 'virtual:indicator-catalogue';
 import type { InputConfig } from 'oakscriptjs';
 import type { PlotOverride } from 'lightweight-charts-indicators/render';
 import { saveSetting } from '../storage';
+import { INDICATORS, IndicatorEntry } from './catalogue';
+import { cleanRecipes, MICHAELS_BANDS, Recipe } from './recipe';
 
-export type IndicatorEntry = (typeof catalogue)[number];
+export { CATEGORIES, INDICATORS } from './catalogue';
+export type { IndicatorEntry } from './catalogue';
 
 /** An indicator on the chart, with the settings that differ from its defaults. */
 export interface ActiveIndicator {
@@ -14,8 +16,7 @@ export interface ActiveIndicator {
 }
 
 export const INDICATORS_SETTING = 'replay_indicators';
-export const INDICATORS: IndicatorEntry[] = [...catalogue].sort((a, b) => a.name.localeCompare(b.name));
-export const CATEGORIES = [...new Set(INDICATORS.map(i => i.category))].sort();
+export const RECIPES_SETTING = 'replay_own_indicators';
 
 const byId = new Map(INDICATORS.map(i => [i.id, i]));
 export const findIndicator = (id: string) => byId.get(id);
@@ -29,10 +30,23 @@ const STARTERS: ActiveIndicator[] = [
   { key: 'ema-50', id: 'ema', inputs: { length: 50 }, plots: { plot0: { color: '#f59e0b' } } },
 ];
 
-export const readIndicators = (): ActiveIndicator[] => {
+export const readRecipes = (): Recipe[] => {
+  try {
+    return cleanRecipes(JSON.parse(localStorage.getItem(RECIPES_SETTING) ?? '[]'));
+  } catch (e) {
+    console.error('Could not read your own indicators', e);
+    return [];
+  }
+};
+
+export const saveRecipes = (recipes: Recipe[]) => saveSetting(RECIPES_SETTING, JSON.stringify(recipes));
+
+export const findRecipe = (id: string, recipes: Recipe[]) => (id === MICHAELS_BANDS.recipe.id ? MICHAELS_BANDS.recipe : recipes.find(r => r.id === id));
+
+export const readIndicators = (recipes: Recipe[]): ActiveIndicator[] => {
   try {
     const saved = JSON.parse(localStorage.getItem(INDICATORS_SETTING) ?? 'null');
-    if (Array.isArray(saved)) return saved.filter(i => byId.has(i?.id)).map(i => ({ ...i, inputs: i.inputs ?? {}, plots: i.plots ?? {} }));
+    if (Array.isArray(saved)) return saved.filter(i => byId.has(i?.id) || findRecipe(i?.id, recipes)).map(i => ({ ...i, inputs: i.inputs ?? {}, plots: i.plots ?? {} }));
   } catch (e) {
     console.error('Could not read saved indicators', e);
   }

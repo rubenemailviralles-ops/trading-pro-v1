@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Maximize2, Minimize2, Pause, Play, Settings2, SkipForward, Sigma, Trash2, X } from 'lucide-react';
+import { Maximize2, Minimize2, Pause, Play, Settings2, SkipForward, Sigma, Trash2, Wand2, X } from 'lucide-react';
 import { BacktestTrade, TradingSystem } from '../../types';
 import { averageRange, checkLevels, Direction, groupCandles, rMultiple } from '../../replay/engine';
-import { ActiveIndicator, findIndicator, inputSummary, newIndicator, readIndicators, saveIndicators } from '../../replay/indicators';
+import { ActiveIndicator, findIndicator, findRecipe, inputSummary, newIndicator, readIndicators, readRecipes, saveIndicators, saveRecipes } from '../../replay/indicators';
+import { copyRecipe, MICHAELS_BANDS, partName, Recipe } from '../../replay/recipe';
 import { TIMEFRAMES } from '../../replay/markets';
 import { useReplay } from '../../replay/useReplay';
 import { signedR, toneOf } from '../shell/Today';
+import { IndicatorMaker } from './IndicatorMaker';
 import { IndicatorPicker } from './IndicatorPicker';
 import { IndicatorSettings } from './IndicatorSettings';
 import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
@@ -33,13 +35,28 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
   const { session, isPlaying, setIsPlaying, speed, setSpeed, step, error, loadMore } = replay;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [viewSeconds, setViewSeconds] = useState<number | null>(null);
-  const [indicators, setIndicators] = useState<ActiveIndicator[]>(readIndicators);
+  const [recipes, setRecipes] = useState<Recipe[]>(readRecipes);
+  const [indicators, setIndicators] = useState<ActiveIndicator[]>(() => readIndicators(recipes));
   const [failed, setFailed] = useState<string[]>([]);
   const [isPicking, setIsPicking] = useState(false);
   const [editedKey, setEditedKey] = useState<string | null>(null);
+  /** The indicator maker: a recipe to change, or null to start a new one. Closed while undefined. */
+  const [making, setMaking] = useState<Recipe | null>();
   const [isFocused, setIsFocused] = useState(false);
 
   useEffect(() => saveIndicators(indicators), [indicators]);
+  useEffect(() => saveRecipes(recipes), [recipes]);
+
+  const openMaker = (recipe: Recipe | null) => { setIsPlaying(false); setIsPicking(false); setMaking(recipe); };
+  const saveRecipe = (recipe: Recipe) => {
+    setRecipes(list => (list.some(r => r.id === recipe.id) ? list.map(r => (r.id === recipe.id ? recipe : r)) : [...list, recipe]));
+    setIndicators(list => (list.some(i => i.id === recipe.id) ? list : [...list, newIndicator(recipe.id)]));
+    setMaking(undefined);
+  };
+  const deleteRecipe = (id: string) => {
+    setIndicators(list => list.filter(i => i.id !== id));
+    setRecipes(list => list.filter(r => r.id !== id));
+  };
 
   const market = session?.market;
   const seconds = session?.timeframe.seconds ?? 0;
@@ -122,7 +139,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
     setFailed(current => (current.includes(key) === hasFailed ? current : hasFailed ? [...current, key] : current.filter(k => k !== key)));
   }, []);
 
-  const isDialogOpen = isPicking || editedKey !== null;
+  const isDialogOpen = isPicking || editedKey !== null || making !== undefined;
   useEffect(() => {
     if (!session || isDialogOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -157,7 +174,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
         <div className="replay-layout">
           <header className="replay-toolbar">
             <button type="button" onClick={() => { setDraft(null); setViewSeconds(null); setIsFocused(false); replay.leave(); }} className="replay-icon" title="Choose another market or day" aria-label="Choose another market or day"><X className="w-4 h-4" /></button>
-            <div className="mr-auto min-w-0">
+            <div className="mr-auto min-w-0 flex-1">
               <h2 className="text-[15px] font-semibold leading-tight text-zinc-100">{market.pair}</h2>
               <p className="text-xs tabular-nums text-zinc-500 truncate">{formatMoment(lastCandle.time + seconds, seconds < 86400)} UTC</p>
             </div>
@@ -166,7 +183,8 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
                 {views.map(t => <button key={t.id} type="button" aria-pressed={view === t.seconds} onClick={() => setViewSeconds(t.seconds)}>{t.label}</button>)}
               </div>
             )}
-            <button type="button" onClick={() => setIsPicking(true)} className="replay-button" aria-label="Indicators"><Sigma className="w-4 h-4" /><span className="hidden sm:inline">Indicators</span></button>
+            <button type="button" onClick={() => setIsPicking(true)} className="replay-button is-tool" aria-label="Indicators"><Sigma className="w-4 h-4" /><span className="hidden sm:inline">Indicators</span></button>
+            <button type="button" onClick={() => openMaker(null)} className="replay-button is-tool" aria-label="Create an indicator" title="Create your own indicator"><Wand2 className="w-4 h-4" /><span className="hidden sm:inline">Create</span></button>
             <button type="button" onClick={() => setIsFocused(!isFocused)} className="replay-icon" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
               {isFocused ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
@@ -175,7 +193,21 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
           {indicators.length > 0 && (
             <ul className="replay-active" aria-label="Indicators on the chart">
               {indicators.map(i => {
-                const entry = findIndicator(i.id)!;
+                const recipe = findRecipe(i.id, recipes);
+                if (recipe) {
+                  return (
+                    <li key={i.key} className={failed.includes(i.key) ? 'has-failed' : ''}>
+                      <button type="button" onClick={() => openMaker(recipe.id === MICHAELS_BANDS.recipe.id ? copyRecipe(recipe, 'My bands') : recipe)} title={failed.includes(i.key) ? 'Could not be drawn' : recipe.parts.map(partName).join(', ')}>
+                        <i style={{ background: recipe.bands[0]?.up ?? 'var(--color-zinc-500)' }} />
+                        {recipe.name}
+                        <Settings2 className="w-3 h-3 text-zinc-500" />
+                      </button>
+                      <button type="button" aria-label={`Remove ${recipe.name}`} onClick={() => setIndicators(list => list.filter(x => x.key !== i.key))}><X className="w-3 h-3" /></button>
+                    </li>
+                  );
+                }
+                const entry = findIndicator(i.id);
+                if (!entry) return null;
                 const color = i.plots[entry.plotConfig[0]?.id]?.color ?? entry.plotConfig[0]?.color;
                 const summary = inputSummary(entry, i.inputs);
                 return (
@@ -195,7 +227,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
           <div className="replay-canvas">
             <ReplayChart
               viewKey={`${market.id}-${view}-${session.candles[0].time}`}
-              candles={candles} digits={digits} seconds={view} pair={market.pair} levels={levels} markers={markers} indicators={indicators}
+              candles={candles} digits={digits} seconds={view} pair={market.pair} levels={levels} markers={markers} indicators={indicators} recipes={recipes}
               isLight={isLight} winColor={winColor} lossColor={lossColor} onMoveLevel={moveLevel} onIndicatorFailed={markFailed}
             />
           </div>
@@ -256,7 +288,13 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
         </p>
       </aside>
 
-      {isPicking && <IndicatorPicker active={indicators} onAdd={id => setIndicators(list => [...list, newIndicator(id)])} onClose={() => setIsPicking(false)} />}
+      {isPicking && <IndicatorPicker active={indicators} onAdd={id => setIndicators(list => [...list, newIndicator(id)])} onClose={() => setIsPicking(false)} own={{ recipes, onEdit: openMaker, onDelete: deleteRecipe }} />}
+      {making !== undefined && (
+        <IndicatorMaker
+          initial={making} active={indicators} candles={candles} digits={digits} seconds={view} pair={market.pair}
+          isLight={isLight} winColor={winColor} lossColor={lossColor} onSave={saveRecipe} onClose={() => setMaking(undefined)}
+        />
+      )}
       {edited && (
         <IndicatorSettings
           key={edited.key} indicator={edited}
