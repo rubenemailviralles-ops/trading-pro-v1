@@ -3187,11 +3187,19 @@ li:has(> .replay-row) {
   pointer-events: none;
 }
 
-.theme-light :is(.news-close svg, .news-close strong, .news-line.is-gap) {
-  color: #b45309;
-}
-
 .theme-light .news-tip {
   background-color: #ffffff;
   color: #0f172a;
+}
+
+.theme-light :is(.news-close, .news-line, .news-list caption, .news-list th, .news-list td:nth-child(2)) {
+  color: #475569;
+}
+
+.theme-light :is(.news-open, .news-list) {
+  color: #0f172a;
+}
+
+.theme-light :is(.news-close svg, .news-close strong, .news-line.is-gap) {
+  color: #b45309;
 }
