@@ -1,16 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Maximize2, Minimize2, Pause, Play, Settings2, SkipForward, Sigma, Trash2, Wand2, X } from 'lucide-react';
+import { Maximize2, Minimize2, Pause, Play, SkipForward, Trash2, X } from 'lucide-react';
 import { BacktestTrade, TradingSystem } from '../../types';
-import { averageRange, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, groupCandles, rMultiple, trailAfterMove } from '../../replay/engine';
-import { ActiveIndicator, findIndicator, findRecipe, inputSummary, newIndicator, readIndicators, readRecipes, saveIndicators, saveRecipes } from '../../replay/indicators';
-import { copyRecipe, MICHAELS_BANDS, partName, Recipe } from '../../replay/recipe';
+import { averageRange, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, groupCandles, trailAfterMove, trailWithout } from '../../replay/engine';
 import { TIMEFRAMES } from '../../replay/markets';
 import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
 import { useReplay } from '../../replay/useReplay';
 import { signedR, toneOf } from '../shell/Today';
-import { IndicatorMaker } from './IndicatorMaker';
-import { IndicatorPicker } from './IndicatorPicker';
-import { IndicatorSettings } from './IndicatorSettings';
+import { draftLevels, positionLevels } from './levels';
+import { IndicatorButtons, IndicatorChips, IndicatorDialogs, useIndicatorTools } from './IndicatorTools';
 import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
 import { ReplayStart } from './ReplayStart';
 import { Draft, TradeTicket } from './TradeTicket';
@@ -36,28 +33,10 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
   const { session, isPlaying, setIsPlaying, speed, setSpeed, step, error, loadMore } = replay;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [viewSeconds, setViewSeconds] = useState<number | null>(null);
-  const [recipes, setRecipes] = useState<Recipe[]>(readRecipes);
-  const [indicators, setIndicators] = useState<ActiveIndicator[]>(() => readIndicators(recipes));
-  const [failed, setFailed] = useState<string[]>([]);
-  const [isPicking, setIsPicking] = useState(false);
-  const [editedKey, setEditedKey] = useState<string | null>(null);
-  /** The indicator maker: a recipe to change, or null to start a new one. Closed while undefined. */
-  const [making, setMaking] = useState<Recipe | null>();
   const [isFocused, setIsFocused] = useState(false);
 
-  useEffect(() => saveIndicators(indicators), [indicators]);
-  useEffect(() => saveRecipes(recipes), [recipes]);
-
-  const openMaker = (recipe: Recipe | null) => { setIsPlaying(false); setIsPicking(false); setMaking(recipe); };
-  const saveRecipe = (recipe: Recipe) => {
-    setRecipes(list => (list.some(r => r.id === recipe.id) ? list.map(r => (r.id === recipe.id ? recipe : r)) : [...list, recipe]));
-    setIndicators(list => (list.some(i => i.id === recipe.id) ? list : [...list, newIndicator(recipe.id)]));
-    setMaking(undefined);
-  };
-  const deleteRecipe = (id: string) => {
-    setIndicators(list => list.filter(i => i.id !== id));
-    setRecipes(list => list.filter(r => r.id !== id));
-  };
+  const tools = useIndicatorTools(() => setIsPlaying(false));
+  const { indicators, recipes, isDialogOpen, markFailed } = tools;
 
   const market = session?.market;
   const seconds = session?.timeframe.seconds ?? 0;
@@ -93,7 +72,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
     const entry = revealed[revealed.length - 1].close;
     const side = direction === 'long' ? 1 : -1;
     const risk = Math.max(averageRange(revealed) * 1.5, 2 / 10 ** digits);
-    setDraft({ direction, stop: (entry - side * risk).toFixed(digits), target: plan.targetR === null ? '' : (entry + side * risk * plan.targetR).toFixed(digits), trailR: plan.trailR });
+    setDraft({ direction, stop: (entry - side * risk).toFixed(digits), target: plan.targetR === null ? '' : (entry + side * risk * plan.targetR).toFixed(digits), trailR: plan.targetR === null ? trailWithout(null, plan) : plan.trailR });
   }, [session, digits, plan, setIsPlaying]);
 
   const place = () => {
@@ -103,22 +82,8 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
   };
 
   const levels = useMemo((): Level[] => {
-    if (position) {
-      const levelR = (value: number) => signedR(rMultiple(position, value));
-      return [
-        { name: 'entry', price: position.entry, label: position.direction === 'long' ? 'Bought' : 'Sold', isDraggable: false },
-        { name: 'stop', price: position.stop, label: `${position.trailR === null ? 'Stop' : 'Trailing stop'} ${levelR(position.stop)}`, isDraggable: true },
-        ...(position.target === null ? [] : [{ name: 'target' as const, price: position.target, label: `Target ${levelR(position.target)}`, isDraggable: true, canRemove: true }]),
-      ];
-    }
-    if (!draft) return [];
-    const stop = parseFloat(draft.stop);
-    const target = parseFloat(draft.target);
-    const reward = signedR(rMultiple({ direction: draft.direction, entry: price, initialStop: stop }, target));
-    return [
-      ...(stop > 0 ? [{ name: 'stop' as const, price: stop, label: draft.trailR === null ? 'Stop -1.00R' : 'Trailing stop -1.00R', isDraggable: true }] : []),
-      ...(target > 0 ? [{ name: 'target' as const, price: target, label: stop > 0 ? `Target ${reward}` : 'Target', isDraggable: true, canRemove: true }] : []),
-    ];
+    if (position) return positionLevels(position);
+    return draft ? draftLevels(draft, price) : [];
   }, [position, draft, price]);
 
   const moveLevel = (name: LevelName, value: number) => {
@@ -134,8 +99,8 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
 
   const removeLevel = (name: LevelName) => {
     if (name !== 'target') return;
-    if (position) replay.moveLevels({ target: null });
-    else setDraft(current => current && { ...current, target: '' });
+    if (position) replay.moveLevels({ target: null, trailR: trailWithout(position.trailR, plan) });
+    else setDraft(current => current && { ...current, target: '', trailR: trailWithout(current.trailR, plan) });
   };
 
   const markers = useMemo((): ChartMarker[] => {
@@ -153,11 +118,6 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
     return list;
   }, [trades, position?.openedAt, position?.direction, seconds, view]);
 
-  const markFailed = useCallback((key: string, hasFailed: boolean) => {
-    setFailed(current => (current.includes(key) === hasFailed ? current : hasFailed ? [...current, key] : current.filter(k => k !== key)));
-  }, []);
-
-  const isDialogOpen = isPicking || editedKey !== null || making !== undefined;
   useEffect(() => {
     if (!session || isDialogOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -183,7 +143,6 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
   const totalR = trades.reduce((sum, t) => sum + Number(t.rMultiple || 0), 0);
   const wins = trades.filter(t => t.outcome === 'win').length;
   const system = systems.find(s => s.id === session.systemId);
-  const edited = indicators.find(i => i.key === editedKey);
   const views = TIMEFRAMES.filter(t => t.seconds >= seconds && t.seconds <= seconds * 48);
 
   return (
@@ -201,46 +160,13 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
                 {views.map(t => <button key={t.id} type="button" aria-pressed={view === t.seconds} onClick={() => setViewSeconds(t.seconds)}>{t.label}</button>)}
               </div>
             )}
-            <button type="button" onClick={() => setIsPicking(true)} className="replay-button is-tool" aria-label="Indicators"><Sigma className="w-4 h-4" /><span className="hidden sm:inline">Indicators</span></button>
-            <button type="button" onClick={() => openMaker(null)} className="replay-button is-tool" aria-label="Create an indicator" title="Create your own indicator"><Wand2 className="w-4 h-4" /><span className="hidden sm:inline">Create</span></button>
+            <IndicatorButtons tools={tools} />
             <button type="button" onClick={() => setIsFocused(!isFocused)} className="replay-icon" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
               {isFocused ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
           </header>
 
-          {indicators.length > 0 && (
-            <ul className="replay-active" aria-label="Indicators on the chart">
-              {indicators.map(i => {
-                const recipe = findRecipe(i.id, recipes);
-                if (recipe) {
-                  return (
-                    <li key={i.key} className={failed.includes(i.key) ? 'has-failed' : ''}>
-                      <button type="button" onClick={() => openMaker(recipe.id === MICHAELS_BANDS.recipe.id ? copyRecipe(recipe, 'My bands') : recipe)} title={failed.includes(i.key) ? 'Could not be drawn' : recipe.parts.map(partName).join(', ')}>
-                        <i style={{ background: recipe.bands[0]?.up ?? 'var(--color-zinc-500)' }} />
-                        {recipe.name}
-                        <Settings2 className="w-3 h-3 text-zinc-500" />
-                      </button>
-                      <button type="button" aria-label={`Remove ${recipe.name}`} onClick={() => setIndicators(list => list.filter(x => x.key !== i.key))}><X className="w-3 h-3" /></button>
-                    </li>
-                  );
-                }
-                const entry = findIndicator(i.id);
-                if (!entry) return null;
-                const color = i.plots[entry.plotConfig[0]?.id]?.color ?? entry.plotConfig[0]?.color;
-                const summary = inputSummary(entry, i.inputs);
-                return (
-                  <li key={i.key} className={failed.includes(i.key) ? 'has-failed' : ''}>
-                    <button type="button" onClick={() => setEditedKey(i.key)} title={failed.includes(i.key) ? 'Could not be drawn with these settings' : `${entry.name} settings`}>
-                      <i style={{ background: color && color !== 'transparent' ? color : 'var(--color-zinc-500)' }} />
-                      {entry.shortName}{summary && <span className="text-zinc-500 tabular-nums">{summary}</span>}
-                      <Settings2 className="w-3 h-3 text-zinc-500" />
-                    </button>
-                    <button type="button" aria-label={`Remove ${entry.name}`} onClick={() => setIndicators(list => list.filter(x => x.key !== i.key))}><X className="w-3 h-3" /></button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <IndicatorChips tools={tools} />
 
           <div className="replay-canvas">
             <ReplayChart
@@ -306,21 +232,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
         </p>
       </aside>
 
-      {isPicking && <IndicatorPicker active={indicators} onAdd={id => setIndicators(list => [...list, newIndicator(id)])} onClose={() => setIsPicking(false)} own={{ recipes, onEdit: openMaker, onDelete: deleteRecipe }} />}
-      {making !== undefined && (
-        <IndicatorMaker
-          initial={making} active={indicators} candles={candles} digits={digits} seconds={view} pair={market.pair}
-          isLight={isLight} winColor={winColor} lossColor={lossColor} onSave={saveRecipe} onClose={() => setMaking(undefined)}
-        />
-      )}
-      {edited && (
-        <IndicatorSettings
-          key={edited.key} indicator={edited}
-          onChange={next => setIndicators(list => list.map(i => (i.key === next.key ? next : i)))}
-          onRemove={() => { setIndicators(list => list.filter(i => i.key !== edited.key)); setEditedKey(null); }}
-          onClose={() => setEditedKey(null)}
-        />
-      )}
+      <IndicatorDialogs tools={tools} candles={candles} digits={digits} seconds={view} pair={market.pair} isLight={isLight} winColor={winColor} lossColor={lossColor} />
     </div>
   );
 };

@@ -81,15 +81,18 @@ export interface ExitPlan {
 
 export const DEFAULT_PLAN: ExitPlan = { targetR: 2, trailR: null };
 
+/** Without a take profit the stop trails, so that a winning trade still has an exit. */
+export const trailWithout = (current: number | null, plan: ExitPlan): number => current ?? plan.trailR ?? 1;
+
 export const planText = ({ targetR, trailR }: ExitPlan): string =>
   `${targetR === null ? 'no take profit' : `take profit at ${targetR}R`}, ${trailR === null ? 'fixed stop' : `stop trails by ${trailR}R`}`;
 
 /** What is wrong with these levels, or null when the trade can be placed. */
-export const checkLevels = (direction: Direction, price: number, stop: number, target: number | null): string | null => {
+export const checkLevels = (direction: Direction, price: number, stop: number, target: number | null, against: 'current' | 'entry' = 'current'): string | null => {
   const isLong = direction === 'long';
-  if (!(stop > 0) || (isLong ? stop >= price : stop <= price)) return `The stop must be ${isLong ? 'below' : 'above'} the current price.`;
+  if (!(stop > 0) || (isLong ? stop >= price : stop <= price)) return `The stop must be ${isLong ? 'below' : 'above'} the ${against} price.`;
   if (target !== null && (!(target > 0) || (isLong ? target <= price : target >= price))) {
-    return `The target must be ${isLong ? 'above' : 'below'} the current price.`;
+    return `The target must be ${isLong ? 'above' : 'below'} the ${against} price.`;
   }
   return null;
 };

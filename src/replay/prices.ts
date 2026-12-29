@@ -28,10 +28,10 @@ const fetchJson = async (url: string, source: string): Promise<{ status: number;
   return { status: response.status, body };
 };
 
-const fromBinance = async (market: Market, timeframe: Timeframe, from: number, to: number): Promise<Candle[]> => {
-  const query = new URLSearchParams({
-    symbol: market.symbol, interval: timeframe.id, startTime: String(from * 1000), endTime: String(to * 1000 - 1), limit: String(CHUNK),
-  });
+const fromBinance = async (market: Market, timeframe: Timeframe, from?: number, to?: number): Promise<Candle[]> => {
+  const query = new URLSearchParams({ symbol: market.symbol, interval: timeframe.id, limit: String(CHUNK) });
+  if (from !== undefined) query.set('startTime', String(from * 1000));
+  if (to !== undefined) query.set('endTime', String(to * 1000 - 1));
   const { status, body } = await fetchJson(`https://data-api.binance.vision/api/v3/klines?${query}`, 'Binance');
   if (status === 429 || status === 418) throw new PriceError('Binance is limiting requests. Wait a minute and try again.');
   if (!Array.isArray(body)) throw new PriceError('Binance did not send prices for this market. Try another one.');
@@ -43,13 +43,15 @@ const fromBinance = async (market: Market, timeframe: Timeframe, from: number, t
 const TWELVE_INTERVALS: Record<string, string> = { '1m': '1min', '5m': '5min', '15m': '15min', '30m': '30min', '1h': '1h', '4h': '4h', '1d': '1day' };
 const asUtcText = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 19).replace('T', ' ');
 
-const fromTwelveData = async (market: Market, timeframe: Timeframe, from: number, to: number): Promise<Candle[]> => {
+const fromTwelveData = async (market: Market, timeframe: Timeframe, from?: number, to?: number): Promise<Candle[]> => {
   const key = readPriceKey();
-  if (!key) throw new PriceError('Add your free Twelve Data key to replay this market.', true);
+  if (!key) throw new PriceError('Add your free Twelve Data key to see this market.', true);
   const query = new URLSearchParams({
-    symbol: market.symbol, interval: TWELVE_INTERVALS[timeframe.id], start_date: asUtcText(from), end_date: asUtcText(to - 1),
-    outputsize: '5000', timezone: 'UTC', order: 'asc', apikey: key,
+    symbol: market.symbol, interval: TWELVE_INTERVALS[timeframe.id],
+    outputsize: from === undefined ? String(CHUNK) : '5000', timezone: 'UTC', order: 'asc', apikey: key,
   });
+  if (from !== undefined) query.set('start_date', asUtcText(from));
+  if (to !== undefined) query.set('end_date', asUtcText(to - 1));
   const { status, body } = await fetchJson(`https://api.twelvedata.com/time_series?${query}`, 'Twelve Data');
   const code = body?.code ?? status;
   if (code === 401 || code === 403) throw new PriceError('Twelve Data did not accept your key. Check it and try again.', true);
@@ -69,6 +71,10 @@ const fetchRange = async (market: Market, timeframe: Timeframe, from: number, to
   const now = Date.now() / 1000;
   return candles.filter(c => c.time >= from && c.time < to && c.time + timeframe.seconds <= now);
 };
+
+/** The newest candles, or those from `since` on. The last one is still forming while the market is open. */
+export const loadLatest = (market: Market, timeframe: Timeframe, since?: number): Promise<Candle[]> =>
+  (market.source === 'binance' ? fromBinance : fromTwelveData)(market, timeframe, since);
 
 /** The chunk of candles that ends just before `end`. */
 export const loadBefore = (market: Market, timeframe: Timeframe, end: number) =>

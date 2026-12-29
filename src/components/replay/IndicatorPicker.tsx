@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Pencil, Plus, Search, Trash2, Wand2, X } from 'lucide-react';
-import { ActiveIndicator, CATEGORIES, IndicatorEntry, INDICATORS } from '../../replay/indicators';
+import React, { useEffect, useState } from 'react';
+import { Check, Copy, Pencil, Plus, Search, Star, Trash2, Wand2, X } from 'lucide-react';
+import { ActiveIndicator, CATEGORIES, IndicatorEntry, INDICATORS, readFavourites, saveFavourites } from '../../replay/indicators';
+import { ModalPortal } from '../ModalPortal';
 import { copyRecipe, MICHAELS_BANDS, partName, Recipe } from '../../replay/recipe';
 
 /** Dialog frame shared by the indicator windows. */
@@ -11,7 +12,7 @@ export const ReplayDialog: React.FC<{ title: string; className?: string; onClose
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
   return (
-    <div className="replay-dialog fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 sm:p-6" onClick={onClose}>
+    <ModalPortal><div className="replay-dialog fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 sm:p-6" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()} className={`flex flex-col w-full max-h-[85vh] rounded-t-2xl sm:rounded-2xl border border-zinc-800 bg-zinc-900 text-left shadow-2xl ${className}`}>
         <header className="flex items-center justify-between pl-5 pr-3 py-3 border-b border-zinc-800">
           <h3 className="text-sm font-semibold text-zinc-100">{title}</h3>
@@ -19,13 +20,16 @@ export const ReplayDialog: React.FC<{ title: string; className?: string; onClose
         </header>
         {children}
       </div>
-    </div>
+    </div></ModalPortal>
   );
 };
 
 const AddedCount: React.FC<{ count: number }> = ({ count }) => (count === 0 ? null : (
   <span className="flex items-center gap-1 text-xs text-emerald-400"><Check className="w-3.5 h-3.5" />{count > 1 ? `${count} added` : 'Added'}</span>
 ));
+
+/** Stands beside the kinds of indicator, but is a list the user makes */
+const FAVOURITES = 'Favourites';
 
 interface IndicatorPickerProps {
   title?: string;
@@ -41,17 +45,72 @@ interface IndicatorPickerProps {
 export const IndicatorPicker: React.FC<IndicatorPickerProps> = ({ title = 'Indicators', indicators = INDICATORS, active, onAdd, onClose, own }) => {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
-  const found = useMemo(() => {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    return indicators.filter(i => {
-      if (category && i.category !== category) return false;
-      const text = `${i.name} ${i.shortName} ${i.category}`.toLowerCase();
-      return words.every(word => text.includes(word));
-    });
-  }, [query, category, indicators]);
   const [deleting, setDeleting] = useState<string | null>(null);
-  const ownFound = own && !category ? [MICHAELS_BANDS.recipe, ...own.recipes].filter(r => query.toLowerCase().split(/\s+/).every(word => r.name.toLowerCase().includes(word))) : [];
+  const [favourites, setFavourites] = useState(readFavourites);
+  const isStarred = (id: string) => favourites.includes(id);
+  const toggleStar = (id: string) => {
+    const next = isStarred(id) ? favourites.filter(f => f !== id) : [...favourites, id];
+    setFavourites(next);
+    saveFavourites(next);
+  };
+
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (text: string) => words.every(word => text.toLowerCase().includes(word));
+  const isOverview = !category && words.length === 0;
+  const recipes = own ? [MICHAELS_BANDS.recipe, ...own.recipes].filter(r => matches(r.name)) : [];
+  const standard = indicators.filter(i => matches(`${i.name} ${i.shortName} ${i.category}`));
+  const starredRecipes = recipes.filter(r => isStarred(r.id));
+  const starred = standard.filter(i => isStarred(i.id));
+  const ownFound = category === FAVOURITES ? starredRecipes : category ? [] : recipes;
+  const found = category === FAVOURITES ? starred : standard.filter(i => !category || i.category === category);
   const countOf = (id: string) => active.filter(a => a.id === id).length;
+
+  const starButton = (id: string, name: string) => (
+    <button type="button" aria-pressed={isStarred(id)} onClick={() => toggleStar(id)} className="replay-icon replay-star" aria-label={`Favourite ${name}`} title={isStarred(id) ? 'Remove from favourites' : 'Add to favourites'}>
+      <Star className="w-4 h-4" />
+    </button>
+  );
+  const recipeRow = (r: Recipe) => {
+    const isBuiltIn = r.id === MICHAELS_BANDS.recipe.id;
+    return (
+      <li key={r.id} className="flex items-center">
+        <button type="button" onClick={() => onAdd(r.id)} className="replay-row group">
+          <span className="min-w-0 mr-auto">
+            <span className="block text-[13px] font-medium text-zinc-100">{r.name}</span>
+            <span className="block text-xs text-zinc-500 truncate">{isBuiltIn ? MICHAELS_BANDS.about : `Yours: ${r.parts.map(partName).join(', ')}`}</span>
+          </span>
+          <AddedCount count={countOf(r.id)} />
+          <Plus className="w-4 h-4 shrink-0 text-zinc-500 group-hover:text-zinc-100" />
+        </button>
+        {starButton(r.id, r.name)}
+        {isBuiltIn
+          ? <button type="button" onClick={() => own!.onEdit(copyRecipe(r, 'My bands'))} className="replay-icon" aria-label={`Make your own version of ${r.name}`} title="Make your own version"><Copy className="w-4 h-4" /></button>
+          : deleting === r.id
+            ? <button type="button" onClick={() => own!.onDelete(r.id)} onBlur={() => setDeleting(null)} autoFocus className="replay-button is-danger">Delete</button>
+            : <>
+              <button type="button" onClick={() => own!.onEdit(r)} className="replay-icon" aria-label={`Edit ${r.name}`} title="Edit"><Pencil className="w-4 h-4" /></button>
+              <button type="button" onClick={() => setDeleting(r.id)} className="replay-icon" aria-label={`Delete ${r.name}`} title="Delete"><Trash2 className="w-4 h-4" /></button>
+            </>}
+      </li>
+    );
+  };
+
+  const indicatorRow = (i: IndicatorEntry) => {
+    const count = countOf(i.id);
+    return (
+      <li key={i.id} className="flex items-center">
+        <button type="button" onClick={() => onAdd(i.id)} className="replay-row group">
+          <span className="min-w-0 mr-auto">
+            <span className="block text-[13px] font-medium text-zinc-100">{i.name}</span>
+            {i.description && <span className="block text-xs text-zinc-500 truncate">{i.description}</span>}
+          </span>
+          <AddedCount count={count} />
+          <Plus className="w-4 h-4 shrink-0 text-zinc-500 group-hover:text-zinc-100" />
+        </button>
+        {starButton(i.id, i.name)}
+      </li>
+    );
+  };
 
   return (
     <ReplayDialog title={title} onClose={onClose} className="sm:max-w-3xl h-[85vh] sm:h-[640px]">
@@ -64,13 +123,13 @@ export const IndicatorPicker: React.FC<IndicatorPickerProps> = ({ title = 'Indic
           />
         </label>
         <div className="replay-categories flex gap-1.5 overflow-x-auto" role="group" aria-label="Kind of indicator">
-          {[null, ...CATEGORIES.filter(c => indicators.some(i => i.category === c))].map(name => (
-            <button key={name ?? 'all'} type="button" aria-pressed={category === name} onClick={() => setCategory(name)} className={`replay-chip is-small ${category === name ? 'is-selected' : ''}`}>{name ?? 'All'}</button>
+          {[null, FAVOURITES, ...CATEGORIES.filter(c => indicators.some(i => i.category === c))].map(name => (
+            <button key={name ?? 'all'} type="button" aria-pressed={category === name} onClick={() => setCategory(name)} className={`replay-chip is-small ${category === name ? 'is-selected' : ''}`}>{name === FAVOURITES && <Star className="inline w-3 h-3 mr-1 -mt-0.5" />}{name ?? 'All'}</button>
           ))}
         </div>
       </div>
       <ul className="flex-1 overflow-y-auto overscroll-contain p-2">
-        {own && !category && !query && (
+        {own && isOverview && (
           <li>
             <button type="button" onClick={() => own.onEdit(null)} className="maker-banner">
               <Wand2 className="w-5 h-5 shrink-0" />
@@ -81,45 +140,19 @@ export const IndicatorPicker: React.FC<IndicatorPickerProps> = ({ title = 'Indic
             </button>
           </li>
         )}
-        {ownFound.map(r => {
-          const isBuiltIn = r.id === MICHAELS_BANDS.recipe.id;
-          return (
-            <li key={r.id} className="flex items-center">
-              <button type="button" onClick={() => onAdd(r.id)} className="replay-row group">
-                <span className="min-w-0 mr-auto">
-                  <span className="block text-[13px] font-medium text-zinc-100">{r.name}</span>
-                  <span className="block text-xs text-zinc-500 truncate">{isBuiltIn ? MICHAELS_BANDS.about : `Yours: ${r.parts.map(partName).join(', ')}`}</span>
-                </span>
-                <AddedCount count={countOf(r.id)} />
-                <Plus className="w-4 h-4 shrink-0 text-zinc-500 group-hover:text-zinc-100" />
-              </button>
-              {isBuiltIn
-                ? <button type="button" onClick={() => own!.onEdit(copyRecipe(r, 'My bands'))} className="replay-icon" aria-label={`Make your own version of ${r.name}`} title="Make your own version"><Copy className="w-4 h-4" /></button>
-                : deleting === r.id
-                  ? <button type="button" onClick={() => own!.onDelete(r.id)} onBlur={() => setDeleting(null)} autoFocus className="replay-button is-danger">Delete</button>
-                  : <>
-                    <button type="button" onClick={() => own!.onEdit(r)} className="replay-icon" aria-label={`Edit ${r.name}`} title="Edit"><Pencil className="w-4 h-4" /></button>
-                    <button type="button" onClick={() => setDeleting(r.id)} className="replay-icon" aria-label={`Delete ${r.name}`} title="Delete"><Trash2 className="w-4 h-4" /></button>
-                  </>}
-            </li>
-          );
-        })}
-        {found.map(i => {
-          const count = countOf(i.id);
-          return (
-            <li key={i.id}>
-              <button type="button" onClick={() => onAdd(i.id)} className="replay-row group">
-                <span className="min-w-0 mr-auto">
-                  <span className="block text-[13px] font-medium text-zinc-100">{i.name}</span>
-                  {i.description && <span className="block text-xs text-zinc-500 truncate">{i.description}</span>}
-                </span>
-                <AddedCount count={count} />
-                <Plus className="w-4 h-4 shrink-0 text-zinc-500 group-hover:text-zinc-100" />
-              </button>
-            </li>
-          );
-        })}
-        {found.length + ownFound.length === 0 && <li className="py-12 text-center text-[13px] text-zinc-500">No indicator matches “{query}”.</li>}
+        {isOverview && starred.length + starredRecipes.length > 0 && (
+          <>
+            <li className="replay-group">Favourites</li>
+            {starredRecipes.map(recipeRow)}
+            {starred.map(indicatorRow)}
+            <li className="replay-group">All indicators</li>
+          </>
+        )}
+        {ownFound.map(recipeRow)}
+        {found.map(indicatorRow)}
+        {found.length + ownFound.length === 0 && (
+          <li className="py-12 text-center text-[13px] text-zinc-500">{category === FAVOURITES && words.length === 0 ? 'Press the star beside an indicator to keep it here.' : `No indicator matches “${query}”.`}</li>
+        )}
       </ul>
     </ReplayDialog>
   );

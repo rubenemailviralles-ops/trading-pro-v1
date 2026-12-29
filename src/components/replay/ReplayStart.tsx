@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { ArrowRight, Dices, ExternalLink, KeyRound, Play } from 'lucide-react';
+import { ArrowRight, Dices, Play } from 'lucide-react';
 import { TradingSystem } from '../../types';
 import { findMarket, findTimeframe, Market, MARKETS, TIMEFRAMES } from '../../replay/markets';
 import { randomStart, readPriceKey, savePriceKey } from '../../replay/prices';
+import { PriceKeyField } from './PriceKeyField';
 import type { useReplay } from '../../replay/useReplay';
 
 const chip = (isSelected: boolean) => `replay-chip ${isSelected ? 'is-selected' : ''}`;
@@ -79,17 +80,7 @@ export const ReplayStart: React.FC<ReplayStartProps> = ({ replay, systems, activ
           {market.note && <p className="text-xs text-zinc-500">{market.note}</p>}
 
           {needsKey && (
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-4 space-y-3">
-              <label htmlFor="price-key" className="flex items-center gap-2 text-[13px] font-medium text-zinc-200"><KeyRound className="w-4 h-4 text-zinc-500" /> Your Twelve Data key</label>
-              <input
-                id="price-key" type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} placeholder="Paste the key here"
-                className="w-full h-10 px-3 rounded-lg border border-zinc-800 bg-zinc-950 text-[13px] text-zinc-100"
-              />
-              <p className="text-xs text-zinc-500">
-                Forex prices come from Twelve Data, which is free for your own use. The key is kept on this device only.{' '}
-                <a href="https://twelvedata.com/pricing" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-zinc-300 underline underline-offset-2">Get a free key <ExternalLink className="w-3 h-3" /></a>
-              </p>
-            </div>
+            <PriceKeyField value={key} onChange={setKey} />
           )}
 
           <div className="grid gap-6 md:grid-cols-2">

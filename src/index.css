@@ -1455,6 +1455,380 @@ td input::-webkit-calendar-picker-indicator {
   color: var(--loss-color);
 }
 
+/* Live chart: the replay's chart inside a dashboard panel, edge to edge */
+#block-live-chart {
+  padding: 0;
+  overflow: clip;
+}
+
+/* A size container would keep the full screen chart inside the panel */
+#block-live-chart:has(.live-chart.is-focused) {
+  container-type: normal;
+  overflow: visible;
+}
+
+.live-chart {
+  container-type: inline-size;
+  text-align: left;
+}
+
+.live-toolbar {
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
+}
+
+.panel .live-market {
+  min-height: 2.25rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.5rem;
+  background-color: var(--color-zinc-950);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-zinc-100);
+  cursor: pointer;
+}
+
+.live-price {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+  color: var(--color-zinc-100);
+}
+
+.live-status {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  color: var(--color-zinc-500);
+}
+
+.live-status::before {
+  content: "";
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 999px;
+  background-color: var(--color-zinc-600);
+}
+
+.live-status.is-live::before {
+  background-color: var(--win-color);
+  animation: live-pulse 2s ease-out infinite;
+}
+
+@keyframes live-pulse {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--win-color) 60%, transparent); }
+  70%, to { box-shadow: 0 0 0 0.4375rem transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-status.is-live::before { animation: none; }
+}
+
+.live-timeframes {
+  order: 1;
+  width: 100%;
+}
+
+.live-tools {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.live-side {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.live-side > *,
+.live-side fieldset {
+  min-width: 0;
+}
+
+.panel .live-field {
+  width: 100%;
+  min-height: 2.5rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.5rem;
+  background-color: var(--color-zinc-950);
+  font-size: 0.8125rem;
+  color: var(--color-zinc-100);
+}
+
+@media (hover: none) {
+  .live-keys {
+    display: none;
+  }
+}
+
+.live-trades {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 11rem;
+  margin-inline: -0.5rem;
+  overflow-y: auto;
+}
+
+.live-trades button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--color-zinc-400);
+  cursor: pointer;
+}
+
+.live-trades button:hover:not(:disabled) {
+  color: var(--color-zinc-100);
+}
+
+.live-trades button[aria-pressed="true"] {
+  background-color: var(--color-zinc-850);
+}
+
+.live-trades button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.live-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.75rem;
+  border-radius: 0.5rem;
+  background-color: var(--color-zinc-850);
+  font-size: 0.75rem;
+  color: var(--color-zinc-200);
+}
+
+.live-note button {
+  min-height: 2.25rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+@container (min-width: 700px) {
+  .live-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 270px;
+  }
+
+  /* Stays in view beside a long trade form */
+  .live-main {
+    position: sticky;
+    top: 0;
+    align-self: start;
+  }
+
+  .live-main .replay-canvas {
+    height: clamp(360px, 60svh, 640px);
+  }
+
+  .live-side {
+    border-left: 1px solid var(--color-zinc-850);
+  }
+}
+
+/* Icons alone, so the price has room */
+@container (max-width: 999px) {
+  .live-tools .is-tool {
+    padding: 0 0.625rem;
+  }
+
+  .live-tools .is-tool span {
+    display: none;
+  }
+}
+
+@container (min-width: 1000px) {
+  .live-timeframes {
+    order: 0;
+    width: auto;
+  }
+}
+
+.live-chart.is-focused {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow-y: auto;
+  background-color: var(--color-zinc-900) !important;
+}
+
+@media (min-width: 700px) {
+  .live-chart.is-focused .live-main {
+    display: flex;
+    flex-direction: column;
+    height: 100svh;
+  }
+
+  .live-chart.is-focused .replay-canvas {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+}
+
+.theme-light .live-price {
+  color: #0f172a;
+}
+
+.theme-light .live-trades button {
+  color: #475569;
+}
+
+.theme-light .live-trades button:hover:not(:disabled) {
+  color: #0f172a;
+}
+
+.theme-light .live-trades button[aria-pressed="true"],
+.theme-light .live-note {
+  background-color: #eef2f7;
+  color: #0f172a;
+}
+
+.theme-light .live-side {
+  border-color: #e2e8f0;
+}
+
+.theme-light .live-chart.is-focused {
+  background-color: #ffffff !important;
+}
+
+.replay-watermark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: clamp(2rem, 9cqi, 5.5rem);
+  font-weight: 700;
+  opacity: 0.1;
+  pointer-events: none;
+}
+
+/* Phones have this in the settings, as the toolbar is full */
+@media (max-width: 639px) {
+  .replay-icon.look-shortcut {
+    display: none;
+  }
+}
+
+/* Chart customization */
+.look-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.look-preview {
+  flex-shrink: 0;
+  height: 200px;
+  border-bottom: 1px solid var(--color-zinc-800);
+}
+
+.look-settings {
+  flex: 1;
+  min-height: 0;
+  padding: 0.25rem 1.25rem 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.look-group {
+  padding-top: 1rem;
+}
+
+.look-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.look-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 0.5rem;
+}
+
+.look-presets button {
+  display: grid;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--color-zinc-400);
+  cursor: pointer;
+}
+
+.look-presets span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  height: 3.25rem;
+  border: 1px solid var(--color-zinc-700);
+  border-radius: 0.625rem;
+}
+
+.look-presets i {
+  width: 0.4rem;
+  border-radius: 1px;
+}
+
+.look-presets button[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--color-zinc-100);
+}
+
+.look-presets button[aria-pressed="true"] span {
+  outline: 2px solid var(--win-color);
+  outline-offset: 1px;
+}
+
+.theme-light .look-presets button {
+  color: #475569;
+}
+
+.theme-light .look-presets button[aria-pressed="true"] {
+  color: #0f172a;
+}
+
+.look-select {
+  width: 6.5rem;
+  height: 2.25rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.5rem;
+  background-color: var(--color-zinc-950);
+  font-size: 0.8125rem;
+  color: var(--color-zinc-100);
+}
+
+@media (min-width: 768px) {
+  .look-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    height: min(620px, 70svh);
+  }
+
+  .look-preview {
+    height: auto;
+    border-right: 1px solid var(--color-zinc-800);
+    border-bottom: 0;
+  }
+}
+
 /* Trade levels drawn over the chart */
 .replay-level {
   --level: var(--color-zinc-400);
@@ -1548,8 +1922,13 @@ td input::-webkit-calendar-picker-indicator {
   scrollbar-width: none;
 }
 
+li:has(> .replay-row) {
+  min-width: 0;
+}
+
 .replay-row {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 0.75rem;
   width: 100%;
@@ -1561,6 +1940,22 @@ td input::-webkit-calendar-picker-indicator {
 
 .replay-row:hover {
   background-color: var(--color-zinc-850);
+}
+
+.replay-group {
+  padding: 0.875rem 0.75rem 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-zinc-500);
+}
+
+.replay-icon.replay-star[aria-pressed="true"],
+.theme-light .replay-icon.replay-star[aria-pressed="true"] {
+  color: #f59e0b;
+}
+
+.replay-star[aria-pressed="true"] svg {
+  fill: currentColor;
 }
 
 .replay-color {
