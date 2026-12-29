@@ -3686,3 +3686,123 @@ li:has(> .replay-row) {
   background-color: #0f172a;
   color: #ffffff;
 }
+
+/* Big economic events */
+.news-warning {
+  display: grid;
+  gap: 0.5rem;
+  text-align: left;
+}
+
+.news-warning.is-close {
+  padding: 0.75rem;
+  border: 1px solid #f59e0b;
+  border-radius: 0.5rem;
+}
+
+.news-close {
+  display: flex;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--color-zinc-300);
+}
+
+.news-close svg {
+  color: #fbbf24;
+}
+
+.news-close strong {
+  display: block;
+  margin-bottom: 0.125rem;
+  font-size: 0.8125rem;
+  color: #fbbf24;
+}
+
+.news-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  font-size: 0.75rem;
+  color: var(--color-zinc-400);
+}
+
+.news-line.is-gap {
+  color: #fbbf24;
+}
+
+.news-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  justify-self: start;
+  min-height: 1.75rem;
+  font-size: 0.75rem;
+  color: var(--color-zinc-300);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.news-list {
+  width: 100%;
+  font-size: 0.8125rem;
+  text-align: left;
+  color: var(--color-zinc-200);
+}
+
+.news-list caption {
+  padding-bottom: 0.5rem;
+  font-size: 0.75rem;
+  text-align: left;
+  color: var(--color-zinc-400);
+}
+
+.news-list :is(th, td) {
+  padding: 0.375rem 0.75rem 0.375rem 0;
+  font-weight: 400;
+  vertical-align: top;
+}
+
+.news-list :is(th, td:nth-child(2)) {
+  white-space: nowrap;
+  color: var(--color-zinc-400);
+}
+
+.news-tip {
+  position: absolute;
+  top: 3.25rem;
+  left: 0.75rem;
+  z-index: 6;
+  display: grid;
+  gap: 0.125rem;
+  max-width: calc(100% - 5.5rem);
+  padding: 0.375rem 0.625rem;
+  border: 1px solid #f59e0b;
+  border-radius: 0.5rem;
+  background-color: var(--color-zinc-900);
+  font-size: 0.6875rem;
+  color: var(--color-zinc-200);
+  pointer-events: none;
+}
+
+.theme-light .news-tip {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+.theme-light :is(.news-close, .news-line, .news-list caption, .news-list th, .news-list td:nth-child(2)) {
+  color: #475569;
+}
+
+.theme-light :is(.news-open, .news-list) {
+  color: #0f172a;
+}
+
+.theme-light :is(.news-close svg, .news-close strong, .news-line.is-gap) {
+  color: #b45309;
+}
+
+.theme-light .news-list th {
+  background-color: transparent !important;
+}

@@ -1,0 +1,57 @@
+# Reads the official calendars of big economic events once a day and saves them as news.json
+# on the news-dates branch, where the app downloads it. That branch holds nothing else, so
+# a new file never deploys the site or publishes an Android version.
+name: News dates
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  push:
+    branches: ["main"]
+    paths: ["news/**", ".github/workflows/news.yml"]
+  pull_request:
+    paths: ["news/**", ".github/workflows/news.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: news-${{ github.ref }}
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # to save news.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Read the calendars
+        id: collect
+        run: |
+          git fetch origin news-dates && git show FETCH_HEAD:news.json > "$RUNNER_TEMP/before.json" || echo "Nothing is saved yet"
+          node news/collect.ts "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/news.json"
+          cat "$RUNNER_TEMP/news.json"
+
+      # A pull request only shows that the calendars can be read
+      - name: Save them for the app
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch origin news-dates; then git switch --detach FETCH_HEAD; else git switch --orphan news-dates-new; fi
+          cp "$RUNNER_TEMP/news.json" news.json
+          git add news.json
+          git commit -m "Update the news dates"
+          git push origin HEAD:refs/heads/news-dates
+
+      - name: Tell the owner when a calendar needs attention
+        if: steps.collect.outputs.late == 'true'
+        run: |
+          echo "::error::Some news dates are getting old. The step that reads the calendars names them."
+          exit 1
