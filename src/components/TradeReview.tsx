@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { formatMoney } from '../brokerImport';
 import { LiveTrade } from '../types';
+import { TradeSnapshots } from './TradeSnapshots';
 
 const COMMON_MISTAKES = ['Entered too early', 'Chased price', 'Moved stop loss', 'Exited too early', 'Held too long', 'Risked too much', 'Revenge trade', 'Outside plan'];
 
@@ -82,6 +83,8 @@ export const TradeReview: React.FC<TradeReviewProps> = ({ trade, onUpdate }) => 
           ].filter(Boolean).join(' · ')}
         </p>
       )}
+
+      <TradeSnapshots trade={trade} onUpdate={onUpdate} className="@4xl:col-span-2" />
 
       {trade.image && (
         <img src={trade.image} alt={`Chart for ${trade.pair}`} className="@4xl:col-span-2 max-h-96 max-w-full rounded-lg border border-zinc-800 object-contain" referrerPolicy="no-referrer" />

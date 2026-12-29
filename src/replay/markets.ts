@@ -1,7 +1,18 @@
 export type Source = 'binance' | 'twelvedata';
 
+export type Category = 'crypto' | 'forex' | 'commodities' | 'indices' | 'stocks';
+
+export const CATEGORIES: { id: Category; name: string }[] = [
+  { id: 'crypto', name: 'Crypto' },
+  { id: 'forex', name: 'Forex' },
+  { id: 'commodities', name: 'Commodities' },
+  { id: 'indices', name: 'Indices' },
+  { id: 'stocks', name: 'Stocks' },
+];
+
 export interface Market {
-  id: string;
+  id: string; // kept in saved charts and settings, so it never changes
+  category: Category;
   pair: string; // as written in the trade log
   name: string;
   source: Source;
@@ -11,20 +22,67 @@ export interface Market {
   note?: string;
 }
 
+const TOKEN_NOTE = 'Prices come from a token on Binance that is backed by the real share. It follows the share closely, but also trades at night and at weekends, and only goes back to 2026.';
+const INDEX_NOTE = 'This is a fund that follows the index, so it moves with it but its price is a different number.';
+const COMMODITY_NOTE = 'This is a fund that follows the market, so it moves with it but its price is a different number.';
+
+type Row = readonly [pair: string, name: string, digits: number, since: string];
+const crypto = ([base, name, digits, since]: Row): Market =>
+  ({ id: base.toLowerCase(), category: 'crypto', pair: `${base}/USD`, name, source: 'binance', symbol: `${base}USDT`, digits, since });
+const forex = ([pair, name, digits]: readonly [string, string, number]): Market =>
+  ({ id: pair.replace('/', '').toLowerCase(), category: 'forex', pair, name, source: 'twelvedata', symbol: pair, digits, since: '2021-01-01' });
+/** A share or fund that Binance has as a token, named after the share with a B behind it. */
+const token = (category: Category, note: string) => ([ticker, name, since]: readonly [string, string, string]): Market =>
+  ({ id: ticker.toLowerCase(), category, pair: ticker, name, source: 'binance', symbol: `${ticker}BUSDT`, digits: 2, since, note });
+const fund = (category: Category, note: string) => ([ticker, name]: readonly [string, string]): Market =>
+  ({ id: ticker.toLowerCase(), category, pair: ticker, name, source: 'twelvedata', symbol: ticker, digits: 2, since: '2021-01-01', note });
+
 export const MARKETS: Market[] = [
-  { id: 'btc', pair: 'BTC/USD', name: 'Bitcoin', source: 'binance', symbol: 'BTCUSDT', digits: 2, since: '2018-01-01' },
-  { id: 'eth', pair: 'ETH/USD', name: 'Ethereum', source: 'binance', symbol: 'ETHUSDT', digits: 2, since: '2018-01-01' },
-  { id: 'sol', pair: 'SOL/USD', name: 'Solana', source: 'binance', symbol: 'SOLUSDT', digits: 2, since: '2020-10-01' },
-  { id: 'xrp', pair: 'XRP/USD', name: 'XRP', source: 'binance', symbol: 'XRPUSDT', digits: 4, since: '2018-07-01' },
-  { id: 'gold', pair: 'XAU/USD', name: 'Gold', source: 'binance', symbol: 'PAXGUSDT', digits: 2, since: '2020-10-01', note: 'Gold uses PAX Gold, a coin backed by one ounce of gold. It follows the gold price closely but also trades at weekends.' },
-  { id: 'eurusdt', pair: 'EUR/USD', name: 'Euro', source: 'binance', symbol: 'EURUSDT', digits: 4, since: '2020-03-01', note: 'This is the euro against a digital dollar on Binance. It follows EUR/USD closely but also trades at weekends.' },
+  ...([
+    ['BTC', 'Bitcoin', 2, '2018-01-01'], ['ETH', 'Ethereum', 2, '2018-01-01'], ['SOL', 'Solana', 2, '2020-10-01'], ['XRP', 'XRP', 4, '2018-07-01'],
+    ['BNB', 'BNB', 2, '2018-01-01'], ['DOGE', 'Dogecoin', 5, '2019-08-01'], ['ADA', 'Cardano', 4, '2018-05-01'], ['TRX', 'Tron', 4, '2018-07-01'],
+    ['LINK', 'Chainlink', 3, '2019-02-01'], ['LTC', 'Litecoin', 2, '2018-01-01'], ['BCH', 'Bitcoin Cash', 2, '2019-12-01'], ['AVAX', 'Avalanche', 3, '2020-10-01'],
+    ['DOT', 'Polkadot', 3, '2020-09-01'], ['SUI', 'Sui', 4, '2023-06-01'], ['NEAR', 'Near', 3, '2020-11-01'], ['XLM', 'Stellar', 4, '2018-07-01'],
+    ['HBAR', 'Hedera', 5, '2019-10-01'], ['UNI', 'Uniswap', 3, '2020-10-01'], ['AAVE', 'Aave', 2, '2020-11-01'], ['ZEC', 'Zcash', 2, '2019-04-01'],
+    ['HYPE', 'Hyperliquid', 2, '2026-09-25'], ['TAO', 'Bittensor', 2, '2024-05-01'], ['ATOM', 'Cosmos', 3, '2019-05-01'], ['ARB', 'Arbitrum', 4, '2023-04-01'],
+    ['ENA', 'Ethena', 4, '2024-05-01'], ['ONDO', 'Ondo', 4, '2025-05-01'], ['WLD', 'Worldcoin', 4, '2023-08-01'], ['PEPE', 'Pepe', 8, '2023-06-01'],
+    ['SHIB', 'Shiba Inu', 8, '2021-06-01'], ['TRUMP', 'Official Trump', 3, '2025-02-01'],
+  ] as const).map(crypto),
+
+  { id: 'eurusdt', category: 'forex', pair: 'EUR/USD', name: 'Euro, on Binance', source: 'binance', symbol: 'EURUSDT', digits: 4, since: '2020-03-01', note: 'This is the euro against a digital dollar on Binance. It follows EUR/USD closely but also trades at weekends.' },
   ...([
     ['EUR/USD', 'Euro', 5], ['GBP/USD', 'Pound', 5], ['USD/JPY', 'Yen', 3], ['AUD/USD', 'Aussie', 5],
     ['USD/CAD', 'Loonie', 5], ['USD/CHF', 'Franc', 5], ['NZD/USD', 'Kiwi', 5], ['EUR/GBP', 'Euro and pound', 5],
-    ['EUR/JPY', 'Euro and yen', 3], ['GBP/JPY', 'Pound and yen', 3], ['USD/ZAR', 'Rand', 4],
-  ] as const).map(([pair, name, digits]): Market => ({
-    id: pair.replace('/', '').toLowerCase(), pair, name, source: 'twelvedata', symbol: pair, digits, since: '2021-01-01',
-  })),
+    ['EUR/JPY', 'Euro and yen', 3], ['GBP/JPY', 'Pound and yen', 3], ['EUR/CHF', 'Euro and franc', 5], ['EUR/AUD', 'Euro and Aussie', 5],
+    ['EUR/CAD', 'Euro and loonie', 5], ['EUR/NZD', 'Euro and kiwi', 5], ['GBP/CHF', 'Pound and franc', 5], ['GBP/AUD', 'Pound and Aussie', 5],
+    ['GBP/CAD', 'Pound and loonie', 5], ['AUD/JPY', 'Aussie and yen', 3], ['CAD/JPY', 'Loonie and yen', 3], ['CHF/JPY', 'Franc and yen', 3],
+    ['NZD/JPY', 'Kiwi and yen', 3], ['AUD/NZD', 'Aussie and kiwi', 5], ['USD/ZAR', 'Rand', 4], ['EUR/ZAR', 'Euro and rand', 4],
+    ['GBP/ZAR', 'Pound and rand', 4], ['USD/MXN', 'Mexican peso', 4], ['USD/TRY', 'Turkish lira', 4], ['USD/CNH', 'Chinese yuan', 4],
+    ['USD/SEK', 'Swedish krona', 4], ['USD/NOK', 'Norwegian krone', 4], ['USD/SGD', 'Singapore dollar', 5],
+  ] as const).map(forex),
+
+  { id: 'gold', category: 'commodities', pair: 'XAU/USD', name: 'Gold', source: 'binance', symbol: 'PAXGUSDT', digits: 2, since: '2020-10-01', note: 'Gold uses PAX Gold, a coin backed by one ounce of gold. It follows the gold price closely but also trades at weekends.' },
+  ...([
+    ['SLV', 'Silver'], ['PPLT', 'Platinum'], ['CPER', 'Copper'], ['USO', 'US oil'], ['BNO', 'Brent oil'], ['UNG', 'Natural gas'],
+    ['CORN', 'Corn'], ['WEAT', 'Wheat'], ['SOYB', 'Soybeans'],
+  ] as const).map(fund('commodities', COMMODITY_NOTE)),
+
+  ...([
+    ['SPY', 'S&P 500', '2026-07-08'], ['QQQ', 'Nasdaq 100', '2026-07-01'], ['IWM', 'Russell 2000, small US firms', '2026-11-19'],
+    ['EWJ', 'Japan', '2026-11-19'], ['EWY', 'South Korea', '2026-06-24'], ['EWZ', 'Brazil', '2026-11-19'],
+  ] as const).map(token('indices', `${INDEX_NOTE} ${TOKEN_NOTE}`)),
+  ...([
+    ['DIA', 'Dow Jones 30'], ['VGK', 'Europe'], ['EWG', 'Germany'], ['EWU', 'United Kingdom'], ['FXI', 'China'], ['INDA', 'India'], ['EZA', 'South Africa'],
+  ] as const).map(fund('indices', INDEX_NOTE)),
+
+  ...([
+    ['AAPL', 'Apple', '2026-07-30'], ['NVDA', 'Nvidia', '2026-06-12'], ['TSLA', 'Tesla', '2026-06-12'], ['MSFT', 'Microsoft', '2026-07-01'],
+    ['AMZN', 'Amazon', '2026-07-30'], ['GOOGL', 'Google', '2026-07-08'], ['META', 'Meta', '2026-07-01'], ['AMD', 'AMD', '2026-06-24'],
+    ['NFLX', 'Netflix', '2026-08-06'], ['PLTR', 'Palantir', '2026-07-01'], ['COIN', 'Coinbase', '2026-07-08'], ['MSTR', 'Strategy', '2026-06-24'],
+    ['SPCX', 'SpaceX', '2026-06-13'], ['AVGO', 'Broadcom', '2026-07-16'], ['TSM', 'TSMC', '2026-07-16'], ['INTC', 'Intel', '2026-06-24'],
+    ['ORCL', 'Oracle', '2026-07-23'], ['HOOD', 'Robinhood', '2026-07-16'], ['CRCL', 'Circle', '2026-06-12'], ['BABA', 'Alibaba', '2026-07-16'],
+    ['JPM', 'JPMorgan', '2026-10-08'], ['LLY', 'Eli Lilly', '2026-10-08'], ['GME', 'GameStop', '2026-08-13'],
+  ] as const).map(token('stocks', TOKEN_NOTE)),
 ];
 
 export const findMarket = (id: string) => MARKETS.find(m => m.id === id) ?? MARKETS[0];
