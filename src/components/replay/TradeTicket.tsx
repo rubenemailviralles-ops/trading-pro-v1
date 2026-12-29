@@ -31,7 +31,9 @@ interface TradeTicketProps {
   onMoveLevels: (levels: Partial<Pick<Position, 'stop' | 'target' | 'trailR'>>) => void;
   onClose: () => void;
   /** Set when a new trade goes to a broker, which fills it at its own price */
-  order?: { label: string; isReady: boolean; details: React.ReactNode };
+  order?: { label: string; isReady: boolean; /** Only a press sends it, so the button is not focused */ isManual: boolean; details: React.ReactNode };
+  /** The name of a broker that the app cannot trail a stop at, so there is no switch for it */
+  fixedStopAt?: string;
   /** Extra fields for a new trade, such as the entry rules */
   children?: React.ReactNode;
 }
@@ -81,6 +83,8 @@ const PlanLine: React.FC<{ current: ExitPlan; plan: ExitPlan; systemName?: strin
   );
 };
 
+const FixedStop: React.FC<{ broker: string }> = ({ broker }) => <p className="py-1 text-xs text-zinc-500">The stop stays where you put it, as the app cannot trail it on {broker}.</p>;
+
 /** Plans are kept to a tenth of an R, as prices are rounded. */
 const asR = (r: number) => Number(r.toFixed(1));
 
@@ -89,7 +93,7 @@ const focusOnce = (button: HTMLButtonElement | null) => button?.focus({ preventS
 
 const directionName = (direction: Direction) => (direction === 'long' ? 'Buy' : 'Sell');
 
-export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, position, plan, systemName, onSavePlan, onDraft, onPick, onPlace, onMoveLevels, onClose, order, children }) => {
+export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, position, plan, systemName, onSavePlan, onDraft, onPick, onPlace, onMoveLevels, onClose, order, fixedStopAt, children }) => {
   const step = 1 / 10 ** digits;
   const [problem, setProblem] = useState<string | null>(null);
   const targetAt = (trade: Pick<Position, 'direction' | 'entry' | 'initialStop'>, from: number, targetR: number) => {
@@ -121,7 +125,7 @@ export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, 
         </div>
         <div className="space-y-1">
           <PriceField id="replay-stop" label="Stop" hint={signedR(rMultiple(position, position.stop))} step={step} value={position.stop.toFixed(digits)} onChange={value => edit({ stop: parseFloat(value) })} />
-          <TrailField trailR={position.trailR} onChange={trailR => onMoveLevels({ trailR })} />
+          {fixedStopAt ? <FixedStop broker={fixedStopAt} /> : <TrailField trailR={position.trailR} onChange={trailR => onMoveLevels({ trailR })} />}
           <Switch label="Take profit" checked={position.target !== null} onChange={isOn => edit({ target: isOn ? targetAt(position, price, plan.targetR ?? 2) : null })}>
             <PriceField id="replay-target" label="Price" hint={position.target === null ? '' : signedR(rMultiple(position, position.target))} step={step} value={position.target?.toFixed(digits) ?? ''} onChange={value => edit({ target: value.trim() === '' ? null : parseFloat(value) })} />
           </Switch>
@@ -131,7 +135,7 @@ export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, 
           <button type="button" disabled={!canProtect} onClick={() => onMoveLevels({ stop: position.entry })} className="replay-button" title="Move the stop to your entry price">Stop to entry</button>
           <button type="button" onClick={onClose} className="replay-button is-strong">Close now</button>
         </div>
-        <PlanLine current={{ targetR: position.target === null ? null : asR(rMultiple(position, position.target)), trailR: position.trailR }} plan={plan} systemName={systemName} onSave={onSavePlan} />
+        {!fixedStopAt && <PlanLine current={{ targetR: position.target === null ? null : asR(rMultiple(position, position.target)), trailR: position.trailR }} plan={plan} systemName={systemName} onSave={onSavePlan} />}
       </div>
     );
   }
@@ -159,7 +163,7 @@ export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, 
   const isLive = draft.entry !== undefined;
   const problemText = draftProblem && <p role="alert" className="text-xs text-rose-400">{draftProblem}</p>;
   const placeButton = (
-    <button ref={isLive ? focusOnce : undefined} type="button" disabled={draftProblem !== null || order?.isReady === false} onClick={onPlace} className={`replay-trade w-full is-solid ${isBuy ? 'is-buy' : 'is-sell'}`}>
+    <button ref={isLive && !order?.isManual ? focusOnce : undefined} type="button" disabled={draftProblem !== null || order?.isReady === false} onClick={onPlace} className={`replay-trade w-full is-solid ${isBuy ? 'is-buy' : 'is-sell'}`}>
       {order?.label ?? `${isLive ? 'Add' : 'Place'} ${isBuy ? 'buy' : 'sell'} trade`}
     </button>
   );
@@ -179,7 +183,7 @@ export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, 
           </div>
         )}
         <PriceField id="replay-stop" label="Stop" hint="-1R" isLive step={step} value={draft.stop} onChange={value => onDraft({ ...draft, stop: value })} />
-        <TrailField trailR={draft.trailR} onChange={trailR => onDraft({ ...draft, trailR })} />
+        {fixedStopAt ? <FixedStop broker={fixedStopAt} /> : <TrailField trailR={draft.trailR} onChange={trailR => onDraft({ ...draft, trailR })} />}
         <Switch label="Take profit" checked={draft.target !== ''} onChange={isOn => onDraft(isOn
           ? { ...draft, target: targetAt(asTrade, entry, plan.targetR ?? 2).toFixed(digits), trailR: plan.targetR === null ? draft.trailR : plan.trailR }
           : { ...draft, target: '', trailR: trailWithout(draft.trailR, plan) })}>
@@ -189,7 +193,7 @@ export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, 
       {children}
       {!isLive && problemText}
       {!isLive && placeButton}
-      {!draftProblem && <PlanLine current={{ targetR: reward === null ? null : asR(reward), trailR: draft.trailR }} plan={plan} systemName={systemName} onSave={onSavePlan} />}
+      {!draftProblem && !fixedStopAt && <PlanLine current={{ targetR: reward === null ? null : asR(reward), trailR: draft.trailR }} plan={plan} systemName={systemName} onSave={onSavePlan} />}
     </div>
   );
 };
