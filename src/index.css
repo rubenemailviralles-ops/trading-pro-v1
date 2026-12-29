@@ -1690,6 +1690,20 @@ td input::-webkit-calendar-picker-indicator {
   .live-status span {
     display: none;
   }
+
+  .panel .live-market {
+    width: 5.5rem;
+    font-size: 0.75rem !important;
+  }
+
+  .live-toolbar .live-tools :is(.is-tool, .replay-icon) {
+    width: 1.875rem;
+    padding: 0;
+  }
+
+  .live-tools {
+    gap: 1px;
+  }
 }
 
 @container (max-width: 300px) {
@@ -1762,6 +1776,83 @@ td input::-webkit-calendar-picker-indicator {
 
 .theme-light .live-chart.is-focused {
   background-color: #ffffff !important;
+}
+
+/* The new trade window: the live chart, with the typed form under it.
+   No blur or animation here, as either would tie the full screen chart to this scrolling window. */
+.new-trade-window {
+  z-index: 45; /* over the phone's bottom bar, under messages from the broker */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background-color: rgb(9 9 11 / 0.85);
+}
+
+.new-trade-sheet {
+  width: 100%;
+  max-width: 1280px;
+  min-height: 100%;
+  margin-inline: auto;
+  background-color: var(--color-zinc-900);
+}
+
+.new-trade-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  padding: 0.5rem 0.75rem 0.5rem 1rem;
+}
+
+.new-trade-header button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.new-trade-chart.panel {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+/* Clears the header, which stays in view */
+.new-trade-chart .live-main {
+  top: 3.75rem;
+}
+
+.new-trade-typed {
+  padding: 1.25rem 1.5rem 0;
+  border-top: 1px solid var(--color-zinc-800);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+  color: var(--color-zinc-100);
+}
+
+@media (min-width: 1024px) {
+  .new-trade-window {
+    padding: 1.5rem;
+  }
+
+  .new-trade-sheet {
+    min-height: 0;
+    border: 1px solid var(--color-zinc-800);
+    border-radius: 1rem;
+  }
+
+  .new-trade-header {
+    border-radius: 1rem 1rem 0 0;
+  }
+}
+
+.theme-light .new-trade-sheet {
+  border-color: #e2e8f0;
+  background-color: #ffffff;
+}
+
+.theme-light .new-trade-typed {
+  border-color: #e2e8f0;
+  color: #0f172a;
 }
 
 .replay-watermark {
@@ -2134,6 +2225,22 @@ td input::-webkit-calendar-picker-indicator {
   background-color: #ffffff !important;
 }
 
+.draw-selected .is-record {
+  padding: 0 0.75rem;
+  background-color: var(--win-color) !important;
+  font-weight: 600;
+  color: #052e1c !important;
+}
+
+.draw-selected .is-record.is-sell {
+  background-color: var(--loss-color) !important;
+  color: #ffffff !important;
+}
+
+.draw-selected .is-form {
+  padding: 0 0.5rem;
+}
+
 .draw-text {
   position: absolute;
   z-index: 30;
@@ -2165,6 +2272,53 @@ td input::-webkit-calendar-picker-indicator {
 
 .look-select.draw-wide {
   width: 11rem;
+}
+
+/* The fastest way to log a trade: draw it, then save it */
+.live-draw {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.25rem;
+  padding: 0.375rem 0.75rem;
+  border-bottom: 1px solid var(--color-zinc-850);
+  font-size: 0.8125rem;
+  color: var(--color-zinc-300);
+}
+
+.live-draw button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.5rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--color-zinc-700);
+  border-radius: 0.5rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.live-draw .is-buy {
+  --side: var(--win-color);
+}
+
+.live-draw .is-sell {
+  --side: var(--loss-color);
+}
+
+.live-draw :is(.is-buy, .is-sell) {
+  border-color: color-mix(in srgb, var(--side) 45%, transparent);
+  color: var(--side);
+}
+
+.live-draw :is(.is-buy, .is-sell):is(:hover, [aria-pressed="true"]) {
+  background-color: color-mix(in srgb, var(--side) 16%, transparent);
+}
+
+.theme-light .live-draw {
+  border-color: #e2e8f0;
+  color: #334155;
 }
 
 /* Under the chart: saved charts and the time zone */

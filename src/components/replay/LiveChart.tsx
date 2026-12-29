@@ -5,7 +5,7 @@ import { computeOutcomeAndR } from '../LiveTradesTracker';
 import { SetupChecklist } from '../SetupChecklist';
 import { averageRange, Candle, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, Position, rMultiple, trailAfterMove, trailWithout } from '../../replay/engine';
 import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
-import { advance, isPairOf, marketOf, openedAt, pricesBetween, pricesSince, Progress, toPosition } from '../../replay/live';
+import { advance, drawnStart, isPairOf, marketOf, openedAt, pricesBetween, pricesSince, Progress, toPosition } from '../../replay/live';
 import { findMarket, findTimeframe, MARKETS, TIMEFRAMES } from '../../replay/markets';
 import { readPriceKey, savePriceKey } from '../../replay/prices';
 import { useChartLook } from '../../replay/chartLook';
@@ -42,11 +42,14 @@ interface LiveChartProps {
   lossColor: string;
   onAddLiveTrade: (trade: LiveTrade) => void;
   onUpdateLiveTrade: (trade: LiveTrade) => void;
+  onDeleteLiveTrade: (tradeId: string) => void;
   onUpdateSystemRules: (systemId: string, rules: string[]) => void;
   /** Null while broker connections are switched off. */
   trading: BrokerTrading | null;
   riskPerTrade: number;
   onOpenBrokers: () => void;
+  /** Told which market is on the chart, at the start and after each change. */
+  onMarketChange?: (pair: string) => void;
 }
 
 /** Where a new trade goes. */
@@ -69,7 +72,7 @@ const messageOf = (e: unknown) => {
 };
 const sideName = (direction: Direction) => (direction === 'long' ? 'Buy' : 'Sell');
 
-export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLight, winColor, lossColor, onAddLiveTrade, onUpdateLiveTrade, onUpdateSystemRules, trading, riskPerTrade, onOpenBrokers }) => {
+export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLight, winColor, lossColor, onAddLiveTrade, onUpdateLiveTrade, onDeleteLiveTrade, onUpdateSystemRules, trading, riskPerTrade, onOpenBrokers, onMarketChange }) => {
   const openTrades = useMemo(() => liveTrades.filter(t => t.status === 'active'), [liveTrades]);
   const [saved] = useState(readView);
   const [marketId, setMarketId] = useState(() => saved.marketId ?? (openTrades[0] && marketOf(openTrades[0].pair)?.id) ?? MARKETS[0].id);
@@ -81,6 +84,8 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   // Starts on demo. Real is only ever chosen by hand, and only for as long as the app stays open.
   const [sendTo, setSendTo] = useState<SendTo>(saved.sendTo ?? (saved.isJournalOnly ? 'journal' : 'demo'));
   useEffect(() => saveSetting(VIEW_SETTING, JSON.stringify({ marketId, timeframeId, systemId, sendTo: sendTo === 'real' ? 'demo' : sendTo })), [marketId, timeframeId, systemId, sendTo]);
+
+  useEffect(() => onMarketChange?.(market.pair), [market.pair, onMarketChange]);
 
   const { key: viewKey, candles, error, retry } = useLivePrices(market, timeframe);
   const [priceKey, setPriceKey] = useState(readPriceKey);
@@ -254,6 +259,46 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
     drawings.setTool(null);
   };
 
+  /** Saves a drawn position to the journal in one tap. Nothing goes to a broker from here. */
+  const [recorded, setRecorded] = useState<{ trade: LiveTrade; drawing: DrawnTrade['drawing'] } | null>(null);
+  const recordDrawnTrade = ({ direction, entry, stop, target, drawing }: DrawnTrade) => {
+    if (!newTradeSystem) return;
+    const round = (value: number) => Number(value.toFixed(digits));
+    const { openedAt: start, since } = drawnStart(candles, drawing.points[0].time as number, timeframe.seconds, nowSeconds());
+    const at = new Date(start * 1000).toISOString();
+    const rules = newTradeSystem.rules ?? [];
+    const trade: LiveTrade = {
+      id: `live-${Math.random().toString(36).slice(2, 11)}`,
+      systemId: newTradeSystem.id,
+      tradeNumber: liveTrades.filter(t => t.systemId === newTradeSystem.id).length + 1,
+      pair: market.pair, direction, entryPrice: round(entry), stopLoss: round(stop), takeProfit: round(target),
+      status: 'active', notes: notes.trim(), date: at.slice(0, 10), time: at.slice(11, 16), tags: [],
+      // Rules nobody looked at are unknown, not broken
+      ...(checkedRules.length > 0 ? { rulesFollowed: rules.filter(r => checkedRules.includes(r)), rulesBroken: rules.filter(r => !checkedRules.includes(r)) } : {}),
+      chart: { stop: round(stop), since },
+    };
+    if (trade.stopLoss === trade.entryPrice) {
+      setOrderProblem('The stop is at the entry. Make the drawing a little taller first.');
+      return;
+    }
+    saveLevels();
+    setOrderProblem(null);
+    setClosing(null);
+    setClosed(null);
+    setDraft(null);
+    setNotes('');
+    setCheckedRules([]);
+    drawings.remove([drawing.id]); // its lines are now those of the trade
+    onAddLiveTrade(trade);
+    setPicked(trade.id);
+    setRecorded({ trade, drawing });
+  };
+  useEffect(() => {
+    if (!recorded) return;
+    const timer = setTimeout(() => setRecorded(null), 12_000);
+    return () => clearTimeout(timer);
+  }, [recorded]);
+
   const place = () => {
     if (!draft || !newTradeSystem) return;
     const now = new Date();
@@ -352,6 +397,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   }, [liveTrades, market, timeframe, firstTime]);
 
   // B, S and Enter, for the fastest way in
+  const frame = useRef<HTMLDivElement>(null);
   const keys = useRef<(key: string) => boolean>(() => false);
   keys.current = key => {
     if (!last || !newTradeSystem || tools.isDialogOpen) return false;
@@ -365,7 +411,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       const key = e.key.toLowerCase();
       const { tagName } = e.target as HTMLElement;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tagName) || (tagName === 'BUTTON' && key === 'enter' && !(e.target as HTMLElement).closest('.replay-level')) || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-      if (document.querySelector('.fixed.inset-0')) return; // another window is open
+      if ([...document.querySelectorAll('.fixed.inset-0')].some(w => !w.contains(frame.current))) return; // another window is open
       if (keys.current(key)) e.preventDefault();
     };
     window.addEventListener('keydown', onKeyDown);
@@ -384,6 +430,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   }, [isFocused, tools.isDialogOpen, drawings.isBusy]);
 
   const show = (nextMarketId: string, tradeId: string | null = null) => {
+    setRecorded(null);
     saveLevels();
     setOrderProblem(null);
     setMarketId(nextMarketId);
@@ -416,7 +463,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   );
 
   return (
-    <div className={`live-chart ${isFocused ? 'is-focused' : ''}`}>
+    <div ref={frame} className={`live-chart ${isFocused ? 'is-focused' : ''}`}>
       <div className="live-body">
         <div className="live-main">
           <header className="replay-toolbar live-toolbar">
@@ -450,7 +497,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
                 indicators={tools.indicators} recipes={tools.recipes} isLight={isLight} winColor={winColor} lossColor={lossColor} isLive
                 onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={tools.markFailed}
               />
-              <DrawingLayer drawings={drawings} digits={digits} onTrade={newTradeSystem ? takeDrawnTrade : undefined} />
+              <DrawingLayer drawings={drawings} digits={digits} onTrade={newTradeSystem ? takeDrawnTrade : undefined} onRecord={newTradeSystem ? recordDrawnTrade : undefined} />
               </div>
             ) : (
               <div className="grid place-items-center h-full p-6">
@@ -469,6 +516,21 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
               </div>
             )}
           </div>
+          {last && newTradeSystem && (recorded ? (
+            <p role="status" className="live-draw">
+              <span className="mr-auto">{sideName(recorded.trade.direction)} saved at <b className="tabular-nums">{recorded.trade.entryPrice.toFixed(digits)}</b>{goesToBroker && '. No order was sent'}</span>
+              <button type="button" onClick={() => { onDeleteLiveTrade(recorded.trade.id); drawings.restore(recorded.drawing); setPicked(null); setRecorded(null); }}>Undo</button>
+            </p>
+          ) : (
+            <div className="live-draw" role="group" aria-label="Draw a trade">
+              <span className="mr-auto">Draw a trade</span>
+              {(['short-position', 'long-position'] as const).map(kind => (
+                <button key={kind} type="button" aria-pressed={drawings.tool === kind} onClick={() => drawings.setTool(drawings.tool === kind ? null : kind)} className={kind === 'long-position' ? 'is-buy' : 'is-sell'}>
+                  {kind === 'long-position' ? <><ArrowUp className="w-3.5 h-3.5" /> Draw buy</> : <><ArrowDown className="w-3.5 h-3.5" /> Draw sell</>}
+                </button>
+              ))}
+            </div>
+          ))}
           {last && <ChartFooter drawings={drawings} pair={market.pair} />}
           {last && error && <p role="alert" className="px-3 py-2 text-xs text-rose-400">{error.message}</p>}
         </div>
