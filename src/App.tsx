@@ -962,7 +962,7 @@ export default function App() {
     if (blockId === 'systems-sidebar') {
       return (
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4 text-left w-full h-full">
-          <div className="flex justify-between items-center pb-3 border-b border-zinc-805">
+          <div className="flex flex-wrap gap-y-2 justify-between items-center pb-3 border-b border-zinc-805">
             <div 
               className="flex items-center gap-1.5 text-zinc-200 cursor-pointer select-none group/title"
               onClick={() => setIsSystemsMinimized(!isSystemsMinimized)}

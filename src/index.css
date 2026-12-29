@@ -1368,6 +1368,12 @@ td input::-webkit-calendar-picker-indicator {
   }
 }
 
+@container (max-width: 300px) {
+  .live-price {
+    min-width: max-content;
+  }
+}
+
 /* Icons alone, so the price has room */
 @container (max-width: 999px) {
   .live-tools .is-tool {
