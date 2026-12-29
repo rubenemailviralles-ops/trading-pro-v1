@@ -27,6 +27,7 @@ const unsaved = new Set<DataKey>(); // changed since the last write started
 const failed = new Map<string, unknown>(); // values that could not be written
 const listeners = new Set<() => void>();
 let backend: 'indexedDB' | 'localStorage' = 'indexedDB';
+export const hasLargeStorage = () => backend === 'indexedDB';
 let dbPromise: Promise<IDBDatabase> | null = null;
 let draining: Promise<void> | null = null;
 let status: SaveStatus = { failedKeys: [] };
@@ -141,17 +142,33 @@ export function saveData(key: DataKey, value: unknown): void {
   if (cache.get(key) === value) return;
   cache.set(key, value);
   unsaved.add(key);
-  void flush();
+  void settle();
 }
 
 /** Resolves when nothing is waiting to be written: true if all of it was saved. */
-export async function flush(): Promise<boolean> {
+export function flush(): Promise<boolean> {
+  endPause();
+  return settle();
+}
+
+async function settle(): Promise<boolean> {
   while (draining || unsaved.size > 0) {
     draining ??= drain().finally(() => { draining = null; });
     await draining;
   }
   return failed.size === 0;
 }
+
+// Each write copies the whole record, which takes a while once a journal holds many pictures. Then the next one
+// waits a little, so that typing does not stall on every key. Leaving the page, or flush(), ends the wait.
+const MAX_PAUSE_MS = 1000;
+let endPause = () => {};
+const pause = (ms: number) => new Promise<void>(resolve => {
+  const timer = setTimeout(resolve, ms);
+  endPause = () => { clearTimeout(timer); resolve(); };
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') endPause(); });
+window.addEventListener('pagehide', () => endPause());
 
 // One write at a time, always of the newest value, so quick edits (such as
 // typing in the journal) cannot pile up or land out of order.
@@ -160,6 +177,7 @@ async function drain(): Promise<void> {
     const key = unsaved.values().next().value as DataKey;
     unsaved.delete(key);
     const value = cache.get(key);
+    const startedAt = performance.now();
     try {
       if (backend === 'indexedDB') await dbWrite([[key, value]]);
       else localStorage.setItem(key, JSON.stringify(value));
@@ -167,6 +185,8 @@ async function drain(): Promise<void> {
     } catch (e) {
       recordFailure(key, value, e);
     }
+    const took = performance.now() - startedAt;
+    if (unsaved.size === 1 && unsaved.has(key) && took > 20) await pause(Math.min(MAX_PAUSE_MS, took * 5));
   }
 }
 
@@ -216,5 +236,6 @@ export function getSaveStatus(): SaveStatus {
 
 // Ask before the page closes while anything is not on disk yet.
 window.addEventListener('beforeunload', event => {
+  endPause();
   if (draining || failed.size > 0) event.preventDefault();
 });

@@ -46,6 +46,8 @@ interface LiveChartProps {
   onUpdateSystemRules: (systemId: string, rules: string[]) => void;
   /** Null while broker connections are switched off. */
   trading: BrokerTrading | null;
+  /** Why no new trade may be sent to a broker, or null when it may. */
+  lockedBy: string | null;
   riskPerTrade: number;
   onOpenBrokers: () => void;
   /** Told which market is on the chart, at the start and after each change. */
@@ -72,7 +74,7 @@ const messageOf = (e: unknown) => {
 };
 const sideName = (direction: Direction) => (direction === 'long' ? 'Buy' : 'Sell');
 
-export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLight, winColor, lossColor, onAddLiveTrade, onUpdateLiveTrade, onDeleteLiveTrade, onUpdateSystemRules, trading, riskPerTrade, onOpenBrokers, onMarketChange }) => {
+export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLight, winColor, lossColor, onAddLiveTrade, onUpdateLiveTrade, onDeleteLiveTrade, onUpdateSystemRules, trading, lockedBy, riskPerTrade, onOpenBrokers, onMarketChange }) => {
   const openTrades = useMemo(() => liveTrades.filter(t => t.status === 'active'), [liveTrades]);
   const [saved] = useState(readView);
   const [marketId, setMarketId] = useState(() => saved.marketId ?? (openTrades[0] && marketOf(openTrades[0].pair)?.id) ?? MARKETS[0].id);
@@ -328,7 +330,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       setCheckedRules([]);
     };
     if (orderPlan) {
-      if (!brokerOrder.order || trading!.isBusy) return;
+      if (!brokerOrder.order || trading!.isBusy || lockedBy) return;
       setOrderProblem(null);
       // Demo results are tagged, so they can be told apart from real ones
       trading!.place(connectionOf(chosen!.id, target!), symbol!, orderPlan, isDemo ? { ...trade, tags: [`${chosen!.name} demo`] } : trade).then(finish, e => setOrderProblem(messageOf(e)));
@@ -617,15 +619,16 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
                   {isRealOrder && <p role="status" className="live-real">Real money. Trades you place now use your own {chosen!.name} account.</p>}
                 </div>
               )}
+              {!selected && lockedBy && <p role="status" className="live-real">{goesToBroker ? `${lockedBy} You can still change and close open trades.` : 'You reached your daily loss limit, so trading is over for today. Only log a trade here that you already made.'}</p>}
               <TradeTicket
                 key={selected?.id ?? 'new'}
                 price={price} digits={digits} draft={selected || !draft ? null : goesToBroker ? { ...draft, entry: '' } : draft} position={selected ? position : null} plan={plan} systemName={ticketSystem?.name} onSavePlan={savePlan}
                 onDraft={next => { setDraft(next); if (!next) setPicked(null); }} onPick={pick} onPlace={place} onMoveLevels={levels => moveLevels(fixedStopAt ? { ...levels, trailR: null } : levels)}
                 fixedStopAt={fixedStopAt} onClose={() => setClosing({ id: selected!.id, price: price.toFixed(digits) })}
                 order={orderPlan ? {
-                  label: trading!.isBusy ? `Sending to ${chosen!.name}…` : `${sideName(orderPlan.direction)} ${isDemo ? `on ${chosen!.name} demo` : 'with real money'}${brokerOrder.order ? `, risk ${money(brokerOrder.order.loss, brokerOrder.quote?.currency)}` : ''}`,
+                  label: lockedBy ? 'Locked until tomorrow' : trading!.isBusy ? `Sending to ${chosen!.name}…` : `${sideName(orderPlan.direction)} ${isDemo ? `on ${chosen!.name} demo` : 'with real money'}${brokerOrder.order ? `, risk ${money(brokerOrder.order.loss, brokerOrder.quote?.currency)}` : ''}`,
                   isManual: isRealOrder,
-                  isReady: brokerOrder.order !== null && !trading!.isBusy,
+                  isReady: brokerOrder.order !== null && !trading!.isBusy && !lockedBy,
                   details: <BrokerOrderDetails broker={chosen!} state={brokerOrder} risk={risk} onRisk={setRisk} />,
                 } : undefined}
               >

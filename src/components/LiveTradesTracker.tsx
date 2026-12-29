@@ -10,6 +10,7 @@ import { PerformanceBreakdown } from './PerformanceBreakdown';
 import { PositionSizer } from './PositionSizer';
 import { SetupChecklist } from './SetupChecklist';
 import { TradeReview } from './TradeReview';
+import { TradeSnapshots } from './TradeSnapshots';
 import { PieChartContent } from './PieChart';
 import { StreakProgress } from './StreakProgress';
 import { LiveRMultipleHeatmap } from './LiveRMultipleHeatmap';
@@ -76,6 +77,7 @@ interface LiveTradesTrackerProps {
   setRedLimit?: React.Dispatch<React.SetStateAction<number | ''>> | ((val: number | '') => void);
   riskPerTrade?: number | '';
   setRiskPerTrade?: React.Dispatch<React.SetStateAction<number | ''>> | ((val: number | '') => void);
+  isLossLimitReached?: boolean;
   blockConfigs?: BlockLayoutItem[];
   onReorderBlocks?: (draggedId: string, targetId: string) => void;
   onlyBlockId?: string;
@@ -110,6 +112,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   setRedLimit: propSetRedLimit,
   riskPerTrade: propRiskPerTrade,
   setRiskPerTrade: propSetRiskPerTrade,
+  isLossLimitReached = false,
   blockConfigs = [],
   onReorderBlocks,
   onlyBlockId,
@@ -590,6 +593,10 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
     return () => window.removeEventListener('keydown', closeOnEscape, true);
   }, [showForm]);
 
+  const lossLimitWarning = isLossLimitReached && (
+    <p role="status" className="live-real text-left">You reached your daily loss limit, so trading is over for today. Only log a trade here that you already made.</p>
+  );
+
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     const activeSystemId = systemId || (systems[0] ? systems[0].id : '');
@@ -921,6 +928,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                   </>
                 )}
                 <form onSubmit={handleCreate} className={`p-6 space-y-4 text-left ${chart ? 'pt-3' : 'max-h-[80vh] overflow-y-auto'}`}>
+                  {lossLimitWarning}
                   {formError && (
                     <p role="alert" className="p-3 border border-rose-500 text-rose-400 rounded-lg text-xs">{formError}</p>
                   )}
@@ -1241,7 +1249,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
               </div>
               <div className="grid grid-cols-1 @xl:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Yellow Warning Limit (R)</label>
+                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Yellow Warning Limit (%)</label>
                   <input
                     type="number"
                     step="0.5"
@@ -1251,7 +1259,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Red Drawdown Limit (R)</label>
+                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Daily Loss Limit (%)</label>
                   <input
                     type="number"
                     step="0.5"
@@ -1487,6 +1495,8 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                               </div>
                             </div>
                           )}
+
+                          <TradeSnapshots trade={trade} onUpdate={onUpdateLiveTrade} className="px-5 py-3" />
 
                           {/* Place to display active live trade picture layout */}
                           {trade.image && (
@@ -2421,6 +2431,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
             </div>
 
             <form onSubmit={handleCreate} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+              {lossLimitWarning}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-left">
                 <div>
                   <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Select System</label>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Plus, Settings, TrendingUp } from 'lucide-react';
-import { LiveTrade } from '../../types';
-import { signedR, toneOf, TodayCard, useToday } from './Today';
+import { LossLimit } from '../../lossLimit';
+import { signedR, toneOf, TodayCard } from './Today';
 
 export interface NavItem<Tab extends string> {
   tab: Tab;
@@ -17,8 +17,8 @@ interface DesktopSidebarProps<Tab extends string> {
   onSelectTab: (tab: Tab) => void;
   onNewTrade: () => void;
   onOpenSettings: () => void;
-  liveTrades: LiveTrade[];
-  lossLimitR: number | '';
+  today: LossLimit;
+  openCount: number;
 }
 
 const Key: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -26,9 +26,8 @@ const Key: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 export function DesktopSidebar<Tab extends string>({
-  title, subtitle, items, activeTab, onSelectTab, onNewTrade, onOpenSettings, liveTrades, lossLimitR,
+  title, subtitle, items, activeTab, onSelectTab, onNewTrade, onOpenSettings, today, openCount,
 }: DesktopSidebarProps<Tab>) {
-  const today = useToday(liveTrades, lossLimitR);
   const row = 'w-full flex items-center justify-center xl:justify-start gap-3 h-9 px-2.5 rounded-lg text-[13px] font-medium cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-purple-400';
 
   return (
@@ -66,7 +65,7 @@ export function DesktopSidebar<Tab extends string>({
       </nav>
 
       <div className="mt-auto hidden xl:block space-y-5 px-2.5">
-        <TodayCard liveTrades={liveTrades} lossLimitR={lossLimitR} />
+        <TodayCard today={today} openCount={openCount} />
       </div>
 
       {/* The narrow sidebar has room for the figure only */}

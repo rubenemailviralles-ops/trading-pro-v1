@@ -52,6 +52,7 @@ import { ChartCandlestick,
   Lock,
   Globe,
   Settings,
+  FlaskConical,
   Zap,
   Save,
   CheckCircle2,
@@ -71,7 +72,10 @@ import { ChartCandlestick,
   GripVertical
 } from 'lucide-react';
 import { LANGUAGES, getTranslation } from './translations';
+import { keepSnapshots, readSnapshotSwitch, saveSnapshotSwitch } from './snapshots';
+import { useSnapshots } from './useSnapshots';
 import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } from './bybitSync';
+import { useLossLimit } from './lossLimit';
 import { useBrokerTrading } from './useBrokerTrading';
 import { REVIEWS_KEY } from './reviewStore';
 import { flush, readData, saveData, saveSetting } from './storage';
@@ -86,6 +90,8 @@ const ImportSpreadsheetModal = lazy(() => import('./components/ImportSpreadsheet
 const TradingNotesCenter = lazy(() => import('./components/TradingNotesCenter').then(m => ({ default: m.TradingNotesCenter })));
 const LiveChart = lazy(() => import('./components/replay/LiveChart').then(m => ({ default: m.LiveChart })));
 const ChartLookDialog = lazy(() => import('./components/replay/ChartLookDialog').then(m => ({ default: m.ChartLookDialog })));
+const SnapshotCamera = lazy(() => import('./components/replay/SnapshotCamera').then(m => ({ default: m.SnapshotCamera })));
+const StrategyTester = lazy(() => import('./components/replay/StrategyTester').then(m => ({ default: m.StrategyTester })));
 const ChartReplay = lazy(() => import('./components/replay/ChartReplay').then(m => ({ default: m.ChartReplay })));
 const TradingJournal = lazy(() => import('./components/TradingJournal').then(m => ({ default: m.TradingJournal })));
 const WeeklyReview = lazy(() => import('./components/WeeklyReview').then(m => ({ default: m.WeeklyReview })));
@@ -227,6 +233,7 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'replay_own_indicators',
   'replay_favourites',
   'replay_exit_plans',
+  'strategy_tests',
   'live_chart',
   'chart_look',
   'saved_charts',
@@ -267,7 +274,7 @@ const loadSystems = (): TradingSystem[] => {
 export default function App() {
   const { quickTags, addQuickTag, removeQuickTag, resetToDefault } = useQuickTags();
   const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review'>('backtesting');
-  const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison' | 'replay'>('individual');
+  const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison' | 'replay' | 'strategy'>('individual');
   
   // App state
   const [systems, setSystems] = useState<TradingSystem[]>(loadSystems);
@@ -910,7 +917,17 @@ export default function App() {
     saveBrokerSwitch(isOn);
   };
   const bybit = useBybitSync(liveTrades, setLiveTrades, hasBrokers);
-  const trading = useBrokerTrading(liveTrades, setLiveTrades, hasBrokers);
+  const today = useLossLimit(liveTrades, redLimit, riskPerTrade);
+  const lockedBy = today.isLocked ? today.message : null;
+  const openCount = liveTrades.filter(t => t.status === 'active').length;
+  const trading = useBrokerTrading(liveTrades, setLiveTrades, hasBrokers, lockedBy);
+
+  const [takesSnapshots, setTakesSnapshots] = useState(readSnapshotSwitch);
+  const switchSnapshots = (isOn: boolean) => {
+    setTakesSnapshots(isOn);
+    saveSnapshotSwitch(isOn);
+  };
+  const snapshots = useSnapshots(liveTrades, setLiveTrades, takesSnapshots);
 
   // Live trades actions
   const handleAddLiveTrade = useCallback((newTrade: LiveTrade) => {
@@ -918,7 +935,7 @@ export default function App() {
   }, []);
 
   const handleUpdateLiveTrade = useCallback((updatedTrade: LiveTrade) => {
-    setLiveTrades(prev => prev.map(lt => lt.id === updatedTrade.id ? updatedTrade : lt));
+    setLiveTrades(prev => prev.map(lt => lt.id === updatedTrade.id ? keepSnapshots(updatedTrade, lt) : lt));
   }, []);
 
   const handleDeleteLiveTrade = useCallback((tradeId: string) => {
@@ -1180,6 +1197,7 @@ export default function App() {
         { id: 'individual' as const, label: 'Results', icon: <BarChart2 className="w-4 h-4" /> },
         { id: 'comparison' as const, label: 'Compare', icon: <GitCompare className="w-4 h-4" /> },
         { id: 'replay' as const, label: 'Chart replay', icon: <Rewind className="w-4 h-4" /> },
+        { id: 'strategy' as const, label: 'Strategy test', icon: <FlaskConical className="w-4 h-4" /> },
       ];
       return (
         <div className="replay-segment" role="group" aria-label="Backtesting view">
@@ -1434,6 +1452,7 @@ export default function App() {
         onDeleteLiveTrade={handleDeleteLiveTrade}
         onUpdateSystemRules={handleUpdateSystemRules}
         trading={hasBrokers ? trading : null}
+        lockedBy={lockedBy}
         riskPerTrade={riskPerTrade === '' ? 1 : riskPerTrade}
         onOpenBrokers={openBrokerImport}
         onMarketChange={setChartPair}
@@ -1463,6 +1482,7 @@ export default function App() {
         setRedLimit={setRedLimit}
         riskPerTrade={riskPerTrade}
         setRiskPerTrade={setRiskPerTrade}
+        isLossLimitReached={today.isLocked}
         blockConfigs={blockConfigs}
         onReorderBlocks={reorderBlocks}
         onlyBlockId={blockId}
@@ -1478,7 +1498,7 @@ export default function App() {
 
   const isBlockShown = (block: BlockLayoutItem) => {
     if (!block.visible || block.tab !== activeTab) return false;
-    if (block.tab === 'backtesting' && backtestSubTab === 'replay') return block.id === 'backtest-selector';
+    if (block.tab === 'backtesting' && ['replay', 'strategy'].includes(backtestSubTab)) return block.id === 'backtest-selector';
     if (block.tab === 'live' || block.id === 'systems-sidebar' || block.id === 'backtest-selector') return true;
     if (COMPARISON_BLOCKS.includes(block.id)) return backtestSubTab === 'comparison';
     return backtestSubTab === 'individual' && systems.length > 0;
@@ -1561,6 +1581,16 @@ export default function App() {
           />
         </Suspense>
       )}
+      {activeTab === 'backtesting' && backtestSubTab === 'strategy' && (
+        <Suspense fallback={<p className="p-8 text-center text-sm text-zinc-500">Loading…</p>}>
+          <StrategyTester
+            isLight={theme === 'light'}
+            winColor={winColor}
+            lossColor={lossColor}
+            onSaveSystem={system => { handleAddSystem(system); setBacktestSubTab('individual'); }}
+          />
+        </Suspense>
+      )}
     </>);
   };
 
@@ -1586,16 +1616,16 @@ export default function App() {
           onSelectTab={setActiveTab}
           onNewTrade={openNewTrade}
           onOpenSettings={() => setShowSettingsModal(true)}
-          liveTrades={liveTrades}
-          lossLimitR={redLimit}
+          today={today}
+          openCount={openCount}
         />
       )}
 
       {!isDesktop && (
         <MobileHeader
           title={getTranslation(lang, 'title')}
-          liveTrades={liveTrades}
-          lossLimitR={redLimit}
+          today={today}
+          openCount={openCount}
           onOpenSettings={() => setShowSettingsModal(true)}
         />
       )}
@@ -1665,6 +1695,7 @@ export default function App() {
           onDeleteLiveTrade={handleDeleteLiveTrade}
           onUpdateSystemRules={handleUpdateSystemRules}
           riskPerTrade={riskPerTrade}
+          isLossLimitReached={today.isLocked}
           chart={renderLiveChart()}
           chartPair={chartPair}
           onFormClose={() => {
@@ -1694,6 +1725,12 @@ export default function App() {
           <span>{trading.notice.text}</span>
           <button type="button" onClick={trading.clearNotice} className="shrink-0 underline underline-offset-4 cursor-pointer">OK</button>
         </div>
+      )}
+
+      {snapshots.job && (
+        <Suspense fallback={null}>
+          <SnapshotCamera key={snapshots.job.id} job={snapshots.job} isLight={theme === 'light'} winColor={winColor} lossColor={lossColor} onDone={snapshots.finish} />
+        </Suspense>
       )}
 
       {showBrokerImport && (
@@ -2055,6 +2092,17 @@ export default function App() {
                 </div>
               </div>
 
+              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
+                <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Chart pictures</p>
+                <div className="flex items-center justify-between gap-4 p-3 rounded-xl border border-zinc-800">
+                  <span>
+                    <span className="block text-[13px] font-semibold text-zinc-100">Save a picture with each trade</span>
+                    <span className="block text-xs text-zinc-500">Keeps the chart, with your drawings and indicators, as it was when you opened and closed the trade. You find them with the trade in your journal.</span>
+                  </span>
+                  <button type="button" role="switch" aria-label="Save chart pictures" aria-checked={takesSnapshots} onClick={() => switchSnapshots(!takesSnapshots)} className="replay-switch shrink-0"><span /></button>
+                </div>
+              </div>
+
               {/* Language Selector with Search */}
               <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
                 <div className="flex justify-between items-center">
@@ -2296,7 +2344,7 @@ export default function App() {
                         <div className="flex justify-between items-center">
                           <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
                             <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                            <span>Cease Trading Thread</span>
+                            <span>Daily loss limit</span>
                           </span>
                           <span className="text-rose-455 font-bold font-mono text-[10px]">{redLimit !== '' ? redLimit : '—'}%</span>
                         </div>
@@ -2347,7 +2395,7 @@ export default function App() {
                           />
                         </div>
                         <p className="text-[9px] text-zinc-500 leading-relaxed font-sans">
-                          Triggers the <span className="text-rose-455 font-semibold font-mono font-bold">Red Cease Trading</span>. Perfect for {tradesLossRed} trades of loss.
+                          Locks new broker trades until tomorrow once you lose this much of your account in a day, or {tradesLossRed} losing {tradesLossRed === 1 ? 'trade' : 'trades'} at your usual risk. You can still change and close open trades.
                         </p>
                       </div>
 
