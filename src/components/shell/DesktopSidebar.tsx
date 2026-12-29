@@ -1,7 +1,6 @@
 import React from 'react';
 import { Plus, Settings, TrendingUp } from 'lucide-react';
 import { LiveTrade } from '../../types';
-import { MarketSessions } from './MarketSessions';
 import { signedR, toneOf, TodayCard, useToday } from './Today';
 
 export interface NavItem<Tab extends string> {
@@ -30,12 +29,12 @@ export function DesktopSidebar<Tab extends string>({
   title, subtitle, items, activeTab, onSelectTab, onNewTrade, onOpenSettings, liveTrades, lossLimitR,
 }: DesktopSidebarProps<Tab>) {
   const today = useToday(liveTrades, lossLimitR);
-  const row = 'w-full flex items-center justify-center xl:justify-start gap-3 h-9 px-2.5 rounded-lg text-[13px] font-medium cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-emerald-500';
+  const row = 'w-full flex items-center justify-center xl:justify-start gap-3 h-9 px-2.5 rounded-lg text-[13px] font-medium cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-purple-400';
 
   return (
     <aside id="desktop-sidebar" className="sticky top-0 h-screen w-16 xl:w-60 shrink-0 flex flex-col gap-5 p-3 border-r border-zinc-800 bg-zinc-950 overflow-y-auto text-left">
       <div className="flex items-center justify-center xl:justify-start gap-2.5 px-1 pt-1">
-        <TrendingUp className="w-5 h-5 text-emerald-400 shrink-0" />
+        <span className="app-mark"><TrendingUp className="w-4 h-4" /></span>
         <div className="hidden xl:block min-w-0">
           <h1 className="text-[13px] font-semibold text-zinc-100 truncate">{title}</h1>
           <p className="text-[11px] text-zinc-500 truncate">{subtitle}</p>
@@ -68,7 +67,6 @@ export function DesktopSidebar<Tab extends string>({
 
       <div className="mt-auto hidden xl:block space-y-5 px-2.5">
         <TodayCard liveTrades={liveTrades} lossLimitR={lossLimitR} />
-        <MarketSessions />
       </div>
 
       {/* The narrow sidebar has room for the figure only */}

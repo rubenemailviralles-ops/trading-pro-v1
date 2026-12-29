@@ -166,7 +166,7 @@ export const PieChartContent: React.FC<PieChartProps> = ({ trades, title = "Trad
           >
             <ChevronDown className={`w-4 h-4 transform transition-transform duration-200 ${isCollapsed ? '-rotate-90 text-zinc-550' : 'text-zinc-400'}`} />
           </button>
-          <span className="text-xs font-bold font-mono uppercase tracking-wider text-zinc-400 group-hover/title:text-zinc-200 transition-colors">
+          <span className="text-sm font-semibold uppercase text-zinc-200 group-hover/title:text-zinc-200 transition-colors">
             {title}
           </span>
         </div>
@@ -186,7 +186,7 @@ export const PieChartContent: React.FC<PieChartProps> = ({ trades, title = "Trad
         <div className="flex flex-col @2xl:flex-row items-center gap-6 w-full">
           <div className="relative w-44 h-44 flex-shrink-0 mx-auto @2xl:mx-0">
             <svg viewBox="0 0 180 180" className="w-full h-full transform -rotate-12 transition-transform duration-500 hover:rotate-3">
-              <circle cx={cx} cy={cy} r={radius + 4} fill="none" stroke="#27272a" strokeWidth="2" />
+              <circle cx={cx} cy={cy} r={radius + 4} fill="none" stroke="var(--grid-line)" strokeWidth="2" />
               {slices.map((slice, i) => (
                 <path
                   key={i}
@@ -197,7 +197,7 @@ export const PieChartContent: React.FC<PieChartProps> = ({ trades, title = "Trad
                 />
               ))}
               {/* Inner hole for donut styled pie */}
-              <circle cx={cx} cy={cy} r={radius * 0.55} className="inner-donut-hole" />
+              <circle cx={cx} cy={cy} r={radius * 0.8} className="inner-donut-hole" />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
               <span className="text-xl font-bold font-mono text-zinc-100">{trades.length}</span>
