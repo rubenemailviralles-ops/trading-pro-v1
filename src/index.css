@@ -1338,6 +1338,36 @@ td input::-webkit-calendar-picker-indicator {
   }
 }
 
+/* Small phones: the price must not touch the buttons */
+@container (max-width: 420px) {
+  .live-toolbar {
+    column-gap: 0.375rem;
+  }
+
+  .panel .live-market {
+    padding: 0 0.125rem;
+    font-size: 0.8125rem !important;
+  }
+
+  .live-price {
+    font-size: 0.875rem;
+  }
+
+  .live-tools {
+    gap: 0.125rem;
+  }
+
+  .live-tools .replay-icon {
+    width: 2rem;
+  }
+}
+
+@container (max-width: 350px) {
+  .live-status span {
+    display: none;
+  }
+}
+
 /* Icons alone, so the price has room */
 @container (max-width: 999px) {
   .live-tools .is-tool {
