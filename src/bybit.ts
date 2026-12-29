@@ -1,7 +1,7 @@
 import { BrokerTrade } from './brokerImport';
 
 // Talks to Bybit straight from this device, so the key is never sent anywhere
-// else. Only a read-only key is accepted: it can list trades, not place them.
+// else. Importing uses a read-only key. Placing trades has a key of its own, see bybitTrade.ts.
 
 /** Each region has its own address, and a key works only at the one it was made for. */
 export const BYBIT_REGIONS = {
@@ -21,7 +21,10 @@ export interface BybitAccess {
 }
 
 /** A failure worded for the trader. */
-export class BybitError extends Error {}
+export class BybitError extends Error {
+  /** Bybit's own number for it, or none when Bybit never answered. */
+  constructor(message: string, readonly code?: number) { super(message); }
+}
 
 const DAY = 86_400_000;
 const WINDOW = 7 * DAY; // the longest period Bybit answers for in one request
@@ -63,32 +66,41 @@ export interface BybitHistory {
 
 // --- Requests ----------------------------------------------------------------
 
-export async function sign(secret: string, message: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+const encoder = new TextEncoder();
+
+/** The secret as a key that can sign but never be read back, not even by this app. */
+export const toSigningKey = (secret: string): Promise<CryptoKey> =>
+  crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+
+async function signWith(key: CryptoKey, message: string): Promise<string> {
   const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(message));
   return [...new Uint8Array(signature)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+export const sign = async (secret: string, message: string): Promise<string> => signWith(await toSigningKey(secret), message);
+
 const explain = (code: number, message: string): string => {
   switch (code) {
-    case 10003: return 'Bybit does not know this key. Check that you copied all of it and picked the right region.';
+    case 10003: return 'Bybit does not know this key. Check that you copied all of it and picked the right account and region.';
     case 10004: return 'Bybit did not accept the secret. Copy it again. Bybit shows it only once, so you may need a new key.';
-    case 10005: return 'This key is not allowed to read your trades. Create one that is read-only with Orders and Positions ticked.';
+    case 10005: return 'This key is not allowed to do that. Create a new one with Orders and Positions ticked.';
+    case 10009: case 10024: case 110132: return 'Bybit does not allow this in your region or for your account.';
     case 10010: return 'This key only works from certain internet addresses. Create one with no IP restriction.';
     case 33004: return 'This key has expired. Create a new one on Bybit and connect again.';
+    case 110004: case 110007: case 110012: return 'There is not enough free balance on Bybit for this trade.';
+    case 110123: return 'Accept the trading terms on Bybit first, then try again.';
     default: return `Bybit answered: ${message || `error ${code}`}`;
   }
 };
 
-async function send(url: string, headers?: Record<string, string>): Promise<{ retCode: number; retMsg: string; result: unknown }> {
+async function send(url: string, init?: RequestInit): Promise<{ retCode: number; retMsg: string; result: unknown }> {
   let response: Response;
   try {
-    response = await fetch(url, { headers });
+    response = await fetch(url, init);
   } catch {
     throw new BybitError('Could not reach Bybit. Check your internet connection and that you picked the right region.');
   }
-  if (response.status === 403) throw new BybitError('Bybit refused the connection. It blocks some countries and VPNs, and pauses devices that ask too often.');
+  if (response.status === 403) throw new BybitError('Bybit refused the connection. It blocks some countries and VPNs, and pauses devices that ask too often.', 403);
   try {
     return await response.json();
   } catch {
@@ -97,30 +109,51 @@ async function send(url: string, headers?: Record<string, string>): Promise<{ re
 }
 
 type Request = <T>(path: string, params?: Record<string, string>) => Promise<T>;
+export interface BybitClient {
+  get: Request;
+  post: <T>(path: string, body: Record<string, unknown>) => Promise<T>;
+}
 
 /** Signs with Bybit's own time, because it refuses requests from a device whose clock is off. */
-async function connect({ region, apiKey, secret }: BybitAccess): Promise<Request> {
-  const { api } = BYBIT_REGIONS[region];
+export async function openClient(api: string, apiKey: string, key: CryptoKey): Promise<BybitClient> {
   const time = await send(`${api}/v5/market/time`);
   const offset = Number((time.result as { timeSecond: string }).timeSecond) * 1000 - Date.now();
 
-  return async <T,>(path: string, params: Record<string, string> = {}): Promise<T> => {
-    const query = new URLSearchParams(params).toString();
+  const ask = async <T,>(url: string, signed: string, init: RequestInit = {}): Promise<T> => {
     for (let attempt = 1; ; attempt++) {
       const timestamp = String(Math.round(Date.now() + offset));
-      const answer = await send(`${api}${path}${query ? `?${query}` : ''}`, {
-        'X-BAPI-API-KEY': apiKey,
-        'X-BAPI-TIMESTAMP': timestamp,
-        'X-BAPI-RECV-WINDOW': RECV_WINDOW,
-        'X-BAPI-SIGN': await sign(secret, timestamp + apiKey + RECV_WINDOW + query),
+      const answer = await send(url, {
+        ...init,
+        headers: {
+          ...init.headers,
+          'X-BAPI-API-KEY': apiKey,
+          'X-BAPI-TIMESTAMP': timestamp,
+          'X-BAPI-RECV-WINDOW': RECV_WINDOW,
+          'X-BAPI-SIGN': await signWith(key, timestamp + apiKey + RECV_WINDOW + signed),
+        },
       });
       if (answer.retCode === 0) return answer.result as T;
+      // Only a request that Bybit turned away is sent again, so an order can never go out twice
       const isTooFast = answer.retCode === 10006;
-      if (!isTooFast || attempt === 4) throw new BybitError(explain(answer.retCode, answer.retMsg));
+      if (!isTooFast || attempt === 4) throw new BybitError(explain(answer.retCode, answer.retMsg), answer.retCode);
       await new Promise(resolve => setTimeout(resolve, attempt * 1000));
     }
   };
+
+  return {
+    get: (path, params = {}) => {
+      const query = new URLSearchParams(params).toString();
+      return ask(`${api}${path}${query ? `?${query}` : ''}`, query);
+    },
+    post: (path, body) => {
+      const json = JSON.stringify(body);
+      return ask(`${api}${path}`, json, { method: 'POST', body: json, headers: { 'Content-Type': 'application/json' } });
+    },
+  };
 }
+
+const connect = async ({ region, apiKey, secret }: BybitAccess): Promise<Request> =>
+  (await openClient(BYBIT_REGIONS[region].api, apiKey, await toSigningKey(secret))).get;
 
 /** Confirms that a key works and cannot trade or withdraw. */
 export async function checkBybitKey(access: BybitAccess): Promise<void> {
@@ -216,6 +249,8 @@ export function buildTrades({ executions, closed, orders }: BybitHistory): Bybit
         && Number(o.createdTime) >= position.openedAt && Number(o.createdTime) <= closedAt)
       .sort((a, b) => Number(a.createdTime) - Number(b.createdTime))[0];
     const round = (price: number) => Number(price.toPrecision(10));
+    const profit = results.includes(undefined) ? undefined : results.reduce((sum, r) => sum! + r!, 0)!;
+    const gross = (position.closedValue - position.openedValue) * (direction === 'long' ? 1 : -1);
     trades.push({
       key: `bybit:${symbol}:${direction}:${firstOrder}`,
       symbol: symbol.replace(/PERP$/, 'USDC'),
@@ -228,7 +263,9 @@ export function buildTrades({ executions, closed, orders }: BybitHistory): Bybit
       openedAt: position.openedAt,
       closedAt,
       timesAreUtc: true,
-      profit: results.includes(undefined) ? undefined : Number(results.reduce((sum, r) => sum! + r!, 0)!.toFixed(2)),
+      profit: profit === undefined ? undefined : Number(profit.toFixed(2)),
+      // Bybit's result already has the fees taken off
+      fees: profit === undefined ? undefined : Number((gross - profit).toFixed(4)),
     });
   };
 

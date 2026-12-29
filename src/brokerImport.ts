@@ -18,6 +18,8 @@ export interface BrokerTrade {
   timesAreUtc: boolean;
   /** Money result. MetaTrader's costs are taken off; other files are used as they are. */
   profit?: number;
+  /** What the broker charged, already taken off the profit. */
+  fees?: number;
 }
 
 export interface BrokerFile {
@@ -389,7 +391,7 @@ export function planImport(file: BrokerFile, journal: LiveTrade[], settings: Imp
     const details = {
       exitPrice: source.exitPrice,
       duration: Math.round((closed - opened) / 60_000),
-      broker: { key: source.key, name: file.format, volume: source.volume, profit: source.profit, currency: file.currency },
+      broker: { key: source.key, name: file.format, volume: source.volume, profit: source.profit, fees: source.fees, currency: file.currency },
     };
 
     // The closest entry price wins when several logged trades could be this one

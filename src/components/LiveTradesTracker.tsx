@@ -82,6 +82,7 @@ interface LiveTradesTrackerProps {
   onUpdateSystemRules?: (systemId: string, rules: string[]) => void;
   onFormClose?: () => void;
   onOpenImport?: () => void;
+  importLabel?: string;
   selectedSession?: string;
   setSelectedSession?: (val: string) => void;
   selectedTags?: string[];
@@ -111,6 +112,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   onUpdateSystemRules,
   onFormClose,
   onOpenImport,
+  importLabel = 'Import trades',
   selectedSession,
   setSelectedSession,
   selectedTags,
@@ -1204,7 +1206,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                       className="flex items-center gap-1.5 px-4 py-2 border border-zinc-700 text-zinc-200 hover:text-white text-xs font-bold rounded-lg cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Import from broker</span>
+                      <span>{importLabel}</span>
                     </button>
                   )}
                 </div>
@@ -1486,6 +1488,12 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                                 />
                               </div>
                             </div>
+                          )}
+
+                          {trade.broker?.live && (
+                            <p className="px-5 py-2.5 text-xs text-zinc-400">
+                              Open on Bybit{trade.broker.live.account === 'demo' ? ' demo' : ''}, size {trade.broker.volume}. Close it on the live chart, as closing it here leaves it open on Bybit.
+                            </p>
                           )}
 
                           {/* Active Setup Note Display */}
@@ -2953,6 +2961,12 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                           />
                         </div>
                       </div>
+                    )}
+
+                    {trade.broker?.live && (
+                      <p className="px-5 py-2.5 text-xs text-zinc-400">
+                        Open on Bybit{trade.broker.live.account === 'demo' ? ' demo' : ''}, size {trade.broker.volume}. Close it on the live chart, as closing it here leaves it open on Bybit.
+                      </p>
                     )}
 
                     {/* Active Setup Note Display */}

@@ -30,6 +30,8 @@ interface TradeTicketProps {
   onPlace: () => void;
   onMoveLevels: (levels: Partial<Pick<Position, 'stop' | 'target' | 'trailR'>>) => void;
   onClose: () => void;
+  /** Set when a new trade goes to a broker, which fills it at its own price */
+  order?: { label: string; isReady: boolean; details: React.ReactNode };
   /** Extra fields for a new trade, such as the entry rules */
   children?: React.ReactNode;
 }
@@ -87,7 +89,7 @@ const focusOnce = (button: HTMLButtonElement | null) => button?.focus({ preventS
 
 const directionName = (direction: Direction) => (direction === 'long' ? 'Buy' : 'Sell');
 
-export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, position, plan, systemName, onSavePlan, onDraft, onPick, onPlace, onMoveLevels, onClose, children }) => {
+export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, position, plan, systemName, onSavePlan, onDraft, onPick, onPlace, onMoveLevels, onClose, order, children }) => {
   const step = 1 / 10 ** digits;
   const [problem, setProblem] = useState<string | null>(null);
   const targetAt = (trade: Pick<Position, 'direction' | 'entry' | 'initialStop'>, from: number, targetR: number) => {
@@ -157,8 +159,8 @@ export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, 
   const isLive = draft.entry !== undefined;
   const problemText = draftProblem && <p role="alert" className="text-xs text-rose-400">{draftProblem}</p>;
   const placeButton = (
-    <button ref={isLive ? focusOnce : undefined} type="button" disabled={draftProblem !== null} onClick={onPlace} className={`replay-trade w-full is-solid ${isBuy ? 'is-buy' : 'is-sell'}`}>
-      {isLive ? 'Add' : 'Place'} {isBuy ? 'buy' : 'sell'} trade
+    <button ref={isLive ? focusOnce : undefined} type="button" disabled={draftProblem !== null || order?.isReady === false} onClick={onPlace} className={`replay-trade w-full is-solid ${isBuy ? 'is-buy' : 'is-sell'}`}>
+      {order?.label ?? `${isLive ? 'Add' : 'Place'} ${isBuy ? 'buy' : 'sell'} trade`}
     </button>
   );
 
@@ -169,9 +171,9 @@ export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, 
         <button type="button" onClick={() => onDraft(null)} aria-label="Cancel this trade" className="grid place-items-center w-8 h-8 -mr-2 rounded-lg text-zinc-500 hover:text-zinc-100 cursor-pointer"><X className="w-4 h-4" /></button>
       </div>
       {/* On the live chart every second counts, so the button comes first */}
-      {isLive && <>{placeButton}{problemText}</>}
+      {isLive && <>{placeButton}{problemText}{order?.details}</>}
       <div className="space-y-1">
-        {isLive && (
+        {isLive && !order && (
           <div className="pb-2">
             <PriceField id="live-entry" label="Entry" hint={draft.entry ? 'your price' : 'follows the live price'} isLive step={step} value={draft.entry!} placeholder={price.toFixed(digits)} onChange={value => onDraft({ ...draft, entry: value })} />
           </div>

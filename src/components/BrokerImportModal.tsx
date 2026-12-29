@@ -4,7 +4,9 @@ import { applyImport, BrokerClock, DateOrder, decodeFile, formatMoney, ImportErr
 import { saveSetting } from '../storage';
 import { LiveTrade, TradingSystem } from '../types';
 import type { BybitSync } from '../bybitSync';
+import { BybitTrading } from '../useBybitTrading';
 import { BybitPanel } from './BybitPanel';
+import { BybitTradePanel } from './BybitTradePanel';
 import { ModalPortal } from './ModalPortal';
 import { signedR, toneOf } from './shell/Today';
 
@@ -49,10 +51,13 @@ interface BrokerImportModalProps {
   onChange: (trades: LiveTrade[]) => void;
   onClose: () => void;
   bybit: BybitSync;
+  trading: BybitTrading;
+  /** Off hides every connection, and leaves only importing a file. */
+  hasConnections: boolean;
 }
 
 /** Adds finished trades from a broker's history file to the live journal, after a review. */
-export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, liveTrades, onChange, onClose, bybit }) => {
+export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, liveTrades, onChange, onClose, bybit, trading, hasConnections }) => {
   const [saved] = useState(loadSettings);
   const [source, setSource] = useState<{ name: string; text: string } | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
@@ -159,7 +164,7 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
           <header className="flex items-center gap-3 px-5 py-4 border-b border-zinc-800">
             <Download className="w-4 h-4 text-emerald-400 shrink-0" />
             <div className="min-w-0 mr-auto">
-              <h2 id="broker-import-title" className="text-sm font-semibold text-zinc-100">Import from broker</h2>
+              <h2 id="broker-import-title" className="text-sm font-semibold text-zinc-100">{hasConnections ? 'Broker connections' : 'Import trades'}</h2>
               {source && <p className="text-xs text-zinc-500 truncate">{source.name}</p>}
             </div>
             <button type="button" onClick={onClose} aria-label="Close" className="grid place-items-center w-10 h-10 -mr-2 text-zinc-400 hover:text-zinc-100 cursor-pointer">
@@ -201,8 +206,13 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
           ) : !plan ? (
             <div className="p-5 space-y-5 overflow-y-auto">
               {error && <p role="alert" className="p-3 border border-rose-500 text-rose-400 rounded-lg text-xs leading-relaxed">{error}</p>}
-              <BybitPanel systems={systems} bybit={bybit} />
-              <h3 className="text-xs font-semibold text-zinc-200">Or import a file</h3>
+              {hasConnections && (
+                <>
+                  <BybitPanel systems={systems} bybit={bybit} />
+                  <BybitTradePanel trading={trading} />
+                  <h3 className="text-xs font-semibold text-zinc-200">Or import a file</h3>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => picker.current?.click()}
