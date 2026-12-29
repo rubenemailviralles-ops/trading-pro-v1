@@ -1,0 +1,304 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
+import { Drawing, DrawingManager, DrawingKind, DrawingStyle, factoryStyleFor, MagnetMode, setDefaultStyleOverride, TableCellRef } from 'lightweight-charts-drawing';
+import { saveSetting } from '../storage';
+import { Candle } from './engine';
+import { ToolId } from './drawingTools';
+import { chartsOf, freeName, newChartId, openChart, Place, readCharts, SavedChart, saveCharts, useChartStore, withChart, withOpen, withoutChart } from './savedCharts';
+import { zoneOf } from './timezone';
+
+const PREFS_SETTING = 'drawing_prefs';
+const STYLES_SETTING = 'drawing_styles';
+const SAVE_MS = 300;
+const UNDO_STEPS = 60;
+
+interface Prefs {
+  isBarShown: boolean;
+  magnet: MagnetMode;
+  keepsTool: boolean;
+  /** The last tool used of each group, which its button starts again */
+  recent: Record<string, DrawingKind>;
+}
+
+const readJson = <T,>(key: string, usual: T): T => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null');
+    return saved && typeof saved === 'object' ? { ...usual, ...saved } : usual;
+  } catch {
+    return usual;
+  }
+};
+
+const readStyles = () => readJson<Partial<Record<string, DrawingStyle>>>(STYLES_SETTING, {});
+
+/** New drawings look as the user last set for that tool. Trade drawings start from the user's own account and risk. */
+setDefaultStyleOverride(kind => {
+  const own = readStyles()[kind];
+  const isTrade = kind === 'long-position' || kind === 'short-position';
+  if (!isTrade) return own;
+  const number = (key: string, usual: number) => { const value = Number(localStorage.getItem(key)); return value > 0 ? value : usual; };
+  return own ?? { ...factoryStyleFor(kind), accountSize: number('account_balance', 10_000), riskPercent: number('live_risk_per_trade', 1), lotSize: 0.01 };
+});
+
+export interface TextEdit {
+  id: string;
+  x: number;
+  y: number;
+  isNew: boolean;
+  text: string;
+  /** Set for a cell of a table */
+  cell?: { ref: TableCellRef; width: number; height: number };
+}
+
+/** The drawings on a chart: the tools, undo, and the saved chart that they belong to. */
+export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntraday }: {
+  place: Place; marketId: string; pair: string; candles: Candle[]; timezone: string; isIntraday: boolean;
+}) => {
+  const store = useChartStore();
+  const chart = openChart(store, place, marketId);
+  const manager = useRef<DrawingManager | null>(null);
+  const [tool, setToolState] = useState<ToolId | null>(null);
+  const [selected, setSelected] = useState<Drawing[]>([]);
+  const [count, setCount] = useState(0);
+  const [isVisible, setIsVisible] = useState(true);
+  const [isLocked, setIsLocked] = useState(false);
+  const [editing, setEditing] = useState<TextEdit | null>(null);
+  const [prefs, setPrefs] = useState<Prefs>(() => readJson<Prefs>(PREFS_SETTING, { isBarShown: window.matchMedia('(min-width: 640px)').matches, magnet: 'off', keepsTool: false, recent: {} }));
+  const [steps, setSteps] = useState({ canUndo: false, canRedo: false });
+
+  const data = useRef({ candles, timezone, isIntraday, place, marketId, pair, prefs });
+  data.current = { candles, timezone, isIntraday, place, marketId, pair, prefs };
+  /** Which chart the drawings on screen belong to */
+  const loaded = useRef<{ marketId: string; chartId: string | null }>({ marketId, chartId: chart?.id ?? null });
+  const history = useRef<{ states: string[]; at: number }>({ states: ['[]'], at: 0 });
+  const isLoading = useRef(false);
+  const isErasing = useRef(false);
+  /** A text is one step together with its words, not an empty one first */
+  const isPlacingText = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const showSteps = () => setSteps({ canUndo: history.current.at > 0, canRedo: history.current.at < history.current.states.length - 1 });
+
+  /** Saves the drawings to their chart. A chart gets its name and place in the list with its first drawing. */
+  const write = (json: string) => {
+    const drawings = JSON.parse(json) as unknown[];
+    const { chartId, marketId: home } = loaded.current;
+    let next = readCharts();
+    let target = next.charts.find(c => c.id === chartId);
+    if (!target) {
+      if (drawings.length === 0) return;
+      target = { id: newChartId(), name: freeName(next, home, `${data.current.pair} chart`), marketId: home, drawings, updatedAt: Date.now() };
+      loaded.current = { marketId: home, chartId: target.id };
+      next = withOpen(next, data.current.place, home, target.id);
+    }
+    saveCharts(withChart(next, { ...target, drawings, updatedAt: Date.now() }));
+  };
+
+  /** Keeps what is on screen as one step to undo, and saves it. */
+  const flush = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    if (!manager.current || isPlacingText.current) return;
+    const json = manager.current.exportJSON();
+    const { states, at } = history.current;
+    if (json === states[at]) return;
+    history.current = { states: [...states.slice(0, at + 1), json].slice(-UNDO_STEPS), at: Math.min(at + 1, UNDO_STEPS - 1) };
+    showSteps();
+    write(json);
+  }, []);
+
+  const load = useCallback((json: string) => {
+    if (!manager.current) return;
+    isLoading.current = true;
+    manager.current.importJSON(json);
+    isLoading.current = false;
+    const all = manager.current.drawings();
+    setCount(all.length);
+    setIsLocked(all.length > 0 && all.every(d => d.locked));
+    setSelected([]);
+    setEditing(null);
+    isPlacingText.current = false;
+  }, []);
+
+  /** Puts the drawings of the open chart on screen. */
+  const loadOpen = useCallback(() => {
+    const { place: at, marketId: home } = data.current;
+    const open = openChart(readCharts(), at, home);
+    const isSame = loaded.current.marketId === home && loaded.current.chartId === (open?.id ?? null);
+    loaded.current = { marketId: home, chartId: open?.id ?? null };
+    load(JSON.stringify(open?.drawings ?? []));
+    const json = manager.current?.exportJSON() ?? '[]';
+    // The chart on screen is made anew for another candle size, which must not end what can be undone
+    if (!isSame || json !== history.current.states[history.current.at]) history.current = { states: [json], at: 0 };
+    showSteps();
+  }, [load]);
+
+  /** Called with each new chart on screen. */
+  const attach = useCallback((api: IChartApi, series: ISeriesApi<SeriesType>) => {
+    const created = new DrawingManager(api, series, {
+      bars: () => data.current.candles as unknown as ReturnType<NonNullable<ConstructorParameters<typeof DrawingManager>[2]>['bars'] & {}>,
+      magnet: data.current.prefs.magnet,
+      stayInDrawingMode: data.current.prefs.keepsTool,
+      timeInfo: () => ({ timeZone: data.current.isIntraday ? zoneOf(data.current.timezone) : 'UTC', intraday: data.current.isIntraday }),
+      dragToPlace: true, clampToPane: true, touchHitTolerance: 18,
+    });
+    manager.current = created;
+    created.on('change', drawings => {
+      setCount(drawings.length);
+      setSelected(created.selection().flatMap(id => created.get(id) ?? []));
+      if (isLoading.current) return;
+      clearTimeout(timer.current);
+      timer.current = setTimeout(flush, SAVE_MS);
+    });
+    created.on('gestureEnd', () => { if (timer.current) flush(); });
+    created.on('selection', ids => {
+      if (isErasing.current && ids.length > 0) {
+        ids.filter(id => !created.get(id)?.locked).forEach(id => created.remove(id));
+        return;
+      }
+      setSelected(ids.flatMap(id => created.get(id) ?? []));
+    });
+    created.on('tool', kind => { if (!isErasing.current) setToolState(kind); });
+    created.on('visibility', setIsVisible);
+    let lastAdded = '';
+    created.on('add', d => { lastAdded = d.id; });
+    created.on('textEdit', (d, at) => {
+      const isNew = d.id === lastAdded && !d.text;
+      isPlacingText.current = isNew;
+      setEditing({ id: d.id, x: at.x, y: at.y, isNew, text: d.text ?? '' });
+      lastAdded = '';
+    });
+    created.on('tableEdit', (d, cell, box) => setEditing({
+      id: d.id, x: box.left, y: box.top, isNew: false, text: d.style.tableCells?.[cell[0]]?.[cell[1]] ?? '', cell: { ref: cell, width: box.width, height: box.height },
+    }));
+    setIsVisible(true);
+    setToolState(null);
+    isErasing.current = false;
+    loadOpen();
+    return () => {
+      flush();
+      created.destroy();
+      if (manager.current === created) manager.current = null;
+    };
+  }, [flush, loadOpen]);
+
+  // Another market or another saved chart
+  useEffect(() => {
+    if (loaded.current.marketId === marketId && loaded.current.chartId === (chart?.id ?? null)) return;
+    flush();
+    loadOpen();
+  }, [marketId, chart?.id, flush, loadOpen]);
+
+  useEffect(() => {
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, [flush]);
+
+  const setPref = (change: Partial<Prefs>) => {
+    const next = { ...prefs, ...change };
+    setPrefs(next);
+    saveSetting(PREFS_SETTING, JSON.stringify(next));
+    manager.current?.setMagnet(next.magnet);
+    manager.current?.setStayInDrawingMode(next.keepsTool);
+  };
+
+  const setTool = (next: ToolId | null, glyph?: string) => {
+    if (!manager.current) return;
+    isErasing.current = false;
+    manager.current.select([]);
+    isErasing.current = next === 'eraser';
+    manager.current.setTool(next === 'eraser' ? null : next, glyph ? { glyph } : undefined);
+    setToolState(next);
+  };
+
+  const go = (by: -1 | 1) => {
+    flush();
+    const { states, at } = history.current;
+    if (!states[at + by]) return;
+    history.current = { states, at: at + by };
+    load(states[at + by]);
+    write(states[at + by]);
+    showSteps();
+  };
+
+  const change = (next: Drawing) => { manager.current?.update(next); };
+  const each = (change: (d: Drawing) => Drawing) => manager.current?.drawings().slice().forEach(d => manager.current?.update(change(d)));
+
+  // --- Saved charts ---
+  const open = (id: string | null) => {
+    flush();
+    saveCharts(withOpen(readCharts(), place, marketId, id));
+  };
+
+  return useMemo(() => ({
+    attach, tool, setTool, selected, change, count, prefs, setPref, isVisible, isLocked, editing, ...steps,
+    /** Whether Escape has something to stop before it closes the full screen */
+    isBusy: tool !== null || selected.length > 0 || editing !== null,
+    undo: () => go(-1),
+    redo: () => go(1),
+    remove: (ids: string[]) => ids.forEach(id => manager.current?.remove(id)),
+    clear: () => { manager.current?.clear(); setSelected([]); },
+    clone: (d: Drawing) => {
+      const step = (data.current.candles[data.current.candles.length - 1]?.time ?? 0) - (data.current.candles[data.current.candles.length - 4]?.time ?? 0);
+      const points = d.points.map(p => ({ ...p, time: (p.time as number) + step }));
+      const id = manager.current?.add({ ...d, id: `dw_${newChartId()}`, points } as unknown as Drawing);
+      if (id) manager.current?.select([id]);
+    },
+    toFront: (id: string) => manager.current?.bringToFront(id),
+    toBack: (id: string) => manager.current?.sendToBack(id),
+    toggleVisible: () => manager.current?.setDrawingsVisible(!isVisible),
+    toggleLocked: () => { each(d => ({ ...d, locked: !isLocked })); setIsLocked(!isLocked); },
+    /** Uses this look for every new drawing of its kind. */
+    keepStyle: (d: Drawing) => {
+      const { text: _text, stopLevel: _stop, profitLevel: _target, tableCells: _cells, angle: _angle, ...style } = d.style;
+      saveSetting(STYLES_SETTING, JSON.stringify({ ...readStyles(), [d.kind]: style }));
+    },
+    resetStyle: (d: Drawing) => {
+      const { [d.kind]: _own, ...rest } = readStyles();
+      saveSetting(STYLES_SETTING, JSON.stringify(rest));
+      const { text, stopLevel, profitLevel, tableCells, angle } = d.style;
+      change({ ...d, style: { ...factoryStyleFor(d.kind), ...JSON.parse(JSON.stringify({ text, stopLevel, profitLevel, tableCells, angle })) } });
+    },
+    startText: (d: Drawing) => setEditing({ id: d.id, x: 40, y: 60, isNew: false, text: d.text ?? '' }),
+    finishText: (text: string | null) => {
+      const drawing = editing && manager.current?.get(editing.id);
+      setEditing(null);
+      isPlacingText.current = false;
+      if (!drawing || !editing) return;
+      if (editing.cell) {
+        if (text !== null) manager.current?.setTableCellText(drawing.id, editing.cell.ref, text);
+        manager.current?.endTableEdit();
+      } else if (editing.isNew && !text?.trim()) manager.current?.remove(drawing.id);
+      else if (text !== null) change({ ...drawing, text });
+    },
+    chart, charts: chartsOf(store, marketId),
+    open,
+    /** An empty chart of the same market. The one that was open stays in the list. */
+    startEmpty: () => open(null),
+    rename: (target: SavedChart, name: string) => { flush(); const fresh = readCharts().charts.find(c => c.id === target.id); if (fresh && name.trim()) saveCharts(withChart(readCharts(), { ...fresh, name: name.trim() })); },
+    duplicate: (target: SavedChart) => {
+      flush();
+      const now = readCharts();
+      const source = now.charts.find(c => c.id === target.id);
+      if (!source) return;
+      const copy = { ...source, id: newChartId(), name: freeName(now, marketId, `${source.name} copy`), updatedAt: Date.now() };
+      saveCharts(withOpen(withChart(now, copy), place, marketId, copy.id));
+    },
+    deleteChart: (target: SavedChart) => {
+      flush();
+      saveCharts(withoutChart(readCharts(), target.id));
+    },
+  }), [attach, tool, selected, count, prefs, isVisible, isLocked, editing, steps, store, chart, marketId, place]);
+};
+
+export type Drawings = ReturnType<typeof useDrawings>;
+
+/** The prices of a long or short position drawing, to trade it as drawn. */
+export const tradeOf = (d: Drawing): { direction: 'long' | 'short'; entry: number; stop: number; target: number } | null => {
+  if (d.kind !== 'long-position' && d.kind !== 'short-position') return null;
+  const { stopLevel, profitLevel } = d.style;
+  if (!stopLevel || !profitLevel) return null;
+  const entry = d.points[0].price;
+  const side = d.kind === 'long-position' ? 1 : -1;
+  return { direction: side === 1 ? 'long' : 'short', entry, stop: entry - side * stopLevel, target: entry + side * profitLevel };
+};

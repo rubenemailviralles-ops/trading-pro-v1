@@ -228,6 +228,9 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'replay_exit_plans',
   'live_chart',
   'chart_look',
+  'saved_charts',
+  'drawing_prefs',
+  'drawing_styles',
   REVIEWS_KEY
 ];
 

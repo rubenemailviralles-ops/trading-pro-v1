@@ -1,6 +1,7 @@
 import React from 'react';
 import { Candle } from '../../replay/engine';
 import { ChartLook, ChartType, DEFAULT_LOOK, LineLook, LOOK_PRESETS, resolveLook, saveLook, useChartLook } from '../../replay/chartLook';
+import { offsetText, TIMEZONES } from '../../replay/timezone';
 import { ReplayDialog } from './IndicatorPicker';
 import { ColorField, NumberField, Toggle } from './IndicatorSettings';
 import { ReplayChart } from './ReplayChart';
@@ -124,12 +125,17 @@ export const ChartLookDialog: React.FC<ChartLookDialogProps> = ({ isLight, winCo
             <Row label="Open, high, low and close">{toggle('Open, high, low and close', 'hasPrices')}</Row>
             <Row label="Line at the last price">{toggle('Line at the last price', 'hasPriceLine')}</Row>
             <Row label="Time until the candle closes (live chart)">{toggle('Time until the candle closes', 'hasCountdown')}</Row>
+            <Row label="Time zone">
+              <select aria-label="Time zone" value={look.timezone} onChange={e => saveLook({ ...look, timezone: e.target.value })} className="look-select draw-wide">
+                {TIMEZONES.map(([id, name]) => <option key={id} value={id}>{id === 'UTC' ? 'UTC' : `${name} (${offsetText(id)})`}</option>)}
+              </select>
+            </Row>
             <Row label="Logarithmic scale">{toggle('Logarithmic scale', 'isLog')}</Row>
           </Group>
         </div>
       </div>
       <div className="flex gap-2 p-4 border-t border-zinc-800">
-        <button type="button" onClick={() => saveLook(DEFAULT_LOOK)} className="replay-button">Reset everything</button>
+        <button type="button" onClick={() => saveLook({ ...DEFAULT_LOOK, timezone: look.timezone })} className="replay-button">Reset everything</button>
         <button type="button" onClick={onClose} className="replay-button is-strong ml-auto">Done</button>
       </div>
     </ReplayDialog>

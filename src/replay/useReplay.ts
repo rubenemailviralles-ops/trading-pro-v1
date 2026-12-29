@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BacktestTrade } from '../types';
 import { saveSetting } from '../storage';
 import { Candle, checkExit, Exit, followPrice, Position, toBacktestTrade } from './engine';
-import { findMarket, findTimeframe, Market, Timeframe } from './markets';
+import { baseFor, findMarket, findTimeframe, Market, Timeframe } from './markets';
 import { loadAfter, loadBefore, PriceError } from './prices';
 
 const SESSION_SETTING = 'replay_session';
@@ -11,6 +11,7 @@ const LOAD_AHEAD = 250; // fetch more once fewer hidden candles than this are le
 interface SavedSession {
   marketId: string;
   timeframeId: string;
+  viewId?: string;
   systemId: string;
   time: number; // everything before this moment has been revealed
   position: Position | null;
@@ -26,6 +27,16 @@ export interface Session {
   position: Position | null;
   tradeIds: string[]; // trades logged in this session
   isAtEnd: boolean;
+  /** Changes when the candles start anew */
+  run: number;
+  view: View;
+}
+
+/** The candles on screen can be longer than the ones that the replay runs on. */
+export interface View {
+  timeframe: Timeframe;
+  from: number; // from here on they are put together from the shorter ones
+  older: Candle[];
 }
 
 export interface ReplayStart {
@@ -33,7 +44,23 @@ export interface ReplayStart {
   timeframe: Timeframe;
   systemId: string;
   time: number;
+  view?: Timeframe;
 }
+
+/** Gets ready to show longer candles: older ones as they are, and the shorter ones that the current candle is made of. */
+const loadView = async (market: Market, base: Timeframe, timeframe: Timeframe, shown: Candle[]): Promise<{ early: Candle[]; view: View }> => {
+  if (timeframe.seconds <= base.seconds) return { early: [], view: { timeframe: base, from: 0, older: [] } };
+  const { seconds } = timeframe;
+  const forming = Math.floor(shown[shown.length - 1].time / seconds) * seconds;
+  let early: Candle[] = [];
+  for (let tries = 0; tries < 3 && (early[0] ?? shown[0]).time > forming; tries++) {
+    const more = await loadBefore(market, base, (early[0] ?? shown[0]).time);
+    if (more.length === 0) break;
+    early = [...more, ...early];
+  }
+  const from = Math.min(forming, Math.ceil((early[0] ?? shown[0]).time / seconds) * seconds);
+  return { early, view: { timeframe, from, older: await loadBefore(market, timeframe, from) } };
+};
 
 const readSaved = (): SavedSession | null => {
   try {
@@ -89,7 +116,7 @@ export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade
     }
   }, [update]);
 
-  const begin = useCallback(async (start: ReplayStart, restored?: SavedSession) => {
+  const begin = useCallback(async (start: ReplayStart, restored?: Pick<SavedSession, 'position' | 'tradeIds'>) => {
     const run = ++startCount.current;
     setIsLoading(true);
     setIsPlaying(false);
@@ -101,10 +128,12 @@ export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade
       if (run !== startCount.current) return;
       if (history.length < 20) throw new PriceError('There are not enough prices before that date. Pick a later one.');
       if (future.length === 0 && !restored) throw new PriceError('There are no prices after that date yet. Pick an earlier one.');
+      const { early, view } = await loadView(market, timeframe, start.view ?? timeframe, history);
+      if (run !== startCount.current) return;
       update({
-        market, timeframe, systemId,
-        candles: [...history, ...future],
-        shown: history.length,
+        market, timeframe, systemId, view, run,
+        candles: [...early, ...history, ...future],
+        shown: early.length + history.length,
         // Sessions saved before trailing stops existed have none
         position: restored?.position ? { ...restored.position, trailR: restored.position.trailR ?? null } : null,
         tradeIds: restored?.tradeIds ?? [],
@@ -119,24 +148,24 @@ export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade
 
   const resume = useCallback(() => {
     if (!saved) return;
-    void begin({ market: findMarket(saved.marketId), timeframe: findTimeframe(saved.timeframeId), systemId: saved.systemId, time: saved.time }, saved);
+    void begin({ market: findMarket(saved.marketId), timeframe: findTimeframe(saved.timeframeId), systemId: saved.systemId, time: saved.time, view: saved.viewId ? findTimeframe(saved.viewId) : undefined }, saved);
   }, [begin, saved]);
 
   const finishTrade = (current: Session, exit: Exit): Session => {
-    const trade = toBacktestTrade(current.position!, exit, current.market.pair, current.timeframe.label, current.market.digits);
+    const trade = toBacktestTrade(current.position!, exit, current.market.pair, current.view.timeframe.label, current.market.digits);
     logTrade.current(current.systemId, trade);
     setIsPlaying(false);
     return { ...current, position: null, tradeIds: [...current.tradeIds, trade.id] };
   };
 
-  /** Reveals the next candle. */
-  const step = useCallback(() => {
+  /** Reveals the next short candle, and says whether to go on. */
+  const revealOne = useCallback((): boolean => {
     const current = latest.current;
-    if (!current) return;
+    if (!current) return false;
     if (current.shown >= current.candles.length) {
       if (current.isAtEnd) setIsPlaying(false);
       else void loadMore();
-      return;
+      return false;
     }
     let next: Session = { ...current, shown: current.shown + 1 };
     const candle = next.candles[next.shown - 1];
@@ -145,7 +174,45 @@ export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade
     else if (next.position) next = { ...next, position: followPrice(next.position, candle, next.market.digits) };
     update(next);
     if (next.candles.length - next.shown < LOAD_AHEAD) void loadMore();
+    return !exit;
   }, [loadMore, update]);
+
+  /** Reveals the next candle on screen. The shorter candles in it are run through one by one, to close trades at the right price. */
+  const step = useCallback(() => {
+    const bucket = (candle?: Candle) => candle && Math.floor(candle.time / latest.current!.view.timeframe.seconds);
+    while (revealOne()) {
+      const { candles, shown } = latest.current!;
+      if (bucket(candles[shown]) !== bucket(candles[shown - 1])) break;
+    }
+  }, [revealOne]);
+
+  /** Shows other candles from the same moment on, with the open trade kept. */
+  const changeTimeframe = useCallback(async (wanted: Timeframe) => {
+    if (!latest.current || latest.current.view.timeframe.id === wanted.id) return;
+    setIsPlaying(false);
+    const base = baseFor(wanted, latest.current.timeframe);
+    const now = () => { const { candles, shown, timeframe } = latest.current!; return candles[shown - 1].time + timeframe.seconds; };
+    // Longer steps can only start where one of them ends
+    if (base.seconds > latest.current.timeframe.seconds) for (let i = 0; i < 60 && now() % base.seconds !== 0 && revealOne(); i++);
+    const { market, timeframe, systemId, position, tradeIds } = latest.current;
+    if (base.id !== timeframe.id) {
+      await begin({ market, timeframe: base, systemId, time: now(), view: wanted }, { position, tradeIds });
+      return;
+    }
+    const run = startCount.current;
+    setIsLoading(true);
+    try {
+      const { early, view } = await loadView(market, timeframe, wanted, latest.current.candles.slice(0, latest.current.shown));
+      const current = latest.current;
+      if (run !== startCount.current || !current) return;
+      update({ ...current, view, candles: [...early, ...current.candles], shown: current.shown + early.length });
+      setError(null);
+    } catch (e) {
+      if (run === startCount.current) setError(e as PriceError);
+    } finally {
+      if (run === startCount.current) setIsLoading(false);
+    }
+  }, [begin, revealOne, update]);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -156,9 +223,9 @@ export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade
   // Remembers the place, so leaving the page does not lose the session
   useEffect(() => {
     if (!session) return;
-    const { market, timeframe, systemId, candles, shown, position, tradeIds } = session;
+    const { market, timeframe, view, systemId, candles, shown, position, tradeIds } = session;
     const next: SavedSession = {
-      marketId: market.id, timeframeId: timeframe.id, systemId, position, tradeIds, time: candles[shown - 1].time + timeframe.seconds,
+      marketId: market.id, timeframeId: timeframe.id, viewId: view.timeframe.id, systemId, position, tradeIds, time: candles[shown - 1].time + timeframe.seconds,
     };
     saveSetting(SESSION_SETTING, JSON.stringify(next));
     setSaved(next);
@@ -197,6 +264,6 @@ export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade
 
   return {
     session, saved, isLoading, error, isPlaying, setIsPlaying, speed, setSpeed,
-    begin, resume, step, openTrade, moveLevels, closeTrade, leave, loadMore,
+    begin, resume, step, openTrade, moveLevels, closeTrade, leave, loadMore, changeTimeframe,
   };
 };

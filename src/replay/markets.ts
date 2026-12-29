@@ -46,3 +46,13 @@ export const TIMEFRAMES: Timeframe[] = [
 ];
 
 export const findTimeframe = (id: string) => TIMEFRAMES.find(t => t.id === id) ?? TIMEFRAMES[2];
+
+/**
+ * The candles that a replay runs on to show `wanted` ones: short enough to close trades at the right price, but not so
+ * short that every step takes hundreds of them.
+ */
+export const baseFor = (wanted: Timeframe, current: Timeframe): Timeframe => {
+  if (current.seconds >= wanted.seconds) return wanted;
+  if (wanted.seconds / current.seconds <= 48) return current;
+  return TIMEFRAMES.find(t => wanted.seconds / t.seconds <= 48) ?? wanted;
+};
