@@ -3203,3 +3203,7 @@ li:has(> .replay-row) {
 .theme-light :is(.news-close svg, .news-close strong, .news-line.is-gap) {
   color: #b45309;
 }
+
+.theme-light .news-list th {
+  background-color: transparent !important;
+}
