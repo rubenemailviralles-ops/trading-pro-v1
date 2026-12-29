@@ -1292,7 +1292,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                   <Clock className="w-5 h-5 text-zinc-605 mb-1.5" />
                   <span className="text-zinc-400 font-medium text-xs font-sans">No Active Live Positions</span>
                   <p className="text-[10px] text-zinc-500 mt-1 max-w-xs font-sans text-center">
-                    There are no current running trades. Log an active trade setup using "Post Live Log".
+                    There are no current running trades. Add one from the live chart, or press "Post Live Log".
                   </p>
                 </div>
               ) : (
@@ -1393,7 +1393,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                             </div>
                             <div>
                               <span className="block text-[9px] text-rose-400 uppercase">Stop Loss</span>
-                              <span className="text-rose-400 font-bold text-sm">{trade.stopLoss ?? 'None'}</span>
+                              <span className="text-rose-400 font-bold text-sm">{trade.chart?.stop ?? trade.stopLoss ?? 'None'}</span>
                             </div>
                             <div>
                               <span className="block text-[9px] text-emerald-400 uppercase">Take Profit</span>
@@ -2748,7 +2748,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
             <Clock className="w-5 h-5 text-zinc-650 mb-1.5" />
             <span className="text-zinc-400 font-medium text-xs font-sans">No Active Live Positions</span>
             <p className="text-[10px] text-zinc-500 mt-1 max-w-xs font-sans text-center">
-              There are no current running trades. Log an active trade setup using "Post Live Log".
+              There are no current running trades. Add one from the live chart, or press "Post Live Log".
             </p>
           </div>
         ) : (
@@ -2850,7 +2850,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                       </div>
                       <div>
                         <span className="block text-[9px] text-rose-400/80 uppercase">Stop Loss</span>
-                        <span className="text-rose-455 font-bold text-sm text-rose-400">{trade.stopLoss ?? 'None'}</span>
+                        <span className="text-rose-455 font-bold text-sm text-rose-400">{trade.chart?.stop ?? trade.stopLoss ?? 'None'}</span>
                       </div>
                       <div>
                         <span className="block text-[9px] text-emerald-400/80 uppercase">Take Profit</span>

@@ -37,7 +37,7 @@ import {
   SystemDetailsSection
 } from './components/StatsCard';
 import { MonthlyCalendar } from './components/MonthlyCalendar';
-import { 
+import { ChartCandlestick, 
   BookOpen, 
   FileSpreadsheet,
   Plus, 
@@ -82,6 +82,8 @@ import { useMediaQuery } from './hooks/useMediaQuery';
 const BrokerImportModal = lazy(() => import('./components/BrokerImportModal').then(m => ({ default: m.BrokerImportModal })));
 const ImportSpreadsheetModal = lazy(() => import('./components/ImportSpreadsheetModal').then(m => ({ default: m.ImportSpreadsheetModal })));
 const TradingNotesCenter = lazy(() => import('./components/TradingNotesCenter').then(m => ({ default: m.TradingNotesCenter })));
+const LiveChart = lazy(() => import('./components/replay/LiveChart').then(m => ({ default: m.LiveChart })));
+const ChartLookDialog = lazy(() => import('./components/replay/ChartLookDialog').then(m => ({ default: m.ChartLookDialog })));
 const ChartReplay = lazy(() => import('./components/replay/ChartReplay').then(m => ({ default: m.ChartReplay })));
 const TradingJournal = lazy(() => import('./components/TradingJournal').then(m => ({ default: m.TradingJournal })));
 const WeeklyReview = lazy(() => import('./components/WeeklyReview').then(m => ({ default: m.WeeklyReview })));
@@ -115,16 +117,17 @@ const DEFAULT_BLOCKS: BlockLayoutItem[] = [
   // Live blocks
   { id: 'journal-live-journal', name: 'Live Journal', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 0, tab: 'live', zone: 'side' },
   { id: 'live-equity-curve', name: 'Live Equity Curve', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 1, tab: 'live', zone: 'main' },
-  { id: 'active-positions', name: 'Active Live Positions', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2, tab: 'live', zone: 'main' },
-  { id: 'fwd-journal', name: 'Forward Live Journal', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 3, tab: 'live', zone: 'wide' },
-  { id: 'live-breakdown', name: 'Results by Pair, Session and Mistake', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 4, tab: 'live', zone: 'main' },
-  { id: 'live-streak', name: 'Sequence Performance Bar', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5, tab: 'live', zone: 'side' },
-  { id: 'live-system-details', name: 'System Details', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 6, tab: 'live', zone: 'top' },
-  { id: 'live-metrics', name: 'Data Suite & Offline Review', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 7, tab: 'live', zone: 'side' },
-  { id: 'live-pie', name: 'Forward Trade Outcome Breakdown', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 8, tab: 'live', zone: 'side' },
-  { id: 'live-heatmap', name: 'R-Multiple Hourly Heatmap Clustering', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 9, tab: 'live', zone: 'main' },
-  { id: 'live-calendar', name: 'Operational Live Calendar Ledger', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 10, tab: 'live', zone: 'lower' },
-  { id: 'monthly-calendar-live', name: 'Monthly Performance Calendar', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 11, tab: 'live', zone: 'lower' },
+  { id: 'live-chart', name: 'Live Chart', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2, tab: 'live', zone: 'main' },
+  { id: 'active-positions', name: 'Active Live Positions', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 3, tab: 'live', zone: 'main' },
+  { id: 'fwd-journal', name: 'Forward Live Journal', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 4, tab: 'live', zone: 'wide' },
+  { id: 'live-breakdown', name: 'Results by Pair, Session and Mistake', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5, tab: 'live', zone: 'main' },
+  { id: 'live-streak', name: 'Sequence Performance Bar', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 6, tab: 'live', zone: 'side' },
+  { id: 'live-system-details', name: 'System Details', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 7, tab: 'live', zone: 'top' },
+  { id: 'live-metrics', name: 'Data Suite & Offline Review', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 8, tab: 'live', zone: 'side' },
+  { id: 'live-pie', name: 'Forward Trade Outcome Breakdown', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 9, tab: 'live', zone: 'side' },
+  { id: 'live-heatmap', name: 'R-Multiple Hourly Heatmap Clustering', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 10, tab: 'live', zone: 'main' },
+  { id: 'live-calendar', name: 'Operational Live Calendar Ledger', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 11, tab: 'live', zone: 'lower' },
+  { id: 'monthly-calendar-live', name: 'Monthly Performance Calendar', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 12, tab: 'live', zone: 'lower' },
 ];
 
 // Outline colors that layouts saved before zones existed got by default
@@ -187,7 +190,7 @@ const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', j
 
 // Phones show one group of panels at a time, because all of them make a very long page
 const PHONE_GROUPS = [
-  { id: 'trades', label: 'Trades', blocks: ['systems-sidebar', 'trade-log', 'journal-live-journal', 'active-positions', 'fwd-journal'] },
+  { id: 'trades', label: 'Trades', blocks: ['systems-sidebar', 'trade-log', 'journal-live-journal', 'live-chart', 'active-positions', 'fwd-journal'] },
   { id: 'results', label: 'Results', blocks: ['streak', 'metrics', 'system-details', 'pie', 'equity-overlay', 'cumulative-progression', 'live-equity-curve', 'live-breakdown', 'live-streak', 'live-system-details', 'live-metrics', 'live-pie'] },
   { id: 'timing', label: 'Timing', blocks: ['trade-maturation', 'session-pace', 'hourly-heatmap', 'operational-edges', 'monthly-calendar', 'live-heatmap', 'live-calendar', 'monthly-calendar-live'] },
 ];
@@ -215,6 +218,8 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'replay_own_indicators',
   'replay_favourites',
   'replay_exit_plans',
+  'live_chart',
+  'chart_look',
   REVIEWS_KEY
 ];
 
@@ -340,8 +345,10 @@ export default function App() {
           
           DEFAULT_BLOCKS.forEach(def => {
             if (!merged.some((p: any) => p.id === def.id)) {
-              // Goes before the panel that now follows it, without tying with it
-              merged.push({ ...def, order: def.order - 0.5 });
+              // Goes just before the panel that now follows it, wherever the user has put that one
+              const next = DEFAULT_BLOCKS.filter(d => d.tab === def.tab && d.zone === def.zone && d.order > def.order)
+                .map(d => merged.find((p: any) => p.id === d.id)).find(Boolean);
+              merged.push({ ...def, zone: next?.zone ?? def.zone, order: (next?.order ?? def.order) - 0.5 });
               updated = true;
             }
           });
@@ -367,6 +374,7 @@ export default function App() {
   const [grabbedBlockId, setGrabbedBlockId] = useState<string | null>(null);
 
   const [showLayoutModal, setShowLayoutModal] = useState(false);
+  const [showChartLook, setShowChartLook] = useState(false);
   const [layoutMode, setLayoutMode] = useState<'backtesting' | 'live'>('backtesting');
   const [draggedMainId, setDraggedMainId] = useState<string | null>(null);
   const [draggedModalId, setDraggedModalId] = useState<string | null>(null);
@@ -1380,6 +1388,22 @@ export default function App() {
   };
 
   const renderLiveBlockContent = (blockId: string) => {
+    if (blockId === 'live-chart') {
+      return (
+        <Suspense fallback={<p className="grid place-items-center h-96 text-sm text-zinc-500">Loading…</p>}>
+          <LiveChart
+            systems={systems}
+            liveTrades={liveTrades}
+            isLight={theme === 'light'}
+            winColor={winColor}
+            lossColor={lossColor}
+            onAddLiveTrade={handleAddLiveTrade}
+            onUpdateLiveTrade={handleUpdateLiveTrade}
+            onUpdateSystemRules={handleUpdateSystemRules}
+          />
+        </Suspense>
+      );
+    }
     const isEditable = EDITABLE_LIVE_BLOCKS.includes(blockId);
     return (
       <LiveTradesTracker 
@@ -1863,6 +1887,12 @@ export default function App() {
         </div>
       )}
 
+      {showChartLook && (
+        <Suspense fallback={null}>
+          <ChartLookDialog isLight={theme === 'light'} winColor={winColor} lossColor={lossColor} onClose={() => setShowChartLook(false)} />
+        </Suspense>
+      )}
+
       {/* 6. Settings Popup Modal */}
       {showSettingsModal && (
         <div id="settings-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
@@ -1933,6 +1963,25 @@ export default function App() {
                 >
                   <Sparkles className="w-4 h-4 text-emerald-400 animate-pulse" />
                   <span>Customize App Layout</span>
+                </button>
+              </div>
+
+              {/* How the replay and live charts look */}
+              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
+                <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Chart customization</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowChartLook(true);
+                    setShowSettingsModal(false);
+                  }}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl border border-zinc-800 hover:border-zinc-600 text-left transition-all cursor-pointer"
+                >
+                  <ChartCandlestick className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <span>
+                    <span className="block text-[13px] font-semibold text-zinc-100">Change how charts look</span>
+                    <span className="block text-xs text-zinc-500">Candles, colours, background, grid, crosshair and scale</span>
+                  </span>
                 </button>
               </div>
 

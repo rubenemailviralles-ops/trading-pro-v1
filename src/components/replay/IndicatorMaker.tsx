@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, Eye, EyeOff, Layers, Plus, Trash2, Wand2, X } from 'lucide-react';
 import { describeToRecipe } from '../../replay/describe';
+import { ModalPortal } from '../ModalPortal';
 import { Candle } from '../../replay/engine';
 import { ActiveIndicator, INDICATORS } from '../../replay/indicators';
 import { TIMEFRAMES } from '../../replay/markets';
@@ -71,7 +72,7 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
     && outputsOf(p.indicator).every(o => { const v = drawing.values[`${p.key}:${o.id}`]; return v && !v.some(Number.isFinite); }));
 
   return (
-    <div className="replay-dialog fixed inset-0 z-[60] flex items-center justify-center bg-black/60 sm:p-4">
+    <ModalPortal><div className="replay-dialog fixed inset-0 z-[60] flex items-center justify-center bg-black/60 sm:p-4">
       <div role="dialog" aria-modal="true" aria-label="Create an indicator" className="maker">
         <header className="maker-header">
           {recipe && !initial && <button type="button" onClick={() => { setRecipe(null); setDrawing(null); setSkipped([]); }} className="replay-icon" aria-label="Start again" title="Start again"><ChevronLeft className="w-4 h-4" /></button>}
@@ -172,7 +173,7 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
           onAdd={id => setRecipe(current => current && addPart(current, id))}
         />
       )}
-    </div>
+    </div></ModalPortal>
   );
 };
 

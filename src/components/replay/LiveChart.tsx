@@ -1,0 +1,476 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Maximize2, Minimize2, X } from 'lucide-react';
+import { LiveTrade, TradingSystem } from '../../types';
+import { computeOutcomeAndR } from '../LiveTradesTracker';
+import { SetupChecklist } from '../SetupChecklist';
+import { averageRange, Candle, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, Position, rMultiple, trailAfterMove, trailWithout } from '../../replay/engine';
+import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
+import { advance, isPairOf, marketOf, openedAt, pricesBetween, pricesSince, Progress, toPosition } from '../../replay/live';
+import { findMarket, findTimeframe, MARKETS, TIMEFRAMES } from '../../replay/markets';
+import { readPriceKey, savePriceKey } from '../../replay/prices';
+import { useLivePrices } from '../../replay/useLivePrices';
+import { saveSetting } from '../../storage';
+import { signedR, toneOf } from '../shell/Today';
+import { IndicatorButtons, IndicatorChips, IndicatorDialogs, useIndicatorTools } from './IndicatorTools';
+import { draftLevels, positionLevels } from './levels';
+import { PriceKeyField } from './PriceKeyField';
+import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
+import { Draft, entryOf, TradeTicket } from './TradeTicket';
+
+const VIEW_SETTING = 'live_chart';
+const SAVE_DRAG_MS = 300;
+const TRAIL_STEP_R = 0.1; // a trailing stop is saved each time it has moved this far
+
+type Levels = Pick<Position, 'stop' | 'target' | 'trailR'>;
+
+interface LiveChartProps {
+  systems: TradingSystem[];
+  liveTrades: LiveTrade[];
+  isLight: boolean;
+  winColor: string;
+  lossColor: string;
+  onAddLiveTrade: (trade: LiveTrade) => void;
+  onUpdateLiveTrade: (trade: LiveTrade) => void;
+  onUpdateSystemRules: (systemId: string, rules: string[]) => void;
+}
+
+const readView = (): { marketId?: string; timeframeId?: string; systemId?: string } => {
+  try {
+    return JSON.parse(localStorage.getItem(VIEW_SETTING) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+};
+
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+const asClock = (seconds: number) => new Date(seconds * 1000).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+const sideName = (direction: Direction) => (direction === 'long' ? 'Buy' : 'Sell');
+
+export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLight, winColor, lossColor, onAddLiveTrade, onUpdateLiveTrade, onUpdateSystemRules }) => {
+  const openTrades = useMemo(() => liveTrades.filter(t => t.status === 'active'), [liveTrades]);
+  const [saved] = useState(readView);
+  const [marketId, setMarketId] = useState(() => saved.marketId ?? (openTrades[0] && marketOf(openTrades[0].pair)?.id) ?? MARKETS[0].id);
+  const [timeframeId, setTimeframeId] = useState(saved.timeframeId ?? '15m');
+  const [systemId, setSystemId] = useState(saved.systemId ?? '');
+  const market = findMarket(marketId);
+  const timeframe = findTimeframe(timeframeId);
+  const newTradeSystem = systems.find(s => s.id === systemId) ?? systems[0];
+  useEffect(() => saveSetting(VIEW_SETTING, JSON.stringify({ marketId, timeframeId, systemId })), [marketId, timeframeId, systemId]);
+
+  const { key: viewKey, candles, error, retry } = useLivePrices(market, timeframe);
+  const [priceKey, setPriceKey] = useState(readPriceKey);
+  const tools = useIndicatorTools();
+  const [isFocused, setIsFocused] = useState(false);
+
+  const { digits } = market;
+  const last: Candle | undefined = candles[candles.length - 1];
+  const price = last?.close ?? 0;
+  const isMoving = last !== undefined && last.time + timeframe.seconds * 2 > Date.now() / 1000;
+
+  // --- Open trades in this market ---
+  const tradesHere = useMemo(() => openTrades.filter(t => isPairOf(market, t.pair)), [openTrades, market]);
+  const [picked, setPicked] = useState<string | null>(null); // a trade's id, or "new" while adding one
+  const selected = picked === 'new' ? undefined : tradesHere.find(t => t.id === picked) ?? tradesHere[0];
+
+  const tracked = useRef(new Map<string, Progress & { key: string }>());
+  const seen = useRef<{ viewKey: string; candle: Candle } | null>(null);
+  const [progress, setProgress] = useState<ReadonlyMap<string, Progress>>(new Map());
+
+  // Follows every open trade in this market: moves trailing stops, and notices when a level is reached
+  useEffect(() => {
+    if (!last) return;
+    const now = nowSeconds();
+    const before = seen.current?.viewKey === viewKey ? seen.current.candle : null;
+    const next = new Map<string, Progress & { key: string }>();
+    tradesHere.forEach(trade => {
+      const position = toPosition(trade);
+      if (!position) return;
+      const key = JSON.stringify([viewKey, position, trade.chart]);
+      if (trade.chart?.hit) {
+        next.set(trade.id, { key, position, hit: null });
+        return;
+      }
+      const old = tracked.current.get(trade.id);
+      const result = old?.key === key && before
+        ? advance(old.position, pricesBetween(before, candles, now), digits)
+        : advance(position, pricesSince(candles, trade.chart?.since ?? position.openedAt, now), digits);
+      next.set(trade.id, { key, ...result });
+
+      const { stop, trailR } = result.position;
+      const hasTrailed = Math.abs(rMultiple(position, stop) - rMultiple(position, position.stop)) >= TRAIL_STEP_R;
+      if (result.hit || hasTrailed) {
+        const { hit } = result;
+        onUpdateLiveTrade({
+          ...trade,
+          chart: { stop, trailR: trailR ?? undefined, since: nowSeconds(), ...(hit && hit.reason !== 'manual' ? { hit: { price: hit.price, reason: hit.reason, time: hit.time } } : {}) },
+        });
+      }
+    });
+    tracked.current = next;
+    seen.current = { viewKey, candle: last };
+    setProgress(next);
+  }, [viewKey, candles, tradesHere, digits, onUpdateLiveTrade]);
+
+  // Dragging a line shows at once and is saved when it rests, as each save writes the whole journal
+  const [moving, setMoving] = useState<{ trade: LiveTrade; levels: Levels } | null>(null);
+  const pending = useRef<{ trade: LiveTrade; levels: Levels } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const saveLevels = useCallback(() => {
+    clearTimeout(timer.current);
+    const change = pending.current;
+    pending.current = null;
+    setMoving(null);
+    if (!change) return;
+    const { stop, target, trailR } = change.levels;
+    onUpdateLiveTrade({ ...change.trade, takeProfit: target ?? undefined, chart: { stop, trailR: trailR ?? undefined, since: nowSeconds() } });
+  }, [onUpdateLiveTrade]);
+  useEffect(() => saveLevels, [saveLevels]);
+
+  const base = selected ? progress.get(selected.id)?.position ?? toPosition(selected) : null;
+  const position = base && moving?.trade.id === selected?.id ? { ...base, ...moving!.levels } : base;
+
+  const moveLevels = (change: Partial<Levels>) => {
+    if (!selected || !position) return;
+    const { stop, target, trailR } = { ...position, ...change };
+    pending.current = { trade: selected, levels: { stop, target, trailR } };
+    setMoving(pending.current);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(saveLevels, SAVE_DRAG_MS);
+  };
+
+  // --- Adding a trade ---
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [checkedRules, setCheckedRules] = useState<string[]>([]);
+  const [notes, setNotes] = useState('');
+  const [plans, setPlans] = useState(readExitPlans);
+  const ticketSystem = selected ? systems.find(s => s.id === selected.systemId) : newTradeSystem;
+  const plan = plans[ticketSystem?.id ?? ''] ?? DEFAULT_PLAN;
+  const savePlan = (next: ExitPlan) => {
+    if (!ticketSystem) return;
+    const all = { ...readExitPlans(), [ticketSystem.id]: next };
+    setPlans(all);
+    saveExitPlans(all);
+  };
+
+  const usualRisk = () => Math.max(averageRange(candles) * 1.5, 2 / 10 ** digits);
+  const pick = (direction: Direction) => {
+    const side = direction === 'long' ? 1 : -1;
+    const risk = usualRisk();
+    const newPlan = plans[newTradeSystem?.id ?? ''] ?? DEFAULT_PLAN;
+    const { targetR } = newPlan;
+    saveLevels();
+    setPicked('new');
+    setClosing(null);
+    setClosed(null);
+    setDraft({
+      direction, entry: '', trailR: targetR === null ? trailWithout(null, newPlan) : newPlan.trailR,
+      stop: (price - side * risk).toFixed(digits),
+      target: targetR === null ? '' : (price + side * risk * targetR).toFixed(digits),
+    });
+  };
+
+  const place = () => {
+    if (!draft || !newTradeSystem) return;
+    const now = new Date();
+    const stop = parseFloat(draft.stop);
+    const rules = newTradeSystem.rules ?? [];
+    const trade: LiveTrade = {
+      id: `live-${Math.random().toString(36).slice(2, 11)}`,
+      systemId: newTradeSystem.id,
+      tradeNumber: liveTrades.filter(t => t.systemId === newTradeSystem.id).length + 1,
+      pair: market.pair,
+      direction: draft.direction,
+      entryPrice: entryOf(draft, price),
+      stopLoss: stop,
+      takeProfit: draft.target.trim() === '' ? undefined : parseFloat(draft.target),
+      status: 'active',
+      notes: notes.trim(),
+      date: now.toISOString().slice(0, 10),
+      time: now.toISOString().slice(11, 16),
+      tags: [],
+      ...(rules.length > 0 ? { rulesFollowed: rules.filter(r => checkedRules.includes(r)), rulesBroken: rules.filter(r => !checkedRules.includes(r)) } : {}),
+      chart: { stop, trailR: draft.trailR ?? undefined, since: nowSeconds() },
+    };
+    onAddLiveTrade(trade);
+    setPicked(trade.id);
+    setDraft(null);
+    setNotes('');
+    setCheckedRules([]);
+  };
+
+  // --- Closing a trade ---
+  const [closing, setClosing] = useState<{ id: string; price: string } | null>(null);
+  const [closed, setClosed] = useState<{ before: LiveTrade; after: LiveTrade } | null>(null);
+  const hit = selected?.chart?.hit && !selected.chart.hit.isDismissed ? selected.chart.hit : null;
+  const isClosing = selected !== undefined && closing?.id === selected.id;
+  const exitPrice = parseFloat(closing?.price ?? '');
+
+  const closeTrade = () => {
+    if (!selected || !(exitPrice > 0)) return;
+    const { status, rMultiple: r } = computeOutcomeAndR(selected, exitPrice);
+    const endedAt = hit && exitPrice === hit.price ? hit.time : nowSeconds();
+    const after: LiveTrade = { ...selected, status, rMultiple: r, exitPrice, duration: Math.max(0, Math.round((endedAt - openedAt(selected)) / 60)) };
+    onUpdateLiveTrade(after);
+    setClosed({ before: selected, after });
+    setClosing(null);
+    setPicked(null);
+  };
+
+  // --- What the chart shows ---
+  const levels = useMemo((): Level[] => {
+    if (!selected) return draft ? draftLevels(draft, entryOf(draft, price)) : [];
+    if (position) return positionLevels(position);
+    return [{ name: 'entry', price: selected.entryPrice, label: selected.direction === 'long' ? 'Bought' : 'Sold', isDraggable: false }];
+  }, [selected, position, draft, price]);
+
+  const moveLevel = (name: LevelName, value: number) => {
+    if (selected && position) {
+      const next = { stop: position.stop, target: position.target, [name]: value };
+      if (checkLevels(position.direction, price, next.stop, next.target) !== null) return;
+      moveLevels({ [name]: value, ...(name === 'stop' ? { trailR: trailAfterMove(position, price, value) } : {}) });
+    } else {
+      setDraft(current => current && { ...current, [name]: value.toFixed(digits) });
+    }
+  };
+
+  const removeLevel = (name: LevelName) => {
+    if (name !== 'target') return;
+    if (selected) moveLevels({ target: null, trailR: trailWithout(position?.trailR ?? null, plan) });
+    else setDraft(current => current && { ...current, target: '', trailR: trailWithout(current.trailR, plan) });
+  };
+
+  const firstTime = candles[0]?.time ?? 0;
+  const markers = useMemo((): ChartMarker[] => {
+    const candleOf = (moment: number) => Math.floor(moment / timeframe.seconds) * timeframe.seconds;
+    return liveTrades.filter(t => t.time && isPairOf(market, t.pair)).flatMap((t): ChartMarker[] => {
+      const opened = openedAt(t);
+      if (opened < firstTime) return [];
+      const entry = { time: candleOf(opened), direction: t.direction, text: '' };
+      if (t.status === 'active' || t.duration === undefined) return [entry];
+      return [entry, { time: candleOf(opened + t.duration * 60), direction: t.direction, text: t.rMultiple === undefined ? 'Closed' : signedR(t.rMultiple), isExit: true }];
+    });
+  }, [liveTrades, market, timeframe, firstTime]);
+
+  // B, S and Enter, for the fastest way in
+  const keys = useRef<(key: string) => boolean>(() => false);
+  keys.current = key => {
+    if (!last || !newTradeSystem || tools.isDialogOpen) return false;
+    if (key === 'b' || key === 's') pick(key === 'b' ? 'long' : 'short');
+    else if (key === 'enter' && draft && !selected && checkLevels(draft.direction, entryOf(draft, price), parseFloat(draft.stop), draft.target.trim() === '' ? null : parseFloat(draft.target)) === null) place();
+    else return false;
+    return true;
+  };
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      const { tagName } = e.target as HTMLElement;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tagName) || (tagName === 'BUTTON' && key === 'enter' && !(e.target as HTMLElement).closest('.replay-level')) || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (document.querySelector('.fixed.inset-0')) return; // another window is open
+      if (keys.current(key)) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (!isFocused || tools.isDialogOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsFocused(false); };
+    window.addEventListener('keydown', onKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [isFocused, tools.isDialogOpen]);
+
+  const show = (nextMarketId: string, tradeId: string | null = null) => {
+    saveLevels();
+    setMarketId(nextMarketId);
+    setPicked(tradeId);
+    setDraft(null);
+    setClosing(null);
+    setClosed(null);
+  };
+
+  const dayAgo = last && candles.find(c => c.time >= last.time - 86400);
+  const change = last && dayAgo && dayAgo !== last ? ((price - dayAgo.open) / dayAgo.open) * 100 : null;
+
+  const systemPicker = newTradeSystem && (
+    <label className="block text-xs text-zinc-500">
+      <span className="block mb-1.5">System</span>
+      <select value={newTradeSystem.id} onChange={e => { setSystemId(e.target.value); setCheckedRules([]); }} className="live-field">
+        {systems.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </select>
+    </label>
+  );
+  const newTradeFields = newTradeSystem && (
+    <div className="space-y-3">
+      {systemPicker}
+      {(newTradeSystem.rules ?? []).length > 0 && <SetupChecklist
+        systemName={newTradeSystem.name} rules={newTradeSystem.rules ?? []} checked={checkedRules} onCheckedChange={setCheckedRules}
+        onRulesChange={rules => onUpdateSystemRules(newTradeSystem.id, rules)}
+      />}
+      <textarea aria-label="Notes" placeholder="Why this trade? (optional)" rows={2} value={notes} onChange={e => setNotes(e.target.value)} className="live-field h-auto py-2" />
+    </div>
+  );
+
+  return (
+    <div className={`live-chart ${isFocused ? 'is-focused' : ''}`}>
+      <div className="live-body">
+        <div className="live-main">
+          <header className="replay-toolbar live-toolbar">
+            <select aria-label="Market" value={market.id} onChange={e => show(e.target.value)} className="live-market">
+              <optgroup label="Ready to use">{MARKETS.filter(m => m.source === 'binance').map(m => <option key={m.id} value={m.id}>{m.pair}</option>)}</optgroup>
+              <optgroup label="With a free Twelve Data key">{MARKETS.filter(m => m.source === 'twelvedata').map(m => <option key={m.id} value={m.id}>{m.pair}</option>)}</optgroup>
+            </select>
+            <div className="live-price">
+              {last && <strong className="tabular-nums">{price.toFixed(digits)}</strong>}
+              <span className={`live-status ${isMoving && !error ? 'is-live' : ''}`}>
+                {!last ? (error ? 'No prices' : 'Connecting…') : error ? 'Reconnecting…' : isMoving ? (market.source === 'binance' ? 'Live' : 'Every minute') : `Closed since ${asClock(last.time + timeframe.seconds)} UTC`}
+                {change !== null && isMoving && <span className={`tabular-nums ${change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`} title="Change over 24 hours">{change >= 0 ? '+' : ''}{change.toFixed(2)}%</span>}
+              </span>
+            </div>
+            <div className="replay-segment is-compact live-timeframes" role="group" aria-label="Candle size">
+              {TIMEFRAMES.map(t => <button key={t.id} type="button" aria-pressed={timeframeId === t.id} onClick={() => setTimeframeId(t.id)}>{t.label}</button>)}
+            </div>
+            <div className="live-tools">
+              <IndicatorButtons tools={tools} />
+              <button type="button" onClick={() => setIsFocused(!isFocused)} className="replay-icon" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
+                {isFocused ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+            </div>
+          </header>
+          <IndicatorChips tools={tools} />
+
+          <div className="replay-canvas">
+            {last ? (
+              <ReplayChart
+                viewKey={viewKey} candles={candles} digits={digits} seconds={timeframe.seconds} pair={market.pair} levels={levels} markers={markers}
+                indicators={tools.indicators} recipes={tools.recipes} isLight={isLight} winColor={winColor} lossColor={lossColor} isLive
+                onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={tools.markFailed}
+              />
+            ) : (
+              <div className="grid place-items-center h-full p-6">
+                {error?.needsKey ? (
+                  <form className="w-full max-w-md space-y-3" onSubmit={e => { e.preventDefault(); savePriceKey(priceKey.trim()); retry(); }}>
+                    <PriceKeyField value={priceKey} onChange={setPriceKey} />
+                    {readPriceKey() && <p role="alert" className="text-xs text-rose-400">{error.message}</p>}
+                    <button type="submit" disabled={!priceKey.trim()} className="replay-button is-strong w-full">Show live prices</button>
+                  </form>
+                ) : error ? (
+                  <div className="space-y-3 text-center">
+                    <p role="alert" className="text-[13px] text-zinc-400">{error.message}</p>
+                    <button type="button" onClick={retry} className="replay-button">Try again</button>
+                  </div>
+                ) : <p className="text-[13px] text-zinc-500">Loading prices…</p>}
+              </div>
+            )}
+          </div>
+          {last && error && <p role="alert" className="px-3 py-2 text-xs text-rose-400">{error.message}</p>}
+        </div>
+
+        <aside className="live-side" aria-label="Trade">
+          {last && selected && newTradeSystem && (
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="New trade">
+              <button type="button" onClick={() => pick('short')} className="replay-trade is-sell"><ArrowDown className="w-4 h-4" /> Sell</button>
+              <button type="button" onClick={() => pick('long')} className="replay-trade is-buy"><ArrowUp className="w-4 h-4" /> Buy</button>
+            </div>
+          )}
+
+          {closed && (
+            <p role="status" className="live-note">
+              <span>{closed.after.pair} closed{closed.after.rMultiple !== undefined && <> at <b className={toneOf(closed.after.rMultiple)}>{signedR(closed.after.rMultiple)}</b></>}.</span>
+              <button type="button" onClick={() => { onUpdateLiveTrade(closed.before); setPicked(closed.before.id); setClosed(null); }}>Undo</button>
+            </p>
+          )}
+
+          {!last ? <p className="text-xs text-zinc-500">You can add trades here once prices have loaded.</p> : selected && isClosing ? (
+            <form className="space-y-3" onSubmit={e => { e.preventDefault(); closeTrade(); }}>
+              <div className="flex items-center justify-between">
+                <h3 className="text-[13px] font-semibold text-zinc-100">Close {selected.pair}</h3>
+                <button type="button" onClick={() => setClosing(null)} aria-label="Keep it open" className="replay-icon"><X className="w-4 h-4" /></button>
+              </div>
+              <label className="block text-xs text-zinc-400">
+                <span className="flex justify-between mb-1.5">Exit price {selected.stopLoss !== undefined && exitPrice > 0 && <b className={toneOf(computeOutcomeAndR(selected, exitPrice).rMultiple ?? 0)}>{signedR(computeOutcomeAndR(selected, exitPrice).rMultiple ?? 0)}</b>}</span>
+                <input autoFocus type="number" inputMode="decimal" step={1 / 10 ** digits} value={closing!.price} onChange={e => setClosing({ id: selected.id, price: e.target.value })} className="live-field tabular-nums" />
+              </label>
+              <button type="submit" disabled={!(exitPrice > 0)} className="replay-button is-strong w-full">Save closed trade</button>
+              <p className="text-xs text-zinc-500">This closes it in your journal. Close the real trade at your broker.</p>
+            </form>
+          ) : selected && hit ? (
+            <div className="space-y-3">
+              <h3 className="text-[13px] font-semibold text-zinc-100">Price reached your {hit.reason === 'stop' ? 'stop' : 'take profit'}</h3>
+              <p className="text-xs text-zinc-400">{selected.pair} was at <span className="tabular-nums text-zinc-200">{hit.price.toFixed(digits)}</span> on {asClock(hit.time)} UTC. Did your broker close the trade?</p>
+              <button type="button" onClick={() => setClosing({ id: selected.id, price: hit.price.toFixed(digits) })} className="replay-button is-strong w-full">Yes, close it</button>
+              <button type="button" onClick={() => onUpdateLiveTrade({ ...selected, chart: { ...selected.chart!, hit: { ...hit, isDismissed: true } } })} className="replay-button w-full">No, it is still open</button>
+            </div>
+          ) : selected && !position ? (
+            <div className="space-y-3">
+              <h3 className="text-[13px] font-semibold text-zinc-100">{sideName(selected.direction)} trade open</h3>
+              <p className="text-xs text-zinc-400">This trade has no stop, so its result cannot be measured in R. Add one, then drag it into place.</p>
+              <button
+                type="button" className="replay-button w-full"
+                onClick={() => {
+                  const stop = Number((Math[selected.direction === 'long' ? 'min' : 'max'](price, selected.entryPrice) + (selected.direction === 'long' ? -1 : 1) * usualRisk()).toFixed(digits));
+                  onUpdateLiveTrade({ ...selected, stopLoss: stop, chart: { stop, since: nowSeconds() } });
+                }}
+              >
+                Add a stop
+              </button>
+              <button type="button" onClick={() => setClosing({ id: selected.id, price: price.toFixed(digits) })} className="replay-button is-strong w-full">Close trade</button>
+            </div>
+          ) : (selected || newTradeSystem) ? (
+            <>
+              <TradeTicket
+                key={selected?.id ?? 'new'}
+                price={price} digits={digits} draft={selected ? null : draft} position={selected ? position : null} plan={plan} systemName={ticketSystem?.name} onSavePlan={savePlan}
+                onDraft={next => { setDraft(next); if (!next) setPicked(null); }} onPick={pick} onPlace={place} onMoveLevels={moveLevels} onClose={() => setClosing({ id: selected!.id, price: price.toFixed(digits) })}
+              >
+                {newTradeFields}
+              </TradeTicket>
+              {!selected && !draft && systemPicker}
+              {!selected && <p className="text-xs text-zinc-500">This adds the trade to your journal. Place the real order at your broker.<span className="live-keys"> Keys: B to buy, S to sell, Enter to add.</span></p>}
+            </>
+          ) : <p className="text-xs text-zinc-500">Create a trading system first, so your trades have somewhere to go.</p>}
+
+          {openTrades.length > 0 && (
+            <div>
+              <h4 className="mb-1.5 text-xs text-zinc-500">Open trades</h4>
+              <ul className="live-trades">
+                {openTrades.map(t => {
+                  const home = marketOf(t.pair);
+                  const isHere = isPairOf(market, t.pair);
+                  const where = isHere && last ? progress.get(t.id)?.position ?? toPosition(t) : null;
+                  const r = where && rMultiple(where, price);
+                  return (
+                    <li key={t.id}>
+                      <button
+                        type="button" aria-pressed={selected?.id === t.id} disabled={!home}
+                        title={home ? 'Show on the chart' : 'There are no live prices for this market'}
+                        onClick={() => show(isHere ? market.id : home!.id, t.id)}
+                      >
+                        <span className={t.direction === 'long' ? 'text-emerald-400' : 'text-rose-400'}>{sideName(t.direction)}</span>
+                        <span className="mr-auto truncate text-zinc-200">{t.pair}</span>
+                        {t.chart?.hit && !t.chart.hit.isDismissed
+                          ? <span className="text-amber-400">{t.chart.hit.reason === 'stop' ? 'Stop reached' : 'Target reached'}</span>
+                          : r !== null && <span className={`font-semibold tabular-nums ${toneOf(r)}`}>{signedR(r)}</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+
+          <p className="replay-credit">
+            Prices: {market.source === 'binance'
+              ? <a href="https://data.binance.vision" target="_blank" rel="noreferrer">Binance (CC BY-NC-SA 4.0)</a>
+              : <a href="https://twelvedata.com" target="_blank" rel="noreferrer">Data provided by Twelve Data</a>}. They can differ slightly from your broker. {market.note}
+          </p>
+        </aside>
+      </div>
+
+      {last && <IndicatorDialogs tools={tools} candles={candles} digits={digits} seconds={timeframe.seconds} pair={market.pair} isLight={isLight} winColor={winColor} lossColor={lossColor} />}
+    </div>
+  );
+};

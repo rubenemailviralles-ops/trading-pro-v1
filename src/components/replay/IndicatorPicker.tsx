@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Pencil, Plus, Search, Star, Trash2, Wand2, X } from 'lucide-react';
 import { ActiveIndicator, CATEGORIES, IndicatorEntry, INDICATORS, readFavourites, saveFavourites } from '../../replay/indicators';
+import { ModalPortal } from '../ModalPortal';
 import { copyRecipe, MICHAELS_BANDS, partName, Recipe } from '../../replay/recipe';
 
 /** Dialog frame shared by the indicator windows. */
@@ -11,7 +12,7 @@ export const ReplayDialog: React.FC<{ title: string; className?: string; onClose
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
   return (
-    <div className="replay-dialog fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 sm:p-6" onClick={onClose}>
+    <ModalPortal><div className="replay-dialog fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 sm:p-6" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()} className={`flex flex-col w-full max-h-[85vh] rounded-t-2xl sm:rounded-2xl border border-zinc-800 bg-zinc-900 text-left shadow-2xl ${className}`}>
         <header className="flex items-center justify-between pl-5 pr-3 py-3 border-b border-zinc-800">
           <h3 className="text-sm font-semibold text-zinc-100">{title}</h3>
@@ -19,7 +20,7 @@ export const ReplayDialog: React.FC<{ title: string; className?: string; onClose
         </header>
         {children}
       </div>
-    </div>
+    </div></ModalPortal>
   );
 };
 
