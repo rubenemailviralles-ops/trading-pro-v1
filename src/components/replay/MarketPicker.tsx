@@ -68,12 +68,12 @@ const MarketDialog: React.FC<{ market: Market; onPick: (id: string) => void; onC
 };
 
 /** The market of the chart, as a button that opens the whole list. */
-export const MarketPicker: React.FC<{ market: Market; onPick: (id: string) => void }> = ({ market, onPick }) => {
+export const MarketPicker: React.FC<{ market: Market; onPick: (id: string) => void; isWide?: boolean }> = ({ market, onPick, isWide }) => {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
-      <button type="button" aria-label={`Market: ${market.pair}, ${market.name}`} aria-haspopup="dialog" title={market.note ?? market.name} onClick={() => setIsOpen(true)} className="live-market">
-        <span className="truncate">{market.pair}</span><ChevronDown className="w-3.5 h-3.5 shrink-0 text-zinc-500" />
+      <button type="button" aria-label={`Market: ${market.pair}, ${market.name}`} aria-haspopup="dialog" title={market.note ?? market.name} onClick={() => setIsOpen(true)} className={isWide ? 'maker-select w-full flex items-center justify-between gap-2 text-left cursor-pointer' : 'live-market'}>
+        <span className="truncate">{market.pair}{isWide && `, ${market.name}`}</span><ChevronDown className="w-3.5 h-3.5 shrink-0 text-zinc-500" />
       </button>
       {isOpen && <MarketDialog market={market} onPick={onPick} onClose={() => setIsOpen(false)} />}
     </>

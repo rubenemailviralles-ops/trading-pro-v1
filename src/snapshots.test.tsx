@@ -52,7 +52,7 @@ it('draws from the source the trader uses, and says why a pair has no picture', 
   expect(snapshotMarket('BTCUSDT')?.id).toBe('btc');
   expect(snapshotMarket('EUR/USD')?.id).toBe('eurusdt');
   expect(whyNoSnapshot(trade({ pair: 'GBP/USD' }))).toMatch(/Twelve Data/);
-  expect(whyNoSnapshot(trade({ pair: 'AAPL' }))).toMatch(/no prices for AAPL/);
+  expect(whyNoSnapshot(trade({ pair: 'US30' }))).toMatch(/no prices for US30/);
   localStorage.setItem('twelvedata_api_key', 'x');
   localStorage.setItem('live_chart', JSON.stringify({ marketId: 'eurusd' }));
   expect(snapshotMarket('EUR/USD')?.id).toBe('eurusd');
