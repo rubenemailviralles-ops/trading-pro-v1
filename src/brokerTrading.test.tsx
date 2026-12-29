@@ -10,6 +10,7 @@ import { toSigningKey } from './brokers/http';
 import type { Connection } from './brokers/keys';
 import { FakeBinance, FakeGate, FakeOanda, FakeOkx } from './fakeBrokers';
 import { FAKE_SECRET, FakeBybit } from './fakeBybit';
+import { useLossLimit } from './lossLimit';
 import { LiveTrade } from './types';
 import { useBrokerTrading } from './useBrokerTrading';
 
@@ -74,11 +75,12 @@ describe('trading on Bybit', () => {
     id: 'live-1', systemId: 's', tradeNumber: 1, pair: 'BTC/USD', direction: 'long', entryPrice: 100_050, stopLoss: 99_000, takeProfit: 102_000,
     status: 'active', notes: '', date: '2026-01-01', time: '00:00', chart: { stop: 99_000, since: 0 },
   };
-  const start = async (trades: LiveTrade[] = []) => {
+  const start = async (trades: LiveTrade[] = [], limit: number | '' = '') => {
     keys.saved['bybit:demo'] ??= { broker: 'bybit', account: 'demo', region: 'global', apiKey: 'k', key: await toSigningKey(FAKE_SECRET) };
     const view = renderHook(() => {
       const [journal, setJournal] = useState(trades);
-      return { journal, trading: useBrokerTrading(journal, setJournal, true) };
+      const today = useLossLimit(journal, limit, 1);
+      return { journal, setJournal, today, trading: useBrokerTrading(journal, setJournal, true, today.isLocked ? today.message : null) };
     });
     await waitFor(() => expect(view.result.current.trading.connected.has('bybit:demo')).toBe(true));
     return view.result;
@@ -192,6 +194,36 @@ describe('trading on Bybit', () => {
     await act(async () => { await app.current.trading.close(app.current.journal[0]); });
     expect(orders()[1]).toMatchObject({ side: 'Sell', orderType: 'Market', qty: '0.09', reduceOnly: true });
     expect(app.current.journal[0]).toMatchObject({ status: 'lost', exitPrice: 99_990 });
+  });
+
+  it('sends nothing more once the daily loss limit is reached, but still changes and closes open trades', async () => {
+    const now = new Date().toISOString();
+    const open: LiveTrade = { ...draft, id: 'other', systemId: 's' };
+    const app = await start([open], 1);
+    await place(app);
+    expect(app.current.journal[0].broker?.live?.riskPercent).toBeCloseTo(0.9985, 4);
+    // A trade logged by hand takes the day over the limit while the one at Bybit is still open
+    const { setJournal } = app.current;
+    act(() => setJournal(all => all.map(t => (t.id === 'other' ? { ...t, status: 'lost', rMultiple: -1, date: now.slice(0, 10), time: now.slice(11, 16) } : t))));
+    expect(app.current.today.isLocked).toBe(true);
+    expect(await refusal(app)).toContain('daily loss limit');
+    expect(orders()).toHaveLength(1);
+    await act(async () => { await app.current.trading.setLevels(app.current.journal[0], { stop: 99_500 }); });
+    expect(bybit.position?.stopLoss).toBe('99500.0');
+    await act(async () => { await app.current.trading.close(app.current.journal[0]); });
+    expect(bybit.position).toBeNull();
+    expect(app.current.journal[0].status).toBe('lost');
+  });
+
+  it('locks by itself when Bybit closes a trade at a loss that uses up the limit', async () => {
+    const app = await start([], 1);
+    await place(app);
+    expect(app.current.today.isLocked).toBe(false);
+    bybit.closeAt(99_000);
+    await comeBack();
+    await waitFor(() => expect(app.current.today.isLocked).toBe(true));
+    expect(await refusal(app)).toContain('locked until tomorrow');
+    expect(orders()).toHaveLength(1);
   });
 
   it('refuses keys that can move money, and that cannot trade', async () => {

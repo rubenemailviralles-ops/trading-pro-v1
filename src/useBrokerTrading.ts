@@ -27,6 +27,8 @@ interface Pending {
   broker?: BrokerId;
   rate?: number;
   currency?: string;
+  /** What the whole order would lose at its stop, as a share of the account. */
+  lossPercent?: number;
   trade: LiveTrade;
 }
 
@@ -78,7 +80,7 @@ const findPosition = async (client: BrokerSession, trade: LiveTrade): Promise<Op
 const riskOf = (trade: LiveTrade) => Math.abs(trade.entryPrice - trade.stopLoss!);
 
 /** The journal entry for an order that was filled, at the price and size the broker really gave. */
-const toFilledTrade = ({ trade, symbol, account, takerFee, broker = 'bybit', rate = 1, currency = 'USD' }: Pending, filled: OrderResult): LiveTrade => {
+const toFilledTrade = ({ trade, symbol, account, takerFee, broker = 'bybit', rate = 1, currency = 'USD', lossPercent }: Pending, filled: OrderResult): LiveTrade => {
   const fee = filled.fee ?? filled.size * filled.price * takerFee * rate;
   const opened = new Date(filled.at).toISOString();
   const stop = trade.stopLoss!;
@@ -93,19 +95,25 @@ const toFilledTrade = ({ trade, symbol, account, takerFee, broker = 'bybit', rat
       live: {
         broker, account, symbol, openedAt: filled.at,
         risk: Number((filled.size * (Math.abs(filled.price - stop) + stop * takerFee) * rate + fee).toFixed(2)),
+        ...(lossPercent && trade.broker?.volume ? { riskPercent: Number((lossPercent * filled.size / trade.broker.volume).toFixed(4)) } : {}),
       },
     },
   };
 };
 
-/** Places trades at the brokers that are connected, and keeps the journal in step with them until they close. */
-export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (trades: LiveTrade[]) => LiveTrade[]) => void, isOn: boolean): BrokerTrading {
+/**
+ * Places trades at the brokers that are connected, and keeps the journal in step with them until they close.
+ * `lockedBy` says why no new trade may be sent. Open trades can always be changed and closed.
+ */
+export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (trades: LiveTrade[]) => LiveTrade[]) => void, isOn: boolean, lockedBy: string | null = null): BrokerTrading {
   const [keys, setKeys] = useState<TradeKeys>({});
   const [choice, setChoice] = useState(readChoice);
   const [isBusy, setIsBusy] = useState(false);
   const [notice, setNotice] = useState<BrokerTrading['notice']>(null);
   const journal = useRef(liveTrades);
   useEffect(() => { journal.current = liveTrades; }, [liveTrades]);
+  const lock = useRef(lockedBy);
+  lock.current = lockedBy;
   const sessions = useRef<Partial<Record<Connection, { key: TradeKey; client: Promise<BrokerSession>; openedAt: number; rules: Map<string, Promise<AccountRules>> }>>>({});
   const isSending = useRef(false);
   const isFollowing = useRef(false);
@@ -240,6 +248,7 @@ export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (tr
   }, []);
 
   const place = useCallback((connection: Connection, symbol: string, plan: OrderPlan, trade: LiveTrade) => sendOnce(async () => {
+    if (lock.current) throw new BrokerError(lock.current, 'loss-limit');
     const [id, account] = partsOf(connection);
     const { name, canTrail } = brokerOf(id);
     if (readPending(connection)) throw new BrokerError('The app is still checking what happened to your last order. Try again in a minute.', 'busy');
@@ -252,7 +261,7 @@ export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (tr
 
     const pending: Pending = {
       linkId: `tp-${crypto.randomUUID().replace(/-/g, '')}`.slice(0, 36), symbol, sentAt: Date.now(), broker: id, account, rate: fresh.rate, currency: fresh.currency,
-      tick: fresh.contract.tick, takerFee: fresh.takerFee,
+      tick: fresh.contract.tick, takerFee: fresh.takerFee, lossPercent: order.lossPercent,
       trade: {
         ...trade, stopLoss: Number(order.stop), takeProfit: order.target === null ? undefined : Number(order.target),
         broker: { key: '', name, volume: Number(order.size) },
