@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
-import { checkLevels, Direction, ExitPlan, planText, Position, rMultiple, trailAfterMove } from '../../replay/engine';
+import { checkLevels, Direction, ExitPlan, planText, Position, rMultiple, trailAfterMove, trailWithout } from '../../replay/engine';
 import { signedR, toneOf } from '../shell/Today';
 import { NumberField, Toggle } from './IndicatorSettings';
 
@@ -9,7 +9,12 @@ export interface Draft {
   stop: string;
   target: string; // empty for no target
   trailR: number | null;
+  /** The price the user really got, on the live chart only. Empty for the current price. */
+  entry?: string;
 }
+
+/** The price a trade is entered at. */
+export const entryOf = (draft: Draft, price: number) => (draft.entry?.trim() ? parseFloat(draft.entry) : price);
 
 interface TradeTicketProps {
   price: number;
@@ -25,17 +30,19 @@ interface TradeTicketProps {
   onPlace: () => void;
   onMoveLevels: (levels: Partial<Pick<Position, 'stop' | 'target' | 'trailR'>>) => void;
   onClose: () => void;
+  /** Extra fields for a new trade, such as the entry rules */
+  children?: React.ReactNode;
 }
 
 /** A price that is passed on once it is finished, as half a price such as "65" could already be a valid level. */
-const PriceField: React.FC<{ id: string; label: string; hint: string; value: string; step: number; isLive?: boolean; onChange: (value: string) => void }> = ({ id, label, hint, value, step, isLive, onChange }) => {
+const PriceField: React.FC<{ id: string; label: string; hint: string; value: string; step: number; isLive?: boolean; placeholder?: string; onChange: (value: string) => void }> = ({ id, label, hint, value, step, isLive, placeholder, onChange }) => {
   const [text, setText] = useState<string | null>(null);
   const commit = () => { if (text !== null && text !== value) onChange(text); setText(null); };
   return (
     <div>
       <label htmlFor={id} className="flex justify-between mb-1.5 text-xs text-zinc-400"><span>{label}</span><span className="tabular-nums text-zinc-500">{hint}</span></label>
       <input
-        id={id} type="number" inputMode="decimal" step={step} value={isLive ? value : text ?? value}
+        id={id} type="number" inputMode="decimal" step={step} placeholder={placeholder} value={isLive ? value : text ?? value}
         onChange={e => (isLive ? onChange(e.target.value) : setText(e.target.value))} onBlur={commit}
         onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setText(null); }}
         className="w-full h-10 px-3 rounded-lg border border-zinc-800 bg-zinc-950 text-[13px] font-medium tabular-nums text-zinc-100"
@@ -75,9 +82,12 @@ const PlanLine: React.FC<{ current: ExitPlan; plan: ExitPlan; systemName?: strin
 /** Plans are kept to a tenth of an R, as prices are rounded. */
 const asR = (r: number) => Number(r.toFixed(1));
 
+/** Enter then adds the trade. The page stays where it is. */
+const focusOnce = (button: HTMLButtonElement | null) => button?.focus({ preventScroll: true });
+
 const directionName = (direction: Direction) => (direction === 'long' ? 'Buy' : 'Sell');
 
-export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, position, plan, systemName, onSavePlan, onDraft, onPick, onPlace, onMoveLevels, onClose }) => {
+export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, position, plan, systemName, onSavePlan, onDraft, onPick, onPlace, onMoveLevels, onClose, children }) => {
   const step = 1 / 10 ** digits;
   const [problem, setProblem] = useState<string | null>(null);
   const targetAt = (trade: Pick<Position, 'direction' | 'entry' | 'initialStop'>, from: number, targetR: number) => {
@@ -96,7 +106,7 @@ export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, 
       const next = { stop: position.stop, target: position.target, ...change };
       const wrong = checkLevels(position.direction, price, next.stop, next.target);
       setProblem(wrong);
-      if (!wrong) onMoveLevels(change.stop === undefined ? change : { ...change, trailR: trailAfterMove(position, price, change.stop) });
+      if (!wrong) onMoveLevels(change.target === null ? { ...change, trailR: trailWithout(position.trailR, plan) } : change.stop === undefined ? change : { ...change, trailR: trailAfterMove(position, price, change.stop) });
     };
     return (
       <div className="space-y-4">
@@ -137,30 +147,46 @@ export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, 
     );
   }
 
+  const entry = entryOf(draft, price);
   const stop = parseFloat(draft.stop);
   const target = draft.target.trim() === '' ? null : parseFloat(draft.target);
-  const draftProblem = checkLevels(draft.direction, price, stop, target);
-  const reward = target === null || draftProblem ? null : rMultiple({ direction: draft.direction, entry: price, initialStop: stop }, target);
+  const draftProblem = entry > 0 ? checkLevels(draft.direction, entry, stop, target, draft.entry ? 'entry' : 'current') : 'Enter the price you got.';
+  const reward = target === null || draftProblem ? null : rMultiple({ direction: draft.direction, entry, initialStop: stop }, target);
   const isBuy = draft.direction === 'long';
-  const asTrade = { direction: draft.direction, entry: price, initialStop: stop };
+  const asTrade = { direction: draft.direction, entry, initialStop: stop };
+  const isLive = draft.entry !== undefined;
+  const problemText = draftProblem && <p role="alert" className="text-xs text-rose-400">{draftProblem}</p>;
+  const placeButton = (
+    <button ref={isLive ? focusOnce : undefined} type="button" disabled={draftProblem !== null} onClick={onPlace} className={`replay-trade w-full is-solid ${isBuy ? 'is-buy' : 'is-sell'}`}>
+      {isLive ? 'Add' : 'Place'} {isBuy ? 'buy' : 'sell'} trade
+    </button>
+  );
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-[13px] font-semibold text-zinc-100">{directionName(draft.direction)} at <span className="tabular-nums">{price.toFixed(digits)}</span></h3>
+        <h3 className="text-[13px] font-semibold text-zinc-100">{directionName(draft.direction)} at <span className="tabular-nums">{(entry > 0 ? entry : price).toFixed(digits)}</span></h3>
         <button type="button" onClick={() => onDraft(null)} aria-label="Cancel this trade" className="grid place-items-center w-8 h-8 -mr-2 rounded-lg text-zinc-500 hover:text-zinc-100 cursor-pointer"><X className="w-4 h-4" /></button>
       </div>
+      {/* On the live chart every second counts, so the button comes first */}
+      {isLive && <>{placeButton}{problemText}</>}
       <div className="space-y-1">
+        {isLive && (
+          <div className="pb-2">
+            <PriceField id="live-entry" label="Entry" hint={draft.entry ? 'your price' : 'follows the live price'} isLive step={step} value={draft.entry!} placeholder={price.toFixed(digits)} onChange={value => onDraft({ ...draft, entry: value })} />
+          </div>
+        )}
         <PriceField id="replay-stop" label="Stop" hint="-1R" isLive step={step} value={draft.stop} onChange={value => onDraft({ ...draft, stop: value })} />
         <TrailField trailR={draft.trailR} onChange={trailR => onDraft({ ...draft, trailR })} />
-        <Switch label="Take profit" checked={draft.target !== ''} onChange={isOn => onDraft({ ...draft, target: isOn ? targetAt(asTrade, price, plan.targetR ?? 2).toFixed(digits) : '' })}>
+        <Switch label="Take profit" checked={draft.target !== ''} onChange={isOn => onDraft(isOn
+          ? { ...draft, target: targetAt(asTrade, entry, plan.targetR ?? 2).toFixed(digits), trailR: plan.targetR === null ? draft.trailR : plan.trailR }
+          : { ...draft, target: '', trailR: trailWithout(draft.trailR, plan) })}>
           <PriceField id="replay-target" label="Price" hint={reward === null ? '' : signedR(reward)} isLive step={step} value={draft.target} onChange={value => onDraft({ ...draft, target: value })} />
         </Switch>
       </div>
-      {draftProblem && <p role="alert" className="text-xs text-rose-400">{draftProblem}</p>}
-      <button type="button" disabled={draftProblem !== null} onClick={onPlace} className={`replay-trade w-full is-solid ${isBuy ? 'is-buy' : 'is-sell'}`}>
-        Place {isBuy ? 'buy' : 'sell'} trade
-      </button>
+      {children}
+      {!isLive && problemText}
+      {!isLive && placeButton}
       {!draftProblem && <PlanLine current={{ targetR: reward === null ? null : asR(reward), trailR: draft.trailR }} plan={plan} systemName={systemName} onSave={onSavePlan} />}
     </div>
   );

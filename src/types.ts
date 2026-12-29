@@ -39,6 +39,13 @@ export interface LiveTrade {
   // Copied from the system when the trade is logged, so later rule edits don't rewrite history
   rulesFollowed?: string[];
   rulesBroken?: string[];
+  // Set on open trades that are followed on the live chart
+  chart?: {
+    stop: number; // where the stop is now. stopLoss keeps the first one, which R is measured by
+    trailR?: number; // how far the stop follows behind the best price, in R
+    since: number; // prices were checked against these levels up to this moment, in UTC seconds
+    hit?: { price: number; reason: 'stop' | 'target'; time: number; isDismissed?: boolean };
+  };
   // Set on trades that came from a broker's file
   broker?: {
     key: string; // identifies the trade, so importing it twice adds it once

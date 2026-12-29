@@ -1,12 +1,13 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  AutoscaleInfo, CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, HistogramSeries, IChartApi, ISeriesApi,
-  ISeriesMarkersPluginApi, LineStyle, SeriesMarker, UTCTimestamp,
+  AreaSeries, AutoscaleInfo, BarSeries, CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, HistogramSeries, IChartApi, ISeriesApi,
+  ISeriesMarkersPluginApi, LineSeries, LineStyle, PriceScaleMode, SeriesMarker, UTCTimestamp,
 } from 'lightweight-charts';
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { IndicatorRenderer } from 'lightweight-charts-indicators/render';
 import type { Bar } from 'oakscriptjs';
 import { Candle, Direction } from '../../replay/engine';
+import { ChartType, heikinAshi, LineLook, resolveLook, useChartLook } from '../../replay/chartLook';
 import { ActiveIndicator, findIndicator, findRecipe } from '../../replay/indicators';
 import { calculateRecipe, drawsOnPrice, Recipe, RecipeDrawing } from '../../replay/recipe';
 
@@ -46,19 +47,47 @@ interface ReplayChartProps {
   onRemoveLevel?: (name: LevelName) => void;
   onIndicatorFailed: (key: string, failed: boolean) => void;
   onRecipeDrawn?: (drawing: RecipeDrawing) => void;
+  /** The last candle is still forming */
+  isLive?: boolean;
 }
 
 const asBar = (c: Candle): Bar => ({ ...c, time: c.time as Bar['time'] });
 const asPoint = (c: Candle) => ({ time: c.time as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close });
+const asValue = (c: Candle) => ({ time: c.time as UTCTimestamp, value: c.close });
+/** The chart is made for one kind of series, so another kind needs a new chart */
+const seriesKind = (type: ChartType) => (type === 'line' || type === 'area' || type === 'bars' ? type : 'candles');
+const SERIES = { candles: CandlestickSeries, bars: BarSeries, line: LineSeries, area: AreaSeries };
+const LINE_STYLES: Record<LineLook, LineStyle> = { dashed: LineStyle.Dashed, dotted: LineStyle.Dotted, solid: LineStyle.Solid };
+
+/** Time left until the forming candle closes. */
+const Countdown: React.FC<{ until: number }> = ({ until }) => {
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const left = Math.floor(until - now);
+  if (left < 0) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const hours = Math.floor(left / 3600);
+  return <span>Closes in {hours > 0 && `${hours}:`}{hours > 0 ? pad(Math.floor(left / 60) % 60) : Math.floor(left / 60)}:{pad(left % 60)}</span>;
+};
 const formatVolume = (v: number) => Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(v);
 const chartTimeframe = (seconds: number) => (seconds >= 86400 ? '1D' : String(seconds / 60));
 
-export const ReplayChart: React.FC<ReplayChartProps> = ({
-  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, isLight, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn,
+export const ReplayChart: React.FC<ReplayChartProps> = props => <ChartOfKind key={seriesKind(useChartLook().type)} {...props} />;
+
+const ChartOfKind: React.FC<ReplayChartProps> = ({
+  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, isLive = false,
 }) => {
+  const look = useChartLook();
+  const kind = seriesKind(look.type);
+  const colors = resolveLook(look, { isLight: isLightApp, winColor, lossColor });
+  const { isLight } = colors;
+  const isBars = kind === 'candles' || kind === 'bars';
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
-  const series = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const series = useRef<ISeriesApi<any> | null>(null);
   const volume = useRef<ISeriesApi<'Histogram'> | null>(null);
   const markerLayer = useRef<ISeriesMarkersPluginApi<any> | null>(null);
   const renderers = useRef(new Map<string, { id: string; renderer: IndicatorRenderer }>());
@@ -85,8 +114,7 @@ export const ReplayChart: React.FC<ReplayChartProps> = ({
       // Lets a finger scroll the page past the chart
       handleScroll: { vertTouchDrag: false },
     });
-    const candleSeries = created.addSeries(CandlestickSeries, {
-      borderVisible: false,
+    const candleSeries = created.addSeries(SERIES[kind] as typeof CandlestickSeries, {
       priceLineStyle: LineStyle.Dotted,
       // Keeps the stop and target in view along with the candles
       autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
@@ -139,23 +167,31 @@ export const ReplayChart: React.FC<ReplayChartProps> = ({
 
   // Colours
   useLayoutEffect(() => {
-    const line = isLight ? '#eef2f7' : '#1a1f29';
-    const border = isLight ? '#e2e8f0' : '#262d39';
-    const cross = isLight ? '#94a3b8' : '#6b7588';
     const crossLabel = isLight ? '#334155' : '#303847';
+    const crossLine = { color: colors.crosshair, labelBackgroundColor: crossLabel, style: LINE_STYLES[look.crosshairLine] };
     chart.current!.applyOptions({
-      layout: { textColor: isLight ? '#475569' : '#8b95a6', panes: { separatorColor: border, separatorHoverColor: `${cross}40` } },
-      grid: { vertLines: { color: line }, horzLines: { color: line } },
-      crosshair: {
-        vertLine: { color: cross, labelBackgroundColor: crossLabel, style: LineStyle.Dashed },
-        horzLine: { color: cross, labelBackgroundColor: crossLabel, style: LineStyle.Dashed },
-      },
-      rightPriceScale: { borderColor: border },
-      timeScale: { borderColor: border },
+      layout: { textColor: colors.text, fontSize: look.textSize, panes: { separatorColor: colors.border, separatorHoverColor: `${colors.crosshair}40` } },
+      grid: { vertLines: { color: colors.grid, visible: look.gridVertical }, horzLines: { color: colors.grid, visible: look.gridHorizontal } },
+      crosshair: { vertLine: crossLine, horzLine: crossLine },
+      rightPriceScale: { borderColor: colors.border, mode: look.isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal },
+      timeScale: { borderColor: colors.border },
     });
-    series.current!.applyOptions({ upColor: winColor, downColor: lossColor, wickUpColor: winColor, wickDownColor: lossColor });
-    drawn.current.candles = []; // volume bars carry their own colours
-  }, [isLight, winColor, lossColor]);
+    const isHollow = look.type === 'hollow';
+    series.current!.applyOptions({
+      priceLineVisible: look.hasPriceLine,
+      ...(kind === 'line' ? { color: colors.line, lineWidth: 2 } : {}),
+      ...(kind === 'area' ? { lineColor: colors.line, lineWidth: 2, topColor: `${colors.line}55`, bottomColor: `${colors.line}05` } : {}),
+      ...(kind === 'bars' ? { upColor: colors.up, downColor: colors.down, thinBars: false } : {}),
+      ...(kind === 'candles' ? {
+        upColor: isHollow ? 'transparent' : colors.up, downColor: colors.down,
+        borderVisible: isHollow || look.hasBorders,
+        borderUpColor: isHollow ? colors.up : colors.borderUp, borderDownColor: isHollow ? colors.down : colors.borderDown,
+        wickVisible: look.hasWicks, wickUpColor: colors.wickUp, wickDownColor: colors.wickDown,
+      } : {}),
+    });
+    volume.current!.applyOptions({ visible: look.hasVolume });
+    drawn.current.candles = []; // volume bars carry their own colours, and another type draws other points
+  }, [look, isLightApp, winColor, lossColor]);
 
   useLayoutEffect(() => {
     series.current!.applyOptions({ priceFormat: digitsOptions });
@@ -163,17 +199,18 @@ export const ReplayChart: React.FC<ReplayChartProps> = ({
 
   // Prices
   useLayoutEffect(() => {
-    const asVolume = (c: Candle) => ({ time: c.time as UTCTimestamp, value: c.volume, color: `${c.close >= c.open ? winColor : lossColor}40` });
+    const asVolume = (c: Candle) => ({ time: c.time as UTCTimestamp, value: c.volume, color: `${c.close >= c.open ? colors.up : colors.down}40` });
     const before = drawn.current;
+    const points = (look.type === 'heikin' ? heikinAshi(candles) : candles).map(isBars ? asPoint : asValue);
     const isContinuation = before.viewKey === viewKey && before.candles.length > 0 && candles.length >= before.candles.length
       && candles.length - before.candles.length < 50 && candles[0].time === before.candles[0].time;
     if (isContinuation) {
-      candles.slice(before.candles.length - 1).forEach(c => {
-        series.current!.update(asPoint(c));
+      candles.slice(before.candles.length - 1).forEach((c, i) => {
+        series.current!.update(points[before.candles.length - 1 + i]);
         if (c.volume > 0) volume.current!.update(asVolume(c));
       });
     } else {
-      series.current!.setData(candles.map(asPoint));
+      series.current!.setData(points);
       volume.current!.setData(candles.filter(c => c.volume > 0).map(asVolume)); // forex has no volume
       if (before.viewKey !== viewKey) {
         const isNarrow = host.current!.clientWidth < 640;
@@ -182,7 +219,7 @@ export const ReplayChart: React.FC<ReplayChartProps> = ({
       }
     }
     drawn.current = { viewKey, candles };
-  }, [viewKey, candles, isLight, winColor, lossColor]);
+  }, [viewKey, candles, look, isLightApp, winColor, lossColor]);
 
   // Fits the price scale to the levels when a trade is started, but not while one is being dragged
   const levelNames = levels.map(l => l.name).join();
@@ -235,9 +272,9 @@ export const ReplayChart: React.FC<ReplayChartProps> = ({
     const bars = candles.map(asBar);
     const context = {
       timeframe: chartTimeframe(seconds), timezone: 'Etc/UTC', session: '24x7', tickerid: pair, currency: pair.split('/')[1],
-      mintick: 1 / 10 ** digits, symbolType: 'forex', lastBarConfirmed: true,
-      now: (candles[candles.length - 1].time + seconds) * 1000,
-      foregroundColor: isLight ? '#0f172a' : '#eceff3', backgroundColor: isLight ? '#ffffff' : '#141820',
+      mintick: 1 / 10 ** digits, symbolType: 'forex', lastBarConfirmed: !isLive,
+      now: isLive ? Date.now() : (candles[candles.length - 1].time + seconds) * 1000,
+      foregroundColor: isLight ? '#0f172a' : '#eceff3', backgroundColor: colors.background,
     };
     void Promise.all(indicators.map(async ({ key, id, inputs, plots }) => {
       const entry = findIndicator(id);
@@ -273,7 +310,7 @@ export const ReplayChart: React.FC<ReplayChartProps> = ({
       }
     }));
     return () => { isStale = true; };
-  }, [layout, indicators, recipes, candles, seconds, pair, digits, isLight, onIndicatorFailed, onRecipeDrawn]);
+  }, [layout, indicators, recipes, candles, seconds, pair, digits, isLight, colors.background, onIndicatorFailed, onRecipeDrawn]);
 
   /** Prices keep most of the height, however many indicators sit below them. */
   const sizePanes = () => {
@@ -303,18 +340,25 @@ export const ReplayChart: React.FC<ReplayChartProps> = ({
 
   const shown = (hovered !== null && candles.find(c => c.time === hovered)) || candles[candles.length - 1];
   const change = ((shown.close - shown.open) / shown.open) * 100;
-  const tone = change >= 0 ? 'text-emerald-400' : 'text-rose-400';
+  const tone = change >= 0 ? colors.up : colors.down;
 
   return (
-    <div className="replay-chart relative w-full h-full overflow-hidden">
+    <div
+      className="replay-chart relative w-full h-full overflow-hidden"
+      style={{ background: look.backgroundEnd ? `linear-gradient(${colors.background}, ${look.backgroundEnd})` : look.background || undefined }}
+    >
+      {look.hasWatermark && <div className="replay-watermark" style={{ color: colors.text }} aria-hidden="true">{pair}</div>}
       <div ref={host} className="absolute inset-0" />
 
-      <div className="replay-ohlc pointer-events-none absolute top-2 left-3 right-20 z-10 flex flex-wrap gap-x-3 text-[11px] tabular-nums text-zinc-400">
-        {([['O', shown.open], ['H', shown.high], ['L', shown.low], ['C', shown.close]] as const).map(([name, price]) => (
-          <span key={name}>{name} <span className={tone}>{price.toFixed(digits)}</span></span>
-        ))}
-        <span className={`hidden sm:inline ${tone}`}>{change >= 0 ? '+' : ''}{change.toFixed(2)}%</span>
-        {shown.volume > 0 && <span className="hidden sm:inline">Vol <span className="text-zinc-300">{formatVolume(shown.volume)}</span></span>}
+      <div className="replay-ohlc pointer-events-none absolute top-2 left-3 right-20 z-10 flex flex-wrap gap-x-3 text-[11px] tabular-nums" style={{ color: colors.text }}>
+        {look.hasPrices && <>
+          {([['O', shown.open], ['H', shown.high], ['L', shown.low], ['C', shown.close]] as const).map(([name, price]) => (
+            <span key={name}>{name} <span style={{ color: tone }}>{price.toFixed(digits)}</span></span>
+          ))}
+          <span className="hidden sm:inline" style={{ color: tone }}>{change >= 0 ? '+' : ''}{change.toFixed(2)}%</span>
+          {shown.volume > 0 && <span className="hidden sm:inline">Vol {formatVolume(shown.volume)}</span>}
+        </>}
+        {isLive && look.hasCountdown && <Countdown until={candles[candles.length - 1].time + seconds} />}
       </div>
 
       {levels.map(({ name, label, isDraggable, canRemove, price }) => (

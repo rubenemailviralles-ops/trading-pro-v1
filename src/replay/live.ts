@@ -1,0 +1,77 @@
+import { LiveTrade } from '../types';
+import { Candle, checkExit, Exit, followPrice, Position } from './engine';
+import { Market, MARKETS } from './markets';
+
+const plain = (pair: string) => pair.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^XBT/, 'BTC').replace(/^GOLD/, 'XAUUSD');
+
+/** Whether a logged pair is this market. Brokers write it in many ways, such as BTCUSDT, EUR/USD or EURUSD.m. */
+export const isPairOf = (market: Market, pair: string) => plain(pair).startsWith(plain(market.pair));
+
+export const marketOf = (pair: string): Market | undefined => MARKETS.find(m => isPairOf(m, pair));
+
+/** When a logged trade was opened, in UTC seconds. */
+export const openedAt = (trade: Pick<LiveTrade, 'date' | 'time'>): number =>
+  Date.parse(`${trade.date}T${(trade.time || '00:00').slice(0, 5)}:00Z`) / 1000 || 0;
+
+/** A logged trade as the chart follows it, or null without a stop, as there is no risk to measure by. */
+export const toPosition = (trade: LiveTrade): Position | null => {
+  if (!trade.stopLoss || trade.stopLoss === trade.entryPrice) return null;
+  return {
+    direction: trade.direction,
+    entry: trade.entryPrice,
+    stop: trade.chart?.stop ?? trade.stopLoss,
+    initialStop: trade.stopLoss,
+    target: trade.takeProfit ?? null,
+    trailR: trade.chart?.trailR ?? null,
+    openedAt: openedAt(trade),
+  };
+};
+
+export interface Progress {
+  position: Position;
+  hit: Exit | null;
+}
+
+/** Runs prices past an open trade: its stop trails, until one of its levels is reached. */
+export const advance = (position: Position, prices: Candle[], digits: number): Progress => {
+  let current = position;
+  for (const price of prices) {
+    const hit = checkExit(current, price, 0);
+    if (hit) return { position: current, hit };
+    current = followPrice(current, price, digits);
+  }
+  return { position: current, hit: null };
+};
+
+/**
+ * What the price did since `since`, from candles alone. A candle that opened earlier may have reached its high or low
+ * before that moment, so only its last price counts.
+ */
+export const pricesSince = (candles: Candle[], since: number, now: number): Candle[] => {
+  const after = candles.filter(c => c.time >= since);
+  const last = candles[candles.length - 1];
+  return after.length > 0 || !last ? after : [{ ...last, time: now, open: last.close, high: last.close, low: last.close }];
+};
+
+/** What the price did between two updates of the chart. A new high or low of the same candle happened in between. */
+export const pricesBetween = (before: Candle, candles: Candle[], now: number): Candle[] => candles.filter(c => c.time >= before.time).map(c => {
+  if (c.time !== before.time) return c;
+  return {
+    ...c,
+    time: now,
+    open: before.close,
+    high: c.high > before.high ? c.high : Math.max(before.close, c.close),
+    low: c.low < before.low ? c.low : Math.min(before.close, c.close),
+  };
+});
+
+/** Adds newer candles, replacing the one that was still forming. Gives back the same list if nothing changed. */
+export const mergeCandles = (candles: Candle[], fresh: Candle[]): Candle[] => {
+  if (fresh.length === 0) return candles;
+  if (candles.length === 0) return fresh;
+  const last = candles[candles.length - 1];
+  const newest = fresh[fresh.length - 1];
+  if (newest.time < last.time) return candles;
+  if (newest.time === last.time && newest.close === last.close && newest.volume === last.volume && newest.high === last.high && newest.low === last.low) return candles;
+  return [...candles.filter(c => c.time < fresh[0].time), ...fresh];
+};

@@ -41,6 +41,21 @@ export const readRecipes = (): Recipe[] => {
 
 export const saveRecipes = (recipes: Recipe[]) => saveSetting(RECIPES_SETTING, JSON.stringify(recipes));
 
+const FAVOURITES_SETTING = 'replay_favourites';
+
+/** The ids of the starred indicators, the newest last. */
+export const readFavourites = (): string[] => {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(FAVOURITES_SETTING) ?? '[]');
+    return Array.isArray(saved) ? [...new Set(saved.filter((id): id is string => typeof id === 'string'))] : [];
+  } catch (e) {
+    console.error('Could not read the favourite indicators', e);
+    return [];
+  }
+};
+
+export const saveFavourites = (ids: string[]) => saveSetting(FAVOURITES_SETTING, JSON.stringify(ids));
+
 export const findRecipe = (id: string, recipes: Recipe[]) => (id === MICHAELS_BANDS.recipe.id ? MICHAELS_BANDS.recipe : recipes.find(r => r.id === id));
 
 export const readIndicators = (recipes: Recipe[]): ActiveIndicator[] => {
