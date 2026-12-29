@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { positionSize } from '../analytics';
-import { saveSetting } from '../storage';
+import { saveSetting, useSettingsChanged } from '../storage';
 
 interface PositionSizerProps {
   pair: string;
@@ -15,6 +15,7 @@ const format = (value: number, digits = 2) => value.toLocaleString('en-US', { ma
 /** Works out how much to buy or sell so the stop loss costs the chosen risk. */
 export const PositionSizer: React.FC<PositionSizerProps> = ({ pair, entryPrice, stopLoss, takeProfit, riskPerTrade }) => {
   const [balance, setBalance] = useState(() => localStorage.getItem('account_balance') ?? '');
+  useSettingsChanged(['account_balance'], () => setBalance(localStorage.getItem('account_balance') ?? ''));
   const size = positionSize(
     parseFloat(balance), Number(riskPerTrade), parseFloat(entryPrice), parseFloat(stopLoss),
     takeProfit.trim() === '' ? undefined : parseFloat(takeProfit),

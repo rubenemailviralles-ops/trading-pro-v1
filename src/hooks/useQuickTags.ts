@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { saveSetting } from '../storage';
+import { saveSetting, useSettingsChanged } from '../storage';
 
 const DEFAULT_TAGS = ['News', 'Breakout', 'Momentum'];
 const STORAGE_KEY = 'predefined_custom_tags';
@@ -33,6 +33,8 @@ export function saveQuickTags(tags: string[]): void {
 
 export function useQuickTags() {
   const [quickTags, setQuickTags] = useState<string[]>(() => getQuickTags());
+
+  useSettingsChanged([STORAGE_KEY], () => setQuickTags(getQuickTags()));
 
   useEffect(() => {
     const handleSync = () => {

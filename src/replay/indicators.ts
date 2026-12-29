@@ -41,7 +41,7 @@ export const readRecipes = (): Recipe[] => {
 
 export const saveRecipes = (recipes: Recipe[]) => saveSetting(RECIPES_SETTING, JSON.stringify(recipes));
 
-const FAVOURITES_SETTING = 'replay_favourites';
+export const FAVOURITES_SETTING = 'replay_favourites';
 
 /** The ids of the starred indicators, the newest last. */
 export const readFavourites = (): string[] => {

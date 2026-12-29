@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Palette, Settings2, Sigma, Wand2, X } from 'lucide-react';
 import { Candle } from '../../replay/engine';
-import { ActiveIndicator, findIndicator, findRecipe, inputSummary, newIndicator, readIndicators, readRecipes, saveIndicators, saveRecipes } from '../../replay/indicators';
+import { ActiveIndicator, findIndicator, findRecipe, INDICATORS_SETTING, inputSummary, newIndicator, readIndicators, readRecipes, saveIndicators, RECIPES_SETTING, saveRecipes } from '../../replay/indicators';
+import { useSettingsChanged } from '../../storage';
 import { copyRecipe, MICHAELS_BANDS, partName, Recipe } from '../../replay/recipe';
 import { ChartLookDialog } from './ChartLookDialog';
 import { IndicatorMaker } from './IndicatorMaker';
@@ -20,6 +21,11 @@ export const useIndicatorTools = (onOpenMaker?: () => void) => {
 
   const [isStyling, setIsStyling] = useState(false);
 
+  useSettingsChanged([INDICATORS_SETTING, RECIPES_SETTING], () => {
+    const latest = readRecipes();
+    setRecipes(latest);
+    setIndicators(readIndicators(latest));
+  });
   useEffect(() => saveIndicators(indicators), [indicators]);
   useEffect(() => saveRecipes(recipes), [recipes]);
 

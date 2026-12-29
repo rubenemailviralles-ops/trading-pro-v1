@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { saveSetting } from '../storage';
+import { onSettingsChanged, saveSetting } from '../storage';
 import { Candle } from './engine';
 
 export const CHART_LOOK_SETTING = 'chart_look';
@@ -94,6 +94,7 @@ export const parseLook = (json: string | null): ChartLook => {
 };
 
 const listeners = new Set<() => void>();
+onSettingsChanged([CHART_LOOK_SETTING], () => listeners.forEach(notify => notify()));
 let cache: { json: string | null; look: ChartLook } = { json: null, look: DEFAULT_LOOK };
 
 const readLook = (): ChartLook => {

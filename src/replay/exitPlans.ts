@@ -1,7 +1,7 @@
 import { saveSetting } from '../storage';
 import { ExitPlan } from './engine';
 
-const PLANS_SETTING = 'replay_exit_plans';
+export const PLANS_SETTING = 'replay_exit_plans';
 
 const asR = (value: unknown) => (typeof value === 'number' && value > 0 && Number.isFinite(value) ? value : null);
 

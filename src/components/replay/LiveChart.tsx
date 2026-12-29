@@ -4,7 +4,7 @@ import { LiveTrade, TradingSystem } from '../../types';
 import { computeOutcomeAndR } from '../LiveTradesTracker';
 import { SetupChecklist } from '../SetupChecklist';
 import { averageRange, Candle, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, Position, rMultiple, trailAfterMove, trailWithout } from '../../replay/engine';
-import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
+import { PLANS_SETTING, readExitPlans, saveExitPlans } from '../../replay/exitPlans';
 import { advance, isPairOf, marketOf, openedAt, pricesBetween, pricesSince, Progress, toPosition } from '../../replay/live';
 import { findMarket, findTimeframe, MARKETS, TIMEFRAMES } from '../../replay/markets';
 import { readPriceKey, savePriceKey } from '../../replay/prices';
@@ -15,7 +15,7 @@ import { useLivePrices } from '../../replay/useLivePrices';
 import { BrokerError, isRealOpen, money, OrderPlan, TradeAccount } from '../../brokers/broker';
 import { brokerOf } from '../../brokers';
 import { connectionOf } from '../../brokers/keys';
-import { saveSetting } from '../../storage';
+import { saveSetting, useSettingsChanged } from '../../storage';
 import { BrokerTrading, ExitChange, homeOf } from '../../useBrokerTrading';
 import { signedR, toneOf } from '../shell/Today';
 import { BrokerOrderDetails, useBrokerOrder } from './BrokerOrder';
@@ -193,6 +193,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   const [checkedRules, setCheckedRules] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
   const [plans, setPlans] = useState(readExitPlans);
+  useSettingsChanged([PLANS_SETTING], () => setPlans(readExitPlans()));
   const ticketSystem = selected ? systems.find(s => s.id === selected.systemId) : newTradeSystem;
   const plan = plans[ticketSystem?.id ?? ''] ?? DEFAULT_PLAN;
   const savePlan = (next: ExitPlan) => {

@@ -40,3 +40,15 @@ export async function readTradeKeys(): Promise<TradeKeys> {
 }
 export const saveTradeKey = (key: TradeKey) => withKeys('readwrite', store => store.put(key, nameOf(connectionOf(key.broker, key.account))));
 export const forgetTradeKey = (connection: Connection) => withKeys('readwrite', store => store.delete(nameOf(connection)));
+
+/** Every key as it is stored, to put them away while another profile uses this device. */
+export type StoredKeys = [IDBValidKey, unknown][];
+export async function readAllKeys(): Promise<StoredKeys> {
+  const names = await withKeys('readonly', store => store.getAllKeys());
+  return Promise.all(names.map(async (name): Promise<[IDBValidKey, unknown]> => [name, await withKeys('readonly', store => store.get(name))]));
+}
+export const replaceAllKeys = (keys: StoredKeys) => withKeys('readwrite', store => {
+  const cleared = store.clear();
+  keys.forEach(([name, key]) => store.put(key, name));
+  return cleared;
+});
