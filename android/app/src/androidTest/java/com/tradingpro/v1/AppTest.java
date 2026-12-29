@@ -178,7 +178,22 @@ public class AppTest {
                 + "return {x: (r.left + r.width / 2) * devicePixelRatio, y: (r.top + r.height / 2) * devicePixelRatio}; })()"));
         int[] corner = new int[2];
         app.onActivity(activity -> webView(activity).getLocationOnScreen(corner));
+        dismissOtherAppsFreezing();
         assertTrue(device.click(corner[0] + (int) point.getDouble("x"), corner[1] + (int) point.getDouble("y")));
+    }
+
+    /**
+     * The emulator's own apps, such as its home screen, can freeze while it starts up. Android's
+     * dialog about that covers this app and takes the tap. If this app froze, the dialog stays
+     * and the test fails.
+     */
+    private void dismissOtherAppsFreezing() {
+        UiObject2 wait = device.findObject(By.res("android:id/aerr_wait"));
+        if (wait != null && !device.hasObject(By.res("android:id/alertTitle")
+                .textStartsWith(context.getString(R.string.app_name)))) {
+            wait.click();
+            SystemClock.sleep(1000);
+        }
     }
 
     private void acceptDialog() {
