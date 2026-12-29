@@ -37,7 +37,11 @@ setDefaultStyleOverride(kind => {
   const isTrade = kind === 'long-position' || kind === 'short-position';
   if (!isTrade) return own;
   const number = (key: string, usual: number) => { const value = Number(localStorage.getItem(key)); return value > 0 ? value : usual; };
-  return own ?? { ...factoryStyleFor(kind), accountSize: number('account_balance', 10_000), riskPercent: number('live_risk_per_trade', 1), lotSize: 0.01 };
+  return own ?? {
+    ...factoryStyleFor(kind), accountSize: number('account_balance', 10_000), riskPercent: number('live_risk_per_trade', 1),
+    // The size in units, such as 0.1274 bitcoin, and what the trade makes or loses in money
+    lotSize: 1, qtyPrecision: '4', positionStats: { tpTickOffset: false, slTickOffset: false, tpAmount: false, slAmount: false, tpPL: true, slPL: true },
+  };
 });
 
 export interface TextEdit {
