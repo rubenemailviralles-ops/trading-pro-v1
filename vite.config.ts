@@ -2,11 +2,12 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {indicatorPlugin} from './indicatorPlugin';
 
 export default defineConfig(() => {
   return {
     base: '/trading-pro-v1/',
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), indicatorPlugin()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

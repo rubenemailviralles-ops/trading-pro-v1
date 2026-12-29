@@ -61,6 +61,7 @@ import {
   Sun,
   Moon,
   Database,
+  Rewind,
   Download,
   Upload,
   Sparkles,
@@ -80,6 +81,7 @@ import { useMediaQuery } from './hooks/useMediaQuery';
 const BrokerImportModal = lazy(() => import('./components/BrokerImportModal').then(m => ({ default: m.BrokerImportModal })));
 const ImportSpreadsheetModal = lazy(() => import('./components/ImportSpreadsheetModal').then(m => ({ default: m.ImportSpreadsheetModal })));
 const TradingNotesCenter = lazy(() => import('./components/TradingNotesCenter').then(m => ({ default: m.TradingNotesCenter })));
+const ChartReplay = lazy(() => import('./components/replay/ChartReplay').then(m => ({ default: m.ChartReplay })));
 const TradingJournal = lazy(() => import('./components/TradingJournal').then(m => ({ default: m.TradingJournal })));
 const WeeklyReview = lazy(() => import('./components/WeeklyReview').then(m => ({ default: m.WeeklyReview })));
 
@@ -208,10 +210,12 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'account_balance',
   'predefined_custom_tags',
   'app_block_layouts',
+  'replay_indicators',
   REVIEWS_KEY
 ];
 
-// The sample systems use fixed losses, which older saves may not have
+// The sample systems use fixed losses, which older saves may not have. Sample trades have no prices,
+// so trades with an entry price are the user's own and keep their result.
 const SAMPLE_LOSS_R: Record<string, number> = {
   'London Alpha Breakout Pro': -1.0,
   'H4 Trend Breakout System': -1.0,
@@ -230,7 +234,7 @@ const loadSystems = (): TradingSystem[] => {
       if (lossR === undefined) return system;
       return {
         ...system,
-        backtests: (system.backtests || []).map(trade => trade.outcome === 'loss' ? { ...trade, rMultiple: lossR } : trade)
+        backtests: (system.backtests || []).map(trade => trade.outcome === 'loss' && !trade.entryPrice ? { ...trade, rMultiple: lossR } : trade)
       };
     });
   } catch (e) {
@@ -242,7 +246,7 @@ const loadSystems = (): TradingSystem[] => {
 export default function App() {
   const { quickTags, addQuickTag, removeQuickTag, resetToDefault } = useQuickTags();
   const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review'>('backtesting');
-  const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison'>('individual');
+  const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison' | 'replay'>('individual');
   
   // App state
   const [systems, setSystems] = useState<TradingSystem[]>(loadSystems);
@@ -837,6 +841,18 @@ export default function App() {
     setSystems(updated);
   };
 
+  const handleLogReplayTrade = useCallback((systemId: string, trade: BacktestTrade) => {
+    setSystems(prev => prev.map(s => s.id === systemId
+      ? { ...s, backtests: [...(s.backtests ?? []), { ...trade, tradeNumber: (s.backtests?.length ?? 0) + 1 }] }
+      : s));
+  }, []);
+
+  const handleRemoveReplayTrade = useCallback((systemId: string, tradeId: string) => {
+    setSystems(prev => prev.map(s => s.id === systemId
+      ? { ...s, backtests: s.backtests.filter(t => t.id !== tradeId).map((t, i) => ({ ...t, tradeNumber: i + 1 })) }
+      : s));
+  }, []);
+
   const handleSaveNotes = () => {
     if (!activeSystem) return;
     const updated = systems.map(s => {
@@ -1109,33 +1125,19 @@ export default function App() {
     // 3. backtest-selector
     if (blockId === 'backtest-selector') {
       if (systems.length === 0) return null;
+      const views = [
+        { id: 'individual' as const, label: 'Results', icon: <BarChart2 className="w-4 h-4" /> },
+        { id: 'comparison' as const, label: 'Compare', icon: <GitCompare className="w-4 h-4" /> },
+        { id: 'replay' as const, label: 'Chart replay', icon: <Rewind className="w-4 h-4" /> },
+      ];
       return (
-        <div className="flex flex-col gap-5 w-full">
-          <div className="flex bg-zinc-950 p-1.5 rounded-xl border border-zinc-850 self-start inline-flex">
-            <button
-              onClick={() => setBacktestSubTab('individual')}
-              className={`flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg transition-all cursor-pointer ${
-                backtestSubTab === 'individual'
-                  ? 'bg-zinc-900 text-emerald-400 border border-zinc-800 shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <BarChart2 className="w-3.5 h-3.5 text-emerald-400" />
-              <span>WORKSTATION LEDGER</span>
+        <div className="replay-segment" role="group" aria-label="Backtesting view">
+          {views.map(({ id, label, icon }) => (
+            <button key={id} type="button" aria-pressed={backtestSubTab === id} onClick={() => setBacktestSubTab(id)}>
+              {icon}
+              <span>{label}</span>
             </button>
-            
-            <button
-              onClick={() => setBacktestSubTab('comparison')}
-              className={`flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg transition-all cursor-pointer ${
-                backtestSubTab === 'comparison'
-                  ? 'bg-zinc-900 text-purple-400 border border-zinc-800 shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <GitCompare className="w-3.5 h-3.5 text-purple-400" />
-              <span>SYSTEMS COMPARISON</span>
-            </button>
-          </div>
+          ))}
         </div>
       );
     }
@@ -1400,6 +1402,7 @@ export default function App() {
 
   const isBlockShown = (block: BlockLayoutItem) => {
     if (!block.visible || block.tab !== activeTab) return false;
+    if (block.tab === 'backtesting' && backtestSubTab === 'replay') return block.id === 'backtest-selector';
     if (block.tab === 'live' || block.id === 'systems-sidebar' || block.id === 'backtest-selector') return true;
     if (COMPARISON_BLOCKS.includes(block.id)) return backtestSubTab === 'comparison';
     return backtestSubTab === 'individual' && systems.length > 0;
@@ -1469,6 +1472,19 @@ export default function App() {
           return panels.length > 0 && <div key={zone} className={className}>{panels.map(renderPanel)}</div>;
         })}
       </div>
+      {activeTab === 'backtesting' && backtestSubTab === 'replay' && systems.length > 0 && (
+        <Suspense fallback={<p className="p-8 text-center text-sm text-zinc-500">Loading…</p>}>
+          <ChartReplay
+            systems={systems}
+            activeSystemId={activeSystem.id}
+            isLight={theme === 'light'}
+            winColor={winColor}
+            lossColor={lossColor}
+            onLogTrade={handleLogReplayTrade}
+            onRemoveTrade={handleRemoveReplayTrade}
+          />
+        </Suspense>
+      )}
     </>);
   };
 
