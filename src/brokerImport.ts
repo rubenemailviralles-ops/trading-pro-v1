@@ -9,6 +9,8 @@ export interface BrokerTrade {
   entryPrice: number;
   exitPrice: number;
   stopLoss?: number;
+  /** The stop was set with the entry, so it says what was risked. */
+  stopIsOriginal?: boolean;
   takeProfit?: number;
   openedAt: number;
   closedAt: number;
@@ -19,7 +21,7 @@ export interface BrokerTrade {
 }
 
 export interface BrokerFile {
-  format: 'MetaTrader' | 'CSV';
+  format: 'MetaTrader' | 'CSV' | 'Bybit';
   trades: BrokerTrade[];
   currency?: string;
   /** Rows that look like trades but could not be read. */
@@ -313,12 +315,14 @@ export function toUtc(brokerTime: number, clock: BrokerClock): number {
 }
 
 const CURRENCIES = 'USD|EUR|GBP|JPY|CHF|AUD|NZD|CAD|SEK|NOK|DKK|PLN|HUF|CZK|TRY|ZAR|MXN|SGD|HKD|CNH|ILS|THB';
-const PAIR = new RegExp(`^(${CURRENCIES}|XAU|XAG|XPT|XPD|BTC|ETH|LTC|XRP|SOL|ADA|BNB|DOGE)/?(USDT|${CURRENCIES})(?![A-Z0-9]{3})`);
+const PAIR = new RegExp(`^(${CURRENCIES}|XAU|XAG|XPT|XPD|BTC|ETH|LTC|XRP|SOL|ADA|BNB|DOGE)/?(USDT|USDC|${CURRENCIES})(?![A-Z0-9]{3})`);
+
+const CRYPTO_PAIR = /^([A-Z0-9]{2,})\/?(USDT|USDC)$/;
 
 /** "EURUSD.raw" and "EURUSDm" become "EUR/USD", which is how the journal writes pairs. */
 export const tidySymbol = (symbol: string): string => {
   const name = symbol.trim().toUpperCase();
-  const pair = name.match(PAIR);
+  const pair = name.match(PAIR) ?? name.match(CRYPTO_PAIR);
   return pair ? `${pair[1]}/${pair[2]}` : name;
 };
 
@@ -335,7 +339,8 @@ function score(trade: BrokerTrade, stopLoss: number | undefined, riskAmount?: nu
   const side = trade.direction === 'long' ? 1 : -1;
   const move = (trade.exitPrice - trade.entryPrice) * side;
   let rMultiple: number | undefined;
-  if (riskAmount && trade.profit !== undefined) rMultiple = trade.profit / riskAmount;
+  const usesMoney = riskAmount && trade.profit !== undefined && !(trade.stopIsOriginal && stopLoss !== undefined);
+  if (usesMoney) rMultiple = trade.profit / riskAmount;
   else if (stopLoss !== undefined) rMultiple = move / ((trade.entryPrice - stopLoss) * side);
   if (rMultiple !== undefined) rMultiple = Number(rMultiple.toFixed(2)) || 0;
   return { rMultiple, status: statusFrom(rMultiple ?? trade.profit ?? move) };
