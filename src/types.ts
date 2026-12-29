@@ -24,7 +24,7 @@ export interface LiveTrade {
   pair: string; // e.g. "EUR/USD", "BTC/USDT"
   direction: 'long' | 'short';
   entryPrice: number;
-  stopLoss: number;
+  stopLoss?: number; // unknown for some trades imported from a broker
   takeProfit?: number;
   exitPrice?: number;
   status: LiveTradeStatus;
@@ -39,6 +39,14 @@ export interface LiveTrade {
   // Copied from the system when the trade is logged, so later rule edits don't rewrite history
   rulesFollowed?: string[];
   rulesBroken?: string[];
+  // Set on trades that came from a broker's file
+  broker?: {
+    key: string; // identifies the trade, so importing it twice adds it once
+    name: string;
+    volume?: number;
+    profit?: number; // in the account's currency
+    currency?: string;
+  };
 }
 
 export interface TradingSystem {
