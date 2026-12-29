@@ -56,6 +56,7 @@ import {
   Save,
   CheckCircle2,
   Calendar,
+  CalendarCheck,
   Search,
   Sun,
   Moon,
@@ -69,6 +70,7 @@ import {
   GripVertical
 } from 'lucide-react';
 import { LANGUAGES, getTranslation } from './translations';
+import { REVIEWS_KEY } from './reviewStore';
 import { flush, readData, saveData, saveSetting } from './storage';
 import { SaveStatusBanner } from './components/SaveStatusBanner';
 import { DesktopSidebar } from './components/shell/DesktopSidebar';
@@ -78,6 +80,7 @@ import { useMediaQuery } from './hooks/useMediaQuery';
 const ImportSpreadsheetModal = lazy(() => import('./components/ImportSpreadsheetModal').then(m => ({ default: m.ImportSpreadsheetModal })));
 const TradingNotesCenter = lazy(() => import('./components/TradingNotesCenter').then(m => ({ default: m.TradingNotesCenter })));
 const TradingJournal = lazy(() => import('./components/TradingJournal').then(m => ({ default: m.TradingJournal })));
+const WeeklyReview = lazy(() => import('./components/WeeklyReview').then(m => ({ default: m.WeeklyReview })));
 
 // Means "no custom outline", so the panel uses the theme's own border
 const NEUTRAL_OUTLINE = '#27272a';
@@ -176,7 +179,7 @@ const ZONES: { zone: BlockZone; label: string; className: string }[] = [
   { zone: 'lower', label: 'Lower pair', className: 'zone-lower' },
 ];
 
-const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal' };
+const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal', review: 'Review' };
 
 // Phones show one group of panels at a time, because all of them make a very long page
 const PHONE_GROUPS = [
@@ -203,7 +206,8 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'live_risk_per_trade',
   'account_balance',
   'predefined_custom_tags',
-  'app_block_layouts'
+  'app_block_layouts',
+  REVIEWS_KEY
 ];
 
 // The sample systems use fixed losses, which older saves may not have
@@ -236,8 +240,7 @@ const loadSystems = (): TradingSystem[] => {
 
 export default function App() {
   const { quickTags, addQuickTag, removeQuickTag, resetToDefault } = useQuickTags();
-  // Navigation Tabs: 'backtesting' | 'live' | 'notes' | 'journal'
-  const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal'>('backtesting');
+  const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review'>('backtesting');
   const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison'>('individual');
   
   // App state
@@ -865,13 +868,13 @@ export default function App() {
   const deferredLiveTrades = useDeferredValue(liveTrades);
   const deferredSystems = useDeferredValue(systems);
 
-  // Shortcuts: 1-4 switch section, N logs a live trade
+  // Shortcuts: 1-5 switch section, N logs a live trade
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const isTyping = target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
       if (isTyping || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('#application-container .fixed.inset-0')) return;
-      const tab = (['backtesting', 'live', 'notes', 'journal'] as const)[Number(e.key) - 1];
+      const tab = (['backtesting', 'live', 'notes', 'journal', 'review'] as const)[Number(e.key) - 1];
       if (tab) setActiveTab(tab);
       else if (e.key.toLowerCase() === 'n') {
         e.preventDefault();
@@ -1469,7 +1472,8 @@ export default function App() {
     { tab: 'live' as const, label: 'Live trades', icon: <Zap className="w-4 h-4 shrink-0" /> },
     { tab: 'notes' as const, label: 'Trade notes', icon: <Notebook className="w-4 h-4 shrink-0" /> },
     { tab: 'journal' as const, label: 'Daily journal', icon: <BookOpen className="w-4 h-4 shrink-0" /> },
-  ].map(item => lang === 'en' ? item : { ...item, label: getTranslation(lang, item.tab === 'backtesting' ? 'backtestShort' : `${item.tab}Short`) });
+    { tab: 'review' as const, label: 'Weekly review', icon: <CalendarCheck className="w-4 h-4 shrink-0" /> },
+  ].map(item => lang === 'en' || item.tab === 'review' ? item : { ...item, label: getTranslation(lang, item.tab === 'backtesting' ? 'backtestShort' : `${item.tab}Short`) });
 
   return (
     <div 
@@ -1520,6 +1524,14 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'review' && (
+          <WeeklyReview
+            trades={deferredLiveTrades}
+            systems={deferredSystems}
+            language={LANGUAGES.find(l => l.code === lang)?.name ?? 'English'}
+          />
+        )}
+
         </Suspense>
       </main>
 
@@ -1532,7 +1544,7 @@ export default function App() {
 
       {!isDesktop && (
         <MobileNav
-          items={navItems.map(item => ({ ...item, label: lang === 'en' ? MOBILE_LABELS[item.tab] : item.label }))}
+          items={navItems.map(item => ({ ...item, label: lang === 'en' || item.tab === 'review' ? MOBILE_LABELS[item.tab] : item.label }))}
           activeTab={activeTab}
           onSelectTab={(tab) => {
             setActiveTab(tab);

@@ -61,7 +61,7 @@ interface MobileNavProps<Tab extends string> {
 
 /** Bottom bar within thumb reach, with New trade in the middle. */
 export function MobileNav<Tab extends string>({ items, activeTab, onSelectTab, onNewTrade }: MobileNavProps<Tab>) {
-  const middle = items.length / 2;
+  const middle = Math.floor(items.length / 2);
   const renderItem = ({ tab, label, icon }: NavItem<Tab>) => (
     <button
       key={tab}
@@ -81,11 +81,11 @@ export function MobileNav<Tab extends string>({ items, activeTab, onSelectTab, o
   return (
     <nav className="mobile-nav fixed bottom-0 inset-x-0 z-40 bg-zinc-950 border-t border-zinc-800">
       <div className="flex h-16 max-w-xl mx-auto">
-        {items.slice(0, middle).map(renderItem)}
+        <div className="flex flex-1 min-w-0">{items.slice(0, middle).map(renderItem)}</div>
         <button type="button" onClick={onNewTrade} aria-label="New trade" className="sidebar-primary self-center grid place-items-center w-12 h-12 mx-2 shrink-0 rounded-full cursor-pointer">
           <Plus className="w-6 h-6" />
         </button>
-        {items.slice(middle).map(renderItem)}
+        <div className="flex flex-1 min-w-0">{items.slice(middle).map(renderItem)}</div>
       </div>
     </nav>
   );
