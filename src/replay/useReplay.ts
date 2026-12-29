@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BacktestTrade } from '../types';
 import { saveSetting } from '../storage';
-import { Candle, checkExit, Exit, Position, toBacktestTrade } from './engine';
+import { Candle, checkExit, Exit, followPrice, Position, toBacktestTrade } from './engine';
 import { findMarket, findTimeframe, Market, Timeframe } from './markets';
 import { loadAfter, loadBefore, PriceError } from './prices';
 
@@ -105,7 +105,8 @@ export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade
         market, timeframe, systemId,
         candles: [...history, ...future],
         shown: history.length,
-        position: restored?.position ?? null,
+        // Sessions saved before trailing stops existed have none
+        position: restored?.position ? { ...restored.position, trailR: restored.position.trailR ?? null } : null,
         tradeIds: restored?.tradeIds ?? [],
         isAtEnd: future.length === 0,
       });
@@ -138,8 +139,10 @@ export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade
       return;
     }
     let next: Session = { ...current, shown: current.shown + 1 };
-    const exit = next.position && checkExit(next.position, next.candles[next.shown - 1], next.timeframe.seconds);
+    const candle = next.candles[next.shown - 1];
+    const exit = next.position && checkExit(next.position, candle, next.timeframe.seconds);
     if (exit) next = finishTrade(next, exit);
+    else if (next.position) next = { ...next, position: followPrice(next.position, candle, next.market.digits) };
     update(next);
     if (next.candles.length - next.shown < LOAD_AHEAD) void loadMore();
   }, [loadMore, update]);
@@ -161,17 +164,17 @@ export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade
     setSaved(next);
   }, [session]);
 
-  const openTrade = (direction: Position['direction'], stop: number, target: number | null) => {
+  const openTrade = (direction: Position['direction'], stop: number, target: number | null, trailR: number | null) => {
     const current = latest.current;
     if (!current || current.position) return;
     const candle = current.candles[current.shown - 1];
     update({
       ...current,
-      position: { direction, entry: candle.close, stop, initialStop: stop, target, openedAt: candle.time + current.timeframe.seconds },
+      position: { direction, entry: candle.close, stop, initialStop: stop, target, trailR, openedAt: candle.time + current.timeframe.seconds },
     });
   };
 
-  const moveLevels = (levels: Partial<Pick<Position, 'stop' | 'target'>>) => {
+  const moveLevels = (levels: Partial<Pick<Position, 'stop' | 'target' | 'trailR'>>) => {
     const current = latest.current;
     if (current?.position) update({ ...current, position: { ...current.position, ...levels } });
   };

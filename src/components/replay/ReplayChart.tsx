@@ -17,6 +17,7 @@ export interface Level {
   price: number;
   label: string;
   isDraggable: boolean;
+  canRemove?: boolean;
 }
 
 export interface ChartMarker {
@@ -42,6 +43,7 @@ interface ReplayChartProps {
   winColor: string;
   lossColor: string;
   onMoveLevel: (name: LevelName, price: number) => void;
+  onRemoveLevel?: (name: LevelName) => void;
   onIndicatorFailed: (key: string, failed: boolean) => void;
   onRecipeDrawn?: (drawing: RecipeDrawing) => void;
 }
@@ -52,7 +54,7 @@ const formatVolume = (v: number) => Intl.NumberFormat('en', { notation: 'compact
 const chartTimeframe = (seconds: number) => (seconds >= 86400 ? '1D' : String(seconds / 60));
 
 export const ReplayChart: React.FC<ReplayChartProps> = ({
-  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, isLight, winColor, lossColor, onMoveLevel, onIndicatorFailed, onRecipeDrawn,
+  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, isLight, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn,
 }) => {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -315,7 +317,7 @@ export const ReplayChart: React.FC<ReplayChartProps> = ({
         {shown.volume > 0 && <span className="hidden sm:inline">Vol <span className="text-zinc-300">{formatVolume(shown.volume)}</span></span>}
       </div>
 
-      {levels.map(({ name, label, isDraggable, price }) => (
+      {levels.map(({ name, label, isDraggable, canRemove, price }) => (
         <div
           key={name}
           ref={element => { if (element) lineElements.current.set(name, element); else lineElements.current.delete(name); }}
@@ -336,6 +338,7 @@ export const ReplayChart: React.FC<ReplayChartProps> = ({
           >
             {label}
           </button>
+          {canRemove && <button type="button" onClick={() => onRemoveLevel?.(name as LevelName)} aria-label={`Remove the ${name}`} title={`Remove the ${name}`} className="is-remove">×</button>}
         </div>
       ))}
     </div>

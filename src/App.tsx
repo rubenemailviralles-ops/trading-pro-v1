@@ -213,6 +213,7 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'app_block_layouts',
   'replay_indicators',
   'replay_own_indicators',
+  'replay_exit_plans',
   REVIEWS_KEY
 ];
 

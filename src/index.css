@@ -1188,6 +1188,18 @@ td input::-webkit-calendar-picker-indicator {
   color: #0a0c11;
 }
 
+.panel .replay-level .is-remove {
+  width: 1.5rem;
+  padding: 0;
+  font-size: 0.875rem;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.panel .replay-level button:has(+ .is-remove) {
+  right: 2.375rem;
+}
+
 .replay-level-stop button {
   color: #ffffff !important;
 }
@@ -1203,6 +1215,29 @@ td input::-webkit-calendar-picker-indicator {
   content: "";
   position: absolute;
   inset: -0.6rem -0.5rem;
+}
+
+.replay-plan {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--color-zinc-700);
+  border-radius: 0.625rem;
+  font-size: 0.8125rem;
+  text-align: left;
+  color: var(--color-zinc-200);
+  cursor: pointer;
+}
+
+.replay-plan:hover {
+  border-color: var(--win-color);
+}
+
+.replay-plan small {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  color: var(--color-zinc-500);
 }
 
 /* Indicator windows */
@@ -1244,6 +1279,18 @@ td input::-webkit-calendar-picker-indicator {
   background-color: var(--color-zinc-700);
   cursor: pointer;
   transition: background-color 0.15s;
+}
+
+/* Touch screens give panel buttons a minimum height, which would make this a circle */
+.panel .replay-switch {
+  position: relative;
+  min-height: 0;
+}
+
+.panel .replay-switch::after {
+  content: "";
+  position: absolute;
+  inset: -0.5rem;
 }
 
 .replay-switch span {
@@ -1768,6 +1815,11 @@ td input::-webkit-calendar-picker-indicator {
 
 .theme-light .replay-session.is-focused {
   background-color: #f8fafc;
+}
+
+.theme-light .replay-plan {
+  border-color: #cbd5e1;
+  color: #0f172a;
 }
 
 .theme-light .maker-swatch {

@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Maximize2, Minimize2, Pause, Play, Settings2, SkipForward, Sigma, Trash2, Wand2, X } from 'lucide-react';
 import { BacktestTrade, TradingSystem } from '../../types';
-import { averageRange, checkLevels, Direction, groupCandles, rMultiple } from '../../replay/engine';
+import { averageRange, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, groupCandles, rMultiple, trailAfterMove } from '../../replay/engine';
 import { ActiveIndicator, findIndicator, findRecipe, inputSummary, newIndicator, readIndicators, readRecipes, saveIndicators, saveRecipes } from '../../replay/indicators';
 import { copyRecipe, MICHAELS_BANDS, partName, Recipe } from '../../replay/recipe';
 import { TIMEFRAMES } from '../../replay/markets';
+import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
 import { useReplay } from '../../replay/useReplay';
 import { signedR, toneOf } from '../shell/Today';
 import { IndicatorMaker } from './IndicatorMaker';
@@ -76,6 +77,15 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
   const digits = market?.digits ?? 2;
   const position = session?.position ?? null;
 
+  const [plans, setPlans] = useState(readExitPlans);
+  const plan = plans[session?.systemId ?? ''] ?? DEFAULT_PLAN;
+  const savePlan = (next: ExitPlan) => {
+    if (!session) return;
+    const all = { ...plans, [session.systemId]: next };
+    setPlans(all);
+    saveExitPlans(all);
+  };
+
   const pick = useCallback((direction: Direction) => {
     if (!session || session.position) return;
     setIsPlaying(false);
@@ -83,12 +93,12 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
     const entry = revealed[revealed.length - 1].close;
     const side = direction === 'long' ? 1 : -1;
     const risk = Math.max(averageRange(revealed) * 1.5, 2 / 10 ** digits);
-    setDraft({ direction, stop: (entry - side * risk).toFixed(digits), target: (entry + side * risk * 2).toFixed(digits) });
-  }, [session, digits, setIsPlaying]);
+    setDraft({ direction, stop: (entry - side * risk).toFixed(digits), target: plan.targetR === null ? '' : (entry + side * risk * plan.targetR).toFixed(digits), trailR: plan.trailR });
+  }, [session, digits, plan, setIsPlaying]);
 
   const place = () => {
     if (!draft) return;
-    replay.openTrade(draft.direction, parseFloat(draft.stop), draft.target.trim() === '' ? null : parseFloat(draft.target));
+    replay.openTrade(draft.direction, parseFloat(draft.stop), draft.target.trim() === '' ? null : parseFloat(draft.target), draft.trailR);
     setDraft(null);
   };
 
@@ -97,8 +107,8 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
       const levelR = (value: number) => signedR(rMultiple(position, value));
       return [
         { name: 'entry', price: position.entry, label: position.direction === 'long' ? 'Bought' : 'Sold', isDraggable: false },
-        { name: 'stop', price: position.stop, label: `Stop ${levelR(position.stop)}`, isDraggable: true },
-        ...(position.target === null ? [] : [{ name: 'target' as const, price: position.target, label: `Target ${levelR(position.target)}`, isDraggable: true }]),
+        { name: 'stop', price: position.stop, label: `${position.trailR === null ? 'Stop' : 'Trailing stop'} ${levelR(position.stop)}`, isDraggable: true },
+        ...(position.target === null ? [] : [{ name: 'target' as const, price: position.target, label: `Target ${levelR(position.target)}`, isDraggable: true, canRemove: true }]),
       ];
     }
     if (!draft) return [];
@@ -106,18 +116,26 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
     const target = parseFloat(draft.target);
     const reward = signedR(rMultiple({ direction: draft.direction, entry: price, initialStop: stop }, target));
     return [
-      ...(stop > 0 ? [{ name: 'stop' as const, price: stop, label: 'Stop -1.00R', isDraggable: true }] : []),
-      ...(target > 0 ? [{ name: 'target' as const, price: target, label: stop > 0 ? `Target ${reward}` : 'Target', isDraggable: true }] : []),
+      ...(stop > 0 ? [{ name: 'stop' as const, price: stop, label: draft.trailR === null ? 'Stop -1.00R' : 'Trailing stop -1.00R', isDraggable: true }] : []),
+      ...(target > 0 ? [{ name: 'target' as const, price: target, label: stop > 0 ? `Target ${reward}` : 'Target', isDraggable: true, canRemove: true }] : []),
     ];
   }, [position, draft, price]);
 
   const moveLevel = (name: LevelName, value: number) => {
     if (position) {
       const next = { stop: position.stop, target: position.target, [name]: value };
-      if (checkLevels(position.direction, price, next.stop, next.target) === null) replay.moveLevels({ [name]: value });
+      if (checkLevels(position.direction, price, next.stop, next.target) === null) {
+        replay.moveLevels({ [name]: value, ...(name === 'stop' ? { trailR: trailAfterMove(position, price, value) } : {}) });
+      }
     } else {
       setDraft(current => current && { ...current, [name]: value.toFixed(digits) });
     }
+  };
+
+  const removeLevel = (name: LevelName) => {
+    if (name !== 'target') return;
+    if (position) replay.moveLevels({ target: null });
+    else setDraft(current => current && { ...current, target: '' });
   };
 
   const markers = useMemo((): ChartMarker[] => {
@@ -228,7 +246,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
             <ReplayChart
               viewKey={`${market.id}-${view}-${session.candles[0].time}`}
               candles={candles} digits={digits} seconds={view} pair={market.pair} levels={levels} markers={markers} indicators={indicators} recipes={recipes}
-              isLight={isLight} winColor={winColor} lossColor={lossColor} onMoveLevel={moveLevel} onIndicatorFailed={markFailed}
+              isLight={isLight} winColor={winColor} lossColor={lossColor} onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={markFailed}
             />
           </div>
 
@@ -252,7 +270,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
       <aside className="replay-side">
         <section className="panel" aria-label="Trade">
           <TradeTicket
-            price={price} digits={digits} draft={draft} position={position}
+            price={price} digits={digits} draft={draft} position={position} plan={plan} systemName={system?.name} onSavePlan={savePlan}
             onDraft={setDraft} onPick={pick} onPlace={place} onMoveLevels={replay.moveLevels} onClose={replay.closeTrade}
           />
         </section>
