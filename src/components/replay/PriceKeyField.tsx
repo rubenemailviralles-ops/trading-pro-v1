@@ -9,7 +9,7 @@ export const PriceKeyField: React.FC<{ value: string; onChange: (key: string) =>
       className="w-full h-10 px-3 rounded-lg border border-zinc-800 bg-zinc-950 text-[13px] text-zinc-100"
     />
     <p className="text-xs text-zinc-500">
-      Forex prices come from Twelve Data, which is free for your own use. The key is kept on this device only.{' '}
+      Prices for this market come from Twelve Data, which is free for your own use. One key opens every market marked Key. The key is kept on this device only.{' '}
       <a href="https://twelvedata.com/pricing" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-zinc-300 underline underline-offset-2">Get a free key <ExternalLink className="w-3 h-3" /></a>
     </p>
   </div>

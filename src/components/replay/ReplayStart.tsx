@@ -1,26 +1,13 @@
 import React, { useState } from 'react';
 import { ArrowRight, Dices, Play } from 'lucide-react';
 import { TradingSystem } from '../../types';
-import { findMarket, findTimeframe, Market, MARKETS, TIMEFRAMES } from '../../replay/markets';
+import { findMarket, findTimeframe, MARKETS, TIMEFRAMES } from '../../replay/markets';
 import { randomStart, readPriceKey, savePriceKey } from '../../replay/prices';
+import { CategoryTabs, KeyBadge } from './MarketPicker';
 import { PriceKeyField } from './PriceKeyField';
 import type { useReplay } from '../../replay/useReplay';
 
 const chip = (isSelected: boolean) => `replay-chip ${isSelected ? 'is-selected' : ''}`;
-
-const MarketGroup: React.FC<{ title: string; markets: Market[]; selected: string; onSelect: (id: string) => void }> = ({ title, markets, selected, onSelect }) => (
-  <div>
-    <h4 className="mb-2 text-xs text-zinc-500">{title}</h4>
-    <div className="flex flex-wrap gap-2">
-      {markets.map(m => (
-        <button key={m.id} type="button" aria-pressed={selected === m.id} onClick={() => onSelect(m.id)} className={`${chip(selected === m.id)} text-left`}>
-          <span className="block text-[13px] font-semibold">{m.pair}</span>
-          <span className="block text-xs text-zinc-500">{m.name}</span>
-        </button>
-      ))}
-    </div>
-  </div>
-);
 
 interface ReplayStartProps {
   replay: ReturnType<typeof useReplay>;
@@ -31,6 +18,7 @@ interface ReplayStartProps {
 export const ReplayStart: React.FC<ReplayStartProps> = ({ replay, systems, activeSystemId }) => {
   const { saved, begin, resume, isLoading, error } = replay;
   const [marketId, setMarketId] = useState(saved?.marketId ?? MARKETS[0].id);
+  const [category, setCategory] = useState(() => findMarket(marketId).category);
   const [timeframeId, setTimeframeId] = useState(saved?.viewId ?? saved?.timeframeId ?? '15m');
   const [systemId, setSystemId] = useState(activeSystemId);
   const [usesDate, setUsesDate] = useState(false);
@@ -75,8 +63,19 @@ export const ReplayStart: React.FC<ReplayStartProps> = ({ replay, systems, activ
             <p className="mt-1 text-[13px] text-zinc-400">The chart stops at a moment in the past. Move it forward one candle at a time and trade it as if it were live.</p>
           </header>
 
-          <MarketGroup title="Ready to use" markets={MARKETS.filter(m => m.source === 'binance')} selected={marketId} onSelect={setMarketId} />
-          <MarketGroup title="With a free Twelve Data key" markets={MARKETS.filter(m => m.source === 'twelvedata')} selected={marketId} onSelect={setMarketId} />
+          <div>
+            <h4 className="mb-2 text-xs text-zinc-500">Market</h4>
+            <CategoryTabs selected={category} onSelect={setCategory} />
+            <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Market">
+              {MARKETS.filter(m => m.category === category).map(m => (
+                <button key={m.id} type="button" aria-pressed={marketId === m.id} onClick={() => setMarketId(m.id)} className={`${chip(marketId === m.id)} text-left`}>
+                  <span className="flex items-center gap-1.5 text-[13px] font-semibold">{m.pair}<KeyBadge market={m} /></span>
+                  <span className="block text-xs text-zinc-500">{m.name}</span>
+                </button>
+              ))}
+            </div>
+            {market.category !== category && <p className="mt-3 text-xs text-zinc-400">Chosen now: {market.pair}, {market.name}</p>}
+          </div>
           {market.note && <p className="text-xs text-zinc-500">{market.note}</p>}
 
           {needsKey && (

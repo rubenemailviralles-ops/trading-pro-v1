@@ -361,7 +361,7 @@ const Bands: React.FC<StepProps> = ({ recipe, onChange }) => {
   );
 };
 
-const Signals: React.FC<StepProps> = ({ recipe, onChange }) => {
+export const Signals: React.FC<StepProps & { title?: string; hint?: string }> = ({ recipe, onChange, title = 'Buy and sell signals', hint = 'An arrow appears on the candle where all of the rules come true.' }) => {
   if (recipe.parts.length === 0) return null;
   const refs = refsOf(recipe);
   const suggest = (side: Side): Rule => {
@@ -375,7 +375,7 @@ const Signals: React.FC<StepProps> = ({ recipe, onChange }) => {
   const setRules = (side: Side, rules: Rule[]) => onChange({ ...recipe, signals: { ...recipe.signals, [side]: rules } });
 
   return (
-    <Step title="Buy and sell signals" hint="An arrow appears on the candle where all of the rules come true.">
+    <Step title={title} hint={hint}>
       {(['buy', 'sell'] as const).map(side => {
         const rules = recipe.signals[side];
         const setRule = (index: number, rule: Rule) => setRules(side, rules.map((r, i) => (i === index ? rule : r)));
