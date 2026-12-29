@@ -42,7 +42,7 @@ export const startChecker = (onAlert: (message: AlertMessage) => void) => {
     isLog: () => readLook().isLog,
     signalsOf: async (recipe, candles, market, { seconds }) => {
       const { buys, sells } = await calculateRecipe(recipe, candles, seconds, {
-        timeframe: seconds >= 86400 ? '1D' : String(seconds / 60), timezone: 'Etc/UTC', session: '24x7', tickerid: market.pair, currency: market.pair.split('/')[1],
+        timeframe: seconds >= 86400 ? '1D' : String(seconds / 60), timezone: 'Etc/UTC', session: '24x7', tickerid: market.pair, currency: market.pair.split('/')[1] ?? 'USD',
         mintick: 1 / 10 ** market.digits, symbolType: 'forex', lastBarConfirmed: true, now: (candles[candles.length - 1].time + seconds) * 1000,
       }, loadIndicator);
       return { buy: buys, sell: sells };

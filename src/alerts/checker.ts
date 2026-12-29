@@ -46,6 +46,19 @@ export const isForexClosed = (now: number): boolean => {
   return day === 6 || (day === 5 && hour >= 22) || (day === 0 && hour < 21);
 };
 
+/**
+ * US funds trade from 13:30 or 14:30 to 20:00 or 21:00 UTC. The checks go on until 01:00, when the last candle of the day
+ * has finished on every timeframe.
+ */
+export const isFundClosed = (now: number): boolean => {
+  const date = new Date((now - 3600) * 1000);
+  const day = date.getUTCDay();
+  return day === 0 || day === 6 || date.getUTCHours() * 60 + date.getUTCMinutes() < 12.5 * 60;
+};
+
+/** Whether new prices can come for a market that uses the Twelve Data key. */
+const isResting = (market: Market, now: number) => (market.category === 'forex' ? isForexClosed : isFundClosed)(now);
+
 /** Compares prices with the alerts. Nothing is missed between two checks, as candles keep the highest and lowest price. */
 export const createChecker = (deps: CheckerDeps) => {
   const nextAt = new Map<string, number>();
@@ -188,10 +201,10 @@ export const createChecker = (deps: CheckerDeps) => {
       const due = jobs.filter(j => (nextAt.get(j.key) ?? 0) <= now);
       await Promise.all(due.filter(j => j.source === 'binance').map(run));
 
-      const forex = due.filter(j => j.source === 'twelvedata').sort((a, b) => (nextAt.get(a.key) ?? 0) - (nextAt.get(b.key) ?? 0));
-      if (forex.length > 0 && now - twelveAt >= TWELVE_GAP && !isForexClosed(now)) {
+      const limited = due.filter(j => j.source === 'twelvedata' && !isResting(j.market, now)).sort((a, b) => (nextAt.get(a.key) ?? 0) - (nextAt.get(b.key) ?? 0));
+      if (limited.length > 0 && now - twelveAt >= TWELVE_GAP) {
         twelveAt = now;
-        await run(forex[0]);
+        await run(limited[0]);
       }
       return { watching: listWatched().length, problem: failures.values().next().value ?? null };
     },

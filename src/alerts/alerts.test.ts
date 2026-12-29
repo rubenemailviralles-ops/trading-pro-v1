@@ -6,7 +6,7 @@ import { findTimeframe, type Market, type Timeframe } from '../replay/markets';
 import { PriceError } from '../replay/prices';
 import type { Recipe } from '../replay/recipe';
 import type { Hit, PriceAlert, ProgressMap } from './alerts';
-import { createChecker, isForexClosed } from './checker';
+import { createChecker, isForexClosed, isFundClosed } from './checker';
 import { tracksOf } from './lines';
 
 const T0 = Date.parse('2026-12-28T12:00:00Z') / 1000; // a Monday
@@ -157,6 +157,20 @@ describe('line alerts', () => {
     expect(world.loads).toBeLessThanOrEqual(480);
     expect(isForexClosed(Date.parse('2027-01-02T12:00:00Z') / 1000)).toBe(true);
     expect(isForexClosed(Date.parse('2027-01-03T23:00:00Z') / 1000)).toBe(false);
+  });
+
+  it('asks for the prices of US funds only around their trading hours', async () => {
+    const closed = (time: string) => isFundClosed(Date.parse(time) / 1000);
+    expect(['2026-12-28T13:29:00Z', '2026-12-29T01:00:00Z', '2027-01-02T01:00:00Z', '2027-01-02T15:00:00Z', '2027-01-04T00:30:00Z'].map(closed)).toEqual([true, true, true, true, true]);
+    expect(['2026-12-28T13:30:00Z', '2026-12-28T20:59:00Z', '2026-12-29T00:59:00Z', '2027-01-02T00:30:00Z'].map(closed)).toEqual([false, false, false, false]);
+
+    const { world, check } = setup({ price: 20, marketId: 'slv' }, drawing('horizontal-line', [[T0, 21]]), [candle(T0, 20)]);
+    await check();
+    expect(world.loads).toBe(0);
+    world.now = T0 + 3 * 3600;
+    world.candles = [...world.candles, candle(T0 + 3 * 3600 - 60, 22)];
+    await check();
+    expect(world.hits).toHaveLength(1);
   });
 });
 

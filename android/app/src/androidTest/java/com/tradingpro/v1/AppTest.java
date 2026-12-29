@@ -224,7 +224,7 @@ public class AppTest {
             app = ActivityScenario.launch(new Intent(context, MainActivity.class)
                     .putExtra(AlertService.EXTRA_MARKET, "eth"));
             waitForPage();
-            waitFor("document.querySelector('select[aria-label=\"Market\"]')?.value === 'eth'");
+            waitFor("document.querySelector('.live-market')?.textContent === 'ETH/USD'");
             js("['saved_charts', 'price_alerts', 'price_alert_progress', 'live_chart'].forEach(key => localStorage.removeItem(key))");
         } finally {
             AlertService.fakeInternet = null;
