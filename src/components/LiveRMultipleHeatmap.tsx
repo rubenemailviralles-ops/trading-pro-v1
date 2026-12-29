@@ -448,9 +448,6 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
       {/* Header section */}
       <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 border-b border-zinc-800/60 pb-4">
         <div className="space-y-1">
-          <span className="block text-[10px] uppercase font-black text-purple-450 tracking-widest font-mono select-none leading-none pl-6">
-            Distribution clustering
-          </span>
           <div 
             className="flex items-center gap-2 cursor-pointer select-none group/title"
             onClick={() => setIsHeatmapMinimized(!isHeatmapMinimized)}
@@ -529,7 +526,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
             </button>
           </div>
 
-          <span className="px-2 py-1.5 bg-zinc-950/80 border border-zinc-850 rounded text-zinc-450 font-bold font-mono">
+          <span className="px-2 text-xs text-zinc-400">
             {dualInsights?.mappedCount || 0} mapped
           </span>
           {hourlyData.unmappedCount > 0 && (

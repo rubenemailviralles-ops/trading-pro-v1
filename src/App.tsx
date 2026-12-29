@@ -76,6 +76,7 @@ import { REVIEWS_KEY } from './reviewStore';
 import { flush, readData, saveData, saveSetting } from './storage';
 import { SaveStatusBanner } from './components/SaveStatusBanner';
 import { DesktopSidebar } from './components/shell/DesktopSidebar';
+import { TopBar } from './components/shell/TopBar';
 import { MobileHeader, MobileNav } from './components/shell/MobileShell';
 import { useMediaQuery } from './hooks/useMediaQuery';
 
@@ -199,6 +200,13 @@ const COMPARISON_BLOCKS = ['comp-ledger', 'comp-matrix', 'comp-equity', 'comp-mc
 // These panels are edited by hand, so they must show each keystroke at once.
 // The rest are analytics and may lag a moment behind while the user types.
 const EDITABLE_LIVE_BLOCKS = ['journal-live-journal', 'active-positions', 'fwd-journal'];
+
+// The highlight colour of buttons, tabs and gauges. Wins and losses have their own colours.
+const ACCENTS = [
+  { name: 'Ice', color: '#5cc3ff' },
+  { name: 'Violet', color: '#a78bfa' },
+  { name: 'Gold', color: '#e9bd5b' },
+];
 
 // User-entered data kept only in localStorage, copied as-is into JSON backups
 const BACKUP_LOCAL_DATA_KEYS = [
@@ -494,6 +502,7 @@ export default function App() {
   const [lang, setLang] = useState<string>('en');
   const [winColor, setWinColor] = useState<string>('#10b981');
   const [lossColor, setLossColor] = useState<string>('#f43f5e');
+  const [accentColor, setAccentColor] = useState<string>(() => localStorage.getItem('setting_accentColor') || ACCENTS[0].color);
   const [yellowLimit, setYellowLimit] = useState<number | ''>(() => {
     try {
       const saved = localStorage.getItem('live_yellow_limit');
@@ -563,6 +572,11 @@ export default function App() {
     document.documentElement.style.setProperty('--loss-color', lossColor);
     saveSetting('setting_lossColor', lossColor);
   }, [lossColor]);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--accent', accentColor);
+    saveSetting('setting_accentColor', accentColor);
+  }, [accentColor]);
 
   useEffect(() => {
     saveSetting('setting_theme', theme);
@@ -636,7 +650,8 @@ export default function App() {
         theme,
         lang,
         winColor,
-        lossColor
+        lossColor,
+        accentColor
       },
       localData
     };
@@ -675,7 +690,7 @@ export default function App() {
           saveData('trading_journals_data', data.journals);
         }
         if (data.settings) {
-          (['theme', 'lang', 'winColor', 'lossColor'] as const).forEach(name => {
+          (['theme', 'lang', 'winColor', 'lossColor', 'accentColor'] as const).forEach(name => {
             const value = data.settings[name];
             if (typeof value === 'string') saveSetting(`setting_${name}`, value);
           });
@@ -1533,6 +1548,7 @@ export default function App() {
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
+      {isDesktop && <TopBar title={navItems.find(item => item.tab === activeTab)?.label ?? ''} />}
       {/* 3. Main Dashboard Window Area */}
       <main className="flex-grow p-4 md:p-6 lg:p-5 max-w-[2200px] w-full mx-auto min-h-[75vh]">
         {(activeTab === 'backtesting' || activeTab === 'live') && renderDashboard()}
@@ -1566,7 +1582,7 @@ export default function App() {
 
       {/* 4. Footer Section */}
       <footer id="swiss-footer" className="hidden lg:flex bg-zinc-950/70 border-t border-zinc-900 py-4 px-6 md:px-12 justify-between items-center text-[10px] font-mono text-zinc-500 shrink-0">
-        <span>© 2026 CRAFT TRADING CO. SYSTEM JOURNAL APPARATUS</span>
+        <span>© 2026 Craft Trading Co.</span>
         <span>powered by sassquatch</span>
       </footer>
       </div>
@@ -1996,6 +2012,26 @@ export default function App() {
                       );
                     })
                   )}
+                </div>
+              </div>
+
+              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5" role="group" aria-label="Accent color">
+                <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Accent Color</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {ACCENTS.map(({ name, color }) => (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-pressed={accentColor === color}
+                      onClick={() => setAccentColor(color)}
+                      className={`flex items-center justify-center gap-2 h-10 rounded-lg border text-xs cursor-pointer ${
+                        accentColor === color ? 'border-purple-400 text-zinc-100' : 'border-zinc-800 text-zinc-400'
+                      }`}
+                    >
+                      <i className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: color }} />
+                      {name}
+                    </button>
+                  ))}
                 </div>
               </div>
 

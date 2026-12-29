@@ -8,6 +8,13 @@
   src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations");
 }
 
+@font-face {
+  font-family: "Geist Mono Variable";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") format("woff2-variations");
+}
+
 @theme {
   /* One typeface throughout. font-mono marks labels and figures across the app,
      so it keeps equal-width digits to line prices up in columns. */
@@ -43,20 +50,20 @@
   --color-zinc-605: #7b8597;
   --color-zinc-650: #6b7588;
   --color-zinc-655: #697386;
-  --color-zinc-700: #3a4352;
-  --color-zinc-705: #394251;
-  --color-zinc-750: #303847;
-  --color-zinc-755: #2f3746;
-  --color-zinc-800: #262d39;
-  --color-zinc-805: #252c38;
-  --color-zinc-850: #1f2530;
-  --color-zinc-855: #1e242f;
-  --color-zinc-900: #141820;
-  --color-zinc-904: #13171f;
-  --color-zinc-905: #13171f;
-  --color-zinc-910: #12161d;
-  --color-zinc-950: #0e1117;
-  --color-zinc-955: #0d1016;
+  --color-zinc-700: #36404f;
+  --color-zinc-705: #353f4e;
+  --color-zinc-750: #2b3442;
+  --color-zinc-755: #2a3341;
+  --color-zinc-800: #212835;
+  --color-zinc-805: #202734;
+  --color-zinc-850: #1a202b;
+  --color-zinc-855: #191f2a;
+  --color-zinc-900: #10141c;
+  --color-zinc-904: #0f131b;
+  --color-zinc-905: #0f131b;
+  --color-zinc-910: #0e1219;
+  --color-zinc-950: #0a0d13;
+  --color-zinc-955: #090c12;
 
   --color-amber-404: #fbbf24;
   --color-amber-405: #fbbf24;
@@ -65,16 +72,25 @@
   --color-amber-955: #3f1704;
   --color-blue-405: #60a5fa;
   --color-indigo-405: #818cf8;
-  --color-purple-250: #e0c8fe;
-  --color-purple-350: #cb9bfd;
-  --color-purple-355: #ca99fd;
-  --color-purple-420: #bb78fb;
-  --color-purple-450: #b56cf9;
-  --color-purple-550: #9d43ee;
-  --color-purple-650: #862ad6;
-  --color-purple-850: #611f97;
-  --color-purple-905: #561b86;
-  --color-purple-955: #38076a;
+
+  /* The accent. Its class names say purple, but the color is chosen in Settings. */
+  --color-purple-250: color-mix(in oklab, var(--accent) 35%, white);
+  --color-purple-300: color-mix(in oklab, var(--accent) 62%, white);
+  --color-purple-350: color-mix(in oklab, var(--accent) 78%, white);
+  --color-purple-355: color-mix(in oklab, var(--accent) 78%, white);
+  --color-purple-400: var(--accent);
+  --color-purple-420: color-mix(in oklab, var(--accent) 94%, black);
+  --color-purple-450: color-mix(in oklab, var(--accent) 94%, black);
+  --color-purple-500: color-mix(in oklab, var(--accent) 90%, black);
+  --color-purple-550: color-mix(in oklab, var(--accent) 86%, black);
+  --color-purple-600: color-mix(in oklab, var(--accent) 76%, black);
+  --color-purple-650: color-mix(in oklab, var(--accent) 66%, black);
+  --color-purple-700: color-mix(in oklab, var(--accent) 58%, black);
+  --color-purple-850: color-mix(in oklab, var(--accent) 40%, black);
+  --color-purple-900: color-mix(in oklab, var(--accent) 34%, black);
+  --color-purple-905: color-mix(in oklab, var(--accent) 34%, black);
+  --color-purple-950: color-mix(in oklab, var(--accent) 22%, black);
+  --color-purple-955: color-mix(in oklab, var(--accent) 20%, black);
 
   /* Solid greens and reds follow the Win and Loss colors from Settings (below);
      these cover see-through fills such as bg-rose-955/40. */
@@ -92,6 +108,12 @@
 :root {
   --win-color: #10b981;
   --loss-color: #f43f5e;
+  --accent: #5cc3ff;
+  /* Accent for text and thin lines, and for text on top of the accent */
+  --accent-ink: var(--accent);
+  --accent-on: #05111b;
+  --grid-line: #1a202b;
+  --axis-text: #7c8698;
 }
 
 /* ==========================================================================
@@ -134,6 +156,10 @@
   --loss-color: #dc2626; /* Richer, higher-contrast Rose-600 for white background */
   background-color: #f8fafc !important; /* Premium Slate-50 base */
   color: #1e293b !important; /* Slate-800 body text */
+  --accent-ink: color-mix(in oklab, var(--accent) 60%, #000000);
+  --accent-on: #ffffff;
+  --grid-line: #e8edf3;
+  --axis-text: #64748b;
 }
 
 /* Global Container Override */
@@ -269,16 +295,25 @@
 
 /* ACTIVE HIGHLIGHTS (Tabs, Selected List Items, Selected segment buttons) */
 .theme-light button.bg-zinc-800,
-.theme-light button.bg-zinc-900,
-.theme-light .active-tab,
 .theme-light [class~="bg-zinc-800"][class~="text-white"],
-.theme-light [class~="bg-zinc-900"][class~="text-white"],
-.theme-light #navigation-rail .bg-zinc-900,
-.theme-light #navigation-rail .bg-zinc-850,
-.theme-light #navigation-rail .bg-zinc-800 {
-  background-color: #2563eb !important; /* Vibrant, premium Royal Blue-600 */
-  color: #ffffff !important; /* Contrast white text */
-  border-color: #1d4ed8 !important; /* Darker blue border */
+.theme-light [class~="bg-zinc-900"][class~="text-white"] {
+  background-color: var(--accent-ink) !important;
+  color: var(--accent-on) !important;
+  border-color: transparent !important;
+}
+
+.theme-light button.bg-zinc-800 [class*="text-zinc-"] {
+  color: inherit !important;
+}
+
+.theme-light button.bg-zinc-900:not(.text-white) {
+  background-color: #f1f5f9 !important;
+  color: #334155 !important;
+  border-color: #cbd5e1 !important;
+}
+
+.theme-light .panel :is(h3, h4) {
+  color: #0f172a !important;
 }
 
 /* Soft highlight active items (such as lists or cards, where user focuses) */
@@ -308,7 +343,7 @@
 /* Selected calendar day ring */
 .theme-light .ring-2.ring-zinc-500,
 .theme-light .border-zinc-400 {
-  border-color: #2563eb !important; /* Bright blue ring */
+  border-color: var(--accent-ink) !important;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2) !important;
 }
 
@@ -475,7 +510,7 @@
    ========================================================================== */
 
 :root {
-  --app-bg: #0a0c11;
+  --app-bg: #06080d;
   color-scheme: dark;
 }
 
@@ -488,8 +523,8 @@ html:has(.theme-light) {
 }
 
 .sidebar-primary {
-  background-color: var(--win-color);
-  color: #04110c;
+  background-color: var(--accent-ink);
+  color: var(--accent-on);
 }
 
 .sidebar-primary:hover {
@@ -497,12 +532,277 @@ html:has(.theme-light) {
 }
 
 .sidebar-active {
-  background-color: var(--color-zinc-850);
+  background-color: color-mix(in oklab, var(--accent) 12%, transparent);
   color: var(--color-zinc-100);
 }
 
-.theme-light .sidebar-primary {
-  color: #ffffff;
+.sidebar-active svg,
+.mobile-nav .is-active svg {
+  color: var(--accent-ink);
+}
+
+.app-mark {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.5rem;
+  background-color: var(--accent-ink);
+  color: var(--accent-on);
+}
+
+/* Figures that are read on their own, set in digits of equal width */
+.figure {
+  font-family: "Geist Mono Variable", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 40rem) 1fr;
+  align-items: center;
+  gap: 2rem;
+  height: 3.5rem;
+  flex-shrink: 0;
+  padding: 0 1.25rem;
+  border-bottom: 1px solid var(--color-zinc-850);
+  background-color: var(--app-bg);
+  text-align: left;
+}
+
+.top-bar > :last-child {
+  justify-self: end;
+}
+
+.theme-light .top-bar {
+  background-color: #ffffff;
+  border-color: #e2e8f0;
+}
+
+.timeline {
+  position: relative;
+  height: 2.125rem;
+}
+
+.timeline-hour {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background-color: var(--grid-line);
+}
+
+.timeline-session {
+  position: absolute;
+  height: 1rem;
+  overflow: hidden;
+  padding: 0 0.4rem;
+  border-radius: 0.25rem;
+  background-color: var(--color-zinc-850);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  white-space: nowrap;
+  color: var(--color-zinc-400);
+}
+
+.timeline-session.is-open {
+  background-color: color-mix(in oklab, var(--accent) 26%, var(--app-bg));
+  color: var(--color-zinc-100);
+}
+
+.theme-light .timeline-session {
+  background-color: #e9eef4;
+  color: #475569;
+}
+
+.theme-light .timeline-session.is-open {
+  background-color: color-mix(in oklab, var(--accent) 38%, #ffffff);
+  color: #0f172a;
+}
+
+.timeline-now {
+  position: absolute;
+  inset-block: -0.25rem;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background-color: var(--accent-ink);
+}
+
+/* Summary of results: net result, two gauges and a list */
+.overview {
+  display: grid;
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.overview-gauges {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.overview-list {
+  display: grid;
+  align-content: center;
+}
+
+.overview-list > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--grid-line);
+  font-size: 0.8125rem;
+}
+
+.overview-list > div:last-child {
+  border-bottom: 0;
+}
+
+.overview-list dt {
+  color: var(--color-zinc-400);
+}
+
+.theme-light .overview-list dt {
+  color: #475569;
+}
+
+@container (min-width: 42rem) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .overview-list {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, 1fr);
+    column-gap: 2rem;
+  }
+}
+
+@container (min-width: 58rem) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr) auto minmax(15rem, 18rem);
+    gap: 2.5rem;
+  }
+
+  .overview-list {
+    grid-column: auto;
+    grid-template-columns: 1fr;
+  }
+}
+
+.gauge-track {
+  stroke: var(--color-zinc-850);
+}
+
+.gauge-mark {
+  stroke: var(--color-zinc-100);
+}
+
+.theme-light .gauge-track {
+  stroke: #e2e8f0;
+}
+
+.theme-light .gauge-mark {
+  stroke: #0f172a;
+}
+
+.result-bars {
+  display: grid;
+  gap: 1px;
+  width: 100%;
+  background: linear-gradient(var(--grid-line), var(--grid-line)) center / 100% 1px no-repeat;
+}
+
+.result-bars > span {
+  position: relative;
+}
+
+.result-bars i {
+  position: absolute;
+  inset-inline: 0;
+  max-width: 0.75rem;
+  margin: auto;
+  border-radius: 1px;
+  background-color: var(--axis-text);
+}
+
+.result-bars .is-win i {
+  bottom: 50%;
+  background-color: var(--win-color);
+}
+
+.result-bars .is-loss i {
+  top: 50%;
+  background-color: var(--loss-color);
+}
+
+.result-bars .is-breakeven i {
+  top: calc(50% - 1px);
+}
+
+.result-bars > span:hover i {
+  filter: brightness(1.35);
+}
+
+.chart-tip {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.5rem;
+  background-color: var(--color-zinc-950);
+  font-size: 0.75rem;
+  color: var(--color-zinc-400);
+}
+
+.chart-tip strong {
+  font-size: 0.9375rem;
+  color: var(--color-zinc-100);
+}
+
+.theme-light .chart-tip {
+  border-color: #cbd5e1;
+  background-color: #ffffff;
+  color: #475569;
+}
+
+.theme-light .chart-tip strong {
+  color: #0f172a;
+}
+
+/* A soft ring marks where equity stands now */
+.equity-now circle,
+circle.equity-now {
+  stroke: color-mix(in srgb, var(--win-color) 28%, transparent);
+  stroke-width: 8;
+}
+
+/* Titles and labels were set in capitals, which are slower to read. Fields keep them for pair names. */
+#application-container .uppercase:not(input, textarea, select) {
+  text-transform: capitalize;
+  letter-spacing: 0;
+}
+
+.panel :is(h3, h4)[class*="text-xs"],
+.panel :is(h3, h4)[class*="text-sm"] {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* Solid accent fills are light in night mode, so their text is dark */
+[class~="bg-purple-500"],
+[class~="bg-purple-550"],
+[class~="bg-purple-600"] {
+  background-color: var(--accent-ink) !important;
+}
+
+#application-container :is([class~="bg-purple-500"], [class~="bg-purple-550"], [class~="bg-purple-600"]),
+#application-container :is([class~="bg-purple-500"], [class~="bg-purple-550"], [class~="bg-purple-600"]) [class*="text-white"] {
+  color: var(--accent-on) !important;
 }
 
 .theme-light #desktop-sidebar .sidebar-active {
@@ -604,11 +904,11 @@ html:has(.theme-light) {
   padding: 1rem;
   border: 1px solid var(--color-zinc-850);
   border-radius: 0.75rem;
-  background-color: var(--color-zinc-900);
+  background: linear-gradient(color-mix(in oklab, var(--color-zinc-850) 55%, var(--color-zinc-900)), var(--color-zinc-900) 9rem);
 }
 
 .theme-light .panel {
-  background-color: #ffffff;
+  background: #ffffff;
   border-color: #e2e8f0;
 }
 
@@ -620,6 +920,13 @@ html:has(.theme-light) {
   border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
+}
+
+/* The summary stays first on phones, where the areas share one column */
+@media (max-width: 639px) {
+  .zone-top > .panel {
+    order: -1 !important;
+  }
 }
 
 /* These two wrap their content in a second card */
@@ -774,20 +1081,16 @@ td input::-webkit-calendar-picker-indicator {
 
 /* Day mode: purple controls and chart grids were drawn for a dark background */
 .theme-light [class*=" bg-purple-9"] {
-  background-color: #f5f3ff !important;
-  border-color: #ddd6fe !important;
+  background-color: color-mix(in oklab, var(--accent) 14%, #ffffff) !important;
+  border-color: color-mix(in oklab, var(--accent) 45%, #ffffff) !important;
 }
 
 .theme-light [class*="text-purple-"]:not([class~="bg-purple-600"]) {
-  color: #6d28d9 !important;
+  color: var(--accent-ink) !important;
 }
 
 .theme-light .recharts-cartesian-grid line {
   stroke: #e2e8f0;
-}
-
-.theme-light #reusable-streak-bar {
-  background-color: #f1f5f9 !important;
 }
 
 /* Weekly review */

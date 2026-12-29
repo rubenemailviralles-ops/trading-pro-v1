@@ -321,7 +321,7 @@ export const runMonteCarloSimulation = (
 
 export const SYSTEM_COLORS = [
   { stroke: '#10b981', text: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', hoverBorder: 'hover:border-emerald-500/40', badge: 'bg-emerald-950/30 border-emerald-900/35 text-emerald-400' },
-  { stroke: '#a855f7', text: 'text-purple-400', bg: 'bg-purple-500/10', border: 'border-purple-500/20', hoverBorder: 'hover:border-purple-500/40', badge: 'bg-purple-950/30 border-purple-900/35 text-purple-400' },
+  { stroke: '#a78bfa', text: 'text-violet-400', bg: 'bg-violet-500/10', border: 'border-violet-500/20', hoverBorder: 'hover:border-violet-500/40', badge: 'bg-violet-950/30 border-violet-900/35 text-violet-400' },
   { stroke: '#3b82f6', text: 'text-blue-400', bg: 'bg-blue-500/10', border: 'border-blue-500/20', hoverBorder: 'hover:border-blue-500/40', badge: 'bg-blue-950/30 border-blue-900/35 text-blue-400' },
   { stroke: '#f59e0b', text: 'text-amber-400', bg: 'bg-amber-500/10', border: 'border-amber-500/20', hoverBorder: 'hover:border-amber-500/40', badge: 'bg-amber-950/30 border-amber-900/35 text-amber-400' },
 ];
@@ -388,7 +388,7 @@ export const SystemComparisonSelector: React.FC<SystemComparisonSelectorProps> =
                   }}
                   className={`p-3.5 rounded-xl border transition-all duration-200 cursor-pointer select-none flex flex-col justify-between h-[95px] ${
                     isSelected
-                      ? `${colorTheme?.bg || 'bg-purple-500/10'} ${colorTheme?.border || 'border-purple-500/30'} ring-1 ${sysIdx === 0 ? 'ring-emerald-500/25' : sysIdx === 1 ? 'ring-purple-500/25' : sysIdx === 2 ? 'ring-blue-500/25' : 'ring-amber-500/25'}`
+                      ? `${colorTheme?.bg || 'bg-violet-500/10'} ${colorTheme?.border || 'border-violet-500/30'} ring-1 ${sysIdx === 0 ? 'ring-emerald-500/25' : sysIdx === 1 ? 'ring-violet-500/25' : sysIdx === 2 ? 'ring-blue-500/25' : 'ring-amber-500/25'}`
                       : 'bg-zinc-950/45 border-zinc-850 hover:bg-zinc-950/80 hover:border-zinc-700'
                   }`}
                 >
@@ -404,7 +404,7 @@ export const SystemComparisonSelector: React.FC<SystemComparisonSelectorProps> =
                     }`}>
                       {isSelected && (
                         <span className={`w-2 h-2 rounded-full ${
-                          sysIdx === 0 ? 'bg-emerald-400' : sysIdx === 1 ? 'bg-purple-400' : sysIdx === 2 ? 'bg-blue-400' : 'bg-amber-400'
+                          sysIdx === 0 ? 'bg-emerald-400' : sysIdx === 1 ? 'bg-violet-400' : sysIdx === 2 ? 'bg-blue-400' : 'bg-amber-400'
                         }`} />
                       )}
                     </div>
