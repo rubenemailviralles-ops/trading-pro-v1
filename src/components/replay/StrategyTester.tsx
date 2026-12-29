@@ -5,7 +5,7 @@ import { TradingSystem } from '../../types';
 import { describeToRecipe } from '../../replay/describe';
 import { Candle } from '../../replay/engine';
 import { ActiveIndicator, readRecipes, saveRecipes } from '../../replay/indicators';
-import { findMarket, findTimeframe, Market, MARKETS, Timeframe, TIMEFRAMES } from '../../replay/markets';
+import { findMarket, findTimeframe, Market, Timeframe, TIMEFRAMES } from '../../replay/markets';
 import { loadBefore, loadRange, PriceError, readPriceKey, savePriceKey } from '../../replay/prices';
 import { calculateRecipe, Recipe, ruleText, Side, TEMPLATES } from '../../replay/recipe';
 import {
@@ -15,6 +15,7 @@ import { EquityChart } from '../EquityChart';
 import { signedR, toneOf } from '../shell/Today';
 import { IndicatorMaker, Signals } from './IndicatorMaker';
 import { NumberField, Toggle } from './IndicatorSettings';
+import { MarketPicker } from './MarketPicker';
 import { PriceKeyField } from './PriceKeyField';
 import { ChartMarker, Level, ReplayChart } from './ReplayChart';
 
@@ -143,7 +144,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     setProgress('Testing…');
     await nextFrame();
     const { buys, sells } = await calculateRecipe(recipe, candles, timeframe.seconds, {
-      timeframe: timeframe.seconds >= 86400 ? '1D' : String(timeframe.seconds / 60), timezone: 'Etc/UTC', session: '24x7', tickerid: market.pair, currency: market.pair.split('/')[1],
+      timeframe: timeframe.seconds >= 86400 ? '1D' : String(timeframe.seconds / 60), timezone: 'Etc/UTC', session: '24x7', tickerid: market.pair, currency: market.pair.split('/')[1] ?? 'USD',
       mintick: 1 / 10 ** market.digits, symbolType: 'forex', lastBarConfirmed: true, now: (candles[candles.length - 1].time + timeframe.seconds) * 1000, foregroundColor: '#eceff3', backgroundColor: '#0b0d12',
     }, loadIndicator);
     setRun({ setup, recipe, market, timeframe, candles, result: runStrategy(setup, candles, { buys, sells }, from, timeframe, market.digits) });
@@ -220,10 +221,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
 
           <div className="space-y-3">
             <h3 className="text-sm font-semibold text-zinc-100">Past prices</h3>
-            <select aria-label="Market" value={market.id} onChange={e => change({ marketId: e.target.value })} className="maker-select w-full">
-              <optgroup label="Ready to use">{MARKETS.filter(m => m.source === 'binance').map(m => <option key={m.id} value={m.id}>{m.pair}, {m.name}</option>)}</optgroup>
-              <optgroup label="With a free Twelve Data key">{MARKETS.filter(m => m.source === 'twelvedata').map(m => <option key={m.id} value={m.id}>{m.pair}, {m.name}</option>)}</optgroup>
-            </select>
+            <MarketPicker market={market} onPick={marketId => change({ marketId })} isWide />
             {market.note && <p className="text-xs text-zinc-500">{market.note}</p>}
             {needsKey && <PriceKeyField value={key} onChange={setKey} />}
             <div className="replay-segment is-compact" role="group" aria-label="Candle size">

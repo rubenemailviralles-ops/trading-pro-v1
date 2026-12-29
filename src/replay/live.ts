@@ -4,8 +4,13 @@ import { Market, MARKETS } from './markets';
 
 const plain = (pair: string) => pair.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^XBT/, 'BTC').replace(/^GOLD/, 'XAUUSD');
 
-/** Whether a logged pair is this market. Brokers write it in many ways, such as BTCUSDT, EUR/USD or EURUSD.m. */
-export const isPairOf = (market: Market, pair: string) => plain(pair).startsWith(plain(market.pair));
+/** Whether a logged pair is this market. Brokers write it in many ways, such as BTCUSDT, EUR/USD, EURUSD.m or AAPL.US. */
+export const isPairOf = (market: Market, pair: string) => {
+  if (market.pair.includes('/')) return plain(pair).startsWith(plain(market.pair));
+  // A share has a short name that other names can start with, so only an ending such as .US may follow it
+  const written = pair.trim().toUpperCase();
+  return written === market.pair || plain(pair) === `${market.pair}BUSDT` || /^[.\s]/.test(written.slice(market.pair.length)) && written.startsWith(market.pair);
+};
 
 export const marketOf = (pair: string): Market | undefined => MARKETS.find(m => isPairOf(m, pair));
 
