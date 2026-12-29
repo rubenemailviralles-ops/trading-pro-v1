@@ -1,21 +1,21 @@
 import React, { useState } from 'react';
 import { ChevronDown, Plus, Settings, TrendingUp } from 'lucide-react';
-import { LiveTrade } from '../../types';
+import { LossLimit } from '../../lossLimit';
 import type { NavItem } from './DesktopSidebar';
 import { MarketSessions } from './MarketSessions';
-import { signedR, toneOf, TodayCard, useToday } from './Today';
+import { signedR, toneOf, TodayCard } from './Today';
 
 interface MobileHeaderProps {
   title: string;
-  liveTrades: LiveTrade[];
-  lossLimitR: number | '';
+  today: LossLimit;
+  openCount: number;
   onOpenSettings: () => void;
 }
 
 /** Slim bar for phones and upright tablets. Today's figure opens the detail. */
-export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, liveTrades, lossLimitR, onOpenSettings }) => {
+export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, today, openCount, onOpenSettings }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const { resultR, usedLimit } = useToday(liveTrades, lossLimitR);
+  const { resultR, isLocked } = today;
 
   return (
     <header className="mobile-header sticky top-0 z-30 bg-zinc-950 border-b border-zinc-800 text-left">
@@ -26,7 +26,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, liveTrades, l
           type="button"
           aria-expanded={isOpen}
           onClick={() => setIsOpen(!isOpen)}
-          className={`flex items-center gap-1.5 h-10 px-3 rounded-lg border text-xs cursor-pointer ${usedLimit >= 1 ? 'border-rose-500' : 'border-zinc-800'}`}
+          className={`flex items-center gap-1.5 h-10 px-3 rounded-lg border text-xs cursor-pointer ${isLocked ? 'border-rose-500' : 'border-zinc-800'}`}
         >
           <span className="text-zinc-400">Today</span>
           <span className={`font-semibold tabular-nums ${toneOf(resultR)}`}>{signedR(resultR)}</span>
@@ -44,7 +44,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, liveTrades, l
       </div>
       {isOpen && (
         <div className="grid sm:grid-cols-2 gap-5 px-4 pt-1 pb-4">
-          <TodayCard liveTrades={liveTrades} lossLimitR={lossLimitR} />
+          <TodayCard today={today} openCount={openCount} />
           <MarketSessions />
         </div>
       )}

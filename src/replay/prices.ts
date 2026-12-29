@@ -92,6 +92,39 @@ export const loadAfter = async (market: Market, timeframe: Timeframe, start: num
   return [];
 };
 
+interface LoadedRange { market: string; timeframe: string; from: number; to: number; loadedAt: number; candles: Candle[] }
+const recentRanges: LoadedRange[] = [];
+
+/** All finished candles from `from` until now. Kept for ten minutes, so that trying other settings on them is instant. */
+export const loadRange = async (market: Market, timeframe: Timeframe, from: number, onProgress?: (share: number) => void): Promise<Candle[]> => {
+  const known = recentRanges.find(r => r.market === market.id && r.timeframe === timeframe.id && r.from <= from && Date.now() - r.loadedAt < 600_000);
+  if (known) return known.candles.filter(c => c.time >= from);
+  const to = Math.floor(Date.now() / 1000);
+  const step = (market.source === 'binance' ? CHUNK : 5000) * timeframe.seconds;
+  const starts = Array.from({ length: Math.ceil((to - from) / step) }, (_, i) => from + i * step);
+  const chunks: Candle[][] = [];
+  let next = 0;
+  let done = 0;
+  let hasFailed = false;
+  const work = async () => {
+    while (next < starts.length && !hasFailed) {
+      const i = next++;
+      try {
+        chunks[i] = await fetchRange(market, timeframe, starts[i], Math.min(starts[i] + step, to));
+      } catch (e) {
+        hasFailed = true;
+        throw e;
+      }
+      onProgress?.(++done / starts.length);
+    }
+  };
+  await Promise.all(Array.from({ length: market.source === 'binance' ? 6 : 1 }, work));
+  const candles = chunks.flat();
+  recentRanges.unshift({ market: market.id, timeframe: timeframe.id, from, to, loadedAt: Date.now(), candles });
+  recentRanges.length = Math.min(recentRanges.length, 3);
+  return candles;
+};
+
 /** A random moment with enough history before it and enough candles after it to practise on. */
 export const randomStart = (market: Market, timeframe: Timeframe, now = Date.now() / 1000): number => {
   const day = 86400;
