@@ -18,6 +18,8 @@ export interface Position {
   stop: number;
   initialStop: number; // R is always measured against the risk first taken
   target: number | null;
+  /** How far the stop follows behind the best price, in R. Null keeps the stop where it is. */
+  trailR: number | null;
   openedAt: number;
 }
 
@@ -50,6 +52,37 @@ export const checkExit = (position: Position, candle: Candle, seconds: number): 
   if (isPastTarget(isLong ? candle.high : candle.low)) return exit(target!, 'target');
   return null;
 };
+
+/**
+ * Moves a trailing stop after a candle that did not close the trade. It follows the candle's best price and never
+ * moves back. The new stop counts from the next candle on, as this one does not show which price came first.
+ */
+export const followPrice = (position: Position, candle: Candle, digits: number): Position => {
+  if (position.trailR === null) return position;
+  const distance = Math.abs(position.entry - position.initialStop) * position.trailR;
+  const isLong = position.direction === 'long';
+  const wanted = Number((isLong ? candle.high - distance : candle.low + distance).toFixed(digits));
+  // A wide candle can close beyond its own trailing stop. The next candle then closes the trade as it opens.
+  return (isLong ? wanted > position.stop : wanted < position.stop) ? { ...position, stop: wanted } : position;
+};
+
+/** The trailing distance after the user puts the stop somewhere else: from then on it follows from that far. */
+export const trailAfterMove = (position: Position, price: number, stop: number): number | null => {
+  const risk = Math.abs(position.entry - position.initialStop);
+  if (position.trailR === null || risk === 0) return position.trailR;
+  return Math.max(0.05, Number((Math.abs(price - stop) / risk).toFixed(2)));
+};
+
+/** How a system leaves its trades: the take profit and the trailing stop, both in R and both optional. */
+export interface ExitPlan {
+  targetR: number | null;
+  trailR: number | null;
+}
+
+export const DEFAULT_PLAN: ExitPlan = { targetR: 2, trailR: null };
+
+export const planText = ({ targetR, trailR }: ExitPlan): string =>
+  `${targetR === null ? 'no take profit' : `take profit at ${targetR}R`}, ${trailR === null ? 'fixed stop' : `stop trails by ${trailR}R`}`;
 
 /** What is wrong with these levels, or null when the trade can be placed. */
 export const checkLevels = (direction: Direction, price: number, stop: number, target: number | null): string | null => {
@@ -86,8 +119,9 @@ export const groupCandles = (candles: Candle[], seconds: number): Candle[] => {
   return grouped;
 };
 
-const EXIT_NOTES: Record<ExitReason, string> = {
+const EXIT_NOTES: Record<ExitReason | 'trail', string> = {
   stop: 'Closed at the stop.',
+  trail: 'Closed at the trailing stop.',
   target: 'Closed at the target.',
   manual: 'Closed by hand.',
 };
@@ -107,7 +141,7 @@ export const toBacktestTrade = (position: Position, exit: Exit, pair: string, ti
     exitPrice: round(exit.price),
     outcome: r > 0 ? 'win' : r < 0 ? 'loss' : 'breakeven',
     rMultiple: r,
-    notes: `Chart replay, ${timeframe} chart. ${EXIT_NOTES[exit.reason]}`,
+    notes: `Chart replay, ${timeframe} chart. ${EXIT_NOTES[exit.reason === 'stop' && position.trailR !== null ? 'trail' : exit.reason]}`,
     date: opened.slice(0, 10),
     time: opened.slice(11, 16),
     tags: ['Replay'],

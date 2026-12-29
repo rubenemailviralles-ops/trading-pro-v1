@@ -1,14 +1,43 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
-import { Candle, checkExit, checkLevels, groupCandles, Position, rMultiple, toBacktestTrade } from './engine';
+import { Candle, checkExit, checkLevels, followPrice, groupCandles, Position, rMultiple, toBacktestTrade, trailAfterMove } from './engine';
 import { INDICATORS } from './indicators';
 import { findMarket, findTimeframe } from './markets';
 import { loadAfter, savePriceKey } from './prices';
 
 const candle = (open: number, high: number, low: number, close: number, time = 900): Candle => ({ time, open, high, low, close, volume: 1 });
-const long: Position = { direction: 'long', entry: 100, stop: 90, initialStop: 90, target: 120, openedAt: 900 };
-const short: Position = { direction: 'short', entry: 100, stop: 110, initialStop: 110, target: 80, openedAt: 900 };
+const long: Position = { direction: 'long', entry: 100, stop: 90, initialStop: 90, target: 120, trailR: null, openedAt: 900 };
+const short: Position = { direction: 'short', entry: 100, stop: 110, initialStop: 110, target: 80, trailR: null, openedAt: 900 };
+
+describe('followPrice', () => {
+  const open = { ...long, target: null, trailR: 1.5 };
+
+  it('keeps the stop a set distance behind the best price, and never moves it back', () => {
+    const moved = followPrice(open, candle(100, 112, 99, 110), 2);
+    expect(moved.stop).toBe(97);
+    expect(followPrice(moved, candle(110, 111, 104, 105), 2).stop).toBe(97);
+    expect(followPrice(open, candle(100, 101, 99, 100), 2).stop).toBe(90);
+    expect(followPrice({ ...short, trailR: 1 }, candle(100, 101, 88, 90), 2).stop).toBe(98);
+  });
+
+  it('measures by the risk first taken, and leaves a fixed stop alone', () => {
+    expect(followPrice({ ...open, stop: 99 }, candle(118, 120, 117, 119), 2).stop).toBe(105);
+    expect(followPrice(long, candle(100, 119, 99, 118), 2)).toBe(long);
+  });
+
+  it('follows from the new distance after the stop is moved by hand', () => {
+    expect(trailAfterMove(open, 110, 105)).toBe(0.5);
+    expect(trailAfterMove(long, 110, 105)).toBeNull();
+  });
+
+  it('closes a trade without a target at the trailing stop, and says so', () => {
+    const moved = followPrice(open, candle(100, 130, 99, 128), 2);
+    const exit = checkExit(moved, candle(128, 129, 110, 112), 900)!;
+    expect(exit).toMatchObject({ price: 115, reason: 'stop' });
+    expect(toBacktestTrade(moved, exit, 'BTC/USD', '15m', 2)).toMatchObject({ rMultiple: 1.5, outcome: 'win', notes: expect.stringContaining('trailing stop') });
+  });
+});
 
 describe('checkExit', () => {
   it('keeps the trade open between the levels', () => {
