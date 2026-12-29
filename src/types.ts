@@ -15,6 +15,13 @@ export interface BacktestTrade {
   duration?: number | ''; // duration in minutes
 }
 
+/** A picture of the chart, with the trader's drawings, at the moment a trade opened or closed. */
+export interface Snapshot {
+  image: string; // a small picture as a data URL
+  at: number; // the moment it shows, in UTC seconds
+  isLate?: boolean; // made some time after that moment, such as when the app was closed
+}
+
 export type LiveTradeStatus = 'active' | 'won' | 'lost' | 'breakeven';
 
 export interface LiveTrade {
@@ -33,6 +40,8 @@ export interface LiveTrade {
   date: string;
   time?: string;
   image?: string; // Optional setup diagram or URL path
+  // Pictures of the chart that the app took itself. Null once the trader deleted one, so it is not made again
+  snapshots?: { open?: Snapshot | null; close?: Snapshot | null };
   duration?: number; // duration in minutes
   tags?: string[];
   mistakes?: string[];

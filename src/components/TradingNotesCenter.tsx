@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { LiveTrade, TradingSystem } from '../types';
+import { TradeSnapshots } from './TradeSnapshots';
 import { 
   Camera, 
   Image as ImageIcon, 
@@ -45,7 +46,7 @@ export function TradingNotesCenter({
 
     // Filter by Notes Only
     if (showOnlyWithNotes) {
-      list = list.filter(t => (t.notes && t.notes.trim() !== '') || t.image);
+      list = list.filter(t => (t.notes && t.notes.trim() !== '') || t.image || t.snapshots?.open || t.snapshots?.close);
     }
 
     // Filter by Search Match (Pair, Trade number, Notes content)
@@ -230,7 +231,7 @@ export function TradingNotesCenter({
 
                     {/* Attachment icons indicators */}
                     <div className="flex items-center gap-2.5 text-[9px] text-zinc-550 font-mono pt-1">
-                      {t.image && (
+                      {(t.image || t.snapshots?.open || t.snapshots?.close) && (
                         <span className="flex items-center gap-1 text-amber-400/80 font-semibold">
                           <Camera className="w-3 h-3" />
                           <span>HAS CHART</span>
@@ -318,6 +319,8 @@ export function TradingNotesCenter({
                   <span>Execution Attachment Screenshot</span>
                 </span>
                 
+                <TradeSnapshots trade={activeTrade} onUpdate={onUpdateLiveTrade} />
+
                 {activeTrade.image ? (
                   <div className="relative max-h-72 overflow-hidden rounded-xl border border-zinc-800 bg-black/40 group">
                     <img 
@@ -330,7 +333,7 @@ export function TradingNotesCenter({
                       Chart Screenshot Attached
                     </div>
                   </div>
-                ) : (
+                ) : !activeTrade.snapshots?.open && !activeTrade.snapshots?.close && (
                   <div className="border border-dashed border-zinc-850 bg-zinc-900/10 rounded-xl p-8 py-10 text-center flex flex-col items-center justify-center">
                     <ImageIcon className="w-8 h-8 text-zinc-700 mb-2" />
                     <span className="text-zinc-400 font-medium text-xs font-sans">No Screen Captured</span>
