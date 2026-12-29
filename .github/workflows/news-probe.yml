@@ -1,0 +1,33 @@
+# Temporary: checks which official calendars a GitHub runner can read. Removed before review.
+name: News probe
+on:
+  push:
+    branches: ["claude/project-thread-q4czq1"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          while read -r name url; do
+            code=$(curl -sSL --compressed --max-time 40 -A "Mozilla/5.0 (compatible; trading-pro-news/1.0)" -o "$name.txt" -w '%{http_code} %{content_type} %{size_download} %{url_effective}' "$url" 2>&1)
+            echo "PROBE $name $code"
+          done <<'L'
+          fed https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+          bls https://www.bls.gov/schedule/news_release/bls.ics
+          bea https://www.bea.gov/news/schedule/ics/online-calendar-subscription.ics
+          beajson https://apps.bea.gov/API/signup/release_dates.json
+          ecb https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html
+          boe https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates
+          boj https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm
+          boc https://www.bankofcanada.ca/press/upcoming-events/
+          rba https://www.rba.gov.au/schedules-events/board-meeting-schedules.html
+          rbnz https://www.rbnz.govt.nz/news-and-events/events/ocr-decision-dates-and-financial-stability-report-dates-to-feb-2027
+          snb https://www.snb.ch/en/services-events/digital-services/event-schedule
+          sarb https://www.resbank.co.za/en/home/publications/mpc-dates
+          ons https://www.ons.gov.uk/releasecalendar/rss?query=consumer+price+inflation
+          census https://www.census.gov/economic-indicators/calendar-listview.html
+          L
+          for f in *.txt; do echo "FILE $f"; gzip -c "$f" | base64 -w 4000 | head -c 300000; echo; done
