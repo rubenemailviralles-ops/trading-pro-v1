@@ -31,7 +31,7 @@ interface TradeTicketProps {
   onMoveLevels: (levels: Partial<Pick<Position, 'stop' | 'target' | 'trailR'>>) => void;
   onClose: () => void;
   /** Set when a new trade goes to a broker, which fills it at its own price */
-  order?: { label: string; isReady: boolean; details: React.ReactNode };
+  order?: { label: string; isReady: boolean; /** Only a press sends it, so the button is not focused */ isManual: boolean; details: React.ReactNode };
   /** Extra fields for a new trade, such as the entry rules */
   children?: React.ReactNode;
 }
@@ -159,7 +159,7 @@ export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, 
   const isLive = draft.entry !== undefined;
   const problemText = draftProblem && <p role="alert" className="text-xs text-rose-400">{draftProblem}</p>;
   const placeButton = (
-    <button ref={isLive ? focusOnce : undefined} type="button" disabled={draftProblem !== null || order?.isReady === false} onClick={onPlace} className={`replay-trade w-full is-solid ${isBuy ? 'is-buy' : 'is-sell'}`}>
+    <button ref={isLive && !order?.isManual ? focusOnce : undefined} type="button" disabled={draftProblem !== null || order?.isReady === false} onClick={onPlace} className={`replay-trade w-full is-solid ${isBuy ? 'is-buy' : 'is-sell'}`}>
       {order?.label ?? `${isLive ? 'Add' : 'Place'} ${isBuy ? 'buy' : 'sell'} trade`}
     </button>
   );

@@ -372,13 +372,15 @@ export interface ImportPlan {
 /** Works out what importing would do, without changing anything. */
 export function planImport(file: BrokerFile, journal: LiveTrade[], settings: ImportSettings): ImportPlan {
   const importedKeys = new Set(journal.map(t => t.broker?.key).filter(Boolean));
+  // Placed from this app, and closed at the broker while the app was not following it
+  const placedHere = new Map(journal.filter(t => t.broker?.live && t.status === 'active').map(t => [t.broker!.key, t]));
   const unmatched = new Set(journal.filter(t => !t.broker));
   const seen = new Set<string>();
   const rows: ImportRow[] = [];
   let alreadyImported = 0;
 
   [...file.trades].sort((a, b) => a.openedAt - b.openedAt).forEach(source => {
-    if (importedKeys.has(source.key)) {
+    if (importedKeys.has(source.key) && !placedHere.has(source.key)) {
       alreadyImported++;
       return;
     }
@@ -395,7 +397,7 @@ export function planImport(file: BrokerFile, journal: LiveTrade[], settings: Imp
     };
 
     // The closest entry price wins when several logged trades could be this one
-    const match = [...unmatched]
+    const match = placedHere.get(source.key) ?? [...unmatched]
       .filter(t => tidySymbol(t.pair) === pair && t.direction === source.direction
         && Math.abs(t.entryPrice - source.entryPrice) <= source.entryPrice * 0.0005
         && Math.abs(Date.parse(`${t.date}T${t.time || '12:00'}:00Z`) - opened) <= 86_400_000)
@@ -408,7 +410,7 @@ export function planImport(file: BrokerFile, journal: LiveTrade[], settings: Imp
       rows.push({
         kind: 'closes',
         profit: source.profit,
-        trade: { ...match, ...details, ...score(source, stopLoss, stopLoss === undefined ? settings.riskAmount : undefined) },
+        trade: { ...match, ...details, broker: { ...match.broker, ...details.broker }, ...score(source, stopLoss, stopLoss === undefined ? settings.riskAmount : undefined) },
       });
       return;
     }

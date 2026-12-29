@@ -13,7 +13,7 @@ import { offsetText, zonedText } from '../../replay/timezone';
 import { useDrawings } from '../../replay/useDrawings';
 import { useLivePrices } from '../../replay/useLivePrices';
 import { BybitError } from '../../bybit';
-import { dollars, OrderPlan, symbolOf } from '../../bybitTrade';
+import { dollars, OrderPlan, symbolOf, TradeAccount } from '../../bybitTrade';
 import { saveSetting } from '../../storage';
 import { BybitTrading, ExitChange } from '../../useBybitTrading';
 import { signedR, toneOf } from '../shell/Today';
@@ -23,7 +23,6 @@ import { DrawButton, DrawingBar, DrawingLayer, DrawnTrade, useDrawingKeys } from
 import { IndicatorButtons, IndicatorChips, IndicatorDialogs, useIndicatorTools } from './IndicatorTools';
 import { draftLevels, positionLevels } from './levels';
 import { PriceKeyField } from './PriceKeyField';
-import { Toggle } from './IndicatorSettings';
 import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
 import { Draft, entryOf, TradeTicket } from './TradeTicket';
 
@@ -48,7 +47,11 @@ interface LiveChartProps {
   onOpenBrokers: () => void;
 }
 
-const readView = (): { marketId?: string; timeframeId?: string; systemId?: string; isJournalOnly?: boolean } => {
+/** Where a new trade goes. */
+type SendTo = 'journal' | TradeAccount;
+const SEND_TO: [SendTo, string][] = [['journal', 'Journal'], ['demo', 'Demo'], ['real', 'Real']];
+
+const readView = (): { marketId?: string; timeframeId?: string; systemId?: string; isJournalOnly?: boolean; sendTo?: SendTo } => {
   try {
     return JSON.parse(localStorage.getItem(VIEW_SETTING) ?? '{}') ?? {};
   } catch {
@@ -73,8 +76,9 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   const market = findMarket(marketId);
   const timeframe = findTimeframe(timeframeId);
   const newTradeSystem = systems.find(s => s.id === systemId) ?? systems[0];
-  const [isJournalOnly, setIsJournalOnly] = useState(saved.isJournalOnly ?? false);
-  useEffect(() => saveSetting(VIEW_SETTING, JSON.stringify({ marketId, timeframeId, systemId, isJournalOnly })), [marketId, timeframeId, systemId, isJournalOnly]);
+  // Starts on demo. Real is only ever chosen by hand, and only for as long as the app stays open.
+  const [sendTo, setSendTo] = useState<SendTo>(saved.sendTo ?? (saved.isJournalOnly ? 'journal' : 'demo'));
+  useEffect(() => saveSetting(VIEW_SETTING, JSON.stringify({ marketId, timeframeId, systemId, sendTo: sendTo === 'real' ? 'demo' : sendTo })), [marketId, timeframeId, systemId, sendTo]);
 
   const { key: viewKey, candles, error, retry } = useLivePrices(market, timeframe);
   const [priceKey, setPriceKey] = useState(readPriceKey);
@@ -199,16 +203,19 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
 
   // --- Sending it to Bybit ---
   const symbol = symbolOf(market.id);
-  const isConnected = Boolean(trading?.account);
-  const goesToBybit = isConnected && symbol !== undefined && !isJournalOnly;
+  const isConnected = Boolean(trading?.accounts.demo || trading?.accounts.real);
+  const target: TradeAccount | null = trading && symbol && sendTo !== 'journal' && trading.accounts[sendTo] ? sendTo : null;
+  const goesToBybit = target !== null;
   const [risk, setRisk] = useState(String(riskPerTrade));
   const orderPlan: OrderPlan | null = goesToBybit && draft && !selected ? {
     direction: draft.direction, stop: parseFloat(draft.stop), target: draft.target.trim() === '' ? null : parseFloat(draft.target), riskPercent: parseFloat(risk),
   } : null;
-  const bybitOrder = useBybitOrder(trading, symbol, orderPlan);
-  const isDemo = trading?.account === 'demo';
+  const bybitOrder = useBybitOrder(trading, target ?? 'demo', symbol, orderPlan);
+  const isDemo = target === 'demo';
+  /** Real money needs a press on the button itself, so no stray key can send an order. */
+  const isRealOrder = goesToBybit && !isDemo;
   const liveTrade = selected?.broker?.live;
-  const isManaged = Boolean(liveTrade) && trading?.account === liveTrade!.account;
+  const isManaged = Boolean(liveTrade) && Boolean(trading?.accounts[liveTrade!.account]);
 
   const usualRisk = () => Math.max(averageRange(candles) * 1.5, 2 / 10 ** digits);
   const pick = (direction: Direction) => {
@@ -271,7 +278,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       if (!bybitOrder.order || trading!.isBusy) return;
       setOrderProblem(null);
       // Demo results are tagged, so they can be told apart from real ones
-      trading!.place(symbol!, orderPlan, isDemo ? { ...trade, tags: ['Bybit demo'] } : trade).then(finish, e => setOrderProblem(messageOf(e)));
+      trading!.place(target!, symbol!, orderPlan, isDemo ? { ...trade, tags: ['Bybit demo'] } : trade).then(finish, e => setOrderProblem(messageOf(e)));
       return;
     }
     onAddLiveTrade(trade);
@@ -341,7 +348,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   keys.current = key => {
     if (!last || !newTradeSystem || tools.isDialogOpen) return false;
     if (key === 'b' || key === 's') pick(key === 'b' ? 'long' : 'short');
-    else if (key === 'enter' && draft && !selected && checkLevels(draft.direction, entryOf(draft, price), parseFloat(draft.stop), draft.target.trim() === '' ? null : parseFloat(draft.target)) === null) place();
+    else if (key === 'enter' && draft && !selected && !isRealOrder && checkLevels(draft.direction, entryOf(draft, price), parseFloat(draft.stop), draft.target.trim() === '' ? null : parseFloat(draft.target)) === null) place();
     else return false;
     return true;
   };
@@ -530,9 +537,16 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
           ) : (selected || newTradeSystem) ? (
             <>
               {!selected && isConnected && symbol && (
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[13px] text-zinc-200">Send to Bybit{isDemo ? ' demo' : ''}</span>
-                  <Toggle label="Send new trades to Bybit" checked={!isJournalOnly} disabled={trading!.isBusy} onChange={isOn => setIsJournalOnly(!isOn)} />
+                <div className="space-y-2">
+                  <div className="replay-segment live-send-to" role="group" aria-label="Where new trades go">
+                    {SEND_TO.map(([id, label]) => (
+                      <button
+                        key={id} type="button" aria-pressed={(target ?? 'journal') === id} disabled={trading!.isBusy} data-account={id}
+                        onClick={() => (id === 'journal' || trading!.accounts[id] ? setSendTo(id) : onOpenBrokers())}
+                      >{label}</button>
+                    ))}
+                  </div>
+                  {isRealOrder && <p role="status" className="live-real">Real money. Trades you place now use your own Bybit account.</p>}
                 </div>
               )}
               <TradeTicket
@@ -540,7 +554,8 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
                 price={price} digits={digits} draft={selected || !draft ? null : goesToBybit ? { ...draft, entry: '' } : draft} position={selected ? position : null} plan={plan} systemName={ticketSystem?.name} onSavePlan={savePlan}
                 onDraft={next => { setDraft(next); if (!next) setPicked(null); }} onPick={pick} onPlace={place} onMoveLevels={moveLevels} onClose={() => setClosing({ id: selected!.id, price: price.toFixed(digits) })}
                 order={orderPlan ? {
-                  label: trading!.isBusy ? 'Sending to Bybit…' : `${sideName(orderPlan.direction)} on Bybit${isDemo ? ' demo' : ''}${bybitOrder.order ? `, risk ${dollars(bybitOrder.order.loss)}` : ''}`,
+                  label: trading!.isBusy ? 'Sending to Bybit…' : `${sideName(orderPlan.direction)} ${isDemo ? 'on Bybit demo' : 'with real money'}${bybitOrder.order ? `, risk ${dollars(bybitOrder.order.loss)}` : ''}`,
+                  isManual: isRealOrder,
                   isReady: bybitOrder.order !== null && !trading!.isBusy,
                   details: <BybitOrderDetails state={bybitOrder} risk={risk} onRisk={setRisk} />,
                 } : undefined}
@@ -551,7 +566,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
               {selected && liveTrade && (
                 <dl className="space-y-1.5 text-xs">
                   {([
-                    ['On', `Bybit${liveTrade.account === 'demo' ? ' demo' : ''}`], ['Size', String(selected.broker!.volume)],
+                    ['Account', liveTrade.account === 'demo' ? 'Bybit demo' : 'Bybit, real money'], ['Size', String(selected.broker!.volume)],
                     ['Risk at first stop', dollars(liveTrade.risk)], ['Fee paid to enter', dollars(selected.broker!.fees ?? 0)],
                   ] as const).map(([label, value]) => (
                     <div key={label} className="flex justify-between gap-3"><dt className="text-zinc-500">{label}</dt><dd className="tabular-nums text-zinc-200">{value}</dd></div>
@@ -561,7 +576,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
               )}
               {!selected && !goesToBybit && isConnected && !symbol && <p className="text-xs text-zinc-500">Bybit orders are not available for {market.pair}, so this only goes in your journal.</p>}
               {!selected && trading && !isConnected && symbol && <button type="button" onClick={onOpenBrokers} className="replay-button w-full">Place trades on Bybit</button>}
-              {!selected && <p className="text-xs text-zinc-500">{goesToBybit ? `This places the trade on Bybit${isDemo ? ' with demo money' : ''} and adds it to your journal.` : 'This adds the trade to your journal. Place the real order at your broker.'}<span className="live-keys"> Keys: B to buy, S to sell, Enter to {goesToBybit ? 'send' : 'add'}.</span></p>}
+              {!selected && <p className="text-xs text-zinc-500">{goesToBybit ? `This places the trade on Bybit${isDemo ? ' with demo money' : ' with real money'} and adds it to your journal.` : 'This adds the trade to your journal. Place the real order at your broker.'}<span className="live-keys"> Keys: B to buy, S to sell{isRealOrder ? '' : `, Enter to ${goesToBybit ? 'send' : 'add'}`}.</span></p>}
             </>
           ) : <p className="text-xs text-zinc-500">Create a trading system first, so your trades have somewhere to go.</p>}
 
@@ -582,7 +597,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
                         onClick={() => show(isHere ? market.id : home!.id, t.id)}
                       >
                         <span className={t.direction === 'long' ? 'text-emerald-400' : 'text-rose-400'}>{sideName(t.direction)}</span>
-                        <span className="mr-auto truncate text-zinc-200">{t.pair}</span>
+                        <span className="mr-auto truncate text-zinc-200">{t.pair}{t.broker?.live && <small className={t.broker.live.account === 'real' ? 'text-amber-400' : 'text-zinc-500'}> {t.broker.live.account === 'real' ? 'Real' : 'Demo'}</small>}</span>
                         {t.chart?.hit && !t.chart.hit.isDismissed
                           ? <span className="text-amber-400">{t.chart.hit.reason === 'stop' ? 'Stop reached' : 'Target reached'}</span>
                           : r !== null && <span className={`font-semibold tabular-nums ${toneOf(r)}`}>{signedR(r)}</span>}

@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BybitClient, BybitError, BybitRegion } from './bybit';
 import {
   AccountRules, checkTradeKey, closePosition, dollars, findOrder, forgetTradeKey, openTrading, OrderPlan, OrderResult, Quote, readClosing, readPosition,
-  readPositions, readQuote, readRules, readTradeKey, saveTradeKey, sendEntry, setExits, sizeOrder, SizedOrder, toStep, TradeAccount, TradeKey,
+  readPositions, readQuote, readRules, readTradeKeys, saveTradeKey, sendEntry, setExits, sizeOrder, SizedOrder, toStep, TradeAccount, TradeKey, TradeKeys,
 } from './bybitTrade';
 import { computeOutcomeAndR } from './components/LiveTradesTracker';
 import { saveSetting } from './storage';
 import { LiveTrade } from './types';
 
-const PENDING_KEY = 'bybit_pending_order'; // kept out of backups
+// Kept out of backups
+const PENDING_KEYS: Record<TradeAccount, string> = { demo: 'bybit_pending_order', real: 'bybit_pending_order_real' };
+const ACCOUNTS: TradeAccount[] = ['demo', 'real'];
 const FOLLOW_MS = 5000;
 const CLOCK_MS = 5 * 60_000; // Bybit's clock is checked again this often
 const LOST_ORDER_MS = 60_000; // an order Bybit does not know after this long never arrived
@@ -30,25 +32,25 @@ export type ExitChange = { stop?: number; target?: number | null; trailR?: numbe
 export type LiveBroker = NonNullable<NonNullable<LiveTrade['broker']>['live']>;
 
 export interface BybitTrading {
-  /** The connected account, or null. */
-  account: TradeAccount | null;
+  /** Which accounts are connected. Both can be, each with its own key. */
+  accounts: Record<TradeAccount, boolean>;
   /** An order is on its way, so nothing else can be sent. */
   isBusy: boolean;
   /** What last happened to a trade, for the trader to read. */
   notice: { text: string; isProblem: boolean } | null;
   clearNotice: () => void;
   connect: (account: TradeAccount, region: BybitRegion, apiKey: string, secret: string) => Promise<void>;
-  disconnect: () => Promise<void>;
-  quote: (symbol: string) => Promise<Quote>;
-  place: (symbol: string, plan: OrderPlan, trade: LiveTrade) => Promise<LiveTrade>;
+  disconnect: (account: TradeAccount) => Promise<void>;
+  quote: (account: TradeAccount, symbol: string) => Promise<Quote>;
+  place: (account: TradeAccount, symbol: string, plan: OrderPlan, trade: LiveTrade) => Promise<LiveTrade>;
   setLevels: (trade: LiveTrade, change: ExitChange) => Promise<void>;
   close: (trade: LiveTrade) => Promise<void>;
 }
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-const readPending = (): Pending | null => {
+const readPending = (account: TradeAccount): Pending | null => {
   try {
-    return JSON.parse(localStorage.getItem(PENDING_KEY) ?? 'null');
+    return JSON.parse(localStorage.getItem(PENDING_KEYS[account]) ?? 'null');
   } catch {
     return null;
   }
@@ -84,12 +86,12 @@ const toFilledTrade = ({ trade, symbol, account, takerFee }: Pending, filled: Or
 
 /** Places trades on Bybit, and keeps the journal in step with them until they close. */
 export function useBybitTrading(liveTrades: LiveTrade[], onChange: (update: (trades: LiveTrade[]) => LiveTrade[]) => void, isOn: boolean): BybitTrading {
-  const [tradeKey, setTradeKey] = useState<TradeKey | null>(null);
+  const [keys, setKeys] = useState<TradeKeys>({});
   const [isBusy, setIsBusy] = useState(false);
   const [notice, setNotice] = useState<BybitTrading['notice']>(null);
   const journal = useRef(liveTrades);
   useEffect(() => { journal.current = liveTrades; }, [liveTrades]);
-  const session = useRef<{ key: TradeKey; client: Promise<BybitClient>; openedAt: number; rules: Map<string, Promise<AccountRules>> } | null>(null);
+  const sessions = useRef<Partial<Record<TradeAccount, { key: TradeKey; client: Promise<BybitClient>; openedAt: number; rules: Map<string, Promise<AccountRules>> }>>>({});
   const isSending = useRef(false);
   const isFollowing = useRef(false);
   const revision = useRef(0); // goes up with each change made here, so an answer from before it is ignored
@@ -97,22 +99,24 @@ export function useBybitTrading(liveTrades: LiveTrade[], onChange: (update: (tra
 
   useEffect(() => {
     if (!isOn) {
-      session.current = null;
-      setTradeKey(null);
+      sessions.current = {};
+      setKeys({});
       return;
     }
     let isCurrent = true;
-    readTradeKey().then(key => { if (isCurrent) setTradeKey(key); }, e => console.error('Could not read the Bybit key', e));
+    readTradeKeys().then(saved => { if (isCurrent) setKeys(saved); }, e => console.error('Could not read the Bybit key', e));
     return () => { isCurrent = false; };
   }, [isOn]);
 
-  const getSession = useCallback(async (): Promise<{ client: BybitClient; rulesOf: (symbol: string) => Promise<AccountRules> }> => {
-    if (!tradeKey) throw new BybitError('Connect your Bybit account first.');
-    let now = session.current;
+  const getSession = useCallback(async (account: TradeAccount): Promise<{ client: BybitClient; rulesOf: (symbol: string) => Promise<AccountRules> }> => {
+    const tradeKey = keys[account];
+    if (!tradeKey) throw new BybitError(`Connect your ${account} Bybit account first.`);
+    let now = sessions.current[account];
     if (now?.key !== tradeKey || Date.now() - now.openedAt > CLOCK_MS) {
-      now = { key: tradeKey, client: (async () => openTrading(tradeKey))(), openedAt: Date.now(), rules: new Map() };
-      session.current = now;
-      now.client.catch(() => { if (session.current === now) session.current = null; });
+      now = { key: tradeKey, client: openTrading(tradeKey), openedAt: Date.now(), rules: new Map() };
+      const opened = now;
+      sessions.current[account] = opened;
+      opened.client.catch(() => { if (sessions.current[account] === opened) delete sessions.current[account]; });
     }
     const { rules } = now;
     const client = await now.client;
@@ -125,10 +129,10 @@ export function useBybitTrading(liveTrades: LiveTrade[], onChange: (update: (tra
         return known;
       },
     };
-  }, [tradeKey]);
+  }, [keys]);
 
-  const quote = useCallback(async (symbol: string) => {
-    const { client, rulesOf } = await getSession();
+  const quote = useCallback(async (account: TradeAccount, symbol: string) => {
+    const { client, rulesOf } = await getSession(account);
     return readQuote(client, await rulesOf(symbol));
   }, [getSession]);
 
@@ -171,16 +175,16 @@ export function useBybitTrading(liveTrades: LiveTrade[], onChange: (update: (tra
     if (result === null) return null;
     if (result === undefined) {
       if (Date.now() - pending.sentAt < LOST_ORDER_MS) return null;
-      localStorage.removeItem(PENDING_KEY);
+      localStorage.removeItem(PENDING_KEYS[pending.account]);
       throw new BybitError('The order never reached Bybit, so no trade was opened.');
     }
     if (!(result.size > 0)) {
-      localStorage.removeItem(PENDING_KEY);
+      localStorage.removeItem(PENDING_KEYS[pending.account]);
       throw new BybitError('The price moved before Bybit could fill the trade, so nothing was opened. Try again.');
     }
     const trade = toFilledTrade(pending, result);
-    onChange(trades => (trades.some(t => t.id === trade.id) ? trades : [trade, ...trades]));
-    localStorage.removeItem(PENDING_KEY);
+    onChange(trades => (trades.some(t => t.id === trade.id || t.broker?.key === trade.broker!.key) ? trades : [trade, ...trades]));
+    localStorage.removeItem(PENDING_KEYS[pending.account]);
 
     const isSmaller = result.size < (pending.trade.broker?.volume ?? 0) * 0.999;
     try {
@@ -188,7 +192,7 @@ export function useBybitTrading(liveTrades: LiveTrade[], onChange: (update: (tra
       if (problem) setNotice({ text: problem, isProblem: true });
       else setNotice({
         isProblem: false,
-        text: `${trade.pair} opened on Bybit at ${result.price}, size ${result.size}. Risk ${dollars(trade.broker!.live!.risk)} with fees.${isSmaller ? ' Only part of it could be filled, so you risk less than you chose.' : ''}`,
+        text: `${trade.pair} opened on Bybit${pending.account === 'demo' ? ' demo' : ' with real money'} at ${result.price}, size ${result.size}. Risk ${dollars(trade.broker!.live!.risk)} with fees.${isSmaller ? ' Only part of it could be filled, so you risk less than you chose.' : ''}`,
       });
     } catch (e) {
       setNotice({ text: `${trade.pair} opened on Bybit, but the app could not check its stop. Look at it on Bybit now. ${textOf(e)}`, isProblem: true });
@@ -210,29 +214,29 @@ export function useBybitTrading(liveTrades: LiveTrade[], onChange: (update: (tra
     }
   }, []);
 
-  const place = useCallback((symbol: string, plan: OrderPlan, trade: LiveTrade) => sendOnce(async () => {
-    if (readPending()) throw new BybitError('The app is still checking what happened to your last order. Try again in a minute.');
+  const place = useCallback((account: TradeAccount, symbol: string, plan: OrderPlan, trade: LiveTrade) => sendOnce(async () => {
+    if (readPending(account)) throw new BybitError('The app is still checking what happened to your last order. Try again in a minute.');
     setNotice(null);
-    const { client } = await getSession();
-    const fresh = await quote(symbol); // the size follows the price of this very moment
+    const { client } = await getSession(account);
+    const fresh = await quote(account, symbol); // the size follows the price of this very moment
     const order: SizedOrder | string = sizeOrder(fresh, plan);
     if (typeof order === 'string') throw new BybitError(order);
 
     const pending: Pending = {
-      linkId: `tp-${crypto.randomUUID().replace(/-/g, '')}`.slice(0, 36), symbol, sentAt: Date.now(), account: tradeKey!.account,
+      linkId: `tp-${crypto.randomUUID().replace(/-/g, '')}`.slice(0, 36), symbol, sentAt: Date.now(), account,
       tick: fresh.contract.tick, takerFee: fresh.takerFee,
       trade: {
         ...trade, stopLoss: Number(order.stop), takeProfit: order.target === null ? undefined : Number(order.target),
         broker: { key: '', name: 'Bybit', volume: Number(order.size) },
       },
     };
-    saveSetting(PENDING_KEY, JSON.stringify(pending));
+    saveSetting(PENDING_KEYS[account], JSON.stringify(pending));
     try {
       await sendEntry(client, fresh, plan.direction, order, pending.linkId);
     } catch (e) {
       const isRefused = e instanceof BybitError && e.code !== undefined && !UNSURE_CODES.includes(e.code);
       if (isRefused) {
-        localStorage.removeItem(PENDING_KEY);
+        localStorage.removeItem(PENDING_KEYS[account]);
         throw e;
       }
       // It may have arrived even so. It is looked up below, and never sent twice.
@@ -243,24 +247,22 @@ export function useBybitTrading(liveTrades: LiveTrade[], onChange: (update: (tra
         const opened = await settle(client, pending);
         if (opened) return opened;
       } catch (e) {
-        if (!readPending()) throw e; // it is known how this ended
+        if (!readPending(account)) throw e; // it is known how this ended
       }
     }
     throw new BybitError('Bybit has not confirmed the order yet. The app keeps checking and adds the trade if it was filled. Do not place it again.');
-  }), [getSession, quote, sendOnce, settle, tradeKey]);
+  }), [getSession, quote, sendOnce, settle]);
 
   /** Brings the journal in step with what Bybit holds. */
-  const follow = useCallback(async () => {
-    if (!tradeKey || isFollowing.current || isSending.current) return;
-    const pending = readPending();
-    const mine = journal.current.filter(t => isLiveOn(t, tradeKey.account));
+  const followAccount = useCallback(async (account: TradeAccount) => {
+    const pending = readPending(account);
+    const mine = journal.current.filter(t => isLiveOn(t, account));
     if (!pending && mine.length === 0) return;
-    isFollowing.current = true;
     const startedAt = revision.current;
     try {
-      const { client } = await getSession();
-      if (pending?.account === tradeKey.account) {
-        await settle(client, pending).catch(e => { if (!readPending()) setNotice({ text: textOf(e), isProblem: true }); });
+      const { client } = await getSession(account);
+      if (pending) {
+        await settle(client, pending).catch(e => { if (!readPending(account)) setNotice({ text: textOf(e), isProblem: true }); });
       }
       if (mine.length === 0) return;
       const positions = await readPositions(client);
@@ -297,17 +299,25 @@ export function useBybitTrading(liveTrades: LiveTrade[], onChange: (update: (tra
           ...t, status, rMultiple, exitPrice: Number(closing.price.toPrecision(10)), duration: Math.max(0, Math.round((closing.at - openedAt) / 60_000)),
           broker: { ...t.broker!, profit, fees },
         }));
-        setNotice({ text: `${trade.pair} closed on Bybit: ${dollars(profit)} after ${dollars(fees)} in fees.`, isProblem: false });
+        setNotice({ text: `${trade.pair} closed on Bybit${account === 'demo' ? ' demo' : ''}: ${dollars(profit)} after ${dollars(fees)} in fees.`, isProblem: false });
       }
     } catch (e) {
       if (!(e instanceof BybitError)) console.error('Following Bybit trades failed', e); // tried again in a few seconds
+    }
+  }, [getSession, replace, settle]);
+
+  const follow = useCallback(async () => {
+    if (isFollowing.current || isSending.current) return;
+    isFollowing.current = true;
+    try {
+      for (const account of ACCOUNTS) if (keys[account]) await followAccount(account);
     } finally {
       isFollowing.current = false;
     }
-  }, [getSession, replace, settle, tradeKey]);
+  }, [followAccount, keys]);
 
   useEffect(() => {
-    if (!tradeKey) return;
+    if (!keys.demo && !keys.real) return;
     const check = () => { if (document.visibilityState === 'visible') void follow(); };
     check();
     const timer = setInterval(check, FOLLOW_MS);
@@ -316,11 +326,11 @@ export function useBybitTrading(liveTrades: LiveTrade[], onChange: (update: (tra
       clearInterval(timer);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [follow, tradeKey]);
+  }, [follow, keys]);
 
   const setLevels = useCallback((trade: LiveTrade, change: ExitChange) => sendOnce(async () => {
-    const { client, rulesOf } = await getSession();
-    const { symbol } = trade.broker!.live!;
+    const { symbol, account } = trade.broker!.live!;
+    const { client, rulesOf } = await getSession(account);
     const [{ contract }, position] = await Promise.all([rulesOf(symbol), readPosition(client, symbol, trade.direction)]);
     if (!position) throw new BybitError('This trade is no longer open on Bybit.');
     const price = (value: number) => toStep(value, contract.tick, Math.round);
@@ -342,7 +352,7 @@ export function useBybitTrading(liveTrades: LiveTrade[], onChange: (update: (tra
 
   const close = useCallback(async (trade: LiveTrade) => {
     await sendOnce(async () => {
-      const { client } = await getSession();
+      const { client } = await getSession(trade.broker!.live!.account);
       const position = await readPosition(client, trade.broker!.live!.symbol, trade.direction);
       if (position) await closePosition(client, position);
     });
@@ -357,13 +367,13 @@ export function useBybitTrading(liveTrades: LiveTrade[], onChange: (update: (tra
   const connect = useCallback(async (account: TradeAccount, region: BybitRegion, apiKey: string, secret: string) => {
     const key = await checkTradeKey(account, region, apiKey, secret);
     await saveTradeKey(key);
-    setTradeKey(key);
+    setKeys(all => ({ ...all, [account]: key }));
   }, []);
 
-  const disconnect = useCallback(async () => {
-    await forgetTradeKey();
-    session.current = null;
-    setTradeKey(null);
+  const disconnect = useCallback(async (account: TradeAccount) => {
+    await forgetTradeKey(account);
+    delete sessions.current[account];
+    setKeys(({ [account]: _, ...others }) => others);
   }, []);
 
   // Good news clears itself. A problem stays until it was read.
@@ -374,7 +384,7 @@ export function useBybitTrading(liveTrades: LiveTrade[], onChange: (update: (tra
   }, [notice]);
 
   const clearNotice = useCallback(() => setNotice(null), []);
-  const account = tradeKey?.account ?? null;
-  return useMemo(() => ({ account, isBusy, notice, clearNotice, connect, disconnect, quote, place, setLevels, close }),
-    [account, isBusy, notice, clearNotice, connect, disconnect, quote, place, setLevels, close]);
+  const accounts = useMemo(() => ({ demo: Boolean(keys.demo), real: Boolean(keys.real) }), [keys]);
+  return useMemo(() => ({ accounts, isBusy, notice, clearNotice, connect, disconnect, quote, place, setLevels, close }),
+    [accounts, isBusy, notice, clearNotice, connect, disconnect, quote, place, setLevels, close]);
 }

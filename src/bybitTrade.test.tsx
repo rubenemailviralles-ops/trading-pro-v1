@@ -3,17 +3,18 @@ import { webcrypto } from 'node:crypto';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { toSigningKey } from './bybit';
+import { applyImport, planImport } from './brokerImport';
+import { buildTrades, toSigningKey } from './bybit';
 import { OrderPlan, Quote, SizedOrder, sizeOrder } from './bybitTrade';
 import { FAKE_SECRET, FakeBybit } from './fakeBybit';
 import { LiveTrade } from './types';
 import { useBybitTrading } from './useBybitTrading';
 
 // The test database cannot hold a signing key, so the key store is replaced
-const keys = vi.hoisted(() => ({ saved: null as unknown }));
+const keys = vi.hoisted(() => ({ saved: {} as Record<string, unknown> }));
 vi.mock('./bybitTrade', async original => ({
   ...await original<typeof import('./bybitTrade')>(),
-  readTradeKey: async () => keys.saved, saveTradeKey: async (key: unknown) => { keys.saved = key; }, forgetTradeKey: async () => { keys.saved = null; },
+  readTradeKeys: async () => keys.saved, saveTradeKey: async (key: { account: string }) => { keys.saved[key.account] = key; }, forgetTradeKey: async (account: string) => { delete keys.saved[account]; },
 }));
 
 const quote: Quote = {
@@ -65,19 +66,19 @@ describe('trading on Bybit', () => {
     status: 'active', notes: '', date: '2026-01-01', time: '00:00', chart: { stop: 99_000, since: 0 },
   };
   const start = async (trades: LiveTrade[] = []) => {
-    keys.saved ??= { account: 'demo', region: 'global', apiKey: 'k', key: await toSigningKey(FAKE_SECRET) };
+    keys.saved.demo ??= { account: 'demo', region: 'global', apiKey: 'k', key: await toSigningKey(FAKE_SECRET) };
     const view = renderHook(() => {
       const [journal, setJournal] = useState(trades);
       return { journal, trading: useBybitTrading(journal, setJournal, true) };
     });
-    await waitFor(() => expect(view.result.current.trading.account).toBe('demo'));
+    await waitFor(() => expect(view.result.current.trading.accounts.demo).toBe(true));
     return view.result;
   };
   type App = Awaited<ReturnType<typeof start>>;
-  const place = (app: App, trade = draft, plan = long) => act(async () => { await app.current.trading.place('BTCUSDT', plan, trade); });
+  const place = (app: App, trade = draft, plan = long, account: 'demo' | 'real' = 'demo') => act(async () => { await app.current.trading.place(account, 'BTCUSDT', plan, trade); });
   const refusal = async (app: App) => {
     let message = '';
-    await act(async () => { await app.current.trading.place('BTCUSDT', long, draft).catch((e: Error) => { message = e.message; }); });
+    await act(async () => { await app.current.trading.place('demo', 'BTCUSDT', long, draft).catch((e: Error) => { message = e.message; }); });
     return message;
   };
   const orders = () => bybit.sent('/v5/order/create');
@@ -86,7 +87,7 @@ describe('trading on Bybit', () => {
   beforeEach(() => {
     vi.stubGlobal('crypto', webcrypto);
     localStorage.clear();
-    keys.saved = null;
+    keys.saved = {};
     bybit = new FakeBybit();
     vi.stubGlobal('fetch', bybit.fetch);
   });
@@ -184,14 +185,54 @@ describe('trading on Bybit', () => {
     expect(app.current.journal[0]).toMatchObject({ status: 'lost', exitPrice: 99_990 });
   });
 
-  it('refuses keys that can move money, that cannot trade, and real accounts', async () => {
+  it('refuses keys that can move money, and that cannot trade', async () => {
     const app = await start();
-    const connect = (account: 'demo' | 'real' = 'demo') => app.current.trading.connect(account, 'global', 'k', FAKE_SECRET);
+    const connect = () => app.current.trading.connect('demo', 'global', 'k', FAKE_SECRET);
     bybit.permissions.Wallet = ['Withdraw'];
     await expect(connect()).rejects.toThrow('move money');
     bybit.permissions.Wallet = [];
     bybit.readOnly = 1;
     await expect(connect()).rejects.toThrow('cannot place trades');
-    await expect(connect('real')).rejects.toThrow('not switched on');
+  });
+
+  it('keeps demo and real apart, and sends each trade only to the account chosen', async () => {
+    const hosts = new Set<string>();
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => { hosts.add(new URL(url).host); return bybit.fetch(url, init); });
+    const app = await start();
+    let message = '';
+    await act(async () => { await app.current.trading.place('real', 'BTCUSDT', long, draft).catch((e: Error) => { message = e.message; }); });
+    expect(message).toContain('Connect your real');
+    await place(app);
+    expect([...hosts]).toEqual(['api-demo.bybit.com']);
+    bybit.closeAt(102_000);
+    await comeBack();
+    await waitFor(() => expect(app.current.journal[0].status).toBe('won'));
+    hosts.clear();
+    await act(async () => { await app.current.trading.connect('real', 'global', 'k', FAKE_SECRET); });
+    expect(app.current.trading.accounts).toEqual({ demo: true, real: true });
+    await place(app, { ...draft, id: 'live-2' }, long, 'real');
+    expect([...hosts]).toEqual(['api.bybit.com']);
+    expect(app.current.journal[0].broker?.live?.account).toBe('real');
+  });
+
+  it('is not added again by the import, which closes it when the app was not following', async () => {
+    const app = await start();
+    await place(app);
+    const { journal } = app.current;
+    const file = (orderId: string) => ({
+      format: 'Bybit' as const, unreadable: 0, dateOrderUnclear: false, currency: 'USD',
+      trades: buildTrades({
+        executions: [['Buy', orderId, 100_000, ''], ['Sell', 'x', 102_000, '0.09']].map(([side, id, price, closedSize], i) => ({
+          symbol: 'BTCUSDT', orderId: String(id), side: side as 'Buy', execType: 'Trade', execPrice: String(price), execQty: '0.09', closedSize: String(closedSize), execTime: String(Date.now() + i),
+        })),
+        closed: [{ symbol: 'BTCUSDT', orderId: 'x', closedPnl: '170' }], orders: [],
+      }).trades,
+    });
+    const { rows } = planImport(file('order-1'), journal, { clock: '0' });
+    expect(rows.map(r => r.kind)).toEqual(['closes']);
+    const after = applyImport(journal, rows, 's');
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({ id: 'live-1', status: 'won', rMultiple: 2, broker: { profit: 170, fees: 10, live: { risk: 99.85 } } });
+    expect(planImport(file('order-1'), after, { clock: '0' }).rows).toHaveLength(0);
   });
 });

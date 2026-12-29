@@ -3,9 +3,6 @@ import { checkLevels, Direction } from './replay/engine';
 
 // Places and follows futures trades on Bybit. See useBybitTrading.ts for how the app uses it.
 
-/** Real money stays locked until the owner of this app says that it can go live. */
-export const REAL_TRADING: boolean = false;
-
 export type TradeAccount = 'demo' | 'real';
 const DEMO_API = 'https://api-demo.bybit.com';
 
@@ -44,17 +41,19 @@ async function withKeys<T>(mode: IDBTransactionMode, work: (store: IDBObjectStor
   }
 }
 
-export const readTradeKey = async (): Promise<TradeKey | null> => {
-  const saved = await withKeys<TradeKey | undefined>('readonly', store => store.get('bybit'));
-  return saved && (REAL_TRADING || saved.account === 'demo') ? saved : null;
-};
-export const saveTradeKey = (key: TradeKey) => withKeys('readwrite', store => store.put(key, 'bybit'));
-export const forgetTradeKey = () => withKeys('readwrite', store => store.delete('bybit'));
+// Demo keeps the name it had when it was the only one
+const KEY_NAMES: Record<TradeAccount, string> = { demo: 'bybit', real: 'bybit_real' };
 
-export const openTrading = ({ account, region, apiKey, key }: TradeKey): Promise<BybitClient> => {
-  if (account === 'real' && !REAL_TRADING) throw new BybitError('Trading with real money is not switched on yet.');
-  return openClient(account === 'demo' ? DEMO_API : BYBIT_REGIONS[region].api, apiKey, key);
+export type TradeKeys = Partial<Record<TradeAccount, TradeKey>>;
+export const readTradeKeys = async (): Promise<TradeKeys> => {
+  const [demo, real] = await Promise.all((['demo', 'real'] as const).map(account => withKeys<TradeKey | undefined>('readonly', store => store.get(KEY_NAMES[account]))));
+  return { ...(demo && { demo }), ...(real && { real }) };
 };
+export const saveTradeKey = (key: TradeKey) => withKeys('readwrite', store => store.put(key, KEY_NAMES[key.account]));
+export const forgetTradeKey = (account: TradeAccount) => withKeys('readwrite', store => store.delete(KEY_NAMES[account]));
+
+export const openTrading = ({ account, region, apiKey, key }: TradeKey): Promise<BybitClient> =>
+  openClient(account === 'demo' ? DEMO_API : BYBIT_REGIONS[region].api, apiKey, key);
 
 /** Checks that a key can trade but cannot take money out, and turns its secret into one that only signs. */
 export async function checkTradeKey(account: TradeAccount, region: BybitRegion, apiKey: string, secret: string): Promise<TradeKey> {

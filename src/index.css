@@ -1612,6 +1612,23 @@ td input::-webkit-calendar-picker-indicator {
   color: var(--color-zinc-200);
 }
 
+.panel .live-send-to button[data-account="real"][aria-pressed="true"] {
+  background-color: #f59e0b;
+  color: #18181b;
+}
+
+.live-real {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #f59e0b;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  color: #f59e0b;
+}
+
+.theme-light .live-real {
+  color: #92400e;
+}
+
 .live-note button {
   min-height: 2.25rem;
   text-decoration: underline;

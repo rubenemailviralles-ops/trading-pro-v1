@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BybitError } from '../../bybit';
-import { dollars, MAX_RISK_PERCENT, OrderPlan, Quote, SizedOrder, sizeOrder } from '../../bybitTrade';
+import { dollars, MAX_RISK_PERCENT, OrderPlan, Quote, SizedOrder, sizeOrder, TradeAccount } from '../../bybitTrade';
 import { BybitTrading } from '../../useBybitTrading';
 
 const QUOTE_MS = 3000;
@@ -12,8 +12,9 @@ export interface BybitOrder {
 }
 
 /** Keeps Bybit's price and the account up to date while a trade is being set up, and works out its size. */
-export function useBybitOrder(trading: BybitTrading | null, symbol: string | undefined, plan: OrderPlan | null): BybitOrder {
-  const [answer, setAnswer] = useState<{ symbol: string; quote: Quote | null; error: string | null } | null>(null);
+export function useBybitOrder(trading: BybitTrading | null, account: TradeAccount, symbol: string | undefined, plan: OrderPlan | null): BybitOrder {
+  const [answer, setAnswer] = useState<{ from: string; quote: Quote | null; error: string | null } | null>(null);
+  const from = `${account}/${symbol}`; // an answer about the other account must never be used
   const isNeeded = plan !== null && symbol !== undefined && trading !== null && !trading.isBusy;
   const ask = trading?.quote;
 
@@ -23,19 +24,19 @@ export function useBybitOrder(trading: BybitTrading | null, symbol: string | und
     let timer: ReturnType<typeof setTimeout>;
     const refresh = async () => {
       try {
-        const quote = await ask(symbol!);
-        if (isCurrent) setAnswer({ symbol: symbol!, quote, error: null });
+        const quote = await ask(account, symbol!);
+        if (isCurrent) setAnswer({ from, quote, error: null });
       } catch (e) {
         if (!(e instanceof BybitError)) console.error('Reading Bybit failed', e);
-        if (isCurrent) setAnswer({ symbol: symbol!, quote: null, error: e instanceof BybitError ? e.message : 'Could not read your Bybit account.' });
+        if (isCurrent) setAnswer({ from, quote: null, error: e instanceof BybitError ? e.message : 'Could not read your Bybit account.' });
       }
       if (isCurrent) timer = setTimeout(refresh, QUOTE_MS);
     };
     void refresh();
     return () => { isCurrent = false; clearTimeout(timer); };
-  }, [isNeeded, ask, symbol]);
+  }, [isNeeded, ask, account, symbol, from]);
 
-  if (!plan || answer?.symbol !== symbol) return { quote: null, order: null, problem: null };
+  if (!plan || answer?.from !== from) return { quote: null, order: null, problem: null };
   if (!answer?.quote) return { quote: null, order: null, problem: answer?.error ?? null };
   const sized = sizeOrder(answer.quote, plan);
   return typeof sized === 'string' ? { quote: answer.quote, order: null, problem: sized } : { quote: answer.quote, order: sized, problem: null };
