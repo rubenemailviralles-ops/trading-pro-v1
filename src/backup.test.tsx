@@ -270,4 +270,16 @@ describe('backup and restore', () => {
     expect(await readSaved('live_trades_data')).toEqual(vault.liveTrades);
     expect(await readSaved('trading_journals_data')).toEqual(vault.journals);
   });
+
+  it('carries written reviews, but never the AI key or its switch', async () => {
+    saveToBrowser(makeVault('mine'));
+    localStorage.setItem('weekly_reviews', '{"2026-12-21":{}}');
+    localStorage.setItem('anthropic_api_key', 'sk-secret');
+    localStorage.setItem('ai_review_on', 'true');
+    await openApp();
+    const backup = await downloadBackup();
+    expect(JSON.parse(backup).localData.weekly_reviews).toBe('{"2026-12-21":{}}');
+    expect(backup).not.toContain('sk-secret');
+    expect(backup).not.toContain('ai_review_on');
+  });
 });
