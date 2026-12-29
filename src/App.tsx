@@ -75,6 +75,8 @@ import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } fro
 import { useBybitTrading } from './useBybitTrading';
 import { REVIEWS_KEY } from './reviewStore';
 import { flush, readData, saveData, saveSetting } from './storage';
+import { onOpenMarket, rememberMarket, takeStartMarket } from './alerts/openMarket';
+import { AlertGate } from './components/AlertGate';
 import { SaveStatusBanner } from './components/SaveStatusBanner';
 import { DesktopSidebar } from './components/shell/DesktopSidebar';
 import { TopBar } from './components/shell/TopBar';
@@ -196,6 +198,7 @@ const PHONE_GROUPS = [
   { id: 'results', label: 'Results', blocks: ['streak', 'metrics', 'system-details', 'pie', 'equity-overlay', 'cumulative-progression', 'live-equity-curve', 'live-breakdown', 'live-streak', 'live-system-details', 'live-metrics', 'live-pie'] },
   { id: 'timing', label: 'Timing', blocks: ['trade-maturation', 'session-pace', 'hourly-heatmap', 'operational-edges', 'monthly-calendar', 'live-heatmap', 'live-calendar', 'monthly-calendar-live'] },
 ];
+const LIVE_CHART_GROUP = 'trades';
 
 const NO_TRADES: BacktestTrade[] = [];
 
@@ -231,6 +234,7 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'chart_look',
   'saved_charts',
   'drawing_prefs',
+  'price_alerts',
   'drawing_styles',
   REVIEWS_KEY
 ];
@@ -381,6 +385,19 @@ export default function App() {
   const isPhone = useMediaQuery('(max-width: 639px)');
   const [phoneGroup, setPhoneGroup] = useState(PHONE_GROUPS[0].id);
   const [showNewTrade, setShowNewTrade] = useState(false);
+
+  // A price alert opens its market on the live chart
+  useEffect(() => {
+    const show = (marketId: string) => {
+      rememberMarket(marketId);
+      setPhoneGroup(LIVE_CHART_GROUP);
+      setActiveTab('live');
+      setTimeout(() => document.getElementById('block-live-chart')?.scrollIntoView({ block: 'start' }), 100);
+    };
+    const first = takeStartMarket();
+    if (first) show(first);
+    return onOpenMarket(show);
+  }, []);
   const [showBrokerImport, setShowBrokerImport] = useState(false);
   // Only the grip starts a drag, so text inside panels can still be selected
   const [grabbedBlockId, setGrabbedBlockId] = useState<string | null>(null);
@@ -2542,6 +2559,7 @@ export default function App() {
       )}
 
       <SaveStatusBanner onDownloadBackup={exportToJSON} />
+      <AlertGate />
     </div>
   );
 }

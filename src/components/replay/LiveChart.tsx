@@ -8,6 +8,8 @@ import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
 import { advance, isPairOf, marketOf, openedAt, pricesBetween, pricesSince, Progress, toPosition } from '../../replay/live';
 import { findMarket, findTimeframe, MARKETS, TIMEFRAMES } from '../../replay/markets';
 import { readPriceKey, savePriceKey } from '../../replay/prices';
+import { onOpenMarket } from '../../alerts/openMarket';
+import { useChartAlerts } from '../../alerts/useChartAlerts';
 import { useChartLook } from '../../replay/chartLook';
 import { offsetText, zonedText } from '../../replay/timezone';
 import { useDrawings } from '../../replay/useDrawings';
@@ -17,6 +19,7 @@ import { dollars, OrderPlan, symbolOf } from '../../bybitTrade';
 import { saveSetting } from '../../storage';
 import { BybitTrading, ExitChange } from '../../useBybitTrading';
 import { signedR, toneOf } from '../shell/Today';
+import { AlertButton, AlertsDialog } from './AlertsDialog';
 import { BybitOrderDetails, useBybitOrder } from './BybitOrder';
 import { ChartFooter } from './ChartFooter';
 import { DrawButton, DrawingBar, DrawingLayer, DrawnTrade, useDrawingKeys } from './DrawingLayer';
@@ -88,6 +91,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   useDrawingKeys(drawings, tools.isDialogOpen);
   const last: Candle | undefined = candles[candles.length - 1];
   const price = last?.close ?? 0;
+  const alerts = useChartAlerts({ drawings, market, timeframe, price: last ? price : null });
   const isMoving = last !== undefined && last.time + timeframe.seconds * 2 > Date.now() / 1000;
 
   // --- Open trades in this market ---
@@ -378,6 +382,10 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
     setClosed(null);
   };
 
+  const showRef = useRef(show);
+  showRef.current = show;
+  useEffect(() => onOpenMarket(id => showRef.current(id)), []);
+
   const dayAgo = last && candles.find(c => c.time >= last.time - 86400);
   const change = last && dayAgo && dayAgo !== last ? ((price - dayAgo.open) / dayAgo.open) * 100 : null;
 
@@ -421,6 +429,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
             </div>
             <div className="live-tools">
               <DrawButton drawings={drawings} />
+              <AlertButton alerts={alerts} />
               <IndicatorButtons tools={tools} />
               <button type="button" onClick={() => setIsFocused(!isFocused)} className="replay-icon" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
                 {isFocused ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -438,7 +447,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
                 indicators={tools.indicators} recipes={tools.recipes} isLight={isLight} winColor={winColor} lossColor={lossColor} isLive
                 onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={tools.markFailed}
               />
-              <DrawingLayer drawings={drawings} digits={digits} onTrade={newTradeSystem ? takeDrawnTrade : undefined} />
+              <DrawingLayer drawings={drawings} digits={digits} onTrade={newTradeSystem ? takeDrawnTrade : undefined} alerts={alerts} />
               </div>
             ) : (
               <div className="grid place-items-center h-full p-6">
@@ -602,6 +611,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
         </aside>
       </div>
 
+      {alerts.isOpen && <AlertsDialog alerts={alerts} recipes={tools.recipes} onMake={() => tools.openMaker(null)} />}
       {last && <IndicatorDialogs tools={tools} candles={candles} digits={digits} seconds={timeframe.seconds} pair={market.pair} isLight={isLight} winColor={winColor} lossColor={lossColor} />}
     </div>
   );

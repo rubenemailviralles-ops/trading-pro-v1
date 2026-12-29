@@ -2,11 +2,15 @@ package com.tradingpro.v1;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.app.Notification;
+import android.app.NotificationManager;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
@@ -15,9 +19,12 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.SystemClock;
 import android.provider.MediaStore;
+import android.service.notification.StatusBarNotification;
 import android.view.ViewGroup;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 
 import androidx.test.core.app.ActivityScenario;
@@ -36,12 +43,14 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Scanner;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -158,6 +167,86 @@ public class AppTest {
                 .getJSONArray("liveTrades");
         assertEquals(1, liveTrades.length());
         assertEquals("restored-by-test", liveTrades.getJSONObject(0).getString("id"));
+    }
+
+    /** The whole point of price alerts: the app is closed, price reaches a line, and the phone says so. */
+    @Test
+    public void priceAlertArrivesWhileTheAppIsClosed() throws Exception {
+        if (Build.VERSION.SDK_INT >= 33) {
+            instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(),
+                    Manifest.permission.POST_NOTIFICATIONS);
+        }
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        AtomicReference<String> price = new AtomicReference<>("100");
+        AlertService.fakeInternet = url -> {
+            long minute = System.currentTimeMillis() / 60_000 * 60_000;
+            String p = price.get();
+            String candles = "[[" + minute + ",\"" + p + "\",\"" + p + "\",\"" + p + "\",\"" + p + "\",\"1\"]]";
+            return new WebResourceResponse("application/json", "utf-8", 200, "OK",
+                    Map.of("Access-Control-Allow-Origin", "*"),
+                    new ByteArrayInputStream(candles.getBytes(StandardCharsets.UTF_8)));
+        };
+        try {
+            js("(() => {"
+                    + "const line = {id: 'line', kind: 'horizontal-line', points: [{time: 1700000000, price: 105}], style: {color: '#ffffff', width: 1}};"
+                    + "localStorage.setItem('saved_charts', JSON.stringify({charts: [{id: 'chart', name: 'Test', marketId: 'eth', drawings: [line], updatedAt: 1}], open: {}}));"
+                    + "localStorage.setItem('price_alerts', JSON.stringify([{id: 'alert', kind: 'line', marketId: 'eth', timeframeId: '1h', chartId: 'chart', drawingId: 'line',"
+                    + "  price: 100, armedAt: Date.now() - 60000, isOn: true}]));"
+                    + "window.dispatchEvent(new Event('price-alerts'));"
+                    + "})()");
+            waitForNotification(notifications, "Watching 1 price alert");
+            app.close();
+            SystemClock.sleep(15_000); // more than one check without the app
+            assertNull(find(notifications, "ETH/USD touched your horizontal line"));
+
+            price.set("106");
+            Notification alert = waitForNotification(notifications, "ETH/USD touched your horizontal line");
+
+            // Nothing is left to watch, so the app stops running in the background.
+            long deadline = SystemClock.uptimeMillis() + TIMEOUT_MS;
+            while (find(notifications, "Watching") != null) {
+                if (SystemClock.uptimeMillis() > deadline) {
+                    fail("The app keeps running without alerts");
+                }
+                SystemClock.sleep(250);
+            }
+
+            assertNotNull(alert.contentIntent);
+            app = ActivityScenario.launch(new Intent(context, MainActivity.class)
+                    .putExtra(AlertService.EXTRA_MARKET, "eth"));
+            waitForPage();
+            waitFor("document.querySelector('select[aria-label=\"Market\"]')?.value === 'eth'");
+            js("['saved_charts', 'price_alerts', 'price_alert_progress', 'live_chart'].forEach(key => localStorage.removeItem(key))");
+        } finally {
+            AlertService.fakeInternet = null;
+            notifications.cancelAll();
+        }
+    }
+
+    private Notification waitForNotification(NotificationManager notifications, String title) throws Exception {
+        long deadline = SystemClock.uptimeMillis() + TIMEOUT_MS;
+        while (SystemClock.uptimeMillis() < deadline) {
+            Notification found = find(notifications, title);
+            if (found != null) {
+                return found;
+            }
+            SystemClock.sleep(250);
+        }
+        StringBuilder shown = new StringBuilder();
+        for (StatusBarNotification n : notifications.getActiveNotifications()) {
+            shown.append(n.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE)).append(" | ");
+        }
+        throw new AssertionError("No notification \"" + title + "\". Shown: " + shown + ". On screen: " + screen());
+    }
+
+    private static Notification find(NotificationManager notifications, String title) {
+        for (StatusBarNotification n : notifications.getActiveNotifications()) {
+            CharSequence text = n.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE);
+            if (text != null && text.toString().startsWith(title)) {
+                return n.getNotification();
+            }
+        }
+        return null;
     }
 
     private void openSettings() throws Exception {

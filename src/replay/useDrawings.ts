@@ -238,6 +238,8 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
     attach, tool, setTool, selected, change, count, prefs, setPref, isVisible, isLocked, editing, ...steps,
     /** Whether Escape has something to stop before it closes the full screen */
     isBusy: tool !== null || selected.length > 0 || editing !== null,
+    /** Saves what is on screen at once. Gives the id of its chart, or null while that is empty. */
+    saveNow: () => { flush(); return loaded.current.chartId; },
     undo: () => go(-1),
     redo: () => go(1),
     remove: (ids: string[]) => ids.forEach(id => manager.current?.remove(id)),

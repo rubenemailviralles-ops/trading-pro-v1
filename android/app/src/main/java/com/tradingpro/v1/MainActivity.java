@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -40,17 +41,12 @@ import java.util.concurrent.Executors;
 /** Shows the bundled web app full screen and adds the file handling a WebView lacks. */
 public class MainActivity extends Activity {
 
-    // The web app's storage belongs to this address. Changing the scheme or host
-    // would make every saved trade disappear from the app.
-    private static final String ORIGIN = "https://" + WebViewAssetLoader.DEFAULT_DOMAIN;
-    // Matches "base" in vite.config.ts.
-    private static final String BASE_PATH = "/trading-pro-v1/";
-
     private static final int PICK_FILE = 1;
 
     private final ExecutorService fileWriter = Executors.newSingleThreadExecutor();
     private DownloadSaver downloads;
     private AppUpdater updater;
+    private AlertSetup alerts;
     private WebView webView;
     private ValueCallback<Uri[]> pendingPick;
 
@@ -59,6 +55,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         downloads = new DownloadSaver(getContentResolver());
         updater = new AppUpdater(this);
+        alerts = new AlertSetup(this);
 
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
                 || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -87,12 +84,48 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new AppWebViewClient());
         webView.setWebChromeClient(new AppChromeClient());
 
-        Set<String> origins = Set.of(ORIGIN);
+        Set<String> origins = Set.of(WebApp.ORIGIN);
         WebViewCompat.addWebMessageListener(webView, "AndroidDownloads", origins,
                 (view, message, sourceOrigin, isMainFrame, replyProxy) -> saveDownload(message.getData(), replyProxy));
+        WebViewCompat.addWebMessageListener(webView, "AndroidAlerts", origins,
+                (view, message, sourceOrigin, isMainFrame, replyProxy) -> alerts.handle(message.getData(), replyProxy));
         WebViewCompat.addDocumentStartJavaScript(webView, readScript(), origins);
 
-        webView.loadUrl(ORIGIN + BASE_PATH + "index.html");
+        // Opened from the list of recent apps, an old notification must not count again.
+        boolean isOldIntent = savedInstanceState != null
+                || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+        String market = isOldIntent ? null : marketOf(getIntent());
+        webView.loadUrl(WebApp.ORIGIN + WebApp.BASE_PATH + "index.html" + (market == null ? "" : "#market=" + market));
+    }
+
+    /** The market of the price alert that was tapped. */
+    private static String marketOf(Intent intent) {
+        String market = intent.getStringExtra(AlertService.EXTRA_MARKET);
+        return market != null && market.matches("[a-z0-9-]+") ? market : null;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String market = marketOf(intent);
+        if (market != null && webView != null) {
+            webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('open-market', {detail: '" + market + "'}))", null);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        alerts.sendStatus();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == AlertSetup.REQUEST_NOTIFICATIONS) {
+            alerts.onNotificationsAnswered(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
+        }
     }
 
     @Override
@@ -195,9 +228,7 @@ public class MainActivity extends Activity {
     }
 
     private class AppWebViewClient extends WebViewClient {
-        private final WebViewAssetLoader assets = new WebViewAssetLoader.Builder()
-                .addPathHandler(BASE_PATH, new WebViewAssetLoader.AssetsPathHandler(MainActivity.this))
-                .build();
+        private final WebViewAssetLoader assets = WebApp.assets(MainActivity.this);
 
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
