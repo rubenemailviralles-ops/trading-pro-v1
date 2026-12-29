@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
 
     private final ExecutorService fileWriter = Executors.newSingleThreadExecutor();
+    private final BrokerRequests brokers = new BrokerRequests();
     private DownloadSaver downloads;
     private AppUpdater updater;
     private AlertSetup alerts;
@@ -89,6 +90,13 @@ public class MainActivity extends Activity {
                 (view, message, sourceOrigin, isMainFrame, replyProxy) -> saveDownload(message.getData(), replyProxy));
         WebViewCompat.addWebMessageListener(webView, "AndroidAlerts", origins,
                 (view, message, sourceOrigin, isMainFrame, replyProxy) -> alerts.handle(message.getData(), replyProxy));
+        WebViewCompat.addWebMessageListener(webView, "AndroidBrokers", origins,
+                (view, message, sourceOrigin, isMainFrame, replyProxy) -> brokers.send(message.getData(),
+                        answer -> runOnUiThread(() -> {
+                            if (!isDestroyed()) {
+                                replyProxy.postMessage(answer);
+                            }
+                        })));
         WebViewCompat.addDocumentStartJavaScript(webView, readScript(), origins);
 
         // Opened from the list of recent apps, an old notification must not count again.
@@ -137,6 +145,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         updater.close();
+        brokers.close();
         // The page that was sending the file is gone, so the rest will never come.
         fileWriter.execute(downloads::discard);
         fileWriter.shutdown();
