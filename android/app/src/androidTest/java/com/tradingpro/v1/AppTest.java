@@ -103,6 +103,15 @@ public class AppTest {
     }
 
     @Test
+    public void brokerRequestsOnlyGoToBrokers() throws Exception {
+        js("(() => { AndroidBrokers.onmessage = e => { window.brokerAnswer = e.data; };"
+                + " AndroidBrokers.postMessage(JSON.stringify({ id: 'a', method: 'GET',"
+                + " url: 'https://example.com/', headers: {} })); })()");
+        waitFor("JSON.parse(window.brokerAnswer ?? '{}').id === 'a'");
+        assertEquals("0", js("JSON.parse(window.brokerAnswer).status"));
+    }
+
+    @Test
     public void backupIsSavedAndRestoredDataSurvivesClosingTheApp() throws Exception {
         openSettings();
         tap("Backup JSON");

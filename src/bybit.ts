@@ -1,7 +1,9 @@
 import { BrokerTrade } from './brokerImport';
+import { BrokerError as BybitError } from './brokers/broker';
+import { ask as askBroker, parse, signHex, toSigningKey } from './brokers/http';
 
 // Talks to Bybit straight from this device, so the key is never sent anywhere
-// else. Importing uses a read-only key. Placing trades has a key of its own, see bybitTrade.ts.
+// else. Importing uses a read-only key. Placing trades has a key of its own, see brokers/bybit.ts.
 
 /** Each region has its own address, and a key works only at the one it was made for. */
 export const BYBIT_REGIONS = {
@@ -20,11 +22,9 @@ export interface BybitAccess {
   secret: string;
 }
 
-/** A failure worded for the trader. */
-export class BybitError extends Error {
-  /** Bybit's own number for it, or none when Bybit never answered. */
-  constructor(message: string, readonly code?: number) { super(message); }
-}
+export { BybitError };
+/** Bybit gave up on these itself, so the order may have gone through all the same. */
+const UNSURE_CODES = [10000, 10016];
 
 const DAY = 86_400_000;
 const WINDOW = 7 * DAY; // the longest period Bybit answers for in one request
@@ -66,18 +66,7 @@ export interface BybitHistory {
 
 // --- Requests ----------------------------------------------------------------
 
-const encoder = new TextEncoder();
-
-/** The secret as a key that can sign but never be read back, not even by this app. */
-export const toSigningKey = (secret: string): Promise<CryptoKey> =>
-  crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-
-async function signWith(key: CryptoKey, message: string): Promise<string> {
-  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(message));
-  return [...new Uint8Array(signature)].map(byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
-export const sign = async (secret: string, message: string): Promise<string> => signWith(await toSigningKey(secret), message);
+export const sign = async (secret: string, message: string): Promise<string> => signHex(await toSigningKey(secret), message);
 
 const explain = (code: number, message: string): string => {
   switch (code) {
@@ -93,20 +82,8 @@ const explain = (code: number, message: string): string => {
   }
 };
 
-async function send(url: string, init?: RequestInit): Promise<{ retCode: number; retMsg: string; result: unknown }> {
-  let response: Response;
-  try {
-    response = await fetch(url, init);
-  } catch {
-    throw new BybitError('Could not reach Bybit. Check your internet connection and that you picked the right region.');
-  }
-  if (response.status === 403) throw new BybitError('Bybit refused the connection. It blocks some countries and VPNs, and pauses devices that ask too often.', 403);
-  try {
-    return await response.json();
-  } catch {
-    throw new BybitError('Bybit did not answer properly. Try again in a few minutes.');
-  }
-}
+const send = async (url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<{ retCode: number; retMsg: string; result: unknown }> =>
+  parse('Bybit', await askBroker('Bybit', init.method ?? 'GET', url, init.headers, init.body));
 
 type Request = <T>(path: string, params?: Record<string, string>) => Promise<T>;
 export interface BybitClient {
@@ -119,7 +96,7 @@ export async function openClient(api: string, apiKey: string, key: CryptoKey): P
   const time = await send(`${api}/v5/market/time`);
   const offset = Number((time.result as { timeSecond: string }).timeSecond) * 1000 - Date.now();
 
-  const ask = async <T,>(url: string, signed: string, init: RequestInit = {}): Promise<T> => {
+  const ask = async <T,>(url: string, signed: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<T> => {
     for (let attempt = 1; ; attempt++) {
       const timestamp = String(Math.round(Date.now() + offset));
       const answer = await send(url, {
@@ -129,13 +106,13 @@ export async function openClient(api: string, apiKey: string, key: CryptoKey): P
           'X-BAPI-API-KEY': apiKey,
           'X-BAPI-TIMESTAMP': timestamp,
           'X-BAPI-RECV-WINDOW': RECV_WINDOW,
-          'X-BAPI-SIGN': await signWith(key, timestamp + apiKey + RECV_WINDOW + signed),
+          'X-BAPI-SIGN': await signHex(key, timestamp + apiKey + RECV_WINDOW + signed),
         },
       });
       if (answer.retCode === 0) return answer.result as T;
       // Only a request that Bybit turned away is sent again, so an order can never go out twice
       const isTooFast = answer.retCode === 10006;
-      if (!isTooFast || attempt === 4) throw new BybitError(explain(answer.retCode, answer.retMsg), answer.retCode);
+      if (!isTooFast || attempt === 4) throw new BybitError(explain(answer.retCode, answer.retMsg), answer.retCode, UNSURE_CODES.includes(answer.retCode));
       await new Promise(resolve => setTimeout(resolve, attempt * 1000));
     }
   };
