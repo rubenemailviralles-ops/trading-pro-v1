@@ -41,6 +41,7 @@ let backend: 'indexedDB' | 'localStorage' = 'indexedDB';
 export const hasLargeStorage = () => backend === 'indexedDB';
 let dbPromise: Promise<IDBDatabase> | null = null;
 let draining: Promise<void> | null = null;
+let writing: DataKey | null = null;
 let status: SaveStatus = { failedKeys: [] };
 
 // --- IndexedDB -------------------------------------------------------------
@@ -220,7 +221,7 @@ export function useSavedData<T>(key: DataKey, initial: () => T): [T, (next: SetS
 
 // Another tab saved this record
 if (channel) channel.onmessage = async ({ data: key }: MessageEvent<DataKey>) => {
-  if (backend !== 'indexedDB' || unsaved.has(key) || draining) return; // the write under way finds and merges it
+  if (backend !== 'indexedDB' || unsaved.has(key) || writing === key) return; // the write under way finds and merges it
   const before = cache.get(key);
   try {
     const stored = (await dbRead([key])).get(key);
@@ -249,6 +250,7 @@ async function drain(): Promise<void> {
     const key = unsaved.values().next().value as DataKey;
     unsaved.delete(key);
     const value = cache.get(key);
+    writing = key;
     try {
       if (backend === 'indexedDB') {
         const saved = await dbSave(key, value);
@@ -265,6 +267,8 @@ async function drain(): Promise<void> {
       clearFailure(key);
     } catch (e) {
       recordFailure(key, value, e);
+    } finally {
+      writing = null;
     }
   }
 }
