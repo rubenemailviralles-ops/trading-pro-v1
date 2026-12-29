@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useDeferredValue, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { TradingSystem, LiveTrade, BacktestTrade, BlockLayoutItem, BlockZone, JournalEntry } from './types';
 import { INITIAL_SYSTEMS, generateMockTrades } from './data';
 import { useQuickTags } from './hooks/useQuickTags';
@@ -70,6 +70,7 @@ import {
   GripVertical
 } from 'lucide-react';
 import { LANGUAGES, getTranslation } from './translations';
+import { rememberDeleted, useBybitSync } from './bybitSync';
 import { REVIEWS_KEY } from './reviewStore';
 import { flush, readData, saveData, saveSetting } from './storage';
 import { SaveStatusBanner } from './components/SaveStatusBanner';
@@ -849,6 +850,10 @@ export default function App() {
     setIsEditingNotes(false);
   };
 
+  const liveTradesRef = useRef(liveTrades);
+  liveTradesRef.current = liveTrades;
+  const bybit = useBybitSync(liveTrades, setLiveTrades);
+
   // Live trades actions
   const handleAddLiveTrade = useCallback((newTrade: LiveTrade) => {
     setLiveTrades(prev => [newTrade, ...prev]);
@@ -859,6 +864,7 @@ export default function App() {
   }, []);
 
   const handleDeleteLiveTrade = useCallback((tradeId: string) => {
+    rememberDeleted(liveTradesRef.current.find(t => t.id === tradeId));
     setLiveTrades(prev => prev.filter(t => t.id !== tradeId));
   }, []);
 
@@ -1584,12 +1590,19 @@ export default function App() {
         />
       )}
 
+      {bybit.message && !showBrokerImport && (
+        <p role="status" className="fixed inset-x-4 bottom-20 lg:bottom-6 z-40 mx-auto w-fit max-w-sm px-4 py-3 rounded-lg border border-zinc-700 bg-zinc-900 text-xs text-zinc-100 shadow-2xl">
+          {bybit.message}
+        </p>
+      )}
+
       {showBrokerImport && (
         <Suspense fallback={null}>
           <BrokerImportModal
             systems={systems}
             liveTrades={liveTrades}
             onChange={setLiveTrades}
+            bybit={bybit}
             onClose={() => setShowBrokerImport(false)}
           />
         </Suspense>

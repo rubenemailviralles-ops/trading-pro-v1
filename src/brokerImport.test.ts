@@ -94,8 +94,8 @@ describe('planning an import', () => {
   });
 
   it('writes pairs the way the journal does', () => {
-    expect(['EURUSD.raw', 'eurusdm', 'XAUUSD', 'BTCUSDT', 'EUR/USD', 'US30.cash', 'AAPL'].map(tidySymbol))
-      .toEqual(['EUR/USD', 'EUR/USD', 'XAU/USD', 'BTC/USDT', 'EUR/USD', 'US30.CASH', 'AAPL']);
+    expect(['EURUSD.raw', 'eurusdm', 'XAUUSD', 'BTCUSDT', 'EUR/USD', 'US30.cash', 'AAPL', '1000PEPEUSDT', 'SOLUSDC'].map(tidySymbol))
+      .toEqual(['EUR/USD', 'EUR/USD', 'XAU/USD', 'BTC/USDT', 'EUR/USD', 'US30.CASH', 'AAPL', '1000PEPE/USDT', 'SOL/USDC']);
   });
 
   it('works out R from the stop, and leaves it out when the stop was moved past the entry', () => {

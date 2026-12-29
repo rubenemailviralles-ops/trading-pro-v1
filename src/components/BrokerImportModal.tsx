@@ -3,6 +3,8 @@ import { CheckCircle2, Download, TrendingDown, TrendingUp, Upload, X } from 'luc
 import { applyImport, BrokerClock, DateOrder, decodeFile, formatMoney, ImportError, ImportRow, parseBrokerFile, planImport } from '../brokerImport';
 import { saveSetting } from '../storage';
 import { LiveTrade, TradingSystem } from '../types';
+import type { BybitSync } from '../bybitSync';
+import { BybitPanel } from './BybitPanel';
 import { ModalPortal } from './ModalPortal';
 import { signedR, toneOf } from './shell/Today';
 
@@ -46,10 +48,11 @@ interface BrokerImportModalProps {
   liveTrades: LiveTrade[];
   onChange: (trades: LiveTrade[]) => void;
   onClose: () => void;
+  bybit: BybitSync;
 }
 
 /** Adds finished trades from a broker's history file to the live journal, after a review. */
-export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, liveTrades, onChange, onClose }) => {
+export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, liveTrades, onChange, onClose, bybit }) => {
   const [saved] = useState(loadSettings);
   const [source, setSource] = useState<{ name: string; text: string } | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
@@ -198,6 +201,8 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
           ) : !plan ? (
             <div className="p-5 space-y-5 overflow-y-auto">
               {error && <p role="alert" className="p-3 border border-rose-500 text-rose-400 rounded-lg text-xs leading-relaxed">{error}</p>}
+              <BybitPanel systems={systems} bybit={bybit} />
+              <h3 className="text-xs font-semibold text-zinc-200">Or import a file</h3>
               <button
                 type="button"
                 onClick={() => picker.current?.click()}
@@ -211,7 +216,7 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
                   setIsDragging(false);
                   void readFile(e.dataTransfer.files[0]);
                 }}
-                className={`w-full py-10 px-4 flex flex-col items-center gap-2 rounded-xl border border-dashed cursor-pointer transition-colors ${isDragging ? 'border-emerald-500' : 'border-zinc-700 hover:border-zinc-500'}`}
+                className={`w-full py-7 px-4 flex flex-col items-center gap-2 rounded-xl border border-dashed cursor-pointer transition-colors ${isDragging ? 'border-emerald-500' : 'border-zinc-700 hover:border-zinc-500'}`}
               >
                 <Upload className="w-6 h-6 text-emerald-400" />
                 <span className="text-sm font-semibold text-zinc-100">Choose your trade history file</span>
