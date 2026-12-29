@@ -82,6 +82,10 @@ interface LiveTradesTrackerProps {
   onlyBlockId?: string;
   onUpdateSystemRules?: (systemId: string, rules: string[]) => void;
   onFormClose?: () => void;
+  /** Shown above the form for a new trade */
+  chart?: React.ReactNode;
+  /** The market on that chart, which the form follows until another one is typed */
+  chartPair?: string;
   onOpenImport?: () => void;
   importLabel?: string;
   selectedSession?: string;
@@ -113,6 +117,8 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   onlyBlockId,
   onUpdateSystemRules,
   onFormClose,
+  chart,
+  chartPair,
   onOpenImport,
   importLabel = 'Import trades',
   selectedSession,
@@ -189,6 +195,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   // New Live Trade Form State
   const [systemId, setSystemId] = useState(systems[0]?.id || '');
   const [pair, setPair] = useState('EUR/USD');
+  React.useEffect(() => { if (chartPair) setPair(chartPair); }, [chartPair]);
   const [direction, setDirection] = useState<'long' | 'short'>('long');
   const [entryPrice, setEntryPrice] = useState('');
   const [stopLoss, setStopLoss] = useState('');
@@ -577,10 +584,12 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   React.useEffect(() => {
     if (!showForm) return;
     const closeOnEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowForm(false);
+      // On the chart, Escape first ends a drawing, closes a window over it or leaves the full screen
+      if (e.key === 'Escape' && !document.querySelector('.replay-dialog, .live-chart.is-focused, .draw-hint, .draw-selected, .draw-menu, .draw-text')) setShowForm(false);
     };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
+    // Captured, so it looks before the chart has dealt with the key
+    window.addEventListener('keydown', closeOnEscape, true);
+    return () => window.removeEventListener('keydown', closeOnEscape, true);
   }, [showForm]);
 
   const lossLimitWarning = isLossLimitReached && (
@@ -894,15 +903,16 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
 
     const formSystem = systems.find(s => s.id === systemId) ?? systems[0];
     const newTradeForm = showForm && (
-            <ModalPortal><div id="add-live-trade-modal" className="fixed inset-0 bg-zinc-950/80 backdrop-blur-md flex items-center justify-center p-4 z-50 overflow-y-auto animate-in fade-in duration-200">
-              <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl my-8">
-                <div className="bg-zinc-950 px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
+            <ModalPortal><div id="add-live-trade-modal" className={chart ? 'new-trade-window fixed inset-0' : 'fixed inset-0 bg-zinc-950/80 backdrop-blur-md flex items-center justify-center p-4 z-50 overflow-y-auto animate-in fade-in duration-200'}>
+              <div className={chart ? 'new-trade-sheet' : 'bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl my-8'}>
+                <div className={`bg-zinc-950 border-b border-zinc-800 flex justify-between items-center ${chart ? 'new-trade-header' : 'px-6 py-4'}`}>
                   <div className="flex items-center gap-2 text-emerald-400">
                     <Play className="w-4 h-4 text-emerald-450 animate-pulse" />
                     <h3 className="text-zinc-150 font-bold font-sans tracking-tight text-zinc-200">New live trade</h3>
                   </div>
                   <button 
                     type="button" 
+                    aria-label="Close"
                     onClick={() => setShowForm(false)} 
                     className="text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
                   >
@@ -910,7 +920,13 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                   </button>
                 </div>
 
-                <form onSubmit={handleCreate} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-left">
+                {chart && (
+                  <>
+                    <div className="new-trade-chart panel">{chart}</div>
+                    <h4 className="new-trade-typed">Or type the trade in</h4>
+                  </>
+                )}
+                <form onSubmit={handleCreate} className={`p-6 space-y-4 text-left ${chart ? 'pt-3' : 'max-h-[80vh] overflow-y-auto'}`}>
                   {lossLimitWarning}
                   {formError && (
                     <p role="alert" className="p-3 border border-rose-500 text-rose-400 rounded-lg text-xs">{formError}</p>
