@@ -8,9 +8,14 @@ import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
 import { advance, isPairOf, marketOf, openedAt, pricesBetween, pricesSince, Progress, toPosition } from '../../replay/live';
 import { findMarket, findTimeframe, MARKETS, TIMEFRAMES } from '../../replay/markets';
 import { readPriceKey, savePriceKey } from '../../replay/prices';
+import { useChartLook } from '../../replay/chartLook';
+import { offsetText, zonedText } from '../../replay/timezone';
+import { useDrawings } from '../../replay/useDrawings';
 import { useLivePrices } from '../../replay/useLivePrices';
 import { saveSetting } from '../../storage';
 import { signedR, toneOf } from '../shell/Today';
+import { ChartFooter } from './ChartFooter';
+import { DrawButton, DrawingBar, DrawingLayer, DrawnTrade, useDrawingKeys } from './DrawingLayer';
 import { IndicatorButtons, IndicatorChips, IndicatorDialogs, useIndicatorTools } from './IndicatorTools';
 import { draftLevels, positionLevels } from './levels';
 import { PriceKeyField } from './PriceKeyField';
@@ -43,7 +48,6 @@ const readView = (): { marketId?: string; timeframeId?: string; systemId?: strin
 };
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
-const asClock = (seconds: number) => new Date(seconds * 1000).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
 const sideName = (direction: Direction) => (direction === 'long' ? 'Buy' : 'Sell');
 
 export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLight, winColor, lossColor, onAddLiveTrade, onUpdateLiveTrade, onUpdateSystemRules }) => {
@@ -63,6 +67,10 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   const [isFocused, setIsFocused] = useState(false);
 
   const { digits } = market;
+  const { timezone } = useChartLook();
+  const asClock = (seconds: number) => `${zonedText(seconds, timezone, { weekday: 'short', hour: '2-digit', minute: '2-digit' })} ${offsetText(timezone, seconds)}`;
+  const drawings = useDrawings({ place: 'live', marketId: market.id, pair: market.pair, candles, timezone, isIntraday: timeframe.seconds < 86400 });
+  useDrawingKeys(drawings, tools.isDialogOpen);
   const last: Candle | undefined = candles[candles.length - 1];
   const price = last?.close ?? 0;
   const isMoving = last !== undefined && last.time + timeframe.seconds * 2 > Date.now() / 1000;
@@ -167,6 +175,16 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       stop: (price - side * risk).toFixed(digits),
       target: targetR === null ? '' : (price + side * risk * targetR).toFixed(digits),
     });
+  };
+
+  /** A long or short position drawn on the chart becomes the trade, at the entry that was drawn. */
+  const takeDrawnTrade = ({ direction, entry, stop, target }: DrawnTrade) => {
+    saveLevels();
+    setPicked('new');
+    setClosing(null);
+    setClosed(null);
+    setDraft({ direction, entry: entry.toFixed(digits), stop: stop.toFixed(digits), target: target.toFixed(digits), trailR: null });
+    drawings.setTool(null);
   };
 
   const place = () => {
@@ -274,14 +292,14 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
 
   useEffect(() => {
     if (!isFocused || tools.isDialogOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsFocused(false); };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape' && !drawings.isBusy && !document.querySelector('.replay-dialog')) setIsFocused(false); };
     window.addEventListener('keydown', onKeyDown);
     document.body.style.overflow = 'hidden';
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = '';
     };
-  }, [isFocused, tools.isDialogOpen]);
+  }, [isFocused, tools.isDialogOpen, drawings.isBusy]);
 
   const show = (nextMarketId: string, tradeId: string | null = null) => {
     saveLevels();
@@ -326,7 +344,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
             <div className="live-price">
               {last && <strong className="tabular-nums">{price.toFixed(digits)}</strong>}
               <span className={`live-status ${isMoving && !error ? 'is-live' : ''}`}>
-                {!last ? (error ? 'No prices' : 'Connecting…') : error ? 'Reconnecting…' : isMoving ? (market.source === 'binance' ? 'Live' : 'Every minute') : `Closed since ${asClock(last.time + timeframe.seconds)} UTC`}
+                {!last ? (error ? 'No prices' : 'Connecting…') : error ? 'Reconnecting…' : isMoving ? (market.source === 'binance' ? 'Live' : 'Every minute') : `Closed since ${asClock(last.time + timeframe.seconds)}`}
                 {change !== null && isMoving && <span className={`tabular-nums ${change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`} title="Change over 24 hours">{change >= 0 ? '+' : ''}{change.toFixed(2)}%</span>}
               </span>
             </div>
@@ -334,6 +352,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
               {TIMEFRAMES.map(t => <button key={t.id} type="button" aria-pressed={timeframeId === t.id} onClick={() => setTimeframeId(t.id)}>{t.label}</button>)}
             </div>
             <div className="live-tools">
+              <DrawButton drawings={drawings} />
               <IndicatorButtons tools={tools} />
               <button type="button" onClick={() => setIsFocused(!isFocused)} className="replay-icon" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
                 {isFocused ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -343,12 +362,16 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
           <IndicatorChips tools={tools} />
 
           <div className="replay-canvas">
+            {last && drawings.prefs.isBarShown && <DrawingBar drawings={drawings} />}
             {last ? (
-              <ReplayChart
+              <div className="replay-stage">
+              <ReplayChart onReady={drawings.attach}
                 viewKey={viewKey} candles={candles} digits={digits} seconds={timeframe.seconds} pair={market.pair} levels={levels} markers={markers}
                 indicators={tools.indicators} recipes={tools.recipes} isLight={isLight} winColor={winColor} lossColor={lossColor} isLive
                 onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={tools.markFailed}
               />
+              <DrawingLayer drawings={drawings} digits={digits} onTrade={newTradeSystem ? takeDrawnTrade : undefined} />
+              </div>
             ) : (
               <div className="grid place-items-center h-full p-6">
                 {error?.needsKey ? (
@@ -366,6 +389,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
               </div>
             )}
           </div>
+          {last && <ChartFooter drawings={drawings} pair={market.pair} />}
           {last && error && <p role="alert" className="px-3 py-2 text-xs text-rose-400">{error.message}</p>}
         </div>
 
@@ -400,7 +424,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
           ) : selected && hit ? (
             <div className="space-y-3">
               <h3 className="text-[13px] font-semibold text-zinc-100">Price reached your {hit.reason === 'stop' ? 'stop' : 'take profit'}</h3>
-              <p className="text-xs text-zinc-400">{selected.pair} was at <span className="tabular-nums text-zinc-200">{hit.price.toFixed(digits)}</span> on {asClock(hit.time)} UTC. Did your broker close the trade?</p>
+              <p className="text-xs text-zinc-400">{selected.pair} was at <span className="tabular-nums text-zinc-200">{hit.price.toFixed(digits)}</span> on {asClock(hit.time)}. Did your broker close the trade?</p>
               <button type="button" onClick={() => setClosing({ id: selected.id, price: hit.price.toFixed(digits) })} className="replay-button is-strong w-full">Yes, close it</button>
               <button type="button" onClick={() => onUpdateLiveTrade({ ...selected, chart: { ...selected.chart!, hit: { ...hit, isDismissed: true } } })} className="replay-button w-full">No, it is still open</button>
             </div>

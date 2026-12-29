@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  AreaSeries, AutoscaleInfo, BarSeries, CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, HistogramSeries, IChartApi, ISeriesApi,
+  AreaSeries, AutoscaleInfo, BarSeries, CandlestickSeries, ColorType, createChartEx, DeepPartial, TimeScaleOptions, createSeriesMarkers, CrosshairMode, HistogramSeries, IChartApi, ISeriesApi,
   ISeriesMarkersPluginApi, LineSeries, LineStyle, PriceScaleMode, SeriesMarker, UTCTimestamp,
 } from 'lightweight-charts';
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
@@ -8,6 +8,7 @@ import { IndicatorRenderer } from 'lightweight-charts-indicators/render';
 import type { Bar } from 'oakscriptjs';
 import { Candle, Direction } from '../../replay/engine';
 import { ChartType, heikinAshi, LineLook, resolveLook, useChartLook } from '../../replay/chartLook';
+import { zonedFormats, zonedScale } from '../../replay/timezone';
 import { ActiveIndicator, findIndicator, findRecipe } from '../../replay/indicators';
 import { calculateRecipe, drawsOnPrice, Recipe, RecipeDrawing } from '../../replay/recipe';
 
@@ -47,6 +48,8 @@ interface ReplayChartProps {
   onRemoveLevel?: (name: LevelName) => void;
   onIndicatorFailed: (key: string, failed: boolean) => void;
   onRecipeDrawn?: (drawing: RecipeDrawing) => void;
+  /** Called with each new chart, for the drawings. What it returns is called before the chart goes. */
+  onReady?: (chart: IChartApi, series: ISeriesApi<any>) => () => void;
   /** The last candle is still forming */
   isLive?: boolean;
 }
@@ -75,10 +78,14 @@ const Countdown: React.FC<{ until: number }> = ({ until }) => {
 const formatVolume = (v: number) => Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(v);
 const chartTimeframe = (seconds: number) => (seconds >= 86400 ? '1D' : String(seconds / 60));
 
-export const ReplayChart: React.FC<ReplayChartProps> = props => <ChartOfKind key={seriesKind(useChartLook().type)} {...props} />;
+export const ReplayChart: React.FC<ReplayChartProps> = props => {
+  const { type, timezone } = useChartLook();
+  // Other candles get a new chart too: indicators follow a moment later, and until then their old times would push the candles aside
+  return <ChartOfKind key={`${seriesKind(type)}-${timezone}-${props.viewKey}`} {...props} />;
+};
 
 const ChartOfKind: React.FC<ReplayChartProps> = ({
-  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, isLive = false,
+  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, onReady, isLive = false,
 }) => {
   const look = useChartLook();
   const kind = seriesKind(look.type);
@@ -95,13 +102,20 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
   const lineElements = useRef(new Map<string, HTMLDivElement>());
   const levelsRef = useRef(levels);
   levelsRef.current = levels;
+  const secondsRef = useRef(seconds);
+  secondsRef.current = seconds;
   const [hovered, setHovered] = useState<number | null>(null);
 
   const digitsOptions = { type: 'price' as const, precision: digits, minMove: 1 / 10 ** digits };
 
   // The chart itself
   useLayoutEffect(() => {
-    const created = createChart(host.current!, {
+    const isIntraday = () => secondsRef.current < 86400;
+    const { timeFormatter, tickMarkFormatter } = zonedFormats(look.timezone, isIntraday);
+    // The type of createChartEx leaves out the formatter, which the time scale does use
+    const timeScale: DeepPartial<TimeScaleOptions> = { tickMarkFormatter, timeVisible: true, secondsVisible: false, rightOffset: 12, barSpacing: 9, minBarSpacing: 1.5 };
+    const created = createChartEx(host.current!, zonedScale(look.timezone, isIntraday), {
+      localization: { timeFormatter },
       autoSize: true,
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
@@ -110,10 +124,10 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
         panes: { enableResize: true },
       },
       crosshair: { mode: CrosshairMode.Normal },
-      timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 12, barSpacing: 9, minBarSpacing: 1.5 },
+      timeScale: timeScale as object,
       // Lets a finger scroll the page past the chart
       handleScroll: { vertTouchDrag: false },
-    });
+    }) as IChartApi;
     const candleSeries = created.addSeries(SERIES[kind] as typeof CandlestickSeries, {
       priceLineStyle: LineStyle.Dotted,
       // Keeps the stop and target in view along with the candles
@@ -135,6 +149,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
     series.current = candleSeries;
     volume.current = volumeSeries;
     markerLayer.current = createSeriesMarkers(candleSeries, []);
+    const release = onReady?.(created, candleSeries);
     created.subscribeCrosshairMove(({ time }) => setHovered(typeof time === 'number' ? time : null));
 
     // The trade levels are page elements, so they can be dragged. The chart has no event for every
@@ -158,6 +173,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
 
     return () => {
       cancelAnimationFrame(frame);
+      release?.();
       renderers.current.clear();
       drawn.current = { viewKey: '', candles: [] };
       created.remove();

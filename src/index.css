@@ -1865,6 +1865,475 @@ td input::-webkit-calendar-picker-indicator {
   }
 }
 
+/* Drawing on the chart */
+.replay-canvas {
+  position: relative;
+  display: flex;
+}
+
+.replay-canvas.is-loading .replay-stage {
+  opacity: 0.6;
+}
+
+.replay-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  transition: opacity 0.15s;
+}
+
+.replay-canvas > :not(.draw-frame) {
+  flex: 1;
+  min-width: 0;
+}
+
+.draw-frame {
+  display: contents;
+}
+
+.draw-bar {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 1px;
+  width: 2.75rem;
+  padding: 0.25rem;
+  border-right: 1px solid var(--color-zinc-850);
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+.draw-bar hr {
+  flex-shrink: 0;
+  margin: 0.25rem 0.375rem;
+  border-color: var(--color-zinc-800);
+}
+
+.draw-bar button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  color: var(--color-zinc-400);
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.draw-bar svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.draw-bar .draw-more {
+  position: absolute;
+  right: 0;
+  width: 0.625rem;
+  height: 0.625rem;
+  opacity: 0.6;
+}
+
+.draw-bar button:hover:not(:disabled),
+.draw-bar button[aria-expanded="true"] {
+  background-color: var(--color-zinc-850);
+  color: var(--color-zinc-100);
+}
+
+.draw-bar button[aria-pressed="true"] {
+  background-color: var(--color-zinc-800);
+  color: var(--color-zinc-100);
+}
+
+.draw-bar button.is-strong {
+  box-shadow: inset 0 0 0 1.5px var(--color-zinc-400);
+}
+
+.draw-bar button.is-danger {
+  background-color: var(--loss-color);
+  color: #ffffff;
+}
+
+.draw-bar button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.draw-menu {
+  position: absolute;
+  top: 0.25rem;
+  left: 3rem;
+  z-index: 30;
+  width: 16rem;
+  max-height: calc(100% - 0.5rem);
+  padding: 0.375rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.75rem;
+  background-color: var(--color-zinc-900);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.draw-menu h5 {
+  padding: 0.5rem 0.625rem 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--color-zinc-500);
+}
+
+.draw-menu section > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0 0.625rem;
+  border-radius: 0.4375rem;
+  font-size: 0.8125rem;
+  text-align: left;
+  color: var(--color-zinc-200);
+  cursor: pointer;
+}
+
+.draw-menu button:hover {
+  background-color: var(--color-zinc-850);
+}
+
+.draw-menu .is-recent {
+  font-weight: 600;
+  color: var(--color-zinc-100);
+}
+
+.draw-menu .is-recent span::after {
+  content: "";
+  display: inline-block;
+  width: 0.3125rem;
+  height: 0.3125rem;
+  margin-left: 0.5rem;
+  border-radius: 999px;
+  background-color: var(--win-color);
+  vertical-align: middle;
+}
+
+.draw-menu kbd {
+  font-size: 0.6875rem;
+  font-family: inherit;
+  color: var(--color-zinc-500);
+}
+
+.draw-icons {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.draw-icons button {
+  height: 2.5rem;
+  border-radius: 0.4375rem;
+  font-size: 1.125rem;
+  cursor: pointer;
+}
+
+.draw-hint,
+.draw-selected {
+  position: absolute;
+  bottom: 2.5rem;
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - 1rem);
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.75rem;
+  background-color: var(--color-zinc-900);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  transform: translateX(-50%);
+}
+
+.draw-hint {
+  gap: 0.25rem;
+  width: max-content;
+  padding-left: 0.75rem;
+  font-size: 0.75rem;
+  color: var(--color-zinc-200);
+  pointer-events: none;
+}
+
+.draw-hint button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.draw-selected {
+  top: 2rem;
+  bottom: auto;
+  width: max-content;
+  gap: 1px;
+  padding: 0.1875rem;
+}
+
+.draw-selected > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-width: 2.125rem;
+  height: 2.125rem;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  color: var(--color-zinc-200);
+  cursor: pointer;
+}
+
+.draw-selected > button:hover:not(:disabled) {
+  background-color: var(--color-zinc-850);
+}
+
+.draw-selected svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.draw-selected .is-trade {
+  padding: 0 0.625rem;
+  background-color: var(--color-zinc-100);
+  font-weight: 600;
+  color: var(--color-zinc-950);
+}
+
+.draw-selected .is-trade:hover {
+  background-color: #ffffff !important;
+}
+
+.draw-text {
+  position: absolute;
+  z-index: 30;
+  width: 250px;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--color-zinc-600);
+  border-radius: 0.5rem;
+  background-color: var(--color-zinc-950);
+  font-size: 1rem;
+  color: var(--color-zinc-100);
+  resize: none;
+}
+
+.draw-text.is-cell {
+  padding: 0.25rem;
+  border-radius: 0;
+  font-size: 0.8125rem;
+}
+
+.draw-field {
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.5rem;
+  background-color: var(--color-zinc-950);
+  font-size: 0.875rem;
+  color: var(--color-zinc-100);
+}
+
+.look-select.draw-wide {
+  width: 11rem;
+}
+
+/* Under the chart: saved charts and the time zone */
+.chart-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid var(--color-zinc-850);
+  font-size: 0.75rem;
+  color: var(--color-zinc-400);
+}
+
+.chart-name,
+.chart-zone {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  min-height: 2.25rem;
+  padding: 0 0.5rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.chart-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chart-name:first-child {
+  font-weight: 600;
+  color: var(--color-zinc-200);
+}
+
+.chart-name svg,
+.chart-zone svg {
+  flex-shrink: 0;
+}
+
+.chart-name:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.chart-name:hover:not(:disabled),
+.chart-zone:hover {
+  background-color: var(--color-zinc-850);
+}
+
+.chart-zone {
+  position: relative;
+  flex-shrink: 0;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-zone select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.chart-zone:focus-within {
+  outline: 2px solid var(--color-zinc-500);
+}
+
+.chart-row {
+  display: flex;
+  align-items: center;
+  border-radius: 0.625rem;
+}
+
+.chart-row.is-open {
+  background-color: var(--color-zinc-850);
+}
+
+.chart-open {
+  flex: 1;
+  min-width: 0;
+  padding: 0.625rem 0.75rem;
+  text-align: left;
+  font-size: 0.875rem;
+  color: var(--color-zinc-100);
+}
+
+button.chart-open {
+  cursor: pointer;
+}
+
+.chart-open span,
+.chart-open small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chart-open small {
+  font-size: 0.75rem;
+  color: var(--color-zinc-500);
+}
+
+.chart-row .replay-icon.is-danger {
+  width: auto;
+  padding: 0 0.5rem;
+  color: var(--loss-color);
+}
+
+.theme-light :is(.draw-menu, .draw-hint, .draw-selected) {
+  border-color: #e2e8f0;
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+.theme-light :is(.draw-menu button, .draw-selected > button:not(.is-trade), .chart-name:first-child, .chart-open) {
+  color: #0f172a;
+}
+
+.theme-light :is(.draw-bar button:not(.is-danger), .chart-footer) {
+  color: #475569;
+}
+
+.theme-light :is(.draw-bar button:not(.is-danger), .draw-menu button, .draw-selected > button:not(.is-trade), .chart-name, .chart-zone):hover:not(:disabled),
+.theme-light .draw-bar button[aria-pressed="true"],
+.theme-light .chart-row.is-open {
+  background-color: #eef2f7;
+  color: #0f172a;
+}
+
+.theme-light :is(.draw-bar, .draw-bar hr, .chart-footer) {
+  border-color: #e2e8f0;
+}
+
+.theme-light .draw-selected .is-trade {
+  background-color: #0f172a !important;
+  color: #ffffff;
+}
+
+.theme-light :is(.draw-text, .draw-field) {
+  border-color: #cbd5e1;
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+@media (max-width: 639px) {
+  .replay-canvas {
+    flex-direction: column;
+  }
+
+  .draw-bar {
+    flex-direction: row;
+    width: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-zinc-850);
+    overflow: auto hidden;
+  }
+
+  .draw-bar hr {
+    width: 1px;
+    height: auto;
+    margin: 0.375rem 0.25rem;
+    border-left: 1px solid var(--color-zinc-800);
+    border-top: 0;
+  }
+
+  .draw-menu {
+    top: 3rem;
+    left: 0.5rem;
+    width: calc(100% - 1rem);
+    max-height: calc(100% - 3.5rem);
+  }
+
+  .draw-menu section > button {
+    min-height: 2.75rem;
+  }
+
+  /* Room for the bar without a smaller chart */
+  .replay-canvas:has(.draw-bar) {
+    height: clamp(390px, 60svh, 600px);
+  }
+
+  .draw-selected {
+    overflow-x: auto;
+  }
+}
+
 /* Trade levels drawn over the chart */
 .replay-level {
   --level: var(--color-zinc-400);
@@ -2428,6 +2897,17 @@ li:has(> .replay-row) {
   .replay-views {
     order: 1;
     width: 100%;
+  }
+}
+
+/* Icons alone, so the market's name has room beside the candle sizes */
+@media (min-width: 640px) and (max-width: 1535px) {
+  .replay-toolbar .is-tool {
+    padding: 0 0.625rem;
+  }
+
+  .replay-toolbar .is-tool span {
+    display: none;
   }
 }
 

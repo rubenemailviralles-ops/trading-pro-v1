@@ -34,12 +34,13 @@ export interface ChartLook {
   hasCountdown: boolean;
   hasWatermark: boolean;
   isLog: boolean;
+  timezone: string; // "UTC", "local" or a name such as "Africa/Johannesburg"
 }
 
 export const DEFAULT_LOOK: ChartLook = {
   type: 'candles', up: '', down: '', hasBorders: false, borderUp: '', borderDown: '', hasWicks: true, wickUp: '', wickDown: '', line: '',
   background: '', backgroundEnd: '', text: '', textSize: 11, gridVertical: true, gridHorizontal: true, grid: '', crosshair: '', crosshairLine: 'dashed',
-  hasVolume: true, hasPrices: true, hasPriceLine: true, hasCountdown: true, hasWatermark: false, isLog: false,
+  hasVolume: true, hasPrices: true, hasPriceLine: true, hasCountdown: true, hasWatermark: false, isLog: false, timezone: 'UTC',
 };
 
 const TYPES: ChartType[] = ['candles', 'hollow', 'bars', 'heikin', 'line', 'area'];
@@ -61,6 +62,15 @@ export const LOOK_PRESETS: { id: string; name: string; colors: LookColors }[] = 
   { id: 'sepia', name: 'Sepia', colors: colors({ up: '#3f7d58', down: '#b4472e', line: '#8a5a2b', background: '#f6efe0', text: '#5c4a32', grid: '#e9dfca', crosshair: '#a08a68' }) },
 ];
 
+const isTimezone = (value: unknown) => {
+  if (value === 'local') return true;
+  try {
+    return typeof value === 'string' && value !== '' && Boolean(Intl.DateTimeFormat('en', { timeZone: value }));
+  } catch {
+    return false;
+  }
+};
+
 const isColor = (value: unknown) => value === '' || (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value));
 
 /** A saved look, with anything missing or damaged replaced by the default. */
@@ -72,6 +82,7 @@ export const parseLook = (json: string | null): ChartLook => {
       const value = saved[key];
       if (key === 'type') return [key, TYPES.includes(value) ? value : usual];
       if (key === 'crosshairLine') return [key, LINES.includes(value) ? value : usual];
+      if (key === 'timezone') return [key, isTimezone(value) ? value : usual];
       if (key === 'textSize') return [key, typeof value === 'number' && value >= 8 && value <= 20 ? value : usual];
       if (typeof usual === 'boolean') return [key, typeof value === 'boolean' ? value : usual];
       return [key, isColor(value) ? value : usual];

@@ -4,9 +4,14 @@ import { BacktestTrade, TradingSystem } from '../../types';
 import { averageRange, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, groupCandles, trailAfterMove, trailWithout } from '../../replay/engine';
 import { TIMEFRAMES } from '../../replay/markets';
 import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
+import { useChartLook } from '../../replay/chartLook';
+import { offsetText, zonedText } from '../../replay/timezone';
+import { useDrawings } from '../../replay/useDrawings';
 import { useReplay } from '../../replay/useReplay';
 import { signedR, toneOf } from '../shell/Today';
 import { draftLevels, positionLevels } from './levels';
+import { ChartFooter } from './ChartFooter';
+import { DrawButton, DrawingBar, DrawingLayer, DrawnTrade, useDrawingKeys } from './DrawingLayer';
 import { IndicatorButtons, IndicatorChips, IndicatorDialogs, useIndicatorTools } from './IndicatorTools';
 import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
 import { ReplayStart } from './ReplayStart';
@@ -24,15 +29,14 @@ interface ChartReplayProps {
   onRemoveTrade: (systemId: string, tradeId: string) => void;
 }
 
-const formatMoment = (seconds: number, hasTime: boolean) => new Date(seconds * 1000).toLocaleString('en-GB', {
-  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', ...(hasTime ? { hour: '2-digit', minute: '2-digit' } : {}), timeZone: 'UTC',
+const formatMoment = (seconds: number, zone: string) => zonedText(seconds, zone, {
+  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
 });
 
 export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemId, isLight, winColor, lossColor, onLogTrade, onRemoveTrade }) => {
   const replay = useReplay(onLogTrade);
   const { session, isPlaying, setIsPlaying, speed, setSpeed, step, error, loadMore } = replay;
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [viewSeconds, setViewSeconds] = useState<number | null>(null);
   const [isFocused, setIsFocused] = useState(false);
 
   const tools = useIndicatorTools(() => setIsPlaying(false));
@@ -40,11 +44,16 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
 
   const market = session?.market;
   const seconds = session?.timeframe.seconds ?? 0;
-  const view = Math.max(viewSeconds ?? seconds, seconds);
+  const view = session?.view.timeframe.seconds ?? 0;
+  const { timezone } = useChartLook();
   const candles = useMemo(() => {
     const shown = session?.candles.slice(0, session.shown) ?? [];
-    return view > seconds ? groupCandles(shown, view) : shown;
-  }, [session?.candles, session?.shown, view, seconds]);
+    if (!session || view <= seconds) return shown;
+    return [...session.view.older, ...groupCandles(shown.filter(c => c.time >= session.view.from), view)];
+  }, [session?.candles, session?.shown, session?.view, view, seconds]);
+
+  const drawings = useDrawings({ place: 'replay', marketId: market?.id ?? '', pair: market?.pair ?? '', candles, timezone, isIntraday: view < 86400 });
+  useDrawingKeys(drawings, isDialogOpen);
 
   const trades = useMemo(() => {
     if (!session) return [];
@@ -74,6 +83,13 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
     const risk = Math.max(averageRange(revealed) * 1.5, 2 / 10 ** digits);
     setDraft({ direction, stop: (entry - side * risk).toFixed(digits), target: plan.targetR === null ? '' : (entry + side * risk * plan.targetR).toFixed(digits), trailR: plan.targetR === null ? trailWithout(null, plan) : plan.trailR });
   }, [session, digits, plan, setIsPlaying]);
+
+  /** A long or short position drawn on the chart becomes the trade. It is entered at the current price. */
+  const takeDrawnTrade = ({ direction, stop, target }: DrawnTrade) => {
+    setIsPlaying(false);
+    setDraft({ direction, stop: stop.toFixed(digits), target: target.toFixed(digits), trailR: null });
+    drawings.setTool(null);
+  };
 
   const place = () => {
     if (!draft) return;
@@ -122,19 +138,19 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
     if (!session || isDialogOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.replay-dialog')) return;
       if (document.querySelector('.fixed.inset-0:not(.replay-session)')) return; // another window is open
       if (e.key === 'ArrowRight') { setIsPlaying(false); step(); }
       else if (e.key === ' ') setIsPlaying(playing => !playing);
       else if (e.key.toLowerCase() === 'b') pick('long');
       else if (e.key.toLowerCase() === 's') pick('short');
-      else if (e.key === 'Escape') setIsFocused(false);
+      else if (e.key === 'Escape' && !drawings.isBusy) setIsFocused(false);
       else return;
       e.preventDefault();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [session !== null, isDialogOpen, pick, step, setIsPlaying]);
+  }, [session !== null, isDialogOpen, drawings.isBusy, pick, step, setIsPlaying]);
 
   if (!session || !market) return <ReplayStart replay={replay} systems={systems} activeSystemId={activeSystemId} />;
 
@@ -143,23 +159,21 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
   const totalR = trades.reduce((sum, t) => sum + Number(t.rMultiple || 0), 0);
   const wins = trades.filter(t => t.outcome === 'win').length;
   const system = systems.find(s => s.id === session.systemId);
-  const views = TIMEFRAMES.filter(t => t.seconds >= seconds && t.seconds <= seconds * 48);
 
   return (
     <div className={`replay-session ${isFocused ? 'is-focused fixed inset-0 z-50' : ''}`}>
       <section className="panel replay-main" aria-label="Replay chart">
         <div className="replay-layout">
           <header className="replay-toolbar">
-            <button type="button" onClick={() => { setDraft(null); setViewSeconds(null); setIsFocused(false); replay.leave(); }} className="replay-icon" title="Choose another market or day" aria-label="Choose another market or day"><X className="w-4 h-4" /></button>
+            <button type="button" onClick={() => { setDraft(null); setIsFocused(false); replay.leave(); }} className="replay-icon" title="Choose another market or day" aria-label="Choose another market or day"><X className="w-4 h-4" /></button>
             <div className="mr-auto min-w-0 flex-1">
               <h2 className="text-[15px] font-semibold leading-tight text-zinc-100">{market.pair}</h2>
-              <p className="text-xs tabular-nums text-zinc-500 truncate">{formatMoment(lastCandle.time + seconds, seconds < 86400)} UTC</p>
+              <p className="text-xs tabular-nums text-zinc-500 sm:truncate">{formatMoment(lastCandle.time + seconds, timezone)} {offsetText(timezone, lastCandle.time)}</p>
             </div>
-            {views.length > 1 && (
-              <div className="replay-segment is-compact replay-views" role="group" aria-label="View candles as">
-                {views.map(t => <button key={t.id} type="button" aria-pressed={view === t.seconds} onClick={() => setViewSeconds(t.seconds)}>{t.label}</button>)}
-              </div>
-            )}
+            <div className="replay-segment is-compact replay-views" role="group" aria-label="Candle size">
+              {TIMEFRAMES.map(t => <button key={t.id} type="button" disabled={replay.isLoading} aria-pressed={view === t.seconds} onClick={() => void replay.changeTimeframe(t)}>{t.label}</button>)}
+            </div>
+            <DrawButton drawings={drawings} />
             <IndicatorButtons tools={tools} />
             <button type="button" onClick={() => setIsFocused(!isFocused)} className="replay-icon" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
               {isFocused ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -168,13 +182,18 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
 
           <IndicatorChips tools={tools} />
 
-          <div className="replay-canvas">
+          <div className={`replay-canvas ${replay.isLoading ? 'is-loading' : ''}`}>
+            {drawings.prefs.isBarShown && <DrawingBar drawings={drawings} />}
+            <div className="replay-stage">
             <ReplayChart
-              viewKey={`${market.id}-${view}-${session.candles[0].time}`}
+              viewKey={`${market.id}-${view}-${session.run}`} onReady={drawings.attach}
               candles={candles} digits={digits} seconds={view} pair={market.pair} levels={levels} markers={markers} indicators={indicators} recipes={recipes}
               isLight={isLight} winColor={winColor} lossColor={lossColor} onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={markFailed}
             />
+            <DrawingLayer drawings={drawings} digits={digits} onTrade={position ? undefined : takeDrawnTrade} />
+            </div>
           </div>
+          <ChartFooter drawings={drawings} pair={market.pair} />
 
           <div className="replay-transport">
             <button type="button" onClick={() => setIsPlaying(!isPlaying)} disabled={isFinished} className="replay-play" aria-label={isPlaying ? 'Pause' : 'Play'} title={`${isPlaying ? 'Pause' : 'Play'} (Space)`}>

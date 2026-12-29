@@ -31,7 +31,7 @@ interface ReplayStartProps {
 export const ReplayStart: React.FC<ReplayStartProps> = ({ replay, systems, activeSystemId }) => {
   const { saved, begin, resume, isLoading, error } = replay;
   const [marketId, setMarketId] = useState(saved?.marketId ?? MARKETS[0].id);
-  const [timeframeId, setTimeframeId] = useState(saved?.timeframeId ?? '15m');
+  const [timeframeId, setTimeframeId] = useState(saved?.viewId ?? saved?.timeframeId ?? '15m');
   const [systemId, setSystemId] = useState(activeSystemId);
   const [usesDate, setUsesDate] = useState(false);
   const [date, setDate] = useState('');
@@ -58,7 +58,7 @@ export const ReplayStart: React.FC<ReplayStartProps> = ({ replay, systems, activ
         <button type="button" onClick={resume} disabled={isLoading} className="panel replay-resume flex items-center gap-4 text-left cursor-pointer">
           <span className="grid place-items-center w-10 h-10 shrink-0 rounded-full bg-zinc-800"><Play className="w-4 h-4 text-emerald-400" /></span>
           <span className="min-w-0 mr-auto">
-            <span className="block text-sm font-semibold text-zinc-100">Continue {findMarket(saved.marketId).pair}, {findTimeframe(saved.timeframeId).label}</span>
+            <span className="block text-sm font-semibold text-zinc-100">Continue {findMarket(saved.marketId).pair}, {findTimeframe(saved.viewId ?? saved.timeframeId).label}</span>
             <span className="block text-xs text-zinc-500">
               Stopped at {new Date(saved.time * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
               {saved.position ? ', with a trade open' : ''}
