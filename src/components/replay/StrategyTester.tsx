@@ -9,7 +9,7 @@ import { findMarket, findTimeframe, Market, MARKETS, Timeframe, TIMEFRAMES } fro
 import { loadBefore, loadRange, PriceError, readPriceKey, savePriceKey } from '../../replay/prices';
 import { calculateRecipe, Recipe, ruleText, Side, TEMPLATES } from '../../replay/recipe';
 import {
-  defaultCost, isPeriodOffered, judge, KeptTest, nearestPeriod, PERIODS, readStrategies, reasonText, runStrategy, saveStrategies, StrategyResult, StrategySetup, StrategyTrade, toBacktests, warmUpCandles, withSignals,
+  defaultCost, judge, KeptTest, nearestPeriod, periodsFor, readStrategies, reasonText, runStrategy, saveStrategies, StrategyResult, StrategySetup, StrategyTrade, toBacktests, warmUpCandles, withSignals,
 } from '../../replay/strategy';
 import { EquityChart } from '../EquityChart';
 import { signedR, toneOf } from '../shell/Today';
@@ -85,7 +85,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     const changed = { ...setup, ...next };
     const [nextMarket, nextTimeframe] = [findMarket(changed.marketId), findTimeframe(changed.timeframeId)];
     if (nextMarket.id !== market.id && setup.costPct === defaultCost(market)) changed.costPct = defaultCost(nextMarket);
-    if (!isPeriodOffered(changed.days, nextMarket, nextTimeframe)) changed.days = nearestPeriod(changed.days, nextMarket, nextTimeframe);
+    changed.days = nearestPeriod(changed.days, nextMarket, nextTimeframe);
     setSetup(changed);
     setError(null);
     saveStrategies(changed, kept);
@@ -230,7 +230,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
               {TIMEFRAMES.map(t => <button key={t.id} type="button" aria-pressed={timeframe.id === t.id} onClick={() => change({ timeframeId: t.id })}>{t.label}</button>)}
             </div>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Period">
-              {PERIODS.filter(p => isPeriodOffered(p.days, market, timeframe)).map(p => (
+              {periodsFor(market, timeframe).map(p => (
                 <button key={p.days} type="button" aria-pressed={setup.days === p.days} onClick={() => change({ days: p.days })} className={`replay-chip is-small ${setup.days === p.days ? 'is-selected' : ''}`}>{p.label}</button>
               ))}
             </div>

@@ -6,7 +6,7 @@ import { findMarket, findTimeframe, MARKETS, TIMEFRAMES } from './markets';
 import { loadRange } from './prices';
 import { addPart, calculateRecipe, emptyRecipe, MICHAELS_BANDS, ruleText, TEMPLATES } from './recipe';
 import {
-  cleanSetup, DEFAULT_SETUP, isPeriodOffered, judge, nearestPeriod, PERIODS, readStrategies, runStrategy, saveStrategies, StrategySetup, suggestSignals, toBacktests, warmUpCandles, withSignals,
+  cleanSetup, DEFAULT_SETUP, judge, nearestPeriod, periodsFor, readStrategies, runStrategy, saveStrategies, StrategySetup, suggestSignals, toBacktests, warmUpCandles, withSignals,
 } from './strategy';
 
 const HOUR = { seconds: 3600 };
@@ -167,8 +167,15 @@ describe('what is saved', () => {
 
 describe('periods and prices', () => {
   it('offers a period for every market and candle size', () => {
-    MARKETS.forEach(m => TIMEFRAMES.forEach(t => expect(PERIODS.some(p => isPeriodOffered(p.days, m, t)), `${m.id} ${t.id}`).toBe(true)));
+    MARKETS.forEach(m => TIMEFRAMES.forEach(t => expect(periodsFor(m, t).length, `${m.id} ${t.id}`).toBeGreaterThan(0)));
     expect(nearestPeriod(1825, findMarket('btc'), findTimeframe('1m'))).toBe(30);
+  });
+  it('leaves out periods that a new market has no prices for', () => {
+    const fresh = { ...findMarket('btc'), since: '2026-07-01' };
+    const labels = (id: string) => periodsFor(fresh, findTimeframe(id), Date.parse('2026-12-29')).map(p => p.label);
+    expect(labels('1h')).toEqual(['1 week', '1 month', '3 months', '6 months', '1 year']);
+    expect(labels('1d')).toEqual(['3 months', '6 months', '1 year']);
+    expect(periodsFor({ ...fresh, since: '2026-12-01' }, findTimeframe('1d'), Date.parse('2026-12-29')).map(p => p.label)).toEqual(['3 months']);
   });
   it('loads more for slow averages on longer candles', () => {
     const slow = addPart(emptyRecipe(), 'ema', { inputs: { length: 200 }, timeframe: 86400 });

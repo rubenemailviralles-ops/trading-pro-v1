@@ -76,13 +76,20 @@ export const PERIODS = [
 ];
 
 /** Enough candles to say something, and few enough to load in seconds. The free Twelve Data plan allows 8 requests a minute. */
-export const isPeriodOffered = (days: number, market: Market, timeframe: Timeframe): boolean => {
+const isRightSize = (days: number, market: Market, timeframe: Timeframe): boolean => {
   const count = (days * 86400) / timeframe.seconds;
   return count >= 85 && count <= (market.source === 'binance' ? 60_000 : 27_000);
 };
 
+/** The periods to choose from. One is enough to cover all prices of a market that is new. */
+export const periodsFor = (market: Market, timeframe: Timeframe, now = Date.now()): typeof PERIODS => {
+  const history = (now - Date.parse(market.since)) / 86_400_000;
+  const sized = PERIODS.filter(p => isRightSize(p.days, market, timeframe));
+  return sized.filter((_, i) => i === 0 || sized[i - 1].days < history);
+};
+
 export const nearestPeriod = (days: number, market: Market, timeframe: Timeframe): number => {
-  const offered = PERIODS.map(p => p.days).filter(d => isPeriodOffered(d, market, timeframe));
+  const offered = periodsFor(market, timeframe).map(p => p.days);
   return offered.reduce((best, d) => (Math.abs(d - days) < Math.abs(best - days) ? d : best), offered[0]);
 };
 
