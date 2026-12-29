@@ -60,6 +60,7 @@ export interface LiveTrade {
       symbol: string;
       openedAt: number; // in UTC milliseconds
       risk: number; // money lost at the first stop, fees included
+      riskPercent?: number; // the same as a share of the account
     };
   };
 }
