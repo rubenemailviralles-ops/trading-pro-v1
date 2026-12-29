@@ -18,6 +18,8 @@ import {
   Area
 } from 'recharts';
 
+import { EquityChart } from './EquityChart';
+
 interface EquityAndMonteCarloSuiteProps {
   trades: (BacktestTrade | LiveTrade)[];
   title: string;
@@ -704,7 +706,6 @@ export const CumulativeCurveProgression: React.FC<CumulativeCurveProgressionProp
     <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 flex flex-col justify-between space-y-3 text-left w-full">
       <div className="flex justify-between items-start text-left">
         <div>
-          <span className="text-[9px] font-mono uppercase font-bold text-emerald-400 bg-emerald-950/30 border border-emerald-900/30 px-1.5 py-0.5 rounded leading-none pl-6">Actual Results</span>
           <div 
             className="flex items-center gap-2 cursor-pointer select-none group/title"
             onClick={() => setIsEquityMinimized(!isEquityMinimized)}
@@ -717,15 +718,14 @@ export const CumulativeCurveProgression: React.FC<CumulativeCurveProgressionProp
               <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 ${isEquityMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
             </button>
             <h4 className="text-sm font-mono font-bold text-zinc-100 tracking-tight group-hover/title:text-zinc-50 transition-colors">
-              Cumulative Equity Curve Progression
+              Equity Curve
             </h4>
           </div>
         </div>
 
         {!isEquityMinimized && (
           <div className="text-right select-none animate-in fade-in">
-            <span className="text-[9px] font-mono uppercase text-zinc-500 block">Total Logged</span>
-            <span className="text-xs font-mono font-bold text-zinc-300">{completedHistory.length} Settled Positions</span>
+            <span className="text-xs text-zinc-400">{completedHistory.length} closed trades</span>
           </div>
         )}
       </div>
@@ -747,77 +747,17 @@ export const CumulativeCurveProgression: React.FC<CumulativeCurveProgressionProp
                 <p className="text-[10px] text-zinc-600 mt-0.5 font-sans">Sequence requires at least 1 settled trade of win/loss/breakeven.</p>
               </div>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart
-                  data={actualEquityData}
-                  margin={{ top: 10, right: 10, left: 0, bottom: 5 }}
-                >
-                  <defs>
-                    <linearGradient id="actualGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.15}/>
-                      <stop offset="95%" stopColor="#10b981" stopOpacity={0.00}/>
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#222" vertical={false} />
-                  <XAxis 
-                    dataKey="tradeIndex" 
-                    stroke="#71717a" 
-                    fontSize={10} 
-                    fontFamily="inherit" 
-                    tickLine={false}
-                  />
-                  <YAxis 
-                    stroke="#71717a" 
-                    fontSize={10} 
-                    fontFamily="inherit" 
-                    tickLine={false}
-                    tickFormatter={(val) => metricType === 'balance' ? `$${val.toLocaleString()}` : `${val}R`}
-                    domain={['auto', 'auto']}
-                  />
-                  <Tooltip 
-                    contentStyle={{ backgroundColor: '#09090b', borderColor: '#27272a', borderRadius: '12px', fontSize: '11px', fontFamily: 'inherit', color: '#f4f4f5' }}
-                    labelFormatter={(label) => `Trade: #${label}`}
-                    formatter={(value: any, name: any) => {
-                      if (name === 'balance') return [`$${value.toLocaleString()}`, 'Account Equity'];
-                      if (name === 'cumR') return [`${value} R`, 'Accrued Multiplier'];
-                      return [value, name];
-                    }}
-                  />
-
-                  <Line 
-                    isAnimationActive={false}
-                    type="monotone" 
-                    dataKey={() => metricType === 'balance' ? startingBalance : 0} 
-                    stroke="#444" 
-                    strokeWidth={1} 
-                    strokeDasharray="4 4" 
-                    dot={false}
-                    name="Initial Capital Baseline"
-                  />
-
-                  <Area 
-                    isAnimationActive={false}
-                    type="monotone" 
-                    dataKey={metricType === 'balance' ? 'balance' : 'cumR'} 
-                    stroke="#10b981" 
-                    strokeWidth={2.5} 
-                    fillOpacity={1} 
-                    fill="url(#actualGradient)" 
-                    dot={{ r: 2, fill: '#10b981', strokeWidth: 0 }}
-                    activeDot={{ r: 5 }}
-                    name={metricType === 'balance' ? 'balance' : 'cumR'}
-                  />
-
-                </ComposedChart>
-              </ResponsiveContainer>
+              <EquityChart
+                values={actualEquityData.map(d => metricType === 'balance' ? d.balance : d.cumR)}
+                inDollars={metricType === 'balance'}
+              />
             )}
           </div>
 
-          <div className="flex justify-between items-center text-[9.5px] font-mono text-zinc-500 bg-zinc-950 p-2.5 rounded-xl border border-zinc-850/60">
-            <span>WR: {(stats.winRate * 100).toFixed(0)}% | BR: {(stats.breakevenRate * 100).toFixed(0)}%</span>
-            <span>Avg Win: {stats.avgWinR.toFixed(1)}R | Avg Loss: -{stats.avgLossR.toFixed(1)}R</span>
-            <span className={`font-bold ${stats.totalR >= 0 ? 'text-emerald-400' : 'text-rose-450'}`}>Accrued R: {stats.totalR >= 0 ? '+' : ''}{stats.totalR.toFixed(2)} R</span>
-          </div>
+          <p className="flex items-center gap-2 text-[11px] text-zinc-500">
+            <span className="w-3 h-2 rounded-sm bg-rose-500 opacity-40" />
+            Drop from the highest point so far
+          </p>
         </>
       )}
     </div>

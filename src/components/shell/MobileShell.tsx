@@ -20,7 +20,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, liveTrades, l
   return (
     <header className="mobile-header sticky top-0 z-30 bg-zinc-950 border-b border-zinc-800 text-left">
       <div className="flex items-center gap-2 h-14 px-4">
-        <TrendingUp className="hidden sm:block w-5 h-5 text-emerald-400 shrink-0" />
+        <span className="app-mark max-sm:hidden!"><TrendingUp className="w-4 h-4" /></span>
         <h1 className="text-sm font-semibold text-zinc-100 truncate mr-auto">{title}</h1>
         <button
           type="button"
@@ -70,7 +70,7 @@ export function MobileNav<Tab extends string>({ items, activeTab, onSelectTab, o
       aria-current={activeTab === tab ? 'page' : undefined}
       onClick={() => onSelectTab(tab)}
       className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-1 text-[11px] cursor-pointer ${
-        activeTab === tab ? 'text-zinc-100 font-semibold' : 'text-zinc-500'
+        activeTab === tab ? 'is-active text-zinc-100 font-semibold' : 'text-zinc-500'
       }`}
     >
       {icon}

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BacktestTrade } from '../types';
 import { ChevronDown } from 'lucide-react';
+import { ResultBars } from './ResultBars';
 
 interface StreakProgressProps {
   trades: BacktestTrade[];
@@ -26,11 +27,6 @@ export const StreakProgress: React.FC<StreakProgressProps> = ({ trades, maxCount
     return { w, l, b };
   }, [trades]);
 
-  // Determine a reasonable segmentation
-  // Let's draw chunks of blocks. If maxCount is up to 500, we can display standard blocks.
-  // Each block will represent a logged trade, or a summary.
-  // Let's draw exact small slots up to the maximum count of the backtest.
-  // If the user has 100 trades, show 100 slots in the bar. If they have 500, show 500 tiny segments. This is gorgeous!
   const slotsToRender = Math.max(100, Math.ceil(trades.length / 50) * 50); // Round up to nearest 50, minimum 100
 
   return (
@@ -48,10 +44,10 @@ export const StreakProgress: React.FC<StreakProgressProps> = ({ trades, maxCount
           >
             <ChevronDown className={`w-4 h-4 transform transition-transform duration-200 ${isCollapsed ? '-rotate-90 text-zinc-550' : 'text-zinc-400'}`} />
           </button>
-          <h4 className="text-xs font-bold font-mono uppercase tracking-wider text-zinc-400 group-hover/title:text-zinc-200 transition-colors">
-            Sequence Performance Bar
+          <h4 className="text-xs font-bold font-mono uppercase tracking-wider text-zinc-200 group-hover/title:text-zinc-200 transition-colors">
+            Trade Sequence
           </h4>
-          <span className="text-[10px] font-mono bg-zinc-800/80 text-zinc-400 px-2 py-0.5 rounded-full">
+          <span className="text-[10px] font-mono bg-zinc-800/80 text-zinc-400 px-2 py-0.5 rounded-full whitespace-nowrap">
             {trades.length} of {slotsToRender} logged
           </span>
         </div>
@@ -70,7 +66,7 @@ export const StreakProgress: React.FC<StreakProgressProps> = ({ trades, maxCount
           <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-2 mb-1">
             <div>
               <p className="text-[11px] text-zinc-500 font-sans">
-                Green = Win | Red = Loss | Grey = Breakeven | Empty = Unlogged Slots
+                Taller bars are bigger wins or losses
               </p>
             </div>
             
@@ -91,38 +87,17 @@ export const StreakProgress: React.FC<StreakProgressProps> = ({ trades, maxCount
             </div>
           </div>
 
-          {/* The 1 Bar representation required by user */}
-          <div 
-            id="reusable-streak-bar" 
-            className="relative w-full h-[22px] bg-zinc-950/80 rounded-md border border-zinc-800/80 p-0.5 overflow-hidden flex gap-[1px]"
-          >
-            {Array.from({ length: slotsToRender }).map((_, idx) => {
-              const trade = chronologicalTrades[idx];
-              let bgClass = 'bg-zinc-900/30';
-              let tooltipTitle = `Slot #${idx + 1}: Unlogged`;
-
-              if (trade) {
-                if (trade.outcome === 'win') {
-                  bgClass = 'bg-emerald-500 hover:bg-emerald-400';
-                  tooltipTitle = `Trade #${trade.tradeNumber}: Win (${trade.rMultiple}R)`;
-                } else if (trade.outcome === 'loss') {
-                  bgClass = 'bg-rose-500 hover:bg-rose-400';
-                  tooltipTitle = `Trade #${trade.tradeNumber}: Loss (${trade.rMultiple}R)`;
-                } else {
-                  bgClass = 'bg-zinc-500 hover:bg-zinc-400';
-                  tooltipTitle = `Trade #${trade.tradeNumber}: Breakeven`;
-                }
-              }
-
-              return (
-                <div
-                  key={idx}
-                  title={tooltipTitle}
-                  className={`flex-grow h-full ${bgClass} transition-colors duration-200 cursor-help first:rounded-l-[3px] last:rounded-r-[3px]`}
-                />
-              );
-            })}
-          </div>
+          <ResultBars
+            id="reusable-streak-bar"
+            className="h-20"
+            slots={slotsToRender}
+            bars={chronologicalTrades.map(t => ({
+              id: t.id,
+              outcome: t.outcome === 'win' || t.outcome === 'loss' ? t.outcome : 'breakeven',
+              r: Number(t.rMultiple) || 0,
+              title: `Trade #${t.tradeNumber}: ${t.rMultiple || 0}R`,
+            }))}
+          />
 
           {/* Grid count scale labels beneath */}
           <div className="flex justify-between text-[9px] font-mono text-slate-500 mt-0.5 px-0.5">

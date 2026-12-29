@@ -29,7 +29,7 @@ export const PerformanceBreakdown: React.FC<PerformanceBreakdownProps> = ({ trad
 
   return (
     <div className="space-y-3 text-left">
-      <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-200">What makes and loses money</h4>
+      <h4 className="text-xs font-semibold text-zinc-200">What makes and loses money</h4>
       <div className="flex flex-wrap gap-1" role="group" aria-label="Group results by">
         {VIEWS.map(({ key, label }) => (
           <button

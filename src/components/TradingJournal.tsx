@@ -491,7 +491,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
               </button>
               <CalendarIcon className="w-4 h-4 text-emerald-400" />
               <span className="text-xs font-bold font-mono uppercase tracking-wider text-zinc-400 group-hover/nav-date:text-zinc-200 transition-colors">
-                NAVIGATE DATE
+                Navigate Date
               </span>
             </div>
             
@@ -508,7 +508,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                 className="flex items-center gap-1 bg-zinc-950/60 border border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800 px-2 py-1 rounded-lg text-[10px] font-mono text-zinc-300 hover:text-white transition-all cursor-pointer"
               >
                 <Clock className="w-3 h-3 text-emerald-400" />
-                <span>TODAY</span>
+                <span>Today</span>
               </button>
             )}
           </div>
@@ -596,7 +596,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                   {isSelectedEditable ? (
                     <span className="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/15 flex items-center gap-1">
                       <Unlock className="w-3 h-3 text-emerald-405" />
-                      <span>ACTIVE / EDITABLE</span>
+                      <span>Active / Editable</span>
                     </span>
                   ) : (
                     <span className="text-[10px] text-amber-400/80 font-bold bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/15 flex items-center gap-1">
@@ -652,7 +652,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" />
-                <span>DAILY LEDGER & PROOF</span>
+                <span>Daily Ledger & Proof</span>
               </button>
               
               <button
@@ -664,7 +664,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                 }`}
               >
                 <BarChart2 className="w-3.5 h-3.5" />
-                <span>MONTHLY SUMMARY</span>
+                <span>Monthly Summary</span>
               </button>
             </div>
             
@@ -862,7 +862,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
               <div className="flex flex-col pb-2 border-b border-zinc-800">
                 <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest leading-none">Linked Market Proof</span>
                 <div className="flex justify-between items-center mt-1.5">
-                  <h3 className="text-xs font-bold font-mono text-zinc-200 uppercase">DAILY EXECUTION SLOTS</h3>
+                  <h3 className="text-xs font-bold font-mono text-zinc-200 uppercase">Daily Execution Slots</h3>
                   <span className="text-[10px] font-mono font-bold bg-zinc-900 text-emerald-400 border border-zinc-800 rounded px-2 py-0.5">
                     {filteredLiveTrades.length} Trades
                   </span>
@@ -1090,7 +1090,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                               return null;
                             }}
                           />
-                          <Bar dataKey="disciplineScore" fill="#a855f7" radius={[2, 2, 0, 0]} maxBarSize={12} />
+                          <Bar dataKey="disciplineScore" fill="var(--accent-ink)" radius={[2, 2, 0, 0]} maxBarSize={12} />
                         </BarChart>
                       </ResponsiveContainer>
                     )}

@@ -2,6 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { BacktestTrade, LiveTrade } from '../types';
 import { Target, BarChart2, Award, Zap, Clock, HelpCircle, Download, Printer, TrendingUp, TrendingDown, ChevronDown } from 'lucide-react';
 import { ModalPortal } from './ModalPortal';
+import { Gauge } from './Gauge';
+import { ResultBars, ResultBar } from './ResultBars';
 import { maxDrawdownR } from '../analytics';
 import { getSessionForTime } from '../sessions';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, CartesianGrid, LineChart, Line, Legend } from 'recharts';
@@ -569,9 +571,6 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
               Configure session liquidity filters, toggle execution tags, and back up or export your localized trading performance offline. {isDataSuiteMinimized ? "Click to expand." : "Click to collapse."}
             </p>
           </div>
-          <div className="text-[9.5px] font-mono text-zinc-450 bg-zinc-950 px-2.5 py-1 rounded-lg border border-zinc-850 self-start @xl:self-center">
-            Unified Control Desk
-          </div>
         </div>
 
         {!isDataSuiteMinimized && (
@@ -814,6 +813,9 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
   );
 };
 
+const RECENT_TRADES = 30;
+const toneOf = (n: number) => (n > 0 ? 'text-emerald-400' : n < 0 ? 'text-rose-400' : 'text-zinc-100');
+
 export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
   trades,
   selectedSession,
@@ -880,7 +882,8 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
         consecLosses: 0,
         avgWin: 0,
         avgLoss: 0,
-        maxDrawdown: 0
+        maxDrawdown: 0,
+        recent: [] as ResultBar[]
       };
     }
 
@@ -933,9 +936,18 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
       consecLosses: maxLossStreak,
       avgWin: wins > 0 ? winRSum / wins : 0,
       avgLoss: losses > 0 ? lossRSum / losses : 0,
-      maxDrawdown: maxDrawdownR(chronoTrades.map(t => t.rMultiple))
+      maxDrawdown: maxDrawdownR(chronoTrades.map(t => t.rMultiple)),
+      recent: chronoTrades.slice(-RECENT_TRADES).map((t): ResultBar => ({
+        id: t.id,
+        outcome: t.outcome as ResultBar['outcome'],
+        r: t.rMultiple,
+        title: `Trade #${t.tradeNumber}: ${t.rMultiple > 0 ? '+' : ''}${t.rMultiple.toFixed(2)}R`
+      }))
     };
   }, [normalizedTrades, selectedSession, selectedTags]);
+
+  // The win rate at which the average win and average loss cancel out
+  const breakEvenRate = stats.avgWin > 0 && stats.avgLoss > 0 ? stats.avgLoss / (stats.avgWin + stats.avgLoss) : undefined;
 
   return (
     <motion.div 
@@ -963,11 +975,6 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
               System Details
             </h4>
           </div>
-          {!isCollapsed && (
-            <p className="text-[10px] text-zinc-500 font-sans ml-7">
-              Critical performance parameters, profitability factors, and execution counts of the selected strategies.
-            </p>
-          )}
         </div>
         <div className="flex items-center gap-2 self-start @xl:self-auto">
           {selectedSession !== 'all' && (
@@ -993,24 +1000,55 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
       </div>
 
       {!isCollapsed && (
-        <dl id="quick-metrics-grid" className="grid grid-cols-2 @2xl:grid-cols-4 @5xl:grid-cols-8 gap-x-6 gap-y-4">
-          {[
-            { label: 'Net R', value: `${stats.totalR > 0 ? '+' : ''}${stats.totalR.toFixed(1)}R`, tone: stats.totalR },
-            { label: 'Win rate', value: `${stats.winRate.toFixed(1)}%` },
-            { label: 'Profit factor', value: stats.profitFactor.toFixed(2) },
-            { label: 'Average trade', value: `${stats.avgR > 0 ? '+' : ''}${stats.avgR.toFixed(2)}R`, tone: stats.avgR },
-            { label: 'Max drawdown', value: `${stats.maxDrawdown > 0 ? '-' : ''}${stats.maxDrawdown.toFixed(1)}R`, tone: -stats.maxDrawdown },
-            { label: 'Avg win / loss', value: `${stats.avgWin.toFixed(2)} / ${stats.avgLoss.toFixed(2)}` },
-            { label: 'Best / worst streak', value: `${stats.consecWins}W / ${stats.consecLosses}L` },
-            { label: 'Closed trades', value: String(stats.total) },
-          ].map(({ label, value, tone }) => (
-            <div key={label} className="min-w-0">
-              <dt className="text-xs text-zinc-400 truncate">{label}</dt>
-              <dd className={`mt-0.5 text-lg font-semibold tabular-nums whitespace-nowrap ${
-                tone === undefined || tone === 0 ? 'text-zinc-100' : tone > 0 ? 'text-emerald-400' : 'text-rose-400'
-              }`}>{value}</dd>
-            </div>
-          ))}
+        <dl id="quick-metrics-grid" className="overview">
+          <div className="overview-main">
+            <dt className="text-xs text-zinc-400">Net R</dt>
+            <dd className={`figure text-[2.75rem] leading-tight font-semibold tracking-tight ${toneOf(stats.totalR)}`}>
+              {stats.totalR > 0 ? '+' : ''}{stats.totalR.toFixed(1)}<span className="text-2xl opacity-60">R</span>
+            </dd>
+            {stats.recent.length > 0 && (
+              <dd className="mt-2">
+                <ResultBars bars={stats.recent} slots={RECENT_TRADES} className="h-14" />
+                <p className="mt-1.5 text-[11px] text-zinc-500">
+                  {stats.recent.length === stats.total ? 'Every closed trade' : `Last ${stats.recent.length} trades`}
+                </p>
+              </dd>
+            )}
+          </div>
+
+          <div className="overview-gauges">
+            <Gauge
+              label="Win rate"
+              value={`${stats.winRate.toFixed(stats.winRate === 100 ? 0 : 1)}%`}
+              fill={stats.winRate / 100}
+              mark={breakEvenRate}
+              caption={breakEvenRate === undefined ? 'Needs wins and losses' : `Breaks even at ${(breakEvenRate * 100).toFixed(0)}%`}
+              color={breakEvenRate !== undefined && stats.winRate / 100 < breakEvenRate ? 'var(--loss-color)' : 'var(--accent-ink)'}
+            />
+            <Gauge
+              label="Profit factor"
+              value={stats.profitFactor.toFixed(2)}
+              fill={stats.profitFactor / 4}
+              mark={1 / 4}
+              caption="Above 1 makes money"
+              color={stats.profitFactor < 1 ? 'var(--loss-color)' : 'var(--accent-ink)'}
+            />
+          </div>
+
+          <div className="overview-list">
+            {[
+              { label: 'Average trade', value: `${stats.avgR > 0 ? '+' : ''}${stats.avgR.toFixed(2)}R`, tone: stats.avgR },
+              { label: 'Max drawdown', value: `${stats.maxDrawdown > 0 ? '-' : ''}${stats.maxDrawdown.toFixed(1)}R`, tone: -stats.maxDrawdown },
+              { label: 'Avg win / loss', value: `${stats.avgWin.toFixed(2)} / ${stats.avgLoss.toFixed(2)}`, tone: 0 },
+              { label: 'Best / worst streak', value: `${stats.consecWins}W / ${stats.consecLosses}L`, tone: 0 },
+              { label: 'Closed trades', value: String(stats.total), tone: 0 },
+            ].map(({ label, value, tone }) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd className={`figure ${toneOf(tone)}`}>{value}</dd>
+              </div>
+            ))}
+          </div>
         </dl>
       )}
     </motion.div>
@@ -1783,9 +1821,6 @@ const LegacyStatsSection: React.FC<StatsCardProps> = ({ trades }) => {
             <p className="text-[10px] text-zinc-500 font-sans">
               Configure session liquidity filters, toggle execution tags, and back up or export your localized trading performance offline. {isDataSuiteMinimized ? "Click to expand." : "Click to collapse."}
             </p>
-          </div>
-          <div className="text-[9.5px] font-mono text-zinc-450 bg-zinc-950 px-2.5 py-1 rounded-lg border border-zinc-850 self-start sm:self-center">
-            Unified Control Desk
           </div>
         </div>
 
