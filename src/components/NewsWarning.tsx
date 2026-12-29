@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CalendarClock, TriangleAlert } from 'lucide-react';
 import { useNow } from '../hooks/useNow';
-import { currenciesOf, eventsFor, nameOf, problemOf, SOON, viewNews, waitText } from '../news/news';
+import { currenciesOf, eventsFor, isShare, nameOf, problemOf, SOON, viewNews, waitText } from '../news/news';
 import { NewsEvent } from '../news/types';
 import { useNews } from '../news/useNews';
 import { useChartLook } from '../replay/chartLook';
@@ -19,7 +19,7 @@ const NewsDialog: React.FC<{ currencies: string[]; timezone: string; now: number
   const sources = news.sources.filter(s => currencies.includes(s.currency));
   const dayOf = (moment: number) => zonedText(moment, timezone, { weekday: 'short', day: 'numeric', month: 'short' });
   return (
-    <ReplayDialog title={`News for ${currencies.join(' and ')}`} onClose={onClose} className="sm:max-w-lg">
+    <ReplayDialog title={`News for ${new Intl.ListFormat('en-GB').format(currencies)}`} onClose={onClose} className="sm:max-w-lg">
       <div className="overflow-y-auto overscroll-contain p-5 space-y-5">
         <table className="news-list">
           <caption>Next {LIST_DAYS} days, times in {offsetText(timezone, now)}</caption>
@@ -87,6 +87,7 @@ export const NewsWarning: React.FC<{ pair: string; className?: string }> = ({ pa
         </p>
       )}
       {events.length === 0 && gaps.length === 0 && <p className="news-line">No listed {currencies.join(' or ')} news in the next 24 hours.</p>}
+      {isShare(pair) && <p className="news-line">Company results are not listed here.</p>}
       <button type="button" onClick={() => setIsOpen(true)} className="news-open"><CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />Coming news</button>
       {isOpen && <NewsDialog currencies={currencies} timezone={timezone} now={now} onClose={() => setIsOpen(false)} />}
     </section>

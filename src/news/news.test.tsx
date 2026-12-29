@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NewsWarning } from '../components/NewsWarning';
 import { placeNews } from '../components/replay/newsMarks';
 import bundled from './bundled-news.json';
+import { MARKETS } from '../replay/markets';
 import { currenciesOf, newest, parseNews, viewNews } from './news';
 import type { NewsEvent, NewsFile } from './types';
 
@@ -17,7 +18,10 @@ describe('which news matters', () => {
     expect(currenciesOf('gbpjpy.r')).toEqual(['GBP', 'JPY']);
     expect(['BTC/USD', 'XAUUSD', 'US30', 'NAS100', 'DOGEUSDT'].map(currenciesOf)).toEqual([['USD'], ['USD'], ['USD'], ['USD'], ['USD']]);
     expect(currenciesOf('GER40')).toEqual(['EUR']);
-    expect(currenciesOf('TSLA')).toEqual([]);
+    expect(currenciesOf('RIVN')).toEqual([]);
+    expect([currenciesOf('TSLA'), currenciesOf('AAPL.US'), currenciesOf('USO')]).toEqual([['USD'], ['USD'], ['USD']]);
+    expect([currenciesOf('EWU'), currenciesOf('USD/MXN')]).toEqual([['USD', 'GBP'], ['USD', 'MXN']]);
+    MARKETS.forEach(({ pair }) => expect(currenciesOf(pair), pair).not.toEqual([]));
   });
 
   it('has dates for every currency that the app can chart', () => {
@@ -28,6 +32,7 @@ describe('which news matters', () => {
     expect(viewNews(file, ['EUR'], at('2026-12-31T00:00Z')).gaps).toEqual([]);
     expect(viewNews(file, ['EUR'], at('2027-01-20T00:00Z')).gaps[0].text).toMatch('European Central Bank dates were last checked on 29 Dec 2026');
     expect(viewNews(file, ['CAD'], at('2028-01-05T00:00Z')).gaps[0].text).toMatch('Bank of Canada dates are only known up to 31 Dec 2027');
+    expect(viewNews(file, currenciesOf('USD/MXN'), at('2026-12-31T00:00Z')).gaps).toEqual([{ currency: 'MXN', text: 'No news dates for MXN' }]);
     expect(viewNews(file, ['SEK'], at('2027-01-05T00:00Z')).gaps[0].text).toBe('No news dates for SEK');
   });
 
@@ -78,6 +83,8 @@ describe('the warning before a trade', () => {
     expect(old).toContain('Some EUR and USD news dates are old or missing');
     expect(old).not.toContain('No listed');
     cleanup();
-    expect(show('TSLA', '2026-12-30T10:00:00Z')).toContain('There are no news dates for TSLA');
+    expect(show('RIVN', '2026-12-30T10:00:00Z')).toContain('There are no news dates for RIVN');
+    cleanup();
+    expect(show('TSLA', '2026-12-30T10:00:00Z')).toContain('Company results are not listed here');
   });
 });

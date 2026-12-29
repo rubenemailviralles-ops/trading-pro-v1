@@ -1,3 +1,4 @@
+import { marketOf } from '../replay/live';
 import type { NewsEvent, NewsFile, NewsSource } from './types';
 
 const HOUR = 3600;
@@ -7,8 +8,15 @@ export const JUST_NOW = 15 * 60; // prices are often still wild this long after
 const LOOK_AHEAD = DAY;
 const OLD_AFTER = 4 * DAY; // the calendars are read daily
 
-/** Every currency the app has dates for. */
-const CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'CHF', 'NZD', 'ZAR'];
+/** The app has dates for the first line only. The others are known, so that it can say what is missing. */
+const CURRENCIES = [
+  'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'CHF', 'NZD', 'ZAR',
+  'MXN', 'TRY', 'CNH', 'CNY', 'SEK', 'NOK', 'DKK', 'SGD', 'HKD', 'PLN', 'HUF', 'CZK', 'INR', 'BRL', 'KRW', 'THB', 'ILS',
+];
+/** Funds that follow another country. They trade in dollars, so US news moves them as well. */
+const COUNTRY_FUNDS: Record<string, string[]> = {
+  VGK: ['EUR', 'GBP', 'CHF'], EWG: ['EUR'], EWU: ['GBP'], EWJ: ['JPY'], EZA: ['ZAR'], EWY: ['KRW'], EWZ: ['BRL'], FXI: ['CNH'], INDA: ['INR'],
+};
 const NAMES: [RegExp, string][] = [
   [/^(US\d|SPX|SP500|NAS|NDX|DJI|DOW|ES\d|NQ|YM|WTI|USOIL|UKOIL|BRENT|XAU|XAG|GOLD|SILVER|BTC|XBT|ETH|SOL|XRP)/, 'USD'],
   [/^(GER|DE\d|DAX|EU\d|EUSTX|FRA|CAC)/, 'EUR'], [/^(UK\d|FTSE)/, 'GBP'], [/^(JP\d|JPN|NIK)/, 'JPY'], [/^(AUS\d)/, 'AUD'],
@@ -16,6 +24,8 @@ const NAMES: [RegExp, string][] = [
 
 /** The currencies whose news moves a market, however its pair is written. Empty when the market is not known. */
 export const currenciesOf = (pair: string): string[] => {
+  const market = marketOf(pair);
+  if (market && !market.pair.includes('/')) return ['USD', ...(COUNTRY_FUNDS[market.pair] ?? [])];
   const name = pair.toUpperCase().replace(/[^A-Z0-9]/g, '');
   const parts = [name.slice(0, 3), name.slice(3, 6)].filter(part => CURRENCIES.includes(part));
   // Coins, metals and indices follow the currency they are priced in, or that of their country
@@ -24,6 +34,9 @@ export const currenciesOf = (pair: string): string[] => {
   const priced = /(USD|EUR|GBP|JPY|AUD)[TC]?$/.exec(name)?.[1];
   return [...new Set([...parts, ...byName, ...(priced ? [priced] : [])])];
 };
+
+/** Shares also move on their company's own news, which the calendars leave out. */
+export const isShare = (pair: string) => marketOf(pair)?.category === 'stocks';
 
 export interface Gap {
   currency: string;
