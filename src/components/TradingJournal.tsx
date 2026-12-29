@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { LiveTrade, TradingSystem, JournalEntry } from '../types';
-import { flush, readData, saveData } from '../storage';
+import { flush, readData, useSavedData } from '../storage';
 import { 
   Calendar as CalendarIcon, 
   ChevronLeft, 
@@ -103,8 +103,8 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayDateStr());
 
   // Store of all journals (keyed by date string YYYY-MM-DD)
-  const [journals, setJournals] = useState<Record<string, JournalEntry>>(
-    () => readData<Record<string, JournalEntry>>('trading_journals_data') ?? {}
+  const [journals, setJournals] = useSavedData<Record<string, JournalEntry>>(
+    'trading_journals_data', () => readData<Record<string, JournalEntry>>('trading_journals_data') ?? {}
   );
   
   // Action state feedback
@@ -113,7 +113,6 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
   // Sync Journals storage helper
   const saveJournalsToStorage = (updated: Record<string, JournalEntry>) => {
     setJournals(updated);
-    saveData('trading_journals_data', updated);
   };
 
   // Check if a date is today

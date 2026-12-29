@@ -4,8 +4,8 @@ import { JournalEntry, LiveTrade, TradingSystem } from '../types';
 import {
   buildReview, defaultWeek, fingerprint, Habit, MIN_SETUP_TRADES, REVIEW_WEEKS, reviewFacts, Setup, weeksWithTrades, WeekReview,
 } from '../review';
-import { getApiKey, isAiOn, loadReviews, saveReview, setAiOn, setApiKey, WrittenReview } from '../reviewStore';
-import { readData } from '../storage';
+import { getApiKey, isAiOn, loadReviews, REVIEWS_KEY, saveReview, setAiOn, setApiKey, WrittenReview } from '../reviewStore';
+import { readData, useSavedData, useSettingsChanged } from '../storage';
 import { signedR, toneOf } from './shell/Today';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -212,9 +212,10 @@ const AiPanel: React.FC<AiPanelProps> = ({ review, systems, language, written, o
   const [apiKey, setKey] = useState(getApiKey);
   const [isWriting, setIsWriting] = useState(false);
   const [error, setError] = useState('');
+  const [journals] = useSavedData<Record<string, JournalEntry>>('trading_journals_data', () => readData('trading_journals_data') ?? {});
   const facts = useMemo(
-    () => reviewFacts(review, systems, readData<Record<string, JournalEntry>>('trading_journals_data') ?? {}),
-    [review, systems],
+    () => reviewFacts(review, systems, journals),
+    [review, systems, journals],
   );
   const isOutdated = written !== undefined && written.fingerprint !== fingerprint(facts);
 
@@ -307,6 +308,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = ({ trades, systems, lan
   const weeks = useMemo(() => weeksWithTrades(trades), [trades]);
   const [picked, setPicked] = useState<string>();
   const [reviews, setReviews] = useState(loadReviews);
+  useSettingsChanged([REVIEWS_KEY], () => setReviews(loadReviews()));
   const week = picked && weeks.includes(picked) ? picked : defaultWeek(weeks, today);
   const review = useMemo(() => (week ? buildReview(trades, systems, week) : null), [trades, systems, week]);
 

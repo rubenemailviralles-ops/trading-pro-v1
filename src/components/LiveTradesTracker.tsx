@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { BacktestTrade, LiveTrade, TradingSystem, LiveTradeStatus, BlockLayoutItem } from '../types';
 import { useQuickTags } from '../hooks/useQuickTags';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import { saveSetting } from '../storage';
+import { saveSetting, useSettingsChanged } from '../storage';
 import { Plus, Check, Play, TrendingUp, TrendingDown, Clock, HelpCircle, Archive, Trash2, Image, Camera, ChevronDown, ChevronUp, FileText, Target, BarChart2, Award, Zap, Calendar, ChevronLeft, ChevronRight, Sliders, ShieldAlert, DollarSign, AlertTriangle, X, GripVertical, Percent, Download } from 'lucide-react';
 import { ModalPortal } from './ModalPortal';
 import { sortChronologically } from '../analytics';
@@ -253,31 +253,16 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   const [currentCalendarMonth, setCurrentCalendarMonth] = useState<Date>(() => new Date());
 
   // Daily Balance & Drawdown Monitor States
-  const [dailyBalances, setDailyBalances] = useState<Record<string, number | ''>>(() => {
-    try {
-      const saved = localStorage.getItem('live_daily_balances');
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [dailyBalances, setDailyBalances] = useState(() => readByDay<number | ''>('live_daily_balances'));
 
-  const [dailyDrawdowns, setDailyDrawdowns] = useState<Record<string, number | ''>>(() => {
-    try {
-      const saved = localStorage.getItem('live_daily_drawdowns');
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [dailyDrawdowns, setDailyDrawdowns] = useState(() => readByDay<number | ''>('live_daily_drawdowns'));
 
-  const [dailyDrawdownLimits, setDailyDrawdownLimits] = useState<Record<string, number>>(() => {
-    try {
-      const saved = localStorage.getItem('live_daily_drawdown_limits');
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
+  const [dailyDrawdownLimits, setDailyDrawdownLimits] = useState(() => readByDay<number>('live_daily_drawdown_limits'));
+
+  useSettingsChanged(['live_daily_balances', 'live_daily_drawdowns', 'live_daily_drawdown_limits'], () => {
+    setDailyBalances(readByDay('live_daily_balances'));
+    setDailyDrawdowns(readByDay('live_daily_drawdowns'));
+    setDailyDrawdownLimits(readByDay('live_daily_drawdown_limits'));
   });
 
   const [showBalanceEditor, setShowBalanceEditor] = useState(false);
@@ -4807,5 +4792,14 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   );
 };
 }
+
+/** Values the user enters for each day, by date. */
+const readByDay = <T,>(key: string): Record<string, T> => {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+};
 
 export const LiveTradesTracker = React.memo(LiveTradesTrackerView);

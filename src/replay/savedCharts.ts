@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { saveSetting } from '../storage';
+import { onSettingsChanged, saveSetting } from '../storage';
 
 export const CHARTS_SETTING = 'saved_charts';
 
@@ -65,6 +65,7 @@ export const withoutChart = (store: ChartStore, id: string): ChartStore => ({
 export const newChartId = () => `chart-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 const listeners = new Set<() => void>();
+onSettingsChanged([CHARTS_SETTING], () => listeners.forEach(notify => notify()));
 let cache: { json: string | null; store: ChartStore } = { json: null, store: EMPTY };
 
 export const readCharts = (): ChartStore => {

@@ -3,7 +3,8 @@ import { Maximize2, Minimize2, Pause, Play, SkipForward, Trash2, X } from 'lucid
 import { BacktestTrade, TradingSystem } from '../../types';
 import { averageRange, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, groupCandles, trailAfterMove, trailWithout } from '../../replay/engine';
 import { TIMEFRAMES } from '../../replay/markets';
-import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
+import { useSettingsChanged } from '../../storage';
+import { PLANS_SETTING, readExitPlans, saveExitPlans } from '../../replay/exitPlans';
 import { useChartLook } from '../../replay/chartLook';
 import { offsetText, zonedText } from '../../replay/timezone';
 import { useDrawings } from '../../replay/useDrawings';
@@ -66,6 +67,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
   const position = session?.position ?? null;
 
   const [plans, setPlans] = useState(readExitPlans);
+  useSettingsChanged([PLANS_SETTING], () => setPlans(readExitPlans()));
   const plan = plans[session?.systemId ?? ''] ?? DEFAULT_PLAN;
   const savePlan = (next: ExitPlan) => {
     if (!session) return;

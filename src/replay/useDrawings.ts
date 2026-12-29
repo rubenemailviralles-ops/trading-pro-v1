@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { Drawing, DrawingManager, DrawingKind, DrawingStyle, factoryStyleFor, MagnetMode, setDefaultStyleOverride, TableCellRef } from 'lightweight-charts-drawing';
-import { saveSetting } from '../storage';
+import { merge } from '../merge';
+import { onSettingsChanged, saveSetting } from '../storage';
 import { Candle } from './engine';
 import { ToolId } from './drawingTools';
-import { chartsOf, freeName, newChartId, openChart, Place, readCharts, SavedChart, saveCharts, useChartStore, withChart, withOpen, withoutChart } from './savedCharts';
+import { CHARTS_SETTING, chartsOf, freeName, newChartId, openChart, Place, readCharts, SavedChart, saveCharts, useChartStore, withChart, withOpen, withoutChart } from './savedCharts';
 import { zoneOf } from './timezone';
 
 const PREFS_SETTING = 'drawing_prefs';
@@ -197,6 +198,19 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
     window.addEventListener('pagehide', flush);
     return () => window.removeEventListener('pagehide', flush);
   }, [flush]);
+
+  // Another device drew on this chart. What is not saved yet here is put on top of it.
+  useEffect(() => onSettingsChanged([CHARTS_SETTING], () => {
+    const open = readCharts().charts.find(c => c.id === loaded.current.chartId);
+    if (!manager.current || !open) return;
+    const [before, now] = [history.current.states[history.current.at], manager.current.exportJSON()];
+    if (now !== before) {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+      saveCharts(withChart(readCharts(), { ...open, drawings: merge(JSON.parse(before), JSON.parse(now), open.drawings, true) as unknown[], updatedAt: Date.now() }));
+    } else if (now === JSON.stringify(open.drawings)) return;
+    loadOpen();
+  }), [loadOpen]);
 
   const setPref = (change: Partial<Prefs>) => {
     const next = { ...prefs, ...change };

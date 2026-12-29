@@ -34,7 +34,11 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # Without profiles, because the emulator has nobody to sign in. This tests the Android side of the app.
       - name: Build the web app
+        env:
+          VITE_CLOUD_URL: ''
+          VITE_CLOUD_KEY: ''
         run: npm ci && npm run build
 
       - name: Build and check the Android app

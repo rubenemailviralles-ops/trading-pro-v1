@@ -7,7 +7,14 @@
  * tracked and shown by <SaveStatusBanner />.
  *
  * Call loadAppData() once before rendering. After that readData() is synchronous.
+ *
+ * Several tabs, and the sync with the trader's other devices, change the same data.
+ * Each record has a version, so a write that finds a newer one is merged with it.
  */
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { SetStateAction } from 'react';
+import { merge } from './merge';
+
 export type DataKey = 'trading_systems_data' | 'live_trades_data' | 'trading_journals_data';
 
 const DATA_KEYS: DataKey[] = ['trading_systems_data', 'live_trades_data', 'trading_journals_data'];
@@ -23,10 +30,15 @@ export interface SaveStatus {
 }
 
 const cache = new Map<DataKey, unknown>();
+const seen = new Map<DataKey, { value: unknown; version: number }>(); // what is on disk, as far as this tab knows
+const dataListeners = new Set<() => void>();
+const settingListeners = new Set<(keys: string[]) => void>();
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('trading_pro_data');
 const unsaved = new Set<DataKey>(); // changed since the last write started
 const failed = new Map<string, unknown>(); // values that could not be written
 const listeners = new Set<() => void>();
 let backend: 'indexedDB' | 'localStorage' = 'indexedDB';
+export const hasLargeStorage = () => backend === 'indexedDB';
 let dbPromise: Promise<IDBDatabase> | null = null;
 let draining: Promise<void> | null = null;
 let status: SaveStatus = { failedKeys: [] };
@@ -53,30 +65,58 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
-async function dbRead(): Promise<Map<DataKey, unknown>> {
+const versionKey = (key: DataKey) => `version:${key}`;
+
+/** Runs one transaction and resolves with what `work` put in the result, only once it is committed. */
+export async function dbRun<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore, done: (result: T) => void) => void): Promise<T> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
-    const found = new Map<DataKey, unknown>();
-    const tx = db.transaction(STORE, 'readonly');
-    DATA_KEYS.forEach(key => {
-      const request = tx.objectStore(STORE).get(key);
-      request.onsuccess = () => {
-        if (request.result !== undefined) found.set(key, request.result);
-      };
-    });
-    tx.oncomplete = () => resolve(found);
-    tx.onabort = () => reject(tx.error);
+    const tx = db.transaction(STORE, mode);
+    let result: T;
+    tx.oncomplete = () => resolve(result);
+    tx.onabort = () => reject(tx.error ?? new Error('Save was aborted'));
+    work(tx.objectStore(STORE), value => { result = value; });
   });
 }
 
-/** Writes all entries in one transaction; resolves only once it is committed. */
-async function dbWrite(entries: [DataKey, unknown][]): Promise<void> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(tx.error ?? new Error('Save was aborted'));
-    entries.forEach(([key, value]) => tx.objectStore(STORE).put(value, key));
+/** Extra records of the profile and its sync, next to the app's data. */
+export const dbGet = <T,>(key: string): Promise<T | undefined> =>
+  dbRun('readonly', (store, done) => { const request = store.get(key); request.onsuccess = () => done(request.result); });
+
+export const dbPut = (key: string, value: unknown): Promise<void> => dbRun('readwrite', store => { store.put(value, key); });
+
+type Stored = { value: unknown; version: number };
+
+function dbRead(keys: DataKey[]): Promise<Map<DataKey, Stored>> {
+  return dbRun('readonly', (store, done) => {
+    const found = new Map<DataKey, Stored>();
+    done(found);
+    keys.forEach(key => {
+      const value = store.get(key);
+      const version = store.get(versionKey(key));
+      version.onsuccess = () => {
+        if (value.result !== undefined) found.set(key, { value: value.result, version: version.result ?? 0 });
+      };
+    });
+  });
+}
+
+/** Writes a record, or merges it with what another tab wrote since this one last looked. */
+function dbSave(key: DataKey, value: unknown): Promise<Stored> {
+  const known = seen.get(key);
+  return dbRun('readwrite', (store, done) => {
+    const request = store.get(versionKey(key));
+    request.onsuccess = () => {
+      const version: number = request.result ?? 0;
+      const put = (next: unknown) => {
+        store.put(next, key);
+        store.put(version + 1, versionKey(key));
+        done({ value: next, version: version + 1 });
+      };
+      if (version === (known?.version ?? 0)) return put(value);
+      const newer = store.get(key);
+      newer.onsuccess = () => put(merge(known?.value, value, newer.result, true));
+    };
   });
 }
 
@@ -99,9 +139,9 @@ function readLegacy(): Map<DataKey, unknown> {
 
 /** Loads saved data, moving it from localStorage to IndexedDB on first run. */
 export async function loadAppData(): Promise<void> {
-  let stored: Map<DataKey, unknown>;
+  let stored: Map<DataKey, Stored>;
   try {
-    stored = await dbRead();
+    stored = await dbRead(DATA_KEYS);
   } catch (e) {
     if (localStorage.getItem(MARKER_KEY)) throw e;
     console.error('IndexedDB is unavailable, using localStorage', e);
@@ -110,13 +150,20 @@ export async function loadAppData(): Promise<void> {
     return;
   }
 
-  stored.forEach((value, key) => cache.set(key, value));
+  stored.forEach((record, key) => {
+    seen.set(key, record);
+    cache.set(key, record.value);
+  });
   const toMigrate = [...readLegacy()].filter(([key]) => !stored.has(key));
   toMigrate.forEach(([key, value]) => cache.set(key, value));
 
   if (toMigrate.length > 0) {
     try {
-      await dbWrite(toMigrate);
+      for (const [key, value] of toMigrate) {
+        const saved = await dbSave(key, value);
+        seen.set(key, saved);
+        cache.set(key, saved.value);
+      }
     } catch (e) {
       // The originals are untouched, so keep using them.
       console.error('Could not move saved data to IndexedDB', e);
@@ -141,8 +188,50 @@ export function saveData(key: DataKey, value: unknown): void {
   if (cache.get(key) === value) return;
   cache.set(key, value);
   unsaved.add(key);
+  dataListeners.forEach(notify => notify());
   void flush();
 }
+
+const subscribeData = (listener: () => void) => {
+  dataListeners.add(listener);
+  return () => { dataListeners.delete(listener); };
+};
+
+/** Runs `listener` after any record or setting changed, so that the sync knows there is something to send. */
+export function subscribeChanges(listener: () => void): () => void {
+  const onSetting = () => listener();
+  dataListeners.add(listener);
+  settingListeners.add(onSetting);
+  return () => {
+    dataListeners.delete(listener);
+    settingListeners.delete(onSetting);
+  };
+}
+
+/** A saved record as React state. It also follows changes from other tabs and devices. */
+export function useSavedData<T>(key: DataKey, initial: () => T): [T, (next: SetStateAction<T>) => void] {
+  useState(() => saveData(key, initial()));
+  const value = useSyncExternalStore(subscribeData, () => cache.get(key) as T);
+  const setValue = useCallback((next: SetStateAction<T>) => {
+    saveData(key, typeof next === 'function' ? (next as (current: T) => T)(cache.get(key) as T) : next);
+  }, [key]);
+  return [value, setValue];
+}
+
+// Another tab saved this record
+if (channel) channel.onmessage = async ({ data: key }: MessageEvent<DataKey>) => {
+  if (backend !== 'indexedDB' || unsaved.has(key) || draining) return; // the write under way finds and merges it
+  const before = cache.get(key);
+  try {
+    const stored = (await dbRead([key])).get(key);
+    if (!stored || cache.get(key) !== before || stored.version <= (seen.get(key)?.version ?? 0)) return;
+    seen.set(key, stored);
+    cache.set(key, stored.value);
+    dataListeners.forEach(notify => notify());
+  } catch (e) {
+    console.error('Could not read what another tab saved', e);
+  }
+};
 
 /** Resolves when nothing is waiting to be written: true if all of it was saved. */
 export async function flush(): Promise<boolean> {
@@ -161,8 +250,18 @@ async function drain(): Promise<void> {
     unsaved.delete(key);
     const value = cache.get(key);
     try {
-      if (backend === 'indexedDB') await dbWrite([[key, value]]);
-      else localStorage.setItem(key, JSON.stringify(value));
+      if (backend === 'indexedDB') {
+        const saved = await dbSave(key, value);
+        seen.set(key, saved);
+        if (saved.value !== value) {
+          // Another tab's changes came in. Edits made here in the meantime are put on top of them.
+          const isEdited = cache.get(key) !== value;
+          cache.set(key, isEdited ? merge(value, cache.get(key), saved.value, true) : saved.value);
+          if (isEdited) unsaved.add(key);
+          dataListeners.forEach(notify => notify());
+        }
+        channel?.postMessage(key);
+      } else localStorage.setItem(key, JSON.stringify(value));
       clearFailure(key);
     } catch (e) {
       recordFailure(key, value, e);
@@ -173,11 +272,38 @@ async function drain(): Promise<void> {
 /** Saves a small setting to localStorage without ever throwing. */
 export function saveSetting(key: string, value: string): void {
   try {
+    const isNew = localStorage.getItem(key) !== value;
     localStorage.setItem(key, value);
     clearFailure(key);
+    if (isNew) settingListeners.forEach(notify => notify([]));
   } catch (e) {
     recordFailure(key, value, e);
   }
+}
+
+/** Saves settings that changed on another device, and tells the parts of the app that show them. */
+export function applySettings(settings: Record<string, string>): void {
+  Object.entries(settings).forEach(([key, value]) => saveSetting(key, value));
+  settingListeners.forEach(notify => notify(Object.keys(settings)));
+}
+
+/** Runs `reload` when another tab or device changed one of these settings. */
+export function onSettingsChanged(keys: string[], reload: () => void): () => void {
+  const onChange = (changed: string[]) => { if (changed.some(key => keys.includes(key))) reload(); };
+  const onOtherTab = (event: StorageEvent) => { if (event.key) onChange([event.key]); };
+  settingListeners.add(onChange);
+  window.addEventListener('storage', onOtherTab);
+  return () => {
+    settingListeners.delete(onChange);
+    window.removeEventListener('storage', onOtherTab);
+  };
+}
+
+export function useSettingsChanged(keys: string[], reload: () => void): void {
+  const latest = useRef(reload);
+  useEffect(() => { latest.current = reload; });
+  const list = keys.join();
+  useEffect(() => onSettingsChanged(list.split(','), () => latest.current()), [list]);
 }
 
 export async function retryFailedSaves(): Promise<void> {

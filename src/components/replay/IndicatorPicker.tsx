@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Pencil, Plus, Search, Star, Trash2, Wand2, X } from 'lucide-react';
-import { ActiveIndicator, CATEGORIES, IndicatorEntry, INDICATORS, readFavourites, saveFavourites } from '../../replay/indicators';
+import { useSettingsChanged } from '../../storage';
+import { ActiveIndicator, CATEGORIES, FAVOURITES_SETTING, IndicatorEntry, INDICATORS, readFavourites, saveFavourites } from '../../replay/indicators';
 import { ModalPortal } from '../ModalPortal';
 import { copyRecipe, MICHAELS_BANDS, partName, Recipe } from '../../replay/recipe';
 
@@ -47,6 +48,7 @@ export const IndicatorPicker: React.FC<IndicatorPickerProps> = ({ title = 'Indic
   const [category, setCategory] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [favourites, setFavourites] = useState(readFavourites);
+  useSettingsChanged([FAVOURITES_SETTING], () => setFavourites(readFavourites()));
   const isStarred = (id: string) => favourites.includes(id);
   const toggleStar = (id: string) => {
     const next = isStarred(id) ? favourites.filter(f => f !== id) : [...favourites, id];

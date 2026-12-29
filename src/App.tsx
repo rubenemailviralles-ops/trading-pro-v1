@@ -73,8 +73,10 @@ import { ChartCandlestick,
 import { LANGUAGES, getTranslation } from './translations';
 import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } from './bybitSync';
 import { useBybitTrading } from './useBybitTrading';
-import { REVIEWS_KEY } from './reviewStore';
-import { flush, readData, saveData, saveSetting } from './storage';
+import { BACKUP_LOCAL_DATA_KEYS, BACKUP_SETTINGS, downloadBackup } from './backupFile';
+import { flush, readData, saveData, saveSetting, useSavedData, useSettingsChanged } from './storage';
+import { isCloudOn } from './cloud/config';
+import { ProfileSettings } from './cloud/ProfileSettings';
 import { SaveStatusBanner } from './components/SaveStatusBanner';
 import { DesktopSidebar } from './components/shell/DesktopSidebar';
 import { TopBar } from './components/shell/TopBar';
@@ -212,29 +214,6 @@ const ACCENTS = [
   { name: 'Gold', color: '#e9bd5b' },
 ];
 
-// User-entered data kept only in localStorage, copied as-is into JSON backups
-const BACKUP_LOCAL_DATA_KEYS = [
-  'live_daily_balances',
-  'live_daily_drawdowns',
-  'live_daily_drawdown_limits',
-  'live_yellow_limit',
-  'live_red_limit',
-  'live_risk_per_trade',
-  'account_balance',
-  'predefined_custom_tags',
-  'app_block_layouts',
-  'replay_indicators',
-  'replay_own_indicators',
-  'replay_favourites',
-  'replay_exit_plans',
-  'live_chart',
-  'chart_look',
-  'saved_charts',
-  'drawing_prefs',
-  'drawing_styles',
-  REVIEWS_KEY
-];
-
 // The sample systems use fixed losses, which older saves may not have. Sample trades have no prices,
 // so trades with an entry price are the user's own and keep their result.
 const SAMPLE_LOSS_R: Record<string, number> = {
@@ -264,15 +243,58 @@ const loadSystems = (): TradingSystem[] => {
   }
 };
 
+/** The panels as the user arranged them, with any that newer versions added. */
+const readBlocks = (): BlockLayoutItem[] => {
+  try {
+    const saved = localStorage.getItem('app_block_layouts');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && Array.isArray(parsed) && parsed.length > 0) {
+        // Merge saved with DEFAULT_BLOCKS to support seamless upgrades
+        // Remove legacy blocks if they exist to prevent confusion
+        let merged = parsed.filter((p: any) => p.id !== 'equity' && p.id !== 'heatmap' && p.id !== 'live-summary-cards' && p.id !== 'live-equity');
+        let updated = parsed.length !== merged.length;
+
+        // Force update metrics name if it is legacy "System Details"
+        merged = merged.map(upgradeBlock).map((p: any) => {
+          if (p.id === 'metrics' && p.name === 'System Details') {
+            p.name = 'Data Suite & Offline Review';
+            updated = true;
+          }
+          return p;
+        });
+        
+        DEFAULT_BLOCKS.forEach(def => {
+          if (!merged.some((p: any) => p.id === def.id)) {
+            // Goes just before the panel that now follows it, wherever the user has put that one
+            const next = DEFAULT_BLOCKS.filter(d => d.tab === def.tab && d.zone === def.zone && d.order > def.order)
+              .map(d => merged.find((p: any) => p.id === d.id)).find(Boolean);
+            merged.push({ ...def, zone: next?.zone ?? def.zone, order: (next?.order ?? def.order) - 0.5 });
+            updated = true;
+          }
+        });
+        merged = numberBlocks(merged);
+        if (updated) {
+          localStorage.setItem('app_block_layouts', JSON.stringify(merged));
+        }
+        return merged;
+      }
+    }
+  } catch (e) {
+    console.error(e);
+  }
+  return DEFAULT_BLOCKS;
+};
+
 export default function App() {
   const { quickTags, addQuickTag, removeQuickTag, resetToDefault } = useQuickTags();
   const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review'>('backtesting');
   const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison' | 'replay'>('individual');
   
   // App state
-  const [systems, setSystems] = useState<TradingSystem[]>(loadSystems);
+  const [systems, setSystems] = useSavedData<TradingSystem[]>('trading_systems_data', loadSystems);
   const [selectedSystemId, setSelectedSystemId] = useState<string>(() => systems[0].id);
-  const [liveTrades, setLiveTrades] = useState<LiveTrade[]>(() => readData<LiveTrade[]>('live_trades_data') ?? []);
+  const [liveTrades, setLiveTrades] = useSavedData<LiveTrade[]>('live_trades_data', () => readData<LiveTrade[]>('live_trades_data') ?? []);
   
   // Modals / Editors state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -335,47 +357,8 @@ export default function App() {
   }, [isSystemsMinimized]);
 
   // Block layouts customizing states
-  const [blockConfigs, setBlockConfigs] = useState<BlockLayoutItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('app_block_layouts');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && Array.isArray(parsed) && parsed.length > 0) {
-          // Merge saved with DEFAULT_BLOCKS to support seamless upgrades
-          // Remove legacy blocks if they exist to prevent confusion
-          let merged = parsed.filter((p: any) => p.id !== 'equity' && p.id !== 'heatmap' && p.id !== 'live-summary-cards' && p.id !== 'live-equity');
-          let updated = parsed.length !== merged.length;
-
-          // Force update metrics name if it is legacy "System Details"
-          merged = merged.map(upgradeBlock).map((p: any) => {
-            if (p.id === 'metrics' && p.name === 'System Details') {
-              p.name = 'Data Suite & Offline Review';
-              updated = true;
-            }
-            return p;
-          });
-          
-          DEFAULT_BLOCKS.forEach(def => {
-            if (!merged.some((p: any) => p.id === def.id)) {
-              // Goes just before the panel that now follows it, wherever the user has put that one
-              const next = DEFAULT_BLOCKS.filter(d => d.tab === def.tab && d.zone === def.zone && d.order > def.order)
-                .map(d => merged.find((p: any) => p.id === d.id)).find(Boolean);
-              merged.push({ ...def, zone: next?.zone ?? def.zone, order: (next?.order ?? def.order) - 0.5 });
-              updated = true;
-            }
-          });
-          merged = numberBlocks(merged);
-          if (updated) {
-            localStorage.setItem('app_block_layouts', JSON.stringify(merged));
-          }
-          return merged;
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    return DEFAULT_BLOCKS;
-  });
+  const [blockConfigs, setBlockConfigs] = useState<BlockLayoutItem[]>(readBlocks);
+  useSettingsChanged(['app_block_layouts'], () => setBlockConfigs(readBlocks()));
 
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const isPhone = useMediaQuery('(max-width: 639px)');
@@ -511,10 +494,10 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Settings State matching requirements: language, theme (day/night), win/loss colors
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [lang, setLang] = useState<string>('en');
-  const [winColor, setWinColor] = useState<string>('#10b981');
-  const [lossColor, setLossColor] = useState<string>('#f43f5e');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('setting_theme') === 'light' ? 'light' : 'dark'));
+  const [lang, setLang] = useState<string>(() => localStorage.getItem('setting_lang') || 'en');
+  const [winColor, setWinColor] = useState<string>(() => localStorage.getItem('setting_winColor') || '#10b981');
+  const [lossColor, setLossColor] = useState<string>(() => localStorage.getItem('setting_lossColor') || '#f43f5e');
   const [accentColor, setAccentColor] = useState<string>(() => localStorage.getItem('setting_accentColor') || ACCENTS[0].color);
   const [yellowLimit, setYellowLimit] = useState<number | ''>(() => {
     try {
@@ -543,37 +526,25 @@ export default function App() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [langSearch, setLangSearch] = useState<string>('');
 
-  // Save state changes automatically
-  useEffect(() => {
-    if (systems.length > 0) {
-      saveData('trading_systems_data', systems);
-    }
-  }, [systems]);
-
-  useEffect(() => {
-    saveData('live_trades_data', liveTrades);
-  }, [liveTrades]);
-
-  // Load settings on mount
-  useEffect(() => {
+  // Follow settings that another device or tab changed
+  const loadSettings = useCallback(() => {
     const savedTheme = localStorage.getItem('setting_theme');
     if (savedTheme === 'light' || savedTheme === 'dark') setTheme(savedTheme);
-
-    const savedLang = localStorage.getItem('setting_lang');
-    if (savedLang) setLang(savedLang);
-
-    const savedWinColor = localStorage.getItem('setting_winColor');
-    if (savedWinColor) {
-      setWinColor(savedWinColor);
-      document.documentElement.style.setProperty('--win-color', savedWinColor);
-    }
-
-    const savedLossColor = localStorage.getItem('setting_lossColor');
-    if (savedLossColor) {
-      setLossColor(savedLossColor);
-      document.documentElement.style.setProperty('--loss-color', savedLossColor);
-    }
+    const text: [string, (value: string) => void][] = [
+      ['setting_lang', setLang], ['setting_winColor', setWinColor], ['setting_lossColor', setLossColor], ['setting_accentColor', setAccentColor],
+    ];
+    text.forEach(([key, set]) => {
+      const saved = localStorage.getItem(key);
+      if (saved) set(saved);
+    });
   }, []);
+  useSettingsChanged(BACKUP_SETTINGS.map(name => `setting_${name}`), loadSettings);
+  useSettingsChanged(['live_yellow_limit', 'live_red_limit', 'live_risk_per_trade'], () => {
+    ([['live_yellow_limit', setYellowLimit], ['live_red_limit', setRedLimit], ['live_risk_per_trade', setRiskPerTrade]] as const).forEach(([key, set]) => {
+      const value = parseFloat(localStorage.getItem(key) ?? '');
+      if (!isNaN(value)) set(value);
+    });
+  });
 
   // Sync settings of win/loss colors dynamically to root style + LocalStorage
   useEffect(() => {
@@ -643,45 +614,6 @@ export default function App() {
     }
   }, [selectedSystemId, activeSystem]);
 
-  // Export Data as JSON Backup
-  const exportToJSON = () => {
-    const journals = readData<Record<string, JournalEntry>>('trading_journals_data') ?? {};
-
-    const localData: Record<string, string> = {};
-    BACKUP_LOCAL_DATA_KEYS.forEach(key => {
-      const value = localStorage.getItem(key);
-      if (value !== null) localData[key] = value;
-    });
-
-    const exportData = {
-      version: "1.0.0",
-      exportDate: new Date().toISOString(),
-      systems,
-      liveTrades,
-      journals,
-      settings: {
-        theme,
-        lang,
-        winColor,
-        lossColor,
-        accentColor
-      },
-      localData
-    };
-
-    const jsonString = JSON.stringify(exportData, null, 2);
-    const blob = new Blob([jsonString], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `trading_vault_backup_${new Date().toISOString().split('T')[0]}.json`);
-    link.style.display = 'none';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
   // Restore entire raw JSON database backup
   const importJSON = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -691,19 +623,18 @@ export default function App() {
     reader.onload = async (e) => {
       try {
         const data = JSON.parse(e.target?.result as string);
+        if (isCloudOn && !window.confirm('Restoring replaces your trades, systems and journal on all your devices. Anything you added after this backup was made will be removed. Continue?')) return;
         if (data.systems && Array.isArray(data.systems)) {
-          setSystems(data.systems);
           saveData('trading_systems_data', data.systems);
         }
         if (data.liveTrades && Array.isArray(data.liveTrades)) {
-          setLiveTrades(data.liveTrades);
           saveData('live_trades_data', data.liveTrades);
         }
         if (data.journals) {
           saveData('trading_journals_data', data.journals);
         }
         if (data.settings) {
-          (['theme', 'lang', 'winColor', 'lossColor', 'accentColor'] as const).forEach(name => {
+          BACKUP_SETTINGS.forEach(name => {
             const value = data.settings[name];
             if (typeof value === 'string') saveSetting(`setting_${name}`, value);
           });
@@ -1956,7 +1887,8 @@ export default function App() {
 
             {/* Content */}
             <div className="p-5 space-y-6 overflow-y-auto">
-              
+              <ProfileSettings />
+
               {/* Day / Night Theme */}
               <div className="space-y-2.5">
                 <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Theme Mode (Day / Night)</label>
@@ -2486,7 +2418,7 @@ export default function App() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <button
                     type="button"
-                    onClick={exportToJSON}
+                    onClick={() => downloadBackup()}
                     className="flex flex-col items-center justify-center p-3 bg-zinc-950 hover:bg-zinc-850 border border-zinc-800 hover:border-zinc-700 rounded-xl text-center transition-all cursor-pointer text-zinc-200 hover:text-white gap-1.5"
                   >
                     <Download className="w-4 h-4 text-emerald-400" />
@@ -2541,7 +2473,7 @@ export default function App() {
         </div>
       )}
 
-      <SaveStatusBanner onDownloadBackup={exportToJSON} />
+      <SaveStatusBanner onDownloadBackup={() => downloadBackup()} />
     </div>
   );
 }
