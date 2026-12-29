@@ -10,6 +10,7 @@ import { PerformanceBreakdown } from './PerformanceBreakdown';
 import { PositionSizer } from './PositionSizer';
 import { SetupChecklist } from './SetupChecklist';
 import { TradeReview } from './TradeReview';
+import { TradeSnapshots } from './TradeSnapshots';
 import { PieChartContent } from './PieChart';
 import { StreakProgress } from './StreakProgress';
 import { LiveRMultipleHeatmap } from './LiveRMultipleHeatmap';
@@ -1494,6 +1495,8 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                               </div>
                             </div>
                           )}
+
+                          <TradeSnapshots trade={trade} onUpdate={onUpdateLiveTrade} className="px-5 py-3" />
 
                           {/* Place to display active live trade picture layout */}
                           {trade.image && (

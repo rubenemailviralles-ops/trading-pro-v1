@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { LiveTrade, TradingSystem, JournalEntry } from '../types';
+import { TradeSnapshots } from './TradeSnapshots';
 import { flush, readData, saveData } from '../storage';
 import { 
   Calendar as CalendarIcon, 
@@ -943,6 +944,8 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                             </span>
                           </div>
                         </div>
+
+                        <TradeSnapshots trade={trade} />
 
                         {/* Attached Setup Chart visual trigger if uploaded */}
                         {trade.image && (

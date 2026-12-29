@@ -72,6 +72,8 @@ import { ChartCandlestick,
   GripVertical
 } from 'lucide-react';
 import { LANGUAGES, getTranslation } from './translations';
+import { keepSnapshots, readSnapshotSwitch, saveSnapshotSwitch } from './snapshots';
+import { useSnapshots } from './useSnapshots';
 import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } from './bybitSync';
 import { useLossLimit } from './lossLimit';
 import { useBrokerTrading } from './useBrokerTrading';
@@ -88,6 +90,7 @@ const ImportSpreadsheetModal = lazy(() => import('./components/ImportSpreadsheet
 const TradingNotesCenter = lazy(() => import('./components/TradingNotesCenter').then(m => ({ default: m.TradingNotesCenter })));
 const LiveChart = lazy(() => import('./components/replay/LiveChart').then(m => ({ default: m.LiveChart })));
 const ChartLookDialog = lazy(() => import('./components/replay/ChartLookDialog').then(m => ({ default: m.ChartLookDialog })));
+const SnapshotCamera = lazy(() => import('./components/replay/SnapshotCamera').then(m => ({ default: m.SnapshotCamera })));
 const StrategyTester = lazy(() => import('./components/replay/StrategyTester').then(m => ({ default: m.StrategyTester })));
 const ChartReplay = lazy(() => import('./components/replay/ChartReplay').then(m => ({ default: m.ChartReplay })));
 const TradingJournal = lazy(() => import('./components/TradingJournal').then(m => ({ default: m.TradingJournal })));
@@ -919,13 +922,20 @@ export default function App() {
   const openCount = liveTrades.filter(t => t.status === 'active').length;
   const trading = useBrokerTrading(liveTrades, setLiveTrades, hasBrokers, lockedBy);
 
+  const [takesSnapshots, setTakesSnapshots] = useState(readSnapshotSwitch);
+  const switchSnapshots = (isOn: boolean) => {
+    setTakesSnapshots(isOn);
+    saveSnapshotSwitch(isOn);
+  };
+  const snapshots = useSnapshots(liveTrades, setLiveTrades, takesSnapshots);
+
   // Live trades actions
   const handleAddLiveTrade = useCallback((newTrade: LiveTrade) => {
     setLiveTrades(prev => [newTrade, ...prev]);
   }, []);
 
   const handleUpdateLiveTrade = useCallback((updatedTrade: LiveTrade) => {
-    setLiveTrades(prev => prev.map(lt => lt.id === updatedTrade.id ? updatedTrade : lt));
+    setLiveTrades(prev => prev.map(lt => lt.id === updatedTrade.id ? keepSnapshots(updatedTrade, lt) : lt));
   }, []);
 
   const handleDeleteLiveTrade = useCallback((tradeId: string) => {
@@ -1717,6 +1727,12 @@ export default function App() {
         </div>
       )}
 
+      {snapshots.job && (
+        <Suspense fallback={null}>
+          <SnapshotCamera key={snapshots.job.id} job={snapshots.job} isLight={theme === 'light'} winColor={winColor} lossColor={lossColor} onDone={snapshots.finish} />
+        </Suspense>
+      )}
+
       {showBrokerImport && (
         <Suspense fallback={null}>
           <BrokerImportModal
@@ -2073,6 +2089,17 @@ export default function App() {
                     <span className="block text-xs text-zinc-500">Place trades with the broker you choose, and import trades from Bybit. Turning this off hides it and pauses your connections. Trades that are open at a broker stay open.</span>
                   </span>
                   <button type="button" role="switch" aria-label="Broker connections" aria-checked={hasBrokers} onClick={() => switchBrokers(!hasBrokers)} className="replay-switch shrink-0"><span /></button>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
+                <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Chart pictures</p>
+                <div className="flex items-center justify-between gap-4 p-3 rounded-xl border border-zinc-800">
+                  <span>
+                    <span className="block text-[13px] font-semibold text-zinc-100">Save a picture with each trade</span>
+                    <span className="block text-xs text-zinc-500">Keeps the chart, with your drawings and indicators, as it was when you opened and closed the trade. You find them with the trade in your journal.</span>
+                  </span>
+                  <button type="button" role="switch" aria-label="Save chart pictures" aria-checked={takesSnapshots} onClick={() => switchSnapshots(!takesSnapshots)} className="replay-switch shrink-0"><span /></button>
                 </div>
               </div>
 
