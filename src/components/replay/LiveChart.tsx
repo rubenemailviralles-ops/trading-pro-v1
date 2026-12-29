@@ -23,6 +23,7 @@ import { ChartFooter } from './ChartFooter';
 import { DrawButton, DrawingBar, DrawingLayer, DrawnTrade, useDrawingKeys } from './DrawingLayer';
 import { IndicatorButtons, IndicatorChips, IndicatorDialogs, useIndicatorTools } from './IndicatorTools';
 import { draftLevels, positionLevels } from './levels';
+import { MarketPicker } from './MarketPicker';
 import { PriceKeyField } from './PriceKeyField';
 import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
 import { Draft, entryOf, TradeTicket } from './TradeTicket';
@@ -419,10 +420,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       <div className="live-body">
         <div className="live-main">
           <header className="replay-toolbar live-toolbar">
-            <select aria-label="Market" value={market.id} onChange={e => show(e.target.value)} className="live-market">
-              <optgroup label="Ready to use">{MARKETS.filter(m => m.source === 'binance').map(m => <option key={m.id} value={m.id}>{m.pair}</option>)}</optgroup>
-              <optgroup label="With a free Twelve Data key">{MARKETS.filter(m => m.source === 'twelvedata').map(m => <option key={m.id} value={m.id}>{m.pair}</option>)}</optgroup>
-            </select>
+            <MarketPicker market={market} onPick={show} />
             <div className="live-price">
               {last && <strong className="tabular-nums">{price.toFixed(digits)}</strong>}
               <span className={`live-status ${isMoving && !error ? 'is-live' : ''}`}>

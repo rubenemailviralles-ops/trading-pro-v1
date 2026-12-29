@@ -95,8 +95,10 @@ export const loadAfter = async (market: Market, timeframe: Timeframe, start: num
 /** A random moment with enough history before it and enough candles after it to practise on. */
 export const randomStart = (market: Market, timeframe: Timeframe, now = Date.now() / 1000): number => {
   const day = 86400;
-  const earliest = Date.parse(market.since) / 1000 + Math.min(300 * timeframe.seconds, 365 * day);
-  const latest = now - Math.min(500 * timeframe.seconds, 365 * day);
+  const since = Date.parse(market.since) / 1000;
+  const third = Math.max((now - since) / 3, 25 * timeframe.seconds); // for markets with little history
+  const earliest = since + Math.min(300 * timeframe.seconds, 365 * day, third);
+  const latest = now - Math.min(500 * timeframe.seconds, 365 * day, third);
   let start = earliest + Math.random() * Math.max(0, latest - earliest);
   const weekday = new Date(start * 1000).getUTCDay();
   if (weekday === 0) start += day;
