@@ -790,6 +790,58 @@ td input::-webkit-calendar-picker-indicator {
   background-color: #f1f5f9 !important;
 }
 
+/* Weekly review */
+.review-hit {
+  background-color: #f59e0b;
+  color: #1c1204;
+}
+
+.review-miss {
+  background-color: var(--color-zinc-850);
+}
+
+.theme-light .review-miss {
+  background-color: #e2e8f0;
+}
+
+.review-now {
+  outline: 1.5px solid var(--color-zinc-400);
+  outline-offset: 1px;
+}
+
+.review-switch {
+  position: relative;
+  width: 2.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  background-color: var(--color-zinc-700);
+  transition: background-color 0.15s;
+}
+
+.review-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background-color: #ffffff;
+  transition: transform 0.15s;
+}
+
+.review-switch-on {
+  background-color: var(--win-color);
+}
+
+.review-switch-on::after {
+  transform: translateX(1rem);
+}
+
+.theme-light .review-switch:not(.review-switch-on) {
+  background-color: #94a3b8;
+}
+
 /* ==========================================================================
    CHART REPLAY
    ========================================================================== */
@@ -1199,43 +1251,6 @@ td input::-webkit-calendar-picker-indicator {
   width: 1rem;
   height: 1rem;
   border-radius: 999px;
-
-/* Weekly review */
-.review-hit {
-  background-color: #f59e0b;
-  color: #1c1204;
-}
-
-.review-miss {
-  background-color: var(--color-zinc-850);
-}
-
-.theme-light .review-miss {
-  background-color: #e2e8f0;
-}
-
-.review-now {
-  outline: 1.5px solid var(--color-zinc-400);
-  outline-offset: 1px;
-}
-
-.review-switch {
-  position: relative;
-  width: 2.25rem;
-  height: 1.25rem;
-  border-radius: 999px;
-  background-color: var(--color-zinc-700);
-  transition: background-color 0.15s;
-}
-
-.review-switch::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
   background-color: #ffffff;
   transition: transform 0.15s;
 }
@@ -1386,15 +1401,4 @@ td input::-webkit-calendar-picker-indicator {
 
 .theme-light .replay-dialog > div {
   background-color: #ffffff;
-=======
-.review-switch-on {
-  background-color: var(--win-color);
-}
-
-.review-switch-on::after {
-  transform: translateX(1rem);
-}
-
-.theme-light .review-switch:not(.review-switch-on) {
-  background-color: #94a3b8;
 }
