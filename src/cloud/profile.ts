@@ -1,5 +1,5 @@
 import { Backup, buildBackup } from '../backupFile';
-import { forgetTradeKey, readTradeKey, saveTradeKey, TradeKey } from '../bybitTrade';
+import { readAllKeys, replaceAllKeys, StoredKeys } from '../brokers/keys';
 import { dbGet, dbPut, dbRun } from '../storage';
 import { AUTH_STORAGE_KEY, User } from './api';
 
@@ -16,10 +16,10 @@ const PER_PROFILE = ['trading_systems_data', 'live_trades_data', 'trading_journa
 export const LAST_EMAIL = 'last_profile_email';
 const SHARED_SETTINGS = [SIGNED_IN, LAST_EMAIL, AUTH_STORAGE_KEY, 'trading_data_in_indexeddb'];
 
-/** The part of a profile that is kept outside the app's database: its settings and its key to Bybit. */
+/** The part of a profile that is kept outside the app's database: its settings and its keys to brokers. */
 interface Outside {
   settings: Record<string, string>;
-  tradeKey: TradeKey | null;
+  brokerKeys: StoredKeys;
 }
 interface PutAway extends Outside {
   data: Record<string, unknown>;
@@ -47,8 +47,7 @@ export async function finishSwitch(): Promise<void> {
   if (!pending) return;
   Object.keys(ownSettings()).forEach(key => localStorage.removeItem(key));
   Object.entries(pending.settings).forEach(([key, value]) => localStorage.setItem(key, value));
-  if (pending.tradeKey) await saveTradeKey(pending.tradeKey);
-  else await forgetTradeKey();
+  await replaceAllKeys(pending.brokerKeys);
   await dbRun('readwrite', store => { store.delete(PENDING); });
 }
 
@@ -59,7 +58,7 @@ export async function switchTo(userId: string): Promise<void> {
   if (owner === userId) return;
   if (owner === undefined) return dbPut(OWNER, userId);
 
-  const outside: Outside = { settings: ownSettings(), tradeKey: await readTradeKey() };
+  const outside: Outside = { settings: ownSettings(), brokerKeys: await readAllKeys() };
   await dbRun('readwrite', store => {
     const data: Record<string, unknown> = {};
     const keys = PER_PROFILE.flatMap(key => [key, `version:${key}`]);
@@ -74,7 +73,7 @@ export async function switchTo(userId: string): Promise<void> {
       store.put({ ...outside, data } satisfies PutAway, `profile:${owner}`);
       keys.forEach(key => (back && key in back.data ? store.put(back.data[key], key) : store.delete(key)));
       store.delete(`profile:${userId}`);
-      store.put({ settings: back?.settings ?? {}, tradeKey: back?.tradeKey ?? null } satisfies Outside, PENDING);
+      store.put({ settings: back?.settings ?? {}, brokerKeys: back?.brokerKeys ?? [] } satisfies Outside, PENDING);
       store.put(userId, OWNER);
     };
   });

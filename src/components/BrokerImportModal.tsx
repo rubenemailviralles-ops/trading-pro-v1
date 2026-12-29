@@ -4,9 +4,9 @@ import { applyImport, BrokerClock, DateOrder, decodeFile, formatMoney, ImportErr
 import { saveSetting } from '../storage';
 import { LiveTrade, TradingSystem } from '../types';
 import type { BybitSync } from '../bybitSync';
-import { BybitTrading } from '../useBybitTrading';
+import { BrokerTrading } from '../useBrokerTrading';
 import { BybitPanel } from './BybitPanel';
-import { BybitTradePanel } from './BybitTradePanel';
+import { BrokerTradePanel } from './BrokerTradePanel';
 import { ModalPortal } from './ModalPortal';
 import { signedR, toneOf } from './shell/Today';
 
@@ -51,7 +51,7 @@ interface BrokerImportModalProps {
   onChange: (trades: LiveTrade[]) => void;
   onClose: () => void;
   bybit: BybitSync;
-  trading: BybitTrading;
+  trading: BrokerTrading;
   /** Off hides every connection, and leaves only importing a file. */
   hasConnections: boolean;
 }
@@ -208,8 +208,9 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
               {error && <p role="alert" className="p-3 border border-rose-500 text-rose-400 rounded-lg text-xs leading-relaxed">{error}</p>}
               {hasConnections && (
                 <>
+                  <BrokerTradePanel trading={trading} />
+                  <h3 className="text-xs font-semibold text-zinc-200">Import past trades automatically</h3>
                   <BybitPanel systems={systems} bybit={bybit} />
-                  <BybitTradePanel trading={trading} />
                   <h3 className="text-xs font-semibold text-zinc-200">Or import a file</h3>
                 </>
               )}

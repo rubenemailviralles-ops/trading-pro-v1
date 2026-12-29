@@ -72,7 +72,7 @@ import { ChartCandlestick,
 } from 'lucide-react';
 import { LANGUAGES, getTranslation } from './translations';
 import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } from './bybitSync';
-import { useBybitTrading } from './useBybitTrading';
+import { useBrokerTrading } from './useBrokerTrading';
 import { BACKUP_LOCAL_DATA_KEYS, BACKUP_SETTINGS, downloadBackup } from './backupFile';
 import { flush, readData, saveData, saveSetting, useSavedData, useSettingsChanged } from './storage';
 import { isCloudOn } from './cloud/config';
@@ -835,7 +835,7 @@ export default function App() {
     saveBrokerSwitch(isOn);
   };
   const bybit = useBybitSync(liveTrades, setLiveTrades, hasBrokers);
-  const trading = useBybitTrading(liveTrades, setLiveTrades, hasBrokers);
+  const trading = useBrokerTrading(liveTrades, setLiveTrades, hasBrokers);
 
   // Live trades actions
   const handleAddLiveTrade = useCallback((newTrade: LiveTrade) => {
@@ -1961,7 +1961,7 @@ export default function App() {
                 <div className="flex items-center justify-between gap-4 p-3 rounded-xl border border-zinc-800">
                   <span>
                     <span className="block text-[13px] font-semibold text-zinc-100">Connect a broker</span>
-                    <span className="block text-xs text-zinc-500">Import trades from Bybit and place trades there. Turning this off hides it and pauses your connections. Trades open on Bybit stay open.</span>
+                    <span className="block text-xs text-zinc-500">Place trades with the broker you choose, and import trades from Bybit. Turning this off hides it and pauses your connections. Trades that are open at a broker stay open.</span>
                   </span>
                   <button type="button" role="switch" aria-label="Broker connections" aria-checked={hasBrokers} onClick={() => switchBrokers(!hasBrokers)} className="replay-switch shrink-0"><span /></button>
                 </div>

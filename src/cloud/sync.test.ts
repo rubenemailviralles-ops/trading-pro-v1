@@ -232,10 +232,14 @@ describe('profiles on one device', () => {
     await pc.set({ live: [live('mine')] });
     expect(ids((await inProfile('one'))!)).toEqual(['mine']);
     pc.local.set('account_balance', '500');
+    const brokerKeys = () => pc.visit(async () => (await import('../brokers/keys')).readAllKeys());
+    await pc.visit(async () => (await import('../brokers/keys')).replaceAllKeys([['bybit_real', { apiKey: 'mine' }]]));
     expect(await inProfile('two', s => s.saveData('live_trades_data', [live('theirs')]))).toHaveLength(1);
     expect(pc.local.get('account_balance')).toBeUndefined();
+    expect(await brokerKeys()).toEqual([]);
     expect(ids((await inProfile('one'))!)).toEqual(['mine']);
     expect(pc.local.get('account_balance')).toBe('500');
+    expect(await brokerKeys()).toEqual([['bybit_real', { apiKey: 'mine' }]]);
     expect(ids((await inProfile('two'))!)).toEqual(['theirs']);
   });
 });

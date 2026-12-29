@@ -1477,7 +1477,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
 
                           {trade.broker?.live && (
                             <p className="px-5 py-2.5 text-xs text-zinc-400">
-                              Open on Bybit{trade.broker.live.account === 'demo' ? ' demo' : ''}, size {trade.broker.volume}. Close it on the live chart, as closing it here leaves it open on Bybit.
+                              Open on {trade.broker.name}{trade.broker.live.account === 'demo' ? ' demo' : ''}, size {trade.broker.volume}. Close it on the live chart, as closing it here leaves it open at your broker.
                             </p>
                           )}
 
@@ -2950,7 +2950,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
 
                     {trade.broker?.live && (
                       <p className="px-5 py-2.5 text-xs text-zinc-400">
-                        Open on Bybit{trade.broker.live.account === 'demo' ? ' demo' : ''}, size {trade.broker.volume}. Close it on the live chart, as closing it here leaves it open on Bybit.
+                        Open on {trade.broker.name}{trade.broker.live.account === 'demo' ? ' demo' : ''}, size {trade.broker.volume}. Close it on the live chart, as closing it here leaves it open at your broker.
                       </p>
                     )}
 
