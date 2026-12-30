@@ -41,7 +41,7 @@ export function useSnapshots(liveTrades: LiveTrade[], onChange: (update: (trades
       let waitUntil = Infinity;
       for (const trade of liveTrades) {
         const missing = missingSnapshot(trade, nowSeconds(), seenClosing.current.get(trade.id));
-        if (!missing || !snapshotMarket(trade.pair)) continue;
+        if (!missing || !snapshotMarket(trade.pair, trade.chart?.marketId)) continue;
         const id = `${trade.id}:${missing.kind}`;
         const tried = tries.current.get(id);
         if (tried && tried.count >= MAX_TRIES) continue;

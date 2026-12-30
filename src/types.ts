@@ -13,7 +13,13 @@ export interface BacktestTrade {
   time?: string;
   tags?: string[];
   duration?: number | ''; // duration in minutes
+  closedBy?: ClosedBy;
+  needsNote?: boolean;
+  snapshots?: { close?: Snapshot | null };
 }
+
+/** The level at which the app closed a trade by itself. */
+export type ClosedBy = 'stop' | 'trail' | 'target';
 
 /** A picture of the chart, with the trader's drawings, at the moment a trade opened or closed. */
 export interface Snapshot {
@@ -44,6 +50,8 @@ export interface LiveTrade {
   snapshots?: { open?: Snapshot | null; close?: Snapshot | null };
   duration?: number; // duration in minutes
   tags?: string[];
+  closedBy?: ClosedBy;
+  needsNote?: boolean; // closed without the trader, who has not written about it yet
   mistakes?: string[];
   // Copied from the system when the trade is logged, so later rule edits don't rewrite history
   rulesFollowed?: string[];
@@ -52,7 +60,9 @@ export interface LiveTrade {
   chart?: {
     stop: number; // where the stop is now. stopLoss keeps the first one, which R is measured by
     trailR?: number; // how far the stop follows behind the best price, in R
-    since: number; // prices were checked against these levels up to this moment, in UTC seconds
+    since: number; // these levels count from this moment on, in UTC seconds
+    trailedTo?: number; // where a trailing stop has moved to since then
+    marketId?: string; // the market it was entered on, as some pairs have two sources
     hit?: { price: number; reason: 'stop' | 'target'; time: number; isDismissed?: boolean };
   };
   // Set on trades that came from a broker, or were sent to one
@@ -115,6 +125,8 @@ export interface BlockLayoutItem {
   order: number;
   tab: 'backtesting' | 'live';
   zone: BlockZone;
+  /** Which default place the panel was last moved to, so a new one is applied once */
+  placement?: number;
 }
 
 

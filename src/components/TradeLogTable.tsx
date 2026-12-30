@@ -2,6 +2,7 @@ import { ModalPortal } from './ModalPortal';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import React, { useState, useMemo } from 'react';
 import { BacktestTrade } from '../types';
+import { BacktestNote } from './BacktestNote';
 import { useQuickTags } from '../hooks/useQuickTags';
 import { 
   Plus, 
@@ -726,6 +727,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                           </span>
                         )}
                       </div>
+                      <span className="ml-auto mr-3"><BacktestNote trade={trade} onChange={change => onUpdateTrades(trades.map(t => t.id === trade.id ? { ...t, ...change } : t))} /></span>
                       <button
                         type="button"
                         onClick={() => removeRow(idx)}
@@ -960,7 +962,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                   <th className="py-3 px-2 w-24">Total R</th>
                   <th className="py-3 px-2 w-32">Date & Time</th>
                   <th className="py-3 px-2 w-20 text-center">Duration</th>
-                  <th className="py-3 px-2 w-10 text-center"></th>
+                  <th className="py-3 px-2 w-16 text-center"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/60">
@@ -1141,7 +1143,8 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                       </td>
 
                       {/* Delete Item Handle */}
-                      <td className="py-1 px-2 text-center">
+                      <td className="py-1 px-2 text-center whitespace-nowrap">
+                        <BacktestNote trade={trade} onChange={change => onUpdateTrades(trades.map(t => t.id === trade.id ? { ...t, ...change } : t))} />
                         <button
                           onClick={() => removeRow(idx)}
                           title="Delete Trade Slot"

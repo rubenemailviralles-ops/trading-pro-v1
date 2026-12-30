@@ -1,4 +1,4 @@
-import { startChecker } from './run';
+import { type AlertMessage, startChecker } from './run';
 
 /**
  * Runs without a screen inside the Android app, also while the app is closed. The app calls checkAlerts on a clock of its
@@ -7,7 +7,8 @@ import { startChecker } from './run';
 const app = (window as unknown as { AndroidWatcher: { postMessage: (message: string) => void } }).AndroidWatcher;
 const tell = (message: object) => app.postMessage(JSON.stringify(message));
 
-const check = startChecker(message => tell({ step: 'alert', ...message }));
+const alert = (message: AlertMessage) => tell({ step: 'alert', ...message });
+const check = startChecker(alert, alert);
 
 Object.assign(window, {
   checkAlerts: () => {

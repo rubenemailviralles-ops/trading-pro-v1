@@ -130,6 +130,8 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
         fontFamily: '"Inter Variable", ui-sans-serif, system-ui, sans-serif',
         fontSize: 11,
         panes: { enableResize: true },
+        // The licence of the library needs the credit in the app's settings while this is off
+        attributionLogo: false,
       },
       crosshair: { mode: CrosshairMode.Normal },
       timeScale: timeScale as object,

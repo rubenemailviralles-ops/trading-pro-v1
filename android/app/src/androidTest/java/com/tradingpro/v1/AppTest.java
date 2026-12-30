@@ -178,7 +178,7 @@ public class AppTest {
         assertEquals("restored-by-test", liveTrades.getJSONObject(0).getString("id"));
     }
 
-    /** The whole point of price alerts: the app is closed, price reaches a line, and the phone says so. */
+    /** The whole point of price alerts: the app is closed, price reaches a line or the target of a trade, and the phone says so. */
     @Test
     public void priceAlertArrivesWhileTheAppIsClosed() throws Exception {
         if (Build.VERSION.SDK_INT >= 33) {
@@ -201,14 +201,18 @@ public class AppTest {
                     + "localStorage.setItem('saved_charts', JSON.stringify({charts: [{id: 'chart', name: 'Test', marketId: 'eth', drawings: [line], updatedAt: 1}], open: {}}));"
                     + "localStorage.setItem('price_alerts', JSON.stringify([{id: 'alert', kind: 'line', marketId: 'eth', timeframeId: '1h', chartId: 'chart', drawingId: 'line',"
                     + "  price: 100, armedAt: Date.now() - 60000, isOn: true}]));"
+                    + "const position = {direction: 'long', entry: 100, stop: 90, initialStop: 90, target: 104, trailR: null, openedAt: 0};"
+                    + "localStorage.setItem('open_trades', JSON.stringify([{id: 'trade', key: 'k', marketId: 'eth', position, since: Date.now() / 1000 - 60, isTyped: false}]));"
                     + "window.dispatchEvent(new Event('price-alerts'));"
                     + "})()");
-            waitForNotification(notifications, "Watching 1 price alert");
+            waitForNotification(notifications, "Watching 2 alerts and trades");
             app.close();
             SystemClock.sleep(15_000); // more than one check without the app
             assertNull(find(notifications, "ETH/USD touched your horizontal line"));
+            assertNull(find(notifications, "ETH/USD hit your take profit"));
 
             price.set("106");
+            waitForNotification(notifications, "ETH/USD hit your take profit");
             Notification alert = waitForNotification(notifications, "ETH/USD touched your horizontal line");
 
             // Nothing is left to watch, so the app stops running in the background.
@@ -225,7 +229,7 @@ public class AppTest {
                     .putExtra(AlertService.EXTRA_MARKET, "eth"));
             waitForPage();
             waitFor("document.querySelector('.live-market')?.textContent === 'ETH/USD'");
-            js("['saved_charts', 'price_alerts', 'price_alert_progress', 'live_chart'].forEach(key => localStorage.removeItem(key))");
+            js("['saved_charts', 'price_alerts', 'price_alert_progress', 'open_trades', 'open_trade_progress', 'live_chart'].forEach(key => localStorage.removeItem(key))");
         } finally {
             AlertService.fakeInternet = null;
             notifications.cancelAll();

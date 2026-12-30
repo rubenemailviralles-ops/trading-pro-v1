@@ -1,5 +1,5 @@
-import type { Candle } from '../replay/engine';
-import { mergeCandles, pricesBetween } from '../replay/live';
+import { type Candle, checkExit, type Exit, followPrice, type Position, rMultiple } from '../replay/engine';
+import { advance, mergeCandles, pricesBetween } from '../replay/live';
 import { findMarket, findTimeframe, type Market, type Source, type Timeframe } from '../replay/markets';
 import { PriceError } from '../replay/prices';
 import type { Recipe, Side } from '../replay/recipe';
@@ -8,8 +8,10 @@ import {
   type AlertProgress, type Hit, isWatching, type LineAlert, type PriceAlert, progressOf, type ProgressMap, type SignalAlert,
 } from './alerts';
 import { firstTouch, isSloped, tracksOf } from './lines';
+import { isTradeWatched, type TradeProgress, type TradeProgressMap, type Urgent, type WatchedTrade } from './trades';
 
 const MINUTE = findTimeframe('1m');
+const QUARTER = findTimeframe('15m');
 /** The free Twelve Data plan has 800 requests a day, and the charts need some of them too */
 const TWELVE_GAP = 180;
 const TWELVE_EVERY = 300;
@@ -18,12 +20,15 @@ const RETRY = 30;
 const SCALE_AGE = 12 * 3600;
 const PAGES = 12; // of 1000 candles, to catch up after a long time without a connection
 const PAGE = 1000;
+/** After this long without checks, longer candles first show where to look */
+const LONG_AGO = 2 * 86_400;
+const SAME_MOMENT = 5;
 /** A phone's clock can be a little ahead, so the newest candle only counts as finished some time after its end */
 const CLOCK_SLACK = 60;
 
 export interface CheckerDeps {
   now: () => number; // UTC seconds
-  load: (market: Market, timeframe: Timeframe, since?: number) => Promise<Candle[]>;
+  load: (market: Market, timeframe: Timeframe, since?: number, until?: number) => Promise<Candle[]>;
   readAlerts: () => PriceAlert[];
   readProgress: () => ProgressMap;
   saveProgress: (progress: ProgressMap) => void;
@@ -35,9 +40,16 @@ export interface CheckerDeps {
   isBroken: (alert: PriceAlert) => boolean;
   isLog: () => boolean;
   onHit: (alert: PriceAlert, hit: Hit, count: number) => void;
+  readTrades: () => WatchedTrade[];
+  readTradeProgress: () => TradeProgressMap;
+  saveTradeProgress: (progress: TradeProgressMap) => void;
+  /** A market that the chart wants looked at now */
+  readUrgent: () => Urgent | null;
+  /** The price reached the stop or target of an open trade */
+  onExit: (trade: WatchedTrade, position: Position, exit: Exit) => void;
 }
 
-interface Job { key: string; source: Source; market: Market; timeframe: Timeframe; lines: LineAlert[]; signals: SignalAlert[] }
+interface Job { key: string; source: Source; market: Market; timeframe: Timeframe; lines: LineAlert[]; signals: SignalAlert[]; trades: WatchedTrade[] }
 
 /** Forex rests from Friday 22:00 to Sunday 21:00 UTC, the shorter of the summer and winter weekend. */
 export const isForexClosed = (now: number): boolean => {
@@ -65,7 +77,34 @@ export const createChecker = (deps: CheckerDeps) => {
   const scales = new Map<string, { from: number; at: number; candles: Candle[] }>();
   const histories = new Map<string, Candle[]>();
   const failures = new Map<Source, string>();
+  const minutes = new Map<string, { from: number; at: number; candles: Candle[] }>();
   let twelveAt = 0;
+  let urgentAt = 0;
+
+  /** One minute candles. Lines and trades in one market share a request, as Twelve Data counts them and sends all candles at once. */
+  const loadMinutes = async (market: Market, from: number): Promise<Candle[]> => {
+    if (market.source === 'binance') return deps.load(market, MINUTE, from);
+    const known = minutes.get(market.id);
+    if (known && known.from <= from && deps.now() - known.at < SAME_MOMENT) return known.candles.filter(c => c.time >= from);
+    // It sends 5000 at most. After a longer time the next check goes on from where this one ends.
+    const until = from + (market.category === 'forex' ? 3 : 10) * 86_400;
+    const candles = await (until < deps.now() ? deps.load(market, MINUTE, from, until) : deps.load(market, MINUTE, from));
+    minutes.set(market.id, { from, at: deps.now(), candles });
+    return candles;
+  };
+
+  /** All of them from a moment on, in as many requests as that takes. */
+  const loadPages = async (load: (from: number) => Promise<Candle[]>, start: number): Promise<Candle[]> => {
+    let candles: Candle[] = [];
+    let from = start;
+    for (let page = 0; page < PAGES; page++) {
+      const fresh = await load(from);
+      candles = mergeCandles(candles, fresh);
+      if (fresh.length !== PAGE) break;
+      from = fresh[fresh.length - 1].time;
+    }
+    return candles;
+  };
 
   /** Saves one step at a time, because alerts can be switched on, off or deleted during a check. */
   const save = (alert: PriceAlert, change: Partial<AlertProgress>): boolean => {
@@ -102,14 +141,7 @@ export const createChecker = (deps: CheckerDeps) => {
     const starts = seen.filter(s => s !== undefined).map(s => s.time);
     if (starts.length === 0) return;
 
-    let candles: Candle[] = [];
-    let from = Math.min(...starts);
-    for (let page = 0; page < PAGES; page++) {
-      const fresh = await deps.load(market, MINUTE, from);
-      candles = mergeCandles(candles, fresh);
-      if (fresh.length !== PAGE) break;
-      from = fresh[fresh.length - 1].time;
-    }
+    const candles = await loadPages(from => loadMinutes(market, from), Math.min(...starts));
     const last = candles.at(-1);
     if (!last) return;
 
@@ -151,13 +183,83 @@ export const createChecker = (deps: CheckerDeps) => {
     }
   };
 
-  const jobsOf = (alerts: PriceAlert[]): Job[] => {
+  const saveTrade = (trade: WatchedTrade, progress: Omit<TradeProgress, 'key'>): boolean => {
+    const current = deps.readTrades();
+    if (!current.some(t => t.id === trade.id && t.key === trade.key)) return false; // changed or closed during the check
+    const kept = Object.fromEntries(Object.entries(deps.readTradeProgress()).filter(([id]) => current.some(t => t.id === id)));
+    deps.saveTradeProgress({ ...kept, [trade.id]: { key: trade.key, ...progress } });
+    return true;
+  };
+
+  /**
+   * Goes past the time in which nothing can have happened, by longer candles. Stops at the first one that reaches a level,
+   * so that the short ones can tell what came first in it.
+   */
+  const skipAhead = async (market: Market, position: Position, from: number): Promise<{ position: Position; from: number }> => {
+    const { seconds } = QUARTER;
+    const candles = await loadPages(start => deps.load(market, QUARTER, start), Math.floor(from / seconds) * seconds);
+    let current = position;
+    let reached = from;
+    for (const candle of candles.slice(0, -1)) {
+      if (checkExit(current, candle, 0)) return { position: current, from: Math.max(from, candle.time) };
+      if (candle.time >= from) current = followPrice(current, candle, market.digits);
+      reached = candle.time + seconds;
+    }
+    return { position: current, from: reached };
+  };
+
+  /** Follows open trades: moves trailing stops, and sees when a stop or target is reached. */
+  const checkTrades = async (market: Market, trades: WatchedTrade[]) => {
+    const all = deps.readTradeProgress();
+    const states: { trade: WatchedTrade; position: Position; from: number; seen?: Candle }[] = [];
+    for (const trade of trades) {
+      const known = all[trade.id]?.key === trade.key ? all[trade.id] : undefined;
+      let state = { trade, position: known?.position ?? trade.position, from: known?.seen?.time ?? trade.since, seen: known?.seen };
+      if (!known && trade.isTyped) {
+        const first = (await loadMinutes(market, trade.since))[0];
+        if (!first) continue;
+        // A price that starts far beyond a level never came by it, so this trade was not made at the prices of this market
+        const beyond = checkExit(trade.position, { ...first, high: first.open, low: first.open }, 0);
+        const level = beyond?.reason === 'target' ? trade.position.target! : trade.position.stop;
+        if (beyond && Math.abs(rMultiple(trade.position, first.open)) > 1.5 * Math.abs(rMultiple(trade.position, level))) {
+          saveTrade(trade, { position: trade.position, isOff: true });
+          continue;
+        }
+      }
+      if (deps.now() - state.from > LONG_AGO) state = { trade, seen: undefined, ...await skipAhead(market, state.position, state.from) };
+      states.push(state);
+    }
+    if (states.length === 0) return;
+
+    const candles = await loadPages(from => loadMinutes(market, from), Math.min(...states.map(s => Math.floor(s.from / 60) * 60)));
+    const last = candles.at(-1);
+    if (!last) return;
+    const end = Math.min(deps.now(), last.time + 59);
+    for (const { trade, position, from, seen } of states) {
+      if (last.time < Math.floor(from / 60) * 60) continue;
+      const prices = seen ? pricesBetween(seen, candles, Math.max(seen.time, Math.min(deps.now(), seen.time + 59)))
+        // Of the minute in which the trade began, only the last price is sure to come after that
+        : candles.filter(c => c.time >= Math.floor(from / 60) * 60).map(c => (c.time >= from ? c : { ...c, time: Math.max(from, Math.min(end, c.time + 59)), open: c.close, high: c.close, low: c.close }));
+      const result = advance(position, prices, market.digits);
+      const hit = result.hit ?? undefined;
+      if (saveTrade(trade, { position: result.position, seen: last, hit }) && hit) deps.onExit(trade, result.position, hit);
+    }
+  };
+
+  const jobsOf = (alerts: PriceAlert[], trades: WatchedTrade[]): Job[] => {
     const jobs = new Map<string, Job>();
+    trades.forEach(trade => {
+      const market = findMarket(trade.marketId);
+      const key = `line-${market.id}-${MINUTE.id}`;
+      const job = jobs.get(key) ?? { key, source: market.source, market, timeframe: MINUTE, lines: [], signals: [], trades: [] };
+      job.trades.push(trade);
+      jobs.set(key, job);
+    });
     alerts.forEach(alert => {
       const market = findMarket(alert.marketId);
       const timeframe = alert.kind === 'line' ? MINUTE : findTimeframe(alert.timeframeId);
       const key = `${alert.kind}-${market.id}-${timeframe.id}`;
-      const job = jobs.get(key) ?? { key, source: market.source, market, timeframe, lines: [], signals: [] };
+      const job = jobs.get(key) ?? { key, source: market.source, market, timeframe, lines: [], signals: [], trades: [] };
       if (alert.kind === 'line') job.lines.push(alert);
       else job.signals.push(alert);
       jobs.set(key, job);
@@ -169,7 +271,7 @@ export const createChecker = (deps: CheckerDeps) => {
   const nextTime = (job: Job): number => {
     const now = deps.now();
     const soonest = job.source === 'twelvedata' ? now + TWELVE_EVERY : now;
-    if (job.lines.length > 0) return soonest;
+    if (job.signals.length === 0) return soonest;
     const last = histories.get(`${job.market.id}-${job.timeframe.id}`)?.at(-1);
     // The newest candle is unfinished, and the one after it shows that it has closed
     return last ? Math.max(soonest, last.time + job.timeframe.seconds + 1) : soonest;
@@ -177,8 +279,9 @@ export const createChecker = (deps: CheckerDeps) => {
 
   const run = async (job: Job) => {
     try {
+      if (job.trades.length > 0) await checkTrades(job.market, job.trades);
       if (job.lines.length > 0) await checkLines(job.market, job.lines);
-      else await checkSignals(job.market, job.timeframe, job.signals);
+      if (job.signals.length > 0) await checkSignals(job.market, job.timeframe, job.signals);
       failures.delete(job.source);
       nextAt.set(job.key, nextTime(job));
     } catch (e) {
@@ -189,15 +292,26 @@ export const createChecker = (deps: CheckerDeps) => {
   };
 
   return {
-    /** One round. Gives the number of alerts being watched, and what is wrong, if anything. */
+    /** One round. Gives the number of alerts and trades being watched, and what is wrong, if anything. */
     check: async (): Promise<{ watching: number; problem: string | null }> => {
       const listWatched = () => {
         const all = deps.readProgress();
         return deps.readAlerts().filter(a => isWatching(a, all) && !deps.isBroken(a));
       };
-      const jobs = jobsOf(listWatched());
+      const listTrades = () => {
+        const all = deps.readTradeProgress();
+        return deps.readTrades().filter(t => isTradeWatched(t, all));
+      };
+      const jobs = jobsOf(listWatched(), listTrades());
       [...failures.keys()].filter(source => !jobs.some(j => j.source === source)).forEach(source => failures.delete(source));
       const now = deps.now();
+      const urgent = deps.readUrgent();
+      if (urgent && urgent.at > urgentAt && now - urgent.at < 60) {
+        urgentAt = urgent.at;
+        const job = jobs.find(j => j.trades.length > 0 && j.market.id === urgent.marketId);
+        if (job) nextAt.set(job.key, 0);
+        if (job?.source === 'twelvedata') twelveAt = 0;
+      }
       const due = jobs.filter(j => (nextAt.get(j.key) ?? 0) <= now);
       await Promise.all(due.filter(j => j.source === 'binance').map(run));
 
@@ -206,7 +320,7 @@ export const createChecker = (deps: CheckerDeps) => {
         twelveAt = now;
         await run(limited[0]);
       }
-      return { watching: listWatched().length, problem: failures.values().next().value ?? null };
+      return { watching: listWatched().length + listTrades().length, problem: failures.values().next().value ?? null };
     },
   };
 };

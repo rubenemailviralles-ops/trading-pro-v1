@@ -7,7 +7,7 @@ import { readIndicators, readRecipes } from '../../replay/indicators';
 import { openedAt } from '../../replay/live';
 import { Market, Timeframe } from '../../replay/markets';
 import { loadBefore, loadLatest } from '../../replay/prices';
-import { openChart, readCharts } from '../../replay/savedCharts';
+import { openChart, type Place, readCharts } from '../../replay/savedCharts';
 import { offsetText, zonedText, zoneOf } from '../../replay/timezone';
 import '../../replay/useDrawings'; // sets how drawings look by default
 import { SnapshotKind, snapshotMarket, snapshotTimeframe } from '../../snapshots';
@@ -50,7 +50,7 @@ interface SnapshotCameraProps {
 /** Draws the chart of a trade out of sight, the way the live chart shows it, and takes one picture of it. */
 export const SnapshotCamera: React.FC<SnapshotCameraProps> = ({ job, onDone, ...app }) => {
   const [candles, setCandles] = useState<Candle[] | null>(null);
-  const [market] = useState(() => snapshotMarket(job.trade.pair));
+  const [market] = useState(() => snapshotMarket(job.trade.pair, job.trade.chart?.marketId));
   const [timeframe] = useState(snapshotTimeframe);
   const isDone = useRef(false);
   const finish = useCallback((image: string | null) => {
@@ -73,6 +73,12 @@ export const SnapshotCamera: React.FC<SnapshotCameraProps> = ({ job, onDone, ...
   return <Studio trade={job.trade} kind={job.kind} at={job.at} market={market} timeframe={timeframe} candles={candles} onPicture={finish} {...app} />;
 };
 
+/** Takes a picture of a finished practice trade from the candles that the replay had on screen. */
+export const ReplayCamera: React.FC<Omit<StudioProps, 'kind' | 'place'>> = props => {
+  const [first] = useState(props); // the replay goes on meanwhile
+  return <Studio {...first} kind="close" place="replay" />;
+};
+
 interface StudioProps extends Omit<SnapshotCameraProps, 'job' | 'onDone'> {
   trade: LiveTrade;
   kind: SnapshotKind;
@@ -80,10 +86,13 @@ interface StudioProps extends Omit<SnapshotCameraProps, 'job' | 'onDone'> {
   market: Market;
   timeframe: Timeframe;
   candles: Candle[];
+  /** In a replay, trades happen as a candle of this many seconds ends */
+  step?: number;
+  place?: Place;
   onPicture: (image: string | null) => void;
 }
 
-const Studio: React.FC<StudioProps> = ({ trade, kind, at, market, timeframe, candles, onPicture, isLight, winColor, lossColor }) => {
+const Studio: React.FC<StudioProps> = ({ trade, kind, at, market, timeframe, candles, step = 0, place = 'live' as Place, onPicture, isLight, winColor, lossColor }) => {
   const look = useChartLook();
   const [recipes] = useState(readRecipes);
   const [indicators] = useState(() => readIndicators(recipes));
@@ -91,7 +100,7 @@ const Studio: React.FC<StudioProps> = ({ trade, kind, at, market, timeframe, can
   const chart = useRef<IChartApi | null>(null);
   const waiting = useRef(new Set(indicators.map(i => i.key)));
   const isClose = kind === 'close';
-  const candleOf = (moment: number) => Math.floor(moment / timeframe.seconds) * timeframe.seconds;
+  const candleOf = (moment: number) => Math.floor((moment - step) / timeframe.seconds) * timeframe.seconds;
   const stop = isClose ? trade.chart?.stop ?? trade.stopLoss : trade.stopLoss;
 
   const lines = [
@@ -160,7 +169,7 @@ const Studio: React.FC<StudioProps> = ({ trade, kind, at, market, timeframe, can
       timeInfo: () => ({ timeZone: isIntraday ? zoneOf(look.timezone) : 'UTC', intraday: isIntraday }),
       clampToPane: true,
     });
-    drawings.importJSON(JSON.stringify(openChart(readCharts(), 'live', market.id)?.drawings ?? []));
+    drawings.importJSON(JSON.stringify(openChart(readCharts(), place, market.id)?.drawings ?? []));
     return () => {
       drawings.destroy();
       chart.current = null;

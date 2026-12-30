@@ -1,4 +1,4 @@
-import { BacktestTrade } from '../types';
+import { BacktestTrade, ClosedBy } from '../types';
 
 export interface Candle {
   time: number; // when the candle opens, in UTC seconds
@@ -129,11 +129,18 @@ const EXIT_NOTES: Record<ExitReason | 'trail', string> = {
   manual: 'Closed by hand.',
 };
 
+/** Which level closed a trade, or undefined when the trader did. */
+export const closedByOf = (exit: Pick<Exit, 'reason'>, trailR: number | null | undefined): ClosedBy | undefined =>
+  exit.reason === 'manual' ? undefined : exit.reason === 'stop' && trailR ? 'trail' : exit.reason;
+
+export const LEVEL_NAMES: Record<ClosedBy, string> = { stop: 'stop', trail: 'trailing stop', target: 'take profit' };
+
 /** Turns a finished practice trade into a row for the backtest log. Dates and times are UTC, like the rest of the log. */
 export const toBacktestTrade = (position: Position, exit: Exit, pair: string, timeframe: string, digits: number): BacktestTrade => {
   const r = Number(rMultiple(position, exit.price).toFixed(2));
   const opened = new Date(position.openedAt * 1000).toISOString();
   const round = (price: number) => Number(price.toFixed(digits));
+  const closedBy = closedByOf(exit, position.trailR);
   return {
     id: `replay-${crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
     tradeNumber: 0, // set when it joins the log
@@ -144,10 +151,11 @@ export const toBacktestTrade = (position: Position, exit: Exit, pair: string, ti
     exitPrice: round(exit.price),
     outcome: r > 0 ? 'win' : r < 0 ? 'loss' : 'breakeven',
     rMultiple: r,
-    notes: `Chart replay, ${timeframe} chart. ${EXIT_NOTES[exit.reason === 'stop' && position.trailR !== null ? 'trail' : exit.reason]}`,
+    notes: `Chart replay, ${timeframe} chart. ${EXIT_NOTES[closedBy ?? 'manual']}`,
     date: opened.slice(0, 10),
     time: opened.slice(11, 16),
     tags: ['Replay'],
     duration: Math.round((exit.time - position.openedAt) / 60),
+    ...(closedBy ? { closedBy, needsNote: true } : {}),
   };
 };

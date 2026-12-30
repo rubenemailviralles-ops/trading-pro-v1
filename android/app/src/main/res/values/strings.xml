@@ -14,10 +14,10 @@
     <string name="update_install_failed">Android could not install the update. Your current version and your data are unchanged. Check that the phone has free space, then close and open the app to try again.</string>
     <string name="alerts_channel">Price alerts</string>
     <string name="watching_channel">Watching prices</string>
-    <string name="watching">Watching prices for your alerts</string>
+    <string name="watching">Watching prices for your alerts and trades</string>
     <plurals name="watching_count">
-        <item quantity="one">Watching %d price alert</item>
-        <item quantity="other">Watching %d price alerts</item>
+        <item quantity="one">Watching %d alert or trade</item>
+        <item quantity="other">Watching %d alerts and trades</item>
     </plurals>
-    <string name="watching_problem">No prices since %1$s. Your alerts continue once they are back.</string>
+    <string name="watching_problem">No prices since %1$s. Your alerts and trades continue once they are back.</string>
 </resources>
