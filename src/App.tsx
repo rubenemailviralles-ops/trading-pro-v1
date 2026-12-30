@@ -81,6 +81,7 @@ import { REVIEWS_KEY } from './reviewStore';
 import { flush, readData, saveData, saveSetting } from './storage';
 import { onOpenMarket, rememberMarket, takeStartMarket } from './alerts/openMarket';
 import { AlertGate } from './components/AlertGate';
+import { ClearLiveTrades, isOpenAtBroker } from './components/ClearLiveTrades';
 import { SaveStatusBanner } from './components/SaveStatusBanner';
 import { DesktopSidebar } from './components/shell/DesktopSidebar';
 import { TopBar } from './components/shell/TopBar';
@@ -956,9 +957,14 @@ export default function App() {
   }, []);
 
   const handleDeleteLiveTrade = useCallback((tradeId: string) => {
-    rememberDeleted(liveTradesRef.current.find(t => t.id === tradeId));
+    rememberDeleted(liveTradesRef.current.filter(t => t.id === tradeId));
     setLiveTrades(prev => prev.filter(t => t.id !== tradeId));
   }, []);
+
+  const clearLiveTrades = () => {
+    rememberDeleted(liveTrades.filter(t => !isOpenAtBroker(t)));
+    setLiveTrades(prev => prev.filter(isOpenAtBroker));
+  };
 
   const handleUpdateSystemRules = useCallback((systemId: string, rules: string[]) => {
     setSystems(prev => prev.map(s => s.id === systemId ? { ...s, rules } : s));
@@ -2605,8 +2611,7 @@ export default function App() {
                 </div>
               </div>
 
-
-
+              <ClearLiveTrades liveTrades={liveTrades} onClear={clearLiveTrades} onBackup={exportToJSON} />
             </div>
 
             {/* Footer */}

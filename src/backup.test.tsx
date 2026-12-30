@@ -286,3 +286,58 @@ describe('backup and restore', () => {
     expect(backup).not.toContain('ai_review_on');
   });
 });
+
+describe('clearing live trades', () => {
+  const clear = () => {
+    openSettings();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+  };
+
+  it('deletes every live trade for good and keeps everything else', async () => {
+    const vault = makeVault('Mine');
+    saveToBrowser(vault);
+    localStorage.setItem('account_balance', '5000');
+    await openApp();
+
+    clear();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete 1 live trade' }));
+    expect(screen.getByText('1 live trade deleted.')).toBeTruthy();
+    await reloadApp();
+
+    expect(await readSaved('live_trades_data')).toEqual([]);
+    expect(await readSaved('trading_systems_data')).toEqual(vault.systems);
+    expect(await readSaved('trading_journals_data')).toEqual(vault.journals);
+    expect(localStorage.getItem('account_balance')).toBe('5000');
+  });
+
+  it('deletes nothing when cancelled', async () => {
+    const vault = makeVault('Mine');
+    saveToBrowser(vault);
+    await openApp();
+
+    clear();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await reloadApp();
+
+    expect(await readSaved('live_trades_data')).toEqual(vault.liveTrades);
+  });
+
+  it('keeps trades still open at a broker, and stops deleted Bybit trades from being imported again', async () => {
+    const vault = makeVault('Mine');
+    const closed: LiveTrade = { ...makeLiveTrade('closed', 'Mine-system'), broker: { key: 'bybit:closed', name: 'Bybit' } };
+    const open: LiveTrade = {
+      ...makeLiveTrade('open', 'Mine-system'), status: 'active',
+      broker: { key: 'bybit:open', name: 'Bybit', live: { account: 'real', symbol: 'BTCUSDT', openedAt: 0, risk: 10 } },
+    };
+    saveToBrowser({ ...vault, liveTrades: [closed, open, ...vault.liveTrades] });
+    await openApp();
+
+    clear();
+    expect(screen.getByText(/1 live trade still open at your broker will stay/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete 2 live trades' }));
+    await reloadApp();
+
+    expect(await readSaved('live_trades_data')).toMatchObject([{ id: 'open' }]);
+    expect(JSON.parse(localStorage.getItem('broker_deleted_trades')!)).toEqual(['bybit:closed']);
+  });
+});
