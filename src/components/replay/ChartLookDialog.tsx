@@ -136,7 +136,7 @@ export const ChartLookDialog: React.FC<ChartLookDialogProps> = ({ isLight, winCo
         </div>
       </div>
       <div className="flex gap-2 p-4 border-t border-zinc-800">
-        <button type="button" onClick={() => saveLook({ ...DEFAULT_LOOK, timezone: look.timezone })} className="replay-button">Reset everything</button>
+        <button type="button" onClick={() => saveLook({ ...DEFAULT_LOOK, timezone: look.timezone, hasNews: look.hasNews })} className="replay-button">Reset everything</button>
         <button type="button" onClick={onClose} className="replay-button is-strong ml-auto">Done</button>
       </div>
     </ReplayDialog>
