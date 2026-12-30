@@ -1593,6 +1593,11 @@ export default function App() {
     const shown = blockConfigs
       .filter(block => isBlockShown(block) && !(usesGroups && isInAnotherGroup(block.id)))
       .sort((a, b) => a.order - b.order);
+    // The live chart stays on top, with the systems right under it
+    const chartFirst = shown.find(b => b.zone === 'top')?.id === 'live-chart';
+    const systemResults = activeTab === 'live' && systems.length > 0 && (
+      <SystemResults trades={liveTrades} systems={systems} view={liveSystem.view} onView={liveSystem.setView} tradeSystemId={liveSystem.tradeSystemId} />
+    );
     return (<>
       {usesGroups && (
         <div className="phone-groups" role="group" aria-label="Show">
@@ -1601,13 +1606,16 @@ export default function App() {
           ))}
         </div>
       )}
-      {activeTab === 'live' && systems.length > 0 && (
-        <SystemResults trades={liveTrades} systems={systems} view={liveSystem.view} onView={liveSystem.setView} tradeSystemId={liveSystem.tradeSystemId} />
-      )}
+      {!chartFirst && systemResults}
       <div id={`${activeTab}-grid`} key={activeTab} className="dashboard">
         {ZONES.map(({ zone, className }) => {
           const panels = shown.filter(b => b.zone === zone);
-          return panels.length > 0 && <div key={zone} className={className}>{panels.map(renderPanel)}</div>;
+          return panels.length > 0 && (
+            <div key={zone} className={className}>
+              {panels.map(renderPanel)}
+              {zone === 'top' && chartFirst && systemResults && <div className="under-chart" style={{ order: panels[0].order }}>{systemResults}</div>}
+            </div>
+          );
         })}
       </div>
       {activeTab === 'backtesting' && backtestSubTab === 'replay' && systems.length > 0 && (

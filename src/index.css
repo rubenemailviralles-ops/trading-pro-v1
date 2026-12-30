@@ -924,7 +924,7 @@ circle.equity-now {
 
 /* The summary stays first on phones, where the areas share one column */
 @media (max-width: 639px) {
-  .zone-top > .panel {
+  .zone-top > :is(.panel, .under-chart) {
     order: -1 !important;
   }
 }
@@ -1573,6 +1573,15 @@ td input::-webkit-calendar-picker-indicator {
 
 .system-results {
   margin-bottom: 1rem;
+}
+
+.under-chart {
+  width: 100%;
+  min-width: 0;
+}
+
+.under-chart .system-results {
+  margin-bottom: 0;
 }
 
 .system-results > p {
