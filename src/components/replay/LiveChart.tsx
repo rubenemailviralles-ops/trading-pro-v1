@@ -537,7 +537,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
               <div className="replay-stage">
               <ReplayChart onReady={drawings.attach}
                 viewKey={viewKey} candles={candles} digits={digits} seconds={timeframe.seconds} pair={market.pair} levels={levels} markers={markers}
-                indicators={tools.indicators} recipes={tools.recipes} isLight={isLight} winColor={winColor} lossColor={lossColor} news={news} isLive
+                indicators={tools.shown} recipes={tools.recipes} isLight={isLight} winColor={winColor} lossColor={lossColor} news={news} isLive
                 onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={tools.markFailed}
               />
               <DrawingLayer drawings={drawings} digits={digits} onTrade={newTradeSystem ? takeDrawnTrade : undefined} onRecord={newTradeSystem ? recordDrawnTrade : undefined} alerts={alerts} />

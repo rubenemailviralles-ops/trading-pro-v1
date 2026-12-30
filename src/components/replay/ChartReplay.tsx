@@ -82,7 +82,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
   const [isFocused, setIsFocused] = useState(false);
 
   const tools = useIndicatorTools(() => setIsPlaying(false));
-  const { indicators, recipes, isDialogOpen, markFailed } = tools;
+  const { shown: indicators, recipes, isDialogOpen, markFailed } = tools;
 
   const market = session?.market;
   const seconds = session?.timeframe.seconds ?? 0;
