@@ -254,6 +254,7 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'replay_favourites',
   'replay_exit_plans',
   'strategy_tests',
+  'strategy_examples',
   'live_chart',
   'chart_look',
   'saved_charts',

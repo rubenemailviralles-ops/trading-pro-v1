@@ -83,6 +83,8 @@ export interface StrategyTrade {
   money: number;
   /** The balance after this trade */
   balance: number;
+  /** Where the stop was, from each moment on */
+  stops: { time: number; price: number }[];
 }
 
 export interface HalfResult { trades: number; winRate: number; totalR: number }
@@ -281,6 +283,7 @@ export const runStrategy = (
   let drawdown = 0;
   let maxLeverage = 0;
   let position: Position | null = null;
+  let stops: StrategyTrade['stops'] = [];
   let openedOn = 0; // the candle of the open trade
   let today = { day: -1, trades: 0 };
 
@@ -297,7 +300,7 @@ export const runStrategy = (
     balance += money;
     measure(balance);
     peak = Math.max(peak, balance);
-    trades.push({ position: open, exit, reason, r, costR, money, balance });
+    trades.push({ position: open, exit, reason, r, costR, money, balance, stops });
     position = null;
   };
 
@@ -339,6 +342,7 @@ export const runStrategy = (
           direction: signal, entry, stop, initialStop: stop, target: setup.targetR === null ? null : entry + side * targetDistance(entry, distance, setup.targetR), trailR: setup.trailR, openedAt: candle.time,
         };
         openedOn = i;
+        stops = [{ time: candle.time, price: stop }];
         today.trades++;
         maxLeverage = Math.max(maxLeverage, ((setup.riskPct / 100) * entry) / distance);
       }
@@ -353,6 +357,7 @@ export const runStrategy = (
     if (setup.breakEvenR !== null && rMultiple(open, isLong ? candle.high : candle.low) >= setup.breakEvenR && (isLong ? position.stop < open.entry : position.stop > open.entry)) {
       position = { ...position, stop: open.entry };
     }
+    if (position.stop !== open.stop) stops.push({ time: candle.time + seconds, price: position.stop });
   }
 
   const last = candles[candles.length - 1];

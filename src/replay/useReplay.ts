@@ -62,9 +62,9 @@ const loadView = async (market: Market, base: Timeframe, timeframe: Timeframe, s
   return { early, view: { timeframe, from, older: await loadBefore(market, timeframe, from) } };
 };
 
-const readSaved = (): SavedSession | null => {
+const readSaved = (setting: string): SavedSession | null => {
   try {
-    const saved = JSON.parse(localStorage.getItem(SESSION_SETTING) ?? 'null');
+    const saved = JSON.parse(localStorage.getItem(setting) ?? 'null');
     return saved && typeof saved.time === 'number' && Array.isArray(saved.tradeIds) ? saved : null;
   } catch {
     return null;
@@ -75,13 +75,13 @@ const readSaved = (): SavedSession | null => {
  * Runs one replay: loads prices, reveals candles one at a time and closes the open trade when a level
  * is hit. `onTradeClosed` gets every finished trade.
  */
-export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade, position: Position, exit: Exit) => void) => {
+export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade, position: Position, exit: Exit) => void, setting = SESSION_SETTING) => {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<PriceError | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState(2); // candles a second
-  const [saved, setSaved] = useState(readSaved);
+  const [saved, setSaved] = useState(() => readSaved(setting));
 
   // The newest state, for steps that come faster than React renders
   const latest = useRef<Session | null>(null);
@@ -178,12 +178,13 @@ export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade
   }, [loadMore, update]);
 
   /** Reveals the next candle on screen. The shorter candles in it are run through one by one, to close trades at the right price. */
-  const step = useCallback(() => {
+  const step = useCallback((): boolean => {
     const bucket = (candle?: Candle) => candle && Math.floor(candle.time / latest.current!.view.timeframe.seconds);
     while (revealOne()) {
       const { candles, shown } = latest.current!;
-      if (bucket(candles[shown]) !== bucket(candles[shown - 1])) break;
+      if (bucket(candles[shown]) !== bucket(candles[shown - 1])) return true;
     }
+    return false;
   }, [revealOne]);
 
   /** Shows other candles from the same moment on, with the open trade kept. */
@@ -216,7 +217,12 @@ export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade
 
   useEffect(() => {
     if (!isPlaying) return;
-    const timer = setInterval(step, 1000 / speed);
+    // Above 20 a second, several candles come at once, as the screen can't be drawn that often
+    const pause = Math.max(50, 1000 / speed);
+    let owed = 0;
+    const timer = setInterval(() => {
+      for (owed += (speed * pause) / 1000; owed > 0.999; owed--) if (!step()) { owed = 0; break; }
+    }, pause);
     return () => clearInterval(timer);
   }, [isPlaying, speed, step]);
 
@@ -227,9 +233,9 @@ export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade
     const next: SavedSession = {
       marketId: market.id, timeframeId: timeframe.id, viewId: view.timeframe.id, systemId, position, tradeIds, time: candles[shown - 1].time + timeframe.seconds,
     };
-    saveSetting(SESSION_SETTING, JSON.stringify(next));
+    saveSetting(setting, JSON.stringify(next));
     setSaved(next);
-  }, [session]);
+  }, [session, setting]);
 
   const openTrade = (direction: Position['direction'], stop: number, target: number | null, trailR: number | null) => {
     const current = latest.current;
