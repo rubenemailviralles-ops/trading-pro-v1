@@ -2628,7 +2628,11 @@ export default function App() {
                 </div>
               </div>
 
-
+              {/* The licence of Lightweight Charts requires this notice and link, because the charts hide its logo */}
+              <p id="chart-credit" className="text-xs text-zinc-500 leading-relaxed border-t border-zinc-800/60 pt-5">
+                Charts: TradingView Lightweight Charts™. Copyright © 2025 TradingView, Inc.{' '}
+                <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer" className="underline underline-offset-2 text-zinc-300">https://www.tradingview.com/</a>
+              </p>
 
             </div>
 
