@@ -34,7 +34,7 @@ const explain = (status: number, { errorMessage, errorCode, orderRejectTransacti
 
 const directionOf = (units: string) => (number(units) < 0 ? 'short' : 'long');
 
-async function open({ account, apiKey }: TradeKey): Promise<BrokerSession> {
+async function open({ account, apiKey, accountId }: TradeKey): Promise<BrokerSession> {
   const api = account === 'demo' ? DEMO : REAL;
   const call = async <T,>(method: 'GET' | 'POST' | 'PUT', path: string, params: Params = {}, body?: unknown): Promise<T> => {
     const query = toQuery(params);
@@ -46,8 +46,13 @@ async function open({ account, apiKey }: TradeKey): Promise<BrokerSession> {
 
   const { accounts } = await call<{ accounts: { id: string; tags?: string[] }[] }>('GET', '/accounts');
   // Accounts that belong to MetaTrader cannot be used this way
-  const own = accounts.find(a => !a.tags?.some(tag => /MT[45]/i.test(tag)));
-  if (!own) throw new BrokerError('This token has no OANDA account that apps can trade on.', 'no-account');
+  const usable = accounts.filter(a => !a.tags?.some(tag => /MT[45]/i.test(tag)));
+  if (usable.length === 0) throw new BrokerError('This token has no OANDA account that apps can trade on.', 'no-account');
+  const own = accountId ? usable.find(a => a.id === accountId) : usable[0];
+  // Real money never goes to an account that the trader did not pick
+  if (!own || (account === 'real' && !accountId && usable.length > 1)) {
+    throw new BrokerError(`${own ? 'This token opens several OANDA accounts' : 'This token does not open that account'}. Connect it again with the number of the one to trade on: ${usable.map(a => a.id).join(', ')}.`, 'which-account');
+  }
   const home = `/accounts/${own.id}`;
 
   const openTrades = async (symbols: string[]): Promise<Trade[]> =>
@@ -142,12 +147,12 @@ async function open({ account, apiKey }: TradeKey): Promise<BrokerSession> {
 }
 
 export const oanda: Broker = {
-  id: 'oanda', name: NAME, offers: 'Currencies', open, canTrail: true, demoHasRegions: false, standardFee: '0%',
+  id: 'oanda', name: NAME, offers: 'Currencies', open, canTrail: true, sendsStopWithEntry: true, demoHasRegions: false, standardFee: '0%',
   symbols: {
     eurusd: 'EUR_USD', gbpusd: 'GBP_USD', usdjpy: 'USD_JPY', audusd: 'AUD_USD', usdcad: 'USD_CAD', usdchf: 'USD_CHF', nzdusd: 'NZD_USD', eurgbp: 'EUR_GBP', eurjpy: 'EUR_JPY', gbpjpy: 'GBP_JPY', usdzar: 'USD_ZAR',
   },
   regions: { global: { name: 'OANDA', api: REAL, site: 'https://www.oanda.com' } },
-  labels: { apiKey: 'Access token' },
+  labels: { apiKey: 'Access token', accountId: 'Account number, if you have several' },
   keyPage: { demo: 'https://www.oanda.com/demo-account/tpa/personal_token', real: 'https://www.oanda.com/account/tpa/personal_token' },
   steps: {
     demo: ['Open a free demo account at OANDA and log in to it.', 'Choose Manage API Access and generate a token.', 'Paste the token here.'],
