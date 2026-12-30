@@ -3,14 +3,17 @@ import { getSessionForTime } from './sessions';
 
 export type BreakdownKey = 'pair' | 'system' | 'session' | 'weekday' | 'direction' | 'tag' | 'mistake' | 'plan';
 
-export interface BreakdownRow {
-  label: string;
+export interface TradeScore {
   trades: number;
   winRate: number;
   totalR: number;
   avgR: number;
   /** null when the group has no losing trades, so no ratio exists. */
   profitFactor: number | null;
+}
+
+export interface BreakdownRow extends TradeScore {
+  label: string;
 }
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -56,6 +59,22 @@ const labelsFor = (trade: LiveTrade, by: BreakdownKey, systems: TradingSystem[])
   }
 };
 
+/** Scores closed trades. Every figure is 0 when there are none. */
+export const scoreTrades = (closed: LiveTrade[]): TradeScore => {
+  const rs = closed.map(t => t.rMultiple ?? 0);
+  const totalR = rs.reduce((sum, r) => sum + r, 0);
+  const gains = rs.filter(r => r > 0).reduce((sum, r) => sum + r, 0);
+  const losses = Math.abs(rs.filter(r => r < 0).reduce((sum, r) => sum + r, 0));
+  const count = closed.length || 1;
+  return {
+    trades: closed.length,
+    winRate: (closed.filter(t => t.status === 'won').length / count) * 100,
+    totalR,
+    avgR: totalR / count,
+    profitFactor: losses === 0 ? null : gains / losses,
+  };
+};
+
 /**
  * Groups closed trades and scores each group, best net R first. A trade with
  * several tags or mistakes counts once in each of those groups.
@@ -68,20 +87,7 @@ export const breakdown = (trades: LiveTrade[], by: BreakdownKey, systems: Tradin
     });
   });
 
-  return [...groups].map(([label, group]) => {
-    const rs = group.map(t => t.rMultiple ?? 0);
-    const totalR = rs.reduce((sum, r) => sum + r, 0);
-    const gains = rs.filter(r => r > 0).reduce((sum, r) => sum + r, 0);
-    const losses = Math.abs(rs.filter(r => r < 0).reduce((sum, r) => sum + r, 0));
-    return {
-      label,
-      trades: group.length,
-      winRate: (group.filter(t => t.status === 'won').length / group.length) * 100,
-      totalR,
-      avgR: totalR / group.length,
-      profitFactor: losses === 0 ? null : gains / losses,
-    };
-  }).sort((a, b) => b.totalR - a.totalR);
+  return [...groups].map(([label, group]) => ({ label, ...scoreTrades(group) })).sort((a, b) => b.totalR - a.totalR);
 };
 
 /** Largest fall from a running peak, in R, for results given oldest first. */
