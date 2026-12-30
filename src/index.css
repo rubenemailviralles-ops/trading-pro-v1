@@ -924,7 +924,7 @@ circle.equity-now {
 
 /* The summary stays first on phones, where the areas share one column */
 @media (max-width: 639px) {
-  .zone-top > .panel {
+  .zone-top > :is(.panel, .under-chart) {
     order: -1 !important;
   }
 }
@@ -1575,6 +1575,15 @@ td input::-webkit-calendar-picker-indicator {
   margin-bottom: 1rem;
 }
 
+.under-chart {
+  width: 100%;
+  min-width: 0;
+}
+
+.under-chart .system-results {
+  margin-bottom: 0;
+}
+
 .system-results > p {
   margin-top: 0.5rem;
   font-size: 0.75rem;
@@ -1824,6 +1833,12 @@ td input::-webkit-calendar-picker-indicator {
     height: auto;
     min-height: 0;
   }
+}
+
+.theme-light .panel .live-market {
+  border-color: #cbd5e1;
+  background-color: #ffffff;
+  color: #0f172a;
 }
 
 .theme-light .live-price {
