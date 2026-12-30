@@ -22,6 +22,8 @@ import { IndicatorButtons, IndicatorChips, IndicatorDialogs, useIndicatorTools }
 import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
 import { ReplayStart } from './ReplayStart';
 import { SpeedSlider } from './SpeedSlider';
+import { useFullScreen } from '../../hooks/useFullScreen';
+import { TradePanelButton } from './ChartFooter';
 import { Draft, TradeTicket } from './TradeTicket';
 
 const ReplayCamera = lazy(() => import('./SnapshotCamera').then(m => ({ default: m.ReplayCamera })));
@@ -79,7 +81,10 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
   }, lesson ? 'replay_lesson' : undefined);
   const { session, isPlaying, setIsPlaying, speed, setSpeed, step, error, loadMore } = replay;
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [isFocused, setIsFocused] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
+  const full = useFullScreen(frame, session !== null);
+  const { isFull: isFocused } = full;
+  const [isPanelOpen, setIsPanelOpen] = useState(false);
 
   const tools = useIndicatorTools(() => setIsPlaying(false));
   const { shown: indicators, recipes, isDialogOpen, markFailed } = tools;
@@ -88,6 +93,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
   const seconds = session?.timeframe.seconds ?? 0;
   const view = session?.view.timeframe.seconds ?? 0;
   const { timezone } = useChartLook();
+  const playing = useMemo(() => ({ isPlaying }), [isPlaying]);
   const candles = useMemo(() => {
     const shown = session?.candles.slice(0, session.shown) ?? [];
     if (!session || view <= seconds) return shown;
@@ -197,13 +203,13 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
       else if (e.key === ' ') setIsPlaying(playing => !playing);
       else if (e.key.toLowerCase() === 'b') pick('long');
       else if (e.key.toLowerCase() === 's') pick('short');
-      else if (e.key === 'Escape' && !drawings.isBusy) setIsFocused(false);
+      else if (e.key === 'Escape' && !drawings.isBusy) full.leave();
       else return;
       e.preventDefault();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [session !== null, isDialogOpen, drawings.isBusy, pick, step, setIsPlaying]);
+  }, [session !== null, isDialogOpen, drawings.isBusy, pick, step, setIsPlaying, full]);
 
   const notesFor = (systemId: string) => {
     const change = (id: string, next: (trade: BacktestTrade) => BacktestTrade) => {
@@ -242,11 +248,11 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
   const system = systems.find(s => s.id === session.systemId);
 
   return (
-    <div className={`replay-session ${isFocused ? 'is-focused fixed inset-0 z-50' : ''}`}>
+    <div ref={frame} className={`replay-session ${isFocused ? 'is-focused fixed inset-0 z-50' : ''} ${isPanelOpen ? 'has-panel' : ''}`}>
       <section className="panel replay-main" aria-label="Replay chart">
         <div className="replay-layout">
           <header className="replay-toolbar">
-            <button type="button" onClick={() => { setDraft(null); setIsFocused(false); if (lesson) lesson.onClose(); else replay.leave(); }} className="replay-icon" title={lesson ? 'Back to the test' : 'Choose another market or day'} aria-label={lesson ? 'Back to the test' : 'Choose another market or day'}><X className="w-4 h-4" /></button>
+            <button type="button" onClick={() => { setDraft(null); full.leave(); if (lesson) lesson.onClose(); else replay.leave(); }} className="replay-icon" title={lesson ? 'Back to the test' : 'Choose another market or day'} aria-label={lesson ? 'Back to the test' : 'Choose another market or day'}><X className="w-4 h-4" /></button>
             <div className="mr-auto min-w-0 flex-1">
               <h2 className="text-[15px] font-semibold leading-tight text-zinc-100">{market.pair}</h2>
               <p className="text-xs tabular-nums text-zinc-500 sm:truncate">{lesson && <span className="text-zinc-400">{lesson.examples.length < EXAMPLES_NEEDED ? `Trade ${lesson.examples.length + 1} of ${EXAMPLES_NEEDED}` : `${lesson.examples.length} trades shown`}, </span>}{formatMoment(lastCandle.time + seconds, timezone)} {offsetText(timezone, lastCandle.time)}</p>
@@ -260,12 +266,11 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
               )}
             <DrawButton drawings={drawings} />
             <IndicatorButtons tools={tools} />
-            <button type="button" onClick={() => setIsFocused(!isFocused)} className="replay-icon" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
+            {isFocused && <TradePanelButton isOpen={isPanelOpen} onToggle={() => setIsPanelOpen(!isPanelOpen)} />}
+            <button type="button" onClick={full.toggle} className="replay-icon is-full" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
               {isFocused ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
           </header>
-
-          <IndicatorChips tools={tools} />
 
           <div className={`replay-canvas ${replay.isLoading ? 'is-loading' : ''}`}>
             {drawings.prefs.isBarShown && <DrawingBar drawings={drawings} />}
@@ -274,6 +279,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
               viewKey={`${market.id}-${view}-${session.run}`} onReady={drawings.attach}
               candles={candles} digits={digits} seconds={view} pair={market.pair} levels={levels} markers={markers} indicators={indicators} recipes={recipes}
               isLight={isLight} winColor={winColor} lossColor={lossColor} onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={markFailed}
+              replay={playing} legend={which => <IndicatorChips tools={tools} {...which} />} full={full}
             />
             <DrawingLayer drawings={drawings} digits={digits} onTrade={position ? undefined : takeDrawnTrade} />
             </div>

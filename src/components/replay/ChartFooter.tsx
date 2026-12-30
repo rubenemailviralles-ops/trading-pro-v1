@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, Copy, FilePlus2, Layers, Pencil, Trash2 } from 'lucide-react';
+import { ArrowDownUp, ChevronDown, Copy, FilePlus2, Layers, Pencil, Trash2 } from 'lucide-react';
 import { saveLook, useChartLook } from '../../replay/chartLook';
 import { offsetText, TIMEZONES } from '../../replay/timezone';
 import { SavedChart } from '../../replay/savedCharts';
@@ -36,6 +36,11 @@ const ChartRow: React.FC<{ chart: SavedChart; isOpen: boolean; drawings: Drawing
     </li>
   );
 };
+
+/** On a full touch screen the chart has all the room, and this brings the trade form back over it. */
+export const TradePanelButton: React.FC<{ isOpen: boolean; onToggle: () => void }> = ({ isOpen, onToggle }) => (
+  <button type="button" aria-pressed={isOpen} onClick={onToggle} className="replay-button panel-toggle"><ArrowDownUp className="w-4 h-4" />Trade</button>
+);
 
 /** Under the chart: the saved chart that is open, and the time zone. */
 export const ChartFooter: React.FC<{ drawings: Drawings; pair: string }> = ({ drawings, pair }) => {

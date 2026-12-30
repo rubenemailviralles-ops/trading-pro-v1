@@ -1346,22 +1346,40 @@ td input::-webkit-calendar-picker-indicator {
   padding: 0.625rem 0.75rem;
 }
 
+/* What is on the chart, laid over its top left corner. The chart can be dragged between the names. */
+.chart-legend {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.625rem;
+  z-index: 10;
+  display: grid;
+  justify-items: start;
+  gap: 0.125rem;
+  pointer-events: none;
+}
+
+.chart-legend.is-pane {
+  top: 0.125rem;
+}
+
+.replay-ohlc,
+.replay-active li {
+  border-radius: 0.375rem;
+  background-color: color-mix(in srgb, var(--behind, transparent) 72%, transparent);
+}
+
 .replay-active {
-  display: flex;
-  gap: 0.375rem;
-  padding: 0 0.75rem 0.625rem;
-  overflow-x: auto;
-  scrollbar-width: none;
+  display: grid;
+  justify-items: start;
+  gap: 1px;
+  max-width: 100%;
 }
 
 .replay-active li {
   display: flex;
-  flex-shrink: 0;
   align-items: center;
-  border-radius: 999px;
-  background-color: var(--color-zinc-850);
+  max-width: 100%;
   font-size: 0.75rem;
-  color: var(--color-zinc-200);
 }
 
 .replay-active li.has-failed {
@@ -1370,48 +1388,164 @@ td input::-webkit-calendar-picker-indicator {
 
 .panel .replay-active button {
   display: grid;
+  flex-shrink: 0;
   place-items: center;
-  width: 1.625rem;
-  min-height: 1.75rem;
-  color: var(--color-zinc-500);
+  width: 1.5rem;
+  min-height: 1.5rem;
+  border-radius: 0.25rem;
+  color: inherit;
+  opacity: 0.7;
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .panel .replay-active button.is-name {
   display: flex;
+  flex-shrink: 1;
   gap: 0.375rem;
+  min-width: 0;
   width: auto;
-  padding: 0 0.25rem 0 0.625rem;
-  color: inherit;
-}
-
-.panel .replay-active button:last-child {
-  width: 1.875rem;
-  padding-right: 0.25rem;
+  padding: 0 0.25rem;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 1;
 }
 
 .panel .replay-active button:not(.is-name):hover {
-  color: var(--color-zinc-100);
+  background-color: color-mix(in srgb, currentColor 16%, transparent);
+  opacity: 1;
 }
 
-.replay-active li.is-hidden .is-name {
+.replay-active li.is-hidden :is(.is-name, .chip-values) {
   opacity: 0.45;
+}
+
+.panel .replay-active .is-fold button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  width: auto;
+  min-width: 1.75rem;
+}
+
+.chip-values {
+  display: flex;
+  gap: 0.375rem;
+  order: 1;
+  padding-inline: 0.25rem;
+  overflow: hidden;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip-values:empty {
+  display: none;
 }
 
 @media (pointer: coarse) {
   .panel .replay-active button {
-    min-height: 2.25rem;
+    width: 2.25rem;
+    min-height: 2rem;
   }
 
-  .panel .replay-active button:not(.is-name) {
-    width: 2.25rem;
+  .panel .replay-active .is-fold button {
+    min-width: 2.25rem;
   }
 }
 
 .replay-active i {
+  flex-shrink: 0;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 999px;
+}
+
+/* Buttons on the chart, above its time axis */
+.chart-controls,
+.chart-full {
+  position: absolute;
+  z-index: 15;
+  transform: translateY(calc(-100% - 0.5rem)); /* they stand on the bottom of the prices */
+}
+
+.chart-controls {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.panel :is(.chart-controls button, .chart-full) {
+  display: grid;
+  place-items: center;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.375rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.5rem;
+  background-color: var(--color-zinc-900);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-zinc-200);
+  cursor: pointer;
+}
+
+.panel :is(.chart-controls button, .chart-full):hover {
+  background-color: var(--color-zinc-850);
+}
+
+:is(.chart-controls, .chart-full) svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.chart-full {
+  display: none !important;
+  left: 0.625rem;
+}
+
+/* With a mouse, zooming shows only while the pointer is on the chart */
+@media (hover: hover) and (pointer: fine) {
+  .chart-controls .is-zoom {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  :is(.replay-chart, .test-stage):hover .is-zoom,
+  .chart-controls .is-zoom:focus-visible {
+    opacity: 1;
+  }
+
+  .panel-toggle {
+    display: none;
+  }
+
+  .test-player .chart-full {
+    display: grid !important;
+  }
+}
+
+/* Fingers pinch to zoom, and have the full screen button on the chart */
+@media (pointer: coarse) {
+  .chart-controls .is-zoom,
+  .panel .replay-icon.is-full {
+    display: none !important;
+  }
+
+  .chart-full {
+    display: grid !important;
+  }
+
+  .panel :is(.chart-controls button, .chart-full) {
+    min-width: 2.5rem;
+    height: 2.5rem;
+  }
+}
+
+.theme-light .panel :is(.chart-controls button, .chart-full),
+.theme-light .is-focused .panel-toggle {
+  border-color: #cbd5e1;
+  background-color: #ffffff;
+  color: #0f172a;
 }
 
 .replay-canvas {
@@ -3649,11 +3783,6 @@ li:has(> .replay-row) {
   color: var(--loss-color);
 }
 
-.theme-light .replay-active li {
-  background-color: #f1f5f9;
-  color: #0f172a;
-}
-
 .theme-light .replay-canvas {
   border-color: #e2e8f0;
 }
@@ -4420,4 +4549,170 @@ li:has(> .replay-row) {
 
 .theme-light .lesson-steps i.is-done {
   color: #ffffff;
+}
+
+/* Full screen charts on phones and tablets: the chart has the whole screen, and the trade form opens over it */
+.test-player.is-focused {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  border-radius: 0;
+  background-color: var(--app-bg);
+}
+
+.test-player.is-focused > div {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.test-player.is-focused .test-stage {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+/* A size container would keep the full screen chart inside it */
+.panel:has(.test-player.is-focused),
+.strategy:has(.test-player.is-focused) {
+  container-type: normal;
+}
+
+@media (pointer: coarse) {
+  :is(.live-chart, .replay-session, .test-player).is-focused {
+    display: block;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    overflow: hidden;
+    overscroll-behavior: contain;
+    touch-action: none;
+  }
+
+  .live-chart.is-focused .live-body {
+    display: block;
+  }
+
+  .live-chart.is-focused .live-main,
+  .replay-session.is-focused .replay-layout {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    min-height: 0;
+  }
+
+  .replay-session.is-focused .replay-main {
+    border: 0;
+    border-radius: 0;
+  }
+
+  .live-chart.is-focused .live-main .replay-canvas,
+  .replay-session.is-focused .replay-canvas {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+
+  :is(.live-chart, .replay-session).is-focused :is(.live-draw, .chart-footer) {
+    display: none;
+  }
+
+  :is(.live-chart, .replay-session).is-focused :is(.live-side, .replay-side) {
+    display: none;
+  }
+
+  :is(.live-chart, .replay-session).is-focused.has-panel :is(.live-side, .replay-side) {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    max-height: 55dvh;
+    padding: 0.75rem;
+    overflow-y: auto;
+    border-top: 1px solid var(--color-zinc-800);
+    background-color: var(--app-bg);
+    touch-action: pan-y;
+  }
+}
+
+/* Held sideways, the bars are as low as they can be */
+@media (pointer: coarse) and (orientation: landscape) {
+  :is(.live-chart, .replay-session).is-focused.has-panel :is(.live-side, .replay-side) {
+    top: 0;
+    left: auto;
+    width: min(20rem, 45vw);
+    max-height: none;
+    border-top: 0;
+    border-left: 1px solid var(--color-zinc-800);
+  }
+
+  :is(.live-chart, .replay-session).is-focused.has-panel :is(.live-main, .replay-main) {
+    margin-right: min(20rem, 45vw);
+  }
+
+  .is-focused .replay-toolbar {
+    flex-wrap: nowrap;
+    padding-block: 0.25rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .is-focused .replay-toolbar > * {
+    flex-shrink: 0;
+  }
+
+  /* Always in reach, as it also closes the trade form */
+  .panel .is-focused .panel-toggle,
+  .is-focused .panel .panel-toggle {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background-color: var(--color-zinc-850);
+  }
+
+  .is-focused .live-tools {
+    display: contents;
+  }
+
+  .is-focused .live-price {
+    flex: 0 0 auto;
+  }
+
+  .is-focused :is(.live-timeframes, .replay-views) {
+    order: 0;
+    width: auto;
+  }
+
+  .is-focused .replay-transport {
+    flex-wrap: nowrap;
+    padding-block: 0.25rem;
+  }
+
+  .is-focused .replay-play {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .is-focused .replay-transport .speed-slider {
+    order: 0;
+    flex: 1;
+  }
+
+  .test-player.is-focused > div > header {
+    min-height: 0;
+    padding-block: 0.25rem;
+  }
+}
+
+@media (pointer: coarse) and (max-height: 519px) {
+  /* Beside the chart, as there is no height to give away */
+  .is-focused .replay-canvas {
+    flex-direction: row;
+  }
+}
+
+.theme-light .is-focused.has-panel :is(.live-side, .replay-side) {
+  border-color: #e2e8f0;
 }

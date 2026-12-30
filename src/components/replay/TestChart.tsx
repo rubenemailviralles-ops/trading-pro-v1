@@ -1,4 +1,4 @@
-import React, { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AreaSeries, BarSeries, CandlestickSeries, ColorType, createChartEx, CrosshairMode, HistogramSeries, IChartApi, ISeriesApi, LineSeries, LineStyle, PriceScaleMode, UTCTimestamp } from 'lightweight-charts';
 import { IndicatorRenderer } from 'lightweight-charts-indicators/render';
 import type { Bar, IndicatorResult } from 'oakscriptjs';
@@ -6,10 +6,14 @@ import { heikinAshi, resolveLook, useChartLook } from '../../replay/chartLook';
 import { Candle } from '../../replay/engine';
 import { drawsOnPrice, Recipe, RecipeDrawing } from '../../replay/recipe';
 import { zonedFormats, zonedScale } from '../../replay/timezone';
+import { FullScreen } from '../../hooks/useFullScreen';
+import { ChartControls } from './ChartControls';
+import { ChartMoves, freeMoves, samePlace, START_PLACE } from './chartMoves';
 import { PlacedTrade, TradeZones } from './tradeZones';
 
 const PLAYING_CANDLES = 420; // on the chart while it runs, whatever the speed, so that a fast run costs no more than a slow one
-const STILL_CANDLES = 1500; // to scroll back through
+const STILL_CANDLES = 1500; // loaded around what is in view, and more as the user scrolls
+const EDGE = 40; // candles from the end of those
 
 export interface TestChartHandle {
   /** Shows the test up to this many candles. Standing still, there is more to scroll back through. */
@@ -28,6 +32,7 @@ interface TestChartProps {
   isLight: boolean;
   winColor: string;
   lossColor: string;
+  full?: FullScreen;
   ref: React.Ref<TestChartHandle>;
 }
 
@@ -42,10 +47,16 @@ const cut = (result: IndicatorResult, from: number, to: number): IndicatorResult
  * The chart on which a test is played. It is drawn directly instead of through React, and only ever holds a few hundred
  * candles, so each frame takes the same short time at any speed.
  */
-export const TestChart: React.FC<TestChartProps> = ({ candles, drawing, recipe, placed, digits, seconds, isLight, winColor, lossColor, ref }) => {
+export const TestChart: React.FC<TestChartProps> = ({ candles, drawing, recipe, placed, digits, seconds, isLight, winColor, lossColor, full, ref }) => {
   const look = useChartLook();
   const host = useRef<HTMLDivElement>(null);
   const live = useRef<{ draw: (from: number, count: number, range?: { from: number; to: number }) => void; chart: IChartApi; zones: TradeZones } | null>(null);
+  const moves = useRef<ChartMoves | null>(null);
+  const [place, setPlace] = useState(START_PLACE);
+  /** The candles played so far. When standing still, those on the chart can end before that. */
+  const played = useRef({ count: 0, isPlaying: false });
+  const isFull = useRef(false);
+  isFull.current = Boolean(full?.isFull);
   const last = useRef<{ from: number; count: number; range?: { from: number; to: number } }>({ from: 0, count: 0 });
   const kind = look.type === 'line' || look.type === 'area' || look.type === 'bars' ? look.type : 'candles';
 
@@ -75,7 +86,7 @@ export const TestChart: React.FC<TestChartProps> = ({ candles, drawing, recipe, 
       grid: { vertLines: { color: colors.grid, visible: look.gridVertical }, horzLines: { color: colors.grid, visible: look.gridHorizontal } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: colors.border, mode: look.isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal, minimumWidth: 72 },
-      timeScale: { borderColor: colors.border, timeVisible: true, secondsVisible: false, minBarSpacing: 1, ...({ tickMarkFormatter } as object) },
+      timeScale: { borderColor: colors.border, timeVisible: true, secondsVisible: false, minBarSpacing: 0.4, enableConflation: true, ...({ tickMarkFormatter } as object) },
       handleScroll: { vertTouchDrag: false },
     }) as IChartApi;
     const isHollow = look.type === 'hollow';
@@ -110,9 +121,49 @@ export const TestChart: React.FC<TestChartProps> = ({ candles, drawing, recipe, 
       last.current = { from, count, range };
     };
     live.current = { draw, chart, zones };
+
+    const moving = freeMoves(chart, series, host.current!, { isLog: () => look.isLog, isFull: () => isFull.current });
+    moves.current = {
+      ...moving,
+      toLatest: () => {
+        const { count } = played.current;
+        const visible = chart.timeScale().getVisibleLogicalRange();
+        const width = visible ? visible.to - visible.from : 150;
+        const room = Math.max(2, width * 0.1);
+        moving.fitPrice();
+        draw(Math.max(0, count - Math.ceil(width) - STILL_CANDLES), count, { from: count - width + room, to: count + room });
+      },
+    };
+    // Standing still, the whole test can be scrolled through, a part at a time
+    const more = () => {
+      const { count, isPlaying } = played.current;
+      const visible = chart.timeScale().getVisibleLogicalRange();
+      if (isPlaying || !visible || last.current.count === 0) return;
+      const { from, count: end } = last.current;
+      const [left, right] = [from + visible.from, from + visible.to];
+      if (!(left - EDGE < from && from > 0) && !(right + EDGE > end && end < count)) return;
+      const until = Math.min(count, Math.max(1, Math.ceil(right) + STILL_CANDLES));
+      draw(Math.max(0, Math.min(until - 1, Math.floor(left) - STILL_CANDLES)), until, { from: left, to: right });
+    };
+    let frame = 0;
+    const watch = () => {
+      more();
+      const at = moving.place();
+      setPlace(old => samePlace(old, at));
+      frame = requestAnimationFrame(watch);
+    };
+    frame = requestAnimationFrame(watch);
     // Another look or theme redraws what was on screen
     if (last.current.count > 0) draw(last.current.from, last.current.count, last.current.range);
-    return () => { live.current = null; chart.remove(); };
+    return () => {
+      const visible = chart.timeScale().getVisibleLogicalRange();
+      if (visible && last.current.count > 0) last.current.range = { from: visible.from + last.current.from, to: visible.to + last.current.from };
+      cancelAnimationFrame(frame);
+      moving.release();
+      moves.current = null;
+      live.current = null;
+      chart.remove();
+    };
   }, [ready, drawing, recipe, placed, digits, seconds]);
 
   useImperativeHandle(ref, () => {
@@ -125,21 +176,32 @@ export const TestChart: React.FC<TestChartProps> = ({ candles, drawing, recipe, 
         // Keeps the zoom that the user chose
         const visible = last.current.count > 0 ? chart.timeScale().getVisibleLogicalRange() : null;
         const width = visible ? Math.min(PLAYING_CANDLES, Math.max(20, visible.to - visible.from)) : isNarrow() ? 60 : 150;
-        const room = Math.max(2, width * 0.06);
+        const room = Math.max(2, width * 0.1);
+        // Pressing play fits the prices, and from then on a stretch by the user is kept
+        if (isPlaying && !played.current.isPlaying) moves.current?.fitPrice();
+        played.current = { count, isPlaying };
         draw(Math.max(0, count - (isPlaying ? PLAYING_CANDLES + 20 : STILL_CANDLES)), count, { from: count - width + room, to: count + room });
+        if (isPlaying) moves.current?.follow(last.current.count - last.current.from, candles[count - 1].close);
       },
       focus: (item, count) => {
         if (!live.current) return;
         const width = Math.max(isNarrow() ? 50 : 110, (item.closed - item.opened) * 1.5);
         const to = item.closed + width * 0.25;
         const until = Math.min(count, Math.ceil(to) + 300);
+        played.current = { count, isPlaying: false };
+        moves.current?.fitPrice();
         live.current.zones.set({ chosen: item });
         live.current.draw(Math.max(0, item.opened - STILL_CANDLES), until, { from: to - width, to });
       },
     };
-  }, []);
+  }, [candles]);
 
   useEffect(() => { if (host.current) host.current.style.background = look.backgroundEnd ? `linear-gradient(${ready.colors.background}, ${look.backgroundEnd})` : look.background || ''; }, [look, ready]);
 
-  return <div ref={host} className="absolute inset-0" />;
+  return (
+    <>
+      <div ref={host} className="absolute inset-0" />
+      <ChartControls moves={moves} place={place} full={full} />
+    </>
+  );
 };

@@ -26,7 +26,8 @@ import { BrokerTrading, ExitChange, homeOf } from '../../useBrokerTrading';
 import { signedR, toneOf } from '../shell/Today';
 import { AlertButton, AlertsDialog } from './AlertsDialog';
 import { BrokerOrderDetails, useBrokerOrder } from './BrokerOrder';
-import { ChartFooter } from './ChartFooter';
+import { ChartFooter, TradePanelButton } from './ChartFooter';
+import { useFullScreen } from '../../hooks/useFullScreen';
 import { DrawButton, DrawingBar, DrawingLayer, DrawnTrade, useDrawingKeys } from './DrawingLayer';
 import { IndicatorButtons, IndicatorChips, IndicatorDialogs, useIndicatorTools } from './IndicatorTools';
 import { draftLevels, positionLevels } from './levels';
@@ -98,17 +99,20 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
 
   useEffect(() => onMarketChange?.(market.pair), [market.pair, onMarketChange]);
 
-  const { key: viewKey, candles, error, retry } = useLivePrices(market, timeframe);
+  const { key: viewKey, candles, drawn, error, retry, loadOlder } = useLivePrices(market, timeframe);
   const [priceKey, setPriceKey] = useState(readPriceKey);
   const tools = useIndicatorTools();
-  const [isFocused, setIsFocused] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
+  const full = useFullScreen(frame, drawn.length > 0);
+  const { isFull: isFocused } = full;
+  const [isPanelOpen, setIsPanelOpen] = useState(false);
 
   const { digits } = market;
   const { timezone, hasNews } = useChartLook();
   const newsDates = useNews();
   const news = useMemo(() => (hasNews ? eventsFor(newsDates, currenciesOf(market.pair)) : []), [hasNews, newsDates, market.pair]);
   const asClock = (seconds: number) => `${zonedText(seconds, timezone, { weekday: 'short', hour: '2-digit', minute: '2-digit' })} ${offsetText(timezone, seconds)}`;
-  const drawings = useDrawings({ place: 'live', marketId: market.id, pair: market.pair, candles, timezone, isIntraday: timeframe.seconds < 86400 });
+  const drawings = useDrawings({ place: 'live', marketId: market.id, pair: market.pair, candles: drawn, timezone, isIntraday: timeframe.seconds < 86400 });
   useDrawingKeys(drawings, tools.isDialogOpen);
   const last: Candle | undefined = candles[candles.length - 1];
   const price = last?.close ?? 0;
@@ -435,7 +439,6 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   }, [liveTrades, market, timeframe, firstTime]);
 
   // B, S and Enter, for the fastest way in
-  const frame = useRef<HTMLDivElement>(null);
   const keys = useRef<(key: string) => boolean>(() => false);
   keys.current = key => {
     if (!last || !newTradeSystem || tools.isDialogOpen) return false;
@@ -458,14 +461,10 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
 
   useEffect(() => {
     if (!isFocused || tools.isDialogOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape' && !drawings.isBusy && !document.querySelector('.replay-dialog')) setIsFocused(false); };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape' && !drawings.isBusy && !document.querySelector('.replay-dialog')) full.leave(); };
     window.addEventListener('keydown', onKeyDown);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = '';
-    };
-  }, [isFocused, tools.isDialogOpen, drawings.isBusy]);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFocused, tools.isDialogOpen, drawings.isBusy, full]);
 
   const show = (nextMarketId: string, tradeId: string | null = null) => {
     setRecorded(null);
@@ -505,7 +504,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   );
 
   return (
-    <div ref={frame} className={`live-chart ${isFocused ? 'is-focused' : ''}`}>
+    <div ref={frame} className={`live-chart ${isFocused ? 'is-focused' : ''} ${isPanelOpen ? 'has-panel' : ''}`}>
       <div className="live-body">
         <div className="live-main">
           <header className="replay-toolbar live-toolbar">
@@ -524,21 +523,21 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
               <DrawButton drawings={drawings} />
               <AlertButton alerts={alerts} />
               <IndicatorButtons tools={tools} />
-              <button type="button" onClick={() => setIsFocused(!isFocused)} className="replay-icon" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
+              {isFocused && <TradePanelButton isOpen={isPanelOpen} onToggle={() => setIsPanelOpen(!isPanelOpen)} />}
+              <button type="button" onClick={full.toggle} className="replay-icon is-full" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
                 {isFocused ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>
             </div>
           </header>
-          <IndicatorChips tools={tools} />
-
           <div className="replay-canvas">
-            {last && drawings.prefs.isBarShown && <DrawingBar drawings={drawings} />}
-            {last ? (
+            {drawn.length > 0 && drawings.prefs.isBarShown && <DrawingBar drawings={drawings} />}
+            {drawn.length > 0 ? (
               <div className="replay-stage">
               <ReplayChart onReady={drawings.attach}
-                viewKey={viewKey} candles={candles} digits={digits} seconds={timeframe.seconds} pair={market.pair} levels={levels} markers={markers}
-                indicators={tools.shown} recipes={tools.recipes} isLight={isLight} winColor={winColor} lossColor={lossColor} news={news} isLive
+                viewKey={viewKey} candles={drawn} digits={digits} seconds={timeframe.seconds} pair={market.pair} levels={levels} markers={markers}
+                indicators={tools.shown} recipes={tools.recipes} isLight={isLight} winColor={winColor} lossColor={lossColor} news={news} isLive={last !== undefined}
                 onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={tools.markFailed}
+                legend={which => <IndicatorChips tools={tools} {...which} />} full={full} onNeedOlder={loadOlder}
               />
               <DrawingLayer drawings={drawings} digits={digits} onTrade={newTradeSystem ? takeDrawnTrade : undefined} onRecord={newTradeSystem ? recordDrawnTrade : undefined} alerts={alerts} />
               </div>
