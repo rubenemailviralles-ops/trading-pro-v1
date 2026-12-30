@@ -1523,7 +1523,7 @@ export default function App() {
   const renderLiveBlockContent = (blockId: string) => {
     if (blockId === 'live-chart') {
       // The new trade window has the same chart. Two at once would save over each other's drawings and trades.
-      return <>{showNewTrade ? <div className="h-96" /> : renderLiveChart()}{renderNotesNeeded()}</>;
+      return <>{showNewTrade ? <div className="h-96" /> : renderLiveChart()}<div>{renderNotesNeeded()}</div></>;
     }
     const isEditable = EDITABLE_LIVE_BLOCKS.includes(blockId);
     return (

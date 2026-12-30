@@ -4,7 +4,7 @@ import { SnapshotKind, whyNoSnapshot } from '../snapshots';
 import { LiveTrade } from '../types';
 import { ModalPortal } from './ModalPortal';
 
-const KINDS: { kind: SnapshotKind; name: string }[] = [{ kind: 'open', name: 'When you opened' }, { kind: 'close', name: 'When you closed' }];
+const KINDS: { kind: SnapshotKind; name: string }[] = [{ kind: 'open', name: 'When it opened' }, { kind: 'close', name: 'When it closed' }];
 
 interface TradeSnapshotsProps {
   trade: Pick<LiveTrade, 'pair' | 'snapshots'> | LiveTrade;

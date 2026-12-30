@@ -3895,3 +3895,11 @@ li:has(> .replay-row) {
 .theme-light :is(.note-needed, #block-live-chart .notes-needed) {
   border-color: #e2e8f0;
 }
+
+.theme-light .note-needed-head b {
+  color: #0f172a;
+}
+
+.theme-light .note-needed-head span {
+  color: #475569;
+}

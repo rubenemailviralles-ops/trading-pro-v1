@@ -62,7 +62,7 @@ const NoteForm: React.FC<{ trade: NoteTrade; onSave: (note: string) => void; onS
         <p><b>{trade.pair}</b><span>{how}{trade.exitPrice !== undefined && ` at ${trade.exitPrice}`}{when && `, ${when}`}</span></p>
         {trade.r !== undefined && <strong className={`tabular-nums ${toneOf(trade.r)}`}>{signedR(trade.r)}</strong>}
       </div>
-      <TradeSnapshots trade={trade} className="note-needed-pictures" />
+      <TradeSnapshots trade={{ pair: trade.pair, snapshots: trade.snapshots?.close ? { close: trade.snapshots.close } : trade.snapshots }} className="note-needed-pictures" />
       <form onSubmit={e => { e.preventDefault(); if (note.trim()) onSave(note); }}>
         <textarea
           id={`note-${trade.id}`} rows={2} value={note} onChange={e => setNote(e.target.value)} className="live-field h-auto py-2"
