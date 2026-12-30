@@ -407,6 +407,7 @@ export const toBacktests = (trades: StrategyTrade[], market: Market, timeframe: 
     id: `strategy-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}-${i}`, tradeNumber: i + 1,
     rMultiple: r, outcome: r > 0 ? 'win' : r < 0 ? 'loss' : 'breakeven',
     notes: `Strategy test, ${timeframe.label} chart. ${reasonText(trade)}. Result after fees.`, tags: ['Strategy test'],
+    needsNote: undefined, // nobody has anything to add to hundreds of tested trades
   };
 });
 

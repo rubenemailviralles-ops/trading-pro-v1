@@ -292,3 +292,10 @@ describe('rules on price alone', () => {
     expect(await signals([{ ...up, within: 3 }, down])).toEqual([15]);
   });
 });
+
+it('saves tested trades without asking for a note on each', () => {
+  const { trades } = run(chart([100, 110, 90, 105]), { buys: [13] });
+  const [saved] = toBacktests(trades, findMarket('btc'), findTimeframe('1h'));
+  expect(saved.closedBy).toBe('stop');
+  expect(saved.needsNote).toBeUndefined();
+});
