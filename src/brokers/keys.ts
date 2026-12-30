@@ -1,5 +1,5 @@
 import { BROKERS } from './index';
-import { BrokerId, isRealOpen, TradeAccount, TradeKey } from './broker';
+import { BrokerId, TradeAccount, TradeKey } from './broker';
 
 // Keys are kept apart from the app's data and never go into a backup.
 
@@ -34,7 +34,7 @@ async function withKeys<T>(mode: IDBTransactionMode, work: (store: IDBObjectStor
 const nameOf = (connection: Connection) => connection.replace(/:demo$/, '').replace(/:real$/, '_real');
 
 export async function readTradeKeys(): Promise<TradeKeys> {
-  const all = BROKERS.flatMap(b => (['demo', 'real'] as const).filter(a => a === 'demo' || isRealOpen(b.id)).map(a => connectionOf(b.id, a)));
+  const all = BROKERS.flatMap(b => (['demo', 'real'] as const).map(a => connectionOf(b.id, a)));
   const saved = await Promise.all(all.map(c => withKeys<TradeKey | undefined>('readonly', store => store.get(nameOf(c)))));
   return Object.fromEntries(all.flatMap((c, i) => (saved[i] ? [[c, { ...saved[i], broker: partsOf(c)[0] }]] : [])));
 }

@@ -197,7 +197,7 @@ const EXIT = 'tpexit';
 const clientId = (linkId: string) => linkId.replace(/[^a-z0-9]/gi, '').slice(0, 32);
 
 export const okx: Broker = {
-  id: 'okx', name: NAME, offers: 'Crypto futures', open, canTrail: false, demoHasRegions: true, hash: 'SHA-256', standardFee: '0.05%',
+  id: 'okx', name: NAME, offers: 'Crypto futures', open, canTrail: false, sendsStopWithEntry: true, demoHasRegions: true, hash: 'SHA-256', standardFee: '0.05%',
   symbols: { btc: 'BTC-USDT-SWAP', eth: 'ETH-USDT-SWAP', sol: 'SOL-USDT-SWAP', xrp: 'XRP-USDT-SWAP' },
   regions: REGIONS,
   labels: { apiKey: 'API key', secret: 'Secret key', passphrase: 'Passphrase' },
