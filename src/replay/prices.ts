@@ -73,8 +73,8 @@ const fetchRange = async (market: Market, timeframe: Timeframe, from: number, to
 };
 
 /** The newest candles, or those from `since` on. The last one is still forming while the market is open. */
-export const loadLatest = (market: Market, timeframe: Timeframe, since?: number): Promise<Candle[]> =>
-  (market.source === 'binance' ? fromBinance : fromTwelveData)(market, timeframe, since);
+export const loadLatest = (market: Market, timeframe: Timeframe, since?: number, until?: number): Promise<Candle[]> =>
+  (market.source === 'binance' ? fromBinance : fromTwelveData)(market, timeframe, since, until);
 
 /** The chunk of candles that ends just before `end`. */
 export const loadBefore = (market: Market, timeframe: Timeframe, end: number) =>

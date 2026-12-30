@@ -1421,7 +1421,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                             </div>
                             <div>
                               <span className="block text-[9px] text-rose-400 uppercase">Stop Loss</span>
-                              <span className="text-rose-400 font-bold text-sm">{trade.chart?.stop ?? trade.stopLoss ?? 'None'}</span>
+                              <span className="text-rose-400 font-bold text-sm">{trade.chart?.trailedTo ?? trade.chart?.stop ?? trade.stopLoss ?? 'None'}</span>
                             </div>
                             <div>
                               <span className="block text-[9px] text-emerald-400 uppercase">Take Profit</span>
@@ -2888,7 +2888,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                       </div>
                       <div>
                         <span className="block text-[9px] text-rose-400/80 uppercase">Stop Loss</span>
-                        <span className="text-rose-455 font-bold text-sm text-rose-400">{trade.chart?.stop ?? trade.stopLoss ?? 'None'}</span>
+                        <span className="text-rose-455 font-bold text-sm text-rose-400">{trade.chart?.trailedTo ?? trade.chart?.stop ?? trade.stopLoss ?? 'None'}</span>
                       </div>
                       <div>
                         <span className="block text-[9px] text-emerald-400/80 uppercase">Take Profit</span>

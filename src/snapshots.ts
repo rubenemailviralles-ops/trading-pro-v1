@@ -9,7 +9,7 @@ const SWITCH_KEY = 'chart_snapshots';
 const DAY = 86_400;
 /** Older trades get no picture, so importing years of history does not fill the storage. */
 const MAX_AGE = 2 * DAY;
-/** Trades sent to a broker from the app can close long before it is opened again. */
+/** Trades that the app or a broker closes can do so long before it is opened again. */
 const MAX_AGE_FOLLOWED = 30 * DAY;
 export const LATE_AFTER = 5 * 60;
 
@@ -29,16 +29,16 @@ const readView = (): { marketId?: string; timeframeId?: string } => {
 export const snapshotTimeframe = (): Timeframe => findTimeframe(readView().timeframeId ?? '');
 
 /** The market to draw a pair from. Some pairs have two sources, so the one the trader uses goes first. */
-export const snapshotMarket = (pair: string): Market | undefined => {
+export const snapshotMarket = (pair: string, tradedOn?: string): Market | undefined => {
   const fits = MARKETS.filter(m => isPairOf(m, pair) && (m.source === 'binance' || readPriceKey() !== ''));
   const { marketId } = readView();
-  return fits.find(m => m.id === marketId) ?? fits.find(m => openChart(readCharts(), 'live', m.id)) ?? fits[0];
+  return fits.find(m => m.id === tradedOn) ?? fits.find(m => m.id === marketId) ?? fits.find(m => openChart(readCharts(), 'live', m.id)) ?? fits[0];
 };
 
 /** When a trade closed, in UTC seconds, if the journal knows. */
 const closedAt = (trade: LiveTrade): number | undefined => (trade.duration === undefined ? undefined : openedAt(trade) + trade.duration * 60);
 
-const isRecent = (trade: LiveTrade, at: number, now: number) => at > now - (trade.broker?.live ? MAX_AGE_FOLLOWED : MAX_AGE);
+const isRecent = (trade: LiveTrade, at: number, now: number) => at > now - (trade.broker?.live || trade.closedBy ? MAX_AGE_FOLLOWED : MAX_AGE);
 
 /**
  * The next picture that a trade still needs, or null. It follows from the trade alone, so pictures of trades
@@ -55,7 +55,7 @@ export const missingSnapshot = (trade: LiveTrade, now: number, seenClosing?: num
 
 /** Why a new trade has no picture, worded for the trader, or null if there is nothing to say. */
 export const whyNoSnapshot = (trade: LiveTrade, now = Date.now() / 1000): string | null => {
-  if (!readSnapshotSwitch() || !missingSnapshot(trade, now) || snapshotMarket(trade.pair)) return null;
+  if (!readSnapshotSwitch() || !missingSnapshot(trade, now) || snapshotMarket(trade.pair, trade.chart?.marketId)) return null;
   return MARKETS.some(m => isPairOf(m, trade.pair))
     ? `Chart pictures of ${trade.pair} need a free Twelve Data key. Choose ${trade.pair} on the live chart to add one.`
     : `The app has no prices for ${trade.pair}, so it cannot make chart pictures of this trade.`;

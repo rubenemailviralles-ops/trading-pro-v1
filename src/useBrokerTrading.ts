@@ -333,9 +333,9 @@ export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (tr
         goneSince.current.delete(trade.id);
         replace(trade.id, t => ({
           ...t, status, rMultiple, exitPrice: Number(closing.price.toPrecision(10)), duration: Math.max(0, Math.round((closing.at - openedAt) / 60_000)),
-          broker: { ...t.broker!, profit, fees },
+          broker: { ...t.broker!, profit, fees }, needsNote: true,
         }));
-        setNotice({ text: `${trade.pair} closed on ${trade.broker!.name}${trade.broker!.live!.account === 'demo' ? ' demo' : ''}: ${money(profit, trade.broker!.currency)} after ${money(fees, trade.broker!.currency)} in fees.`, isProblem: false });
+        setNotice({ text: `${trade.pair} closed on ${trade.broker!.name}${trade.broker!.live!.account === 'demo' ? ' demo' : ''}: ${money(profit, trade.broker!.currency)} after ${money(fees, trade.broker!.currency)} in fees. Add a note about it below the live chart.`, isProblem: false });
       }
     } catch (e) {
       if (!(e instanceof BrokerError)) console.error('Following trades failed', e); // tried again in a few seconds

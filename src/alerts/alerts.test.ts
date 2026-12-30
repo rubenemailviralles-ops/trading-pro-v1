@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import type { Drawing } from 'lightweight-charts-drawing';
-import type { Candle } from '../replay/engine';
+import { type Candle, type Exit, groupCandles, type Position } from '../replay/engine';
 import { findTimeframe, type Market, type Timeframe } from '../replay/markets';
 import { PriceError } from '../replay/prices';
 import type { Recipe } from '../replay/recipe';
 import type { Hit, PriceAlert, ProgressMap } from './alerts';
 import { createChecker, isForexClosed, isFundClosed } from './checker';
 import { tracksOf } from './lines';
+import type { TradeProgressMap, Urgent, WatchedTrade } from './trades';
 
 const T0 = Date.parse('2026-12-28T12:00:00Z') / 1000; // a Monday
 const candle = (time: number, close: number, change: Partial<Candle> = {}): Candle => ({ time, open: close, high: close, low: close, close, volume: 1, ...change });
@@ -52,6 +53,7 @@ const setup = (alert: Partial<PriceAlert>, line: Drawing | undefined, first: Can
     now: T0 + 30, candles: first, line, error: null as PriceError | null, loads: 0, hits: [] as (Hit & { count: number })[],
     alerts: [{ id: 'a', marketId: 'btc', timeframeId: '1h', armedAt: (T0 + 30) * 1000, isOn: true, kind: 'line', chartId: 'c', drawingId: 'd', ...alert } as PriceAlert],
     progress: {} as ProgressMap, signals,
+    trades: [] as WatchedTrade[], tradeProgress: {} as TradeProgressMap, urgent: null as Urgent | null, exits: [] as Exit[],
   };
   const checker = createChecker({
     now: () => world.now,
@@ -64,6 +66,8 @@ const setup = (alert: Partial<PriceAlert>, line: Drawing | undefined, first: Can
     drawingOf: () => world.line, recipeOf: () => ({ id: 'r' }) as Recipe, isBroken: a => a.kind === 'line' && !world.line, isLog: () => false,
     signalsOf: async (_recipe, candles) => ({ buy: candles.flatMap((c, i) => (world.signals.includes(c.time) ? [i] : [])), sell: [] }),
     onHit: (_alert, hit, count) => world.hits.push({ ...hit, count }),
+    readTrades: () => world.trades, readTradeProgress: () => world.tradeProgress, saveTradeProgress: p => { world.tradeProgress = p; },
+    readUrgent: () => world.urgent, onExit: (_trade, _position, exit) => world.exits.push(exit),
   });
   return { world, check: checker.check };
 };
@@ -200,5 +204,103 @@ describe('signal alerts', () => {
     world.candles = [...history, ...[1, 2, 3, 4, 5].map(i => candle(T0 + i * hour, 100))];
     await check();
     expect(world.hits).toEqual([{ time: T0 + 4 * hour, price: 100, what: 'buy', count: 2 }]);
+  });
+});
+
+describe('open trades', () => {
+  const open = (change: Partial<Position> = {}, trade: Partial<WatchedTrade> = {}): WatchedTrade => {
+    const position: Position = { direction: 'long', entry: 100, stop: 90, initialStop: 90, target: 120, trailR: null, openedAt: T0, ...change };
+    return { id: 't', key: JSON.stringify([position, trade.since]), marketId: 'btc', position, since: T0 + 30, isTyped: false, ...trade };
+  };
+  const start = (trade: WatchedTrade, first: Candle[]) => {
+    const made = setup({ isOn: false }, undefined, first);
+    made.world.trades = [trade];
+    return made;
+  };
+
+  it('closes once at the target, and not at a price from before the trade began', async () => {
+    const { world, check } = start(open(), [candle(T0, 100, { high: 130, low: 80 })]);
+    expect(await check()).toEqual({ watching: 1, problem: null });
+    world.now += 100;
+    world.candles = [...world.candles, candle(T0 + 60, 110), candle(T0 + 120, 118, { high: 121 })];
+    expect((await check()).watching).toBe(0);
+    world.now += 60;
+    await check();
+    expect(world.exits).toEqual([{ time: T0 + 120, price: 120, reason: 'target' }]);
+  });
+
+  it('counts the stop when one minute reaches both levels, and fills at the open after a gap', async () => {
+    const both = start(open(), [candle(T0, 100)]);
+    both.world.candles = [candle(T0, 100), candle(T0 + 60, 100, { high: 125, low: 85 })];
+    both.world.now += 60;
+    await both.check();
+    expect(both.world.exits).toMatchObject([{ price: 90, reason: 'stop' }]);
+    const gap = start(open(), [candle(T0, 100), candle(T0 + 60, 84)]);
+    gap.world.now += 60;
+    await gap.check();
+    expect(gap.world.exits).toMatchObject([{ price: 84, reason: 'stop' }]);
+  });
+
+  it('trails the stop between checks', async () => {
+    const { world, check } = start(open({ target: null, trailR: 1 }), [candle(T0, 100)]);
+    await check();
+    world.now += 60;
+    world.candles = [...world.candles, candle(T0 + 60, 114, { high: 115 })];
+    await check();
+    expect(world.tradeProgress.t.position.stop).toBe(105);
+    world.now += 60;
+    world.candles = [...world.candles, candle(T0 + 120, 106, { low: 104 })];
+    await check();
+    expect(world.exits).toMatchObject([{ price: 105, reason: 'stop' }]);
+  });
+
+  it('finds what happened days ago by longer candles first, without reading every minute', async () => {
+    const { world } = start(open({}, { since: T0 - 6 * 86400 }), []);
+    const from = T0 - 6 * 86400;
+    const touched = from + 3 * 86400 + 420;
+    const minute = Array.from({ length: 6 * 1440 }, (_, i) => candle(from + i * 60, 100, from + i * 60 === touched ? { low: 89 } : {}));
+    let loads = 0;
+    const checker = createChecker({
+      now: () => T0, load: async (_market, timeframe, since = 0) => {
+        loads++;
+        return groupCandles(minute, timeframe.seconds).filter(c => c.time >= since).slice(0, 1000);
+      },
+      readAlerts: () => [], readProgress: () => ({}), saveProgress: () => {}, drawingOf: () => undefined, recipeOf: () => undefined, isBroken: () => false, isLog: () => false,
+      signalsOf: async () => ({ buy: [], sell: [] }), onHit: () => {},
+      readTrades: () => world.trades, readTradeProgress: () => world.tradeProgress, saveTradeProgress: p => { world.tradeProgress = p; }, readUrgent: () => null,
+      onExit: (_trade, _position, exit) => world.exits.push(exit),
+    });
+    await checker.check();
+    expect(world.exits).toEqual([{ time: touched, price: 90, reason: 'stop' }]);
+    expect(loads).toBeLessThan(8);
+  });
+
+  it('leaves a typed trade alone when its prices are from another market', async () => {
+    const { world, check } = start(open({}, { isTyped: true, since: T0 }), [candle(T0, 170)]);
+    await check();
+    await check();
+    expect(world.exits).toEqual([]);
+    expect((await check()).watching).toBe(0);
+  });
+
+  it('looks at once when the chart asks, also on a market with few requests', async () => {
+    const { world, check } = start(open({}, { marketId: 'gbpusd' }), [candle(T0, 100)]);
+    await check();
+    world.now += 20;
+    world.candles = [candle(T0, 100, { low: 89 })];
+    await check();
+    expect(world.exits).toEqual([]);
+    world.urgent = { marketId: 'gbpusd', at: world.now };
+    await check();
+    expect(world.exits).toMatchObject([{ price: 90 }]);
+  });
+
+  it('starts anew after the trader moved a level during a check', async () => {
+    const { world, check } = start(open(), [candle(T0, 100), candle(T0 + 60, 85)]);
+    world.now += 60;
+    const running = check();
+    world.trades = [open({ stop: 80 })];
+    await running;
+    expect(world.exits).toEqual([]);
   });
 });

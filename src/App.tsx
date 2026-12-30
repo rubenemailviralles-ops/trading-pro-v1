@@ -81,6 +81,12 @@ import { REVIEWS_KEY } from './reviewStore';
 import { flush, readData, saveData, saveSetting } from './storage';
 import { onOpenMarket, rememberMarket, takeStartMarket } from './alerts/openMarket';
 import { AlertGate } from './components/AlertGate';
+import { addNote, liveNotesNeeded, NotesNeeded, showNote } from './components/NotesNeeded';
+import { Toasts } from './components/Toasts';
+import { signedR } from './components/shell/Today';
+import { LEVEL_NAMES } from './replay/engine';
+import { closeToast, notifySystem, showToast } from './toasts';
+import { ExitNotice, keepExit, reopen, useTradeExits } from './useTradeExits';
 import { SaveStatusBanner } from './components/SaveStatusBanner';
 import { DesktopSidebar } from './components/shell/DesktopSidebar';
 import { TopBar } from './components/shell/TopBar';
@@ -906,6 +912,15 @@ export default function App() {
     setSystems(prev => prev.map(s => s.id === systemId
       ? { ...s, backtests: [...(s.backtests ?? []), { ...trade, tradeNumber: (s.backtests?.length ?? 0) + 1 }] }
       : s));
+    if (!trade.closedBy) return;
+    showToast({
+      id: `trade-${trade.id}`, title: `${trade.pair} hit your ${LEVEL_NAMES[trade.closedBy]}`, text: `Closed at ${trade.exitPrice}, ${signedR(Number(trade.rMultiple))}. Add a note about this trade.`,
+      button: 'Add note', onPress: () => showNote(trade.id),
+    });
+  }, []);
+
+  const handleUpdateReplayTrade = useCallback((systemId: string, tradeId: string, change: (trade: BacktestTrade) => BacktestTrade) => {
+    setSystems(prev => prev.map(s => s.id === systemId ? { ...s, backtests: s.backtests.map(t => t.id === tradeId ? change(t) : t) } : s));
   }, []);
 
   const handleRemoveReplayTrade = useCallback((systemId: string, tradeId: string) => {
@@ -952,13 +967,41 @@ export default function App() {
   }, []);
 
   const handleUpdateLiveTrade = useCallback((updatedTrade: LiveTrade) => {
-    setLiveTrades(prev => prev.map(lt => lt.id === updatedTrade.id ? keepSnapshots(updatedTrade, lt) : lt));
+    setLiveTrades(prev => prev.map(lt => lt.id === updatedTrade.id ? keepSnapshots(keepExit(updatedTrade, lt), lt) : lt));
   }, []);
 
   const handleDeleteLiveTrade = useCallback((tradeId: string) => {
     rememberDeleted(liveTradesRef.current.find(t => t.id === tradeId));
     setLiveTrades(prev => prev.filter(t => t.id !== tradeId));
   }, []);
+
+  const tellTradeClosed = useCallback((notice: ExitNotice) => {
+    const toast = {
+      ...notice, button: 'Add note',
+      onPress: () => {
+        setShowNewTrade(false);
+        setPhoneGroup(LIVE_CHART_GROUP);
+        setActiveTab('live');
+        showNote(notice.tradeId);
+      },
+    };
+    showToast(toast);
+    if (document.visibilityState !== 'visible' || !document.hasFocus()) notifySystem(toast);
+  }, []);
+  useTradeExits(liveTrades, setLiveTrades, tellTradeClosed);
+
+  const finishNote = (id: string, change: (trade: LiveTrade) => LiveTrade) => {
+    setLiveTrades(prev => prev.map(t => t.id === id ? keepSnapshots(change(t), t) : t));
+    closeToast(`trade-${id}`);
+  };
+  const renderNotesNeeded = () => (
+    <NotesNeeded
+      trades={liveNotesNeeded(liveTrades)}
+      onSave={(id, note) => finishNote(id, t => ({ ...t, notes: addNote(t.notes, note), needsNote: undefined }))}
+      onSkip={id => finishNote(id, t => ({ ...t, needsNote: undefined }))}
+      onReopen={id => finishNote(id, reopen)}
+    />
+  );
 
   const handleUpdateSystemRules = useCallback((systemId: string, rules: string[]) => {
     setSystems(prev => prev.map(s => s.id === systemId ? { ...s, rules } : s));
@@ -1480,7 +1523,7 @@ export default function App() {
   const renderLiveBlockContent = (blockId: string) => {
     if (blockId === 'live-chart') {
       // The new trade window has the same chart. Two at once would save over each other's drawings and trades.
-      return showNewTrade ? <div className="h-96" /> : renderLiveChart();
+      return <>{showNewTrade ? <div className="h-96" /> : renderLiveChart()}{renderNotesNeeded()}</>;
     }
     const isEditable = EDITABLE_LIVE_BLOCKS.includes(blockId);
     return (
@@ -1579,6 +1622,7 @@ export default function App() {
           ))}
         </div>
       )}
+      {activeTab === 'live' && !shown.some(b => b.id === 'live-chart') && liveTrades.some(t => t.needsNote) && <div className="panel mb-4">{renderNotesNeeded()}</div>}
       <div id={`${activeTab}-grid`} key={activeTab} className="dashboard">
         {ZONES.map(({ zone, className }) => {
           const panels = shown.filter(b => b.zone === zone);
@@ -1594,6 +1638,7 @@ export default function App() {
             winColor={winColor}
             lossColor={lossColor}
             onLogTrade={handleLogReplayTrade}
+            onUpdateTrade={handleUpdateReplayTrade}
             onRemoveTrade={handleRemoveReplayTrade}
           />
         </Suspense>
@@ -2628,6 +2673,7 @@ export default function App() {
 
       <SaveStatusBanner onDownloadBackup={exportToJSON} />
       <AlertGate />
+      <Toasts />
     </div>
   );
 }
