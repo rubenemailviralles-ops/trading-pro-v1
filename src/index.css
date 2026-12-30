@@ -1752,6 +1752,12 @@ td input::-webkit-calendar-picker-indicator {
   }
 }
 
+.theme-light .panel .live-market {
+  border-color: #cbd5e1;
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
 .theme-light .live-price {
   color: #0f172a;
 }
