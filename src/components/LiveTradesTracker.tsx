@@ -10,6 +10,7 @@ import { PerformanceBreakdown } from './PerformanceBreakdown';
 import { PositionSizer } from './PositionSizer';
 import { NewsWarning } from './NewsWarning';
 import { SetupChecklist } from './SetupChecklist';
+import { SystemSelect } from './SystemSelect';
 import { TradeReview } from './TradeReview';
 import { TradeSnapshots } from './TradeSnapshots';
 import { PieChartContent } from './PieChart';
@@ -83,6 +84,9 @@ interface LiveTradesTrackerProps {
   onReorderBlocks?: (draggedId: string, targetId: string) => void;
   onlyBlockId?: string;
   onUpdateSystemRules?: (systemId: string, rules: string[]) => void;
+  /** The system that new trades go to */
+  tradeSystemId?: string;
+  onTradeSystemChange?: (systemId: string) => void;
   onFormClose?: () => void;
   /** Shown above the form for a new trade */
   chart?: React.ReactNode;
@@ -118,6 +122,8 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   onReorderBlocks,
   onlyBlockId,
   onUpdateSystemRules,
+  tradeSystemId,
+  onTradeSystemChange,
   onFormClose,
   chart,
   chartPair,
@@ -195,7 +201,9 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   const { quickTags, addQuickTag, removeQuickTag } = useQuickTags();
   
   // New Live Trade Form State
-  const [systemId, setSystemId] = useState(systems[0]?.id || '');
+  const [localSystemId, setLocalSystemId] = useState(systems[0]?.id || '');
+  const systemId = tradeSystemId ?? localSystemId;
+  const setSystemId = onTradeSystemChange ?? setLocalSystemId;
   const [pair, setPair] = useState('EUR/USD');
   React.useEffect(() => { if (chartPair) setPair(chartPair); }, [chartPair]);
   const [direction, setDirection] = useState<'long' | 'short'>('long');
@@ -1326,7 +1334,6 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
               ) : (
                 <div className="grid grid-cols-1 @2xl:grid-cols-2 gap-4">
                   {activeTrades.map((trade) => {
-                    const system = systems.find(s => s.id === trade.systemId);
                     const isEditingExit = editingExitId === trade.id;
 
                     return (
@@ -1356,7 +1363,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                                     {trade.status}
                                   </span>
                                 </div>
-                                <p className="text-[11px] text-zinc-450 font-sans mt-0.5">{system?.name || 'Undefined System'}</p>
+                                <div className="mt-1"><SystemSelect trade={trade} systems={systems} onUpdate={onUpdateLiveTrade} /></div>
                               </div>
                             </div>
 
@@ -1859,7 +1866,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                               {isNotesExpanded && (
                                 <tr className="bg-zinc-950/50 border-b border-zinc-900/80">
                                   <td colSpan={12} className="p-4">
-                                    <TradeReview trade={trade} onUpdate={onUpdateLiveTrade} />
+                                    <TradeReview trade={trade} systems={systems} onUpdate={onUpdateLiveTrade} />
                                   </td>
                                 </tr>
                               )}
@@ -1913,7 +1920,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                             </div>
                           </div>
                           <p className="text-xs text-zinc-500">{trade.date} {trade.time}, {trade.direction === 'long' ? 'Long' : 'Short'}</p>
-                          {isNotesExpanded && <TradeReview trade={trade} onUpdate={onUpdateLiveTrade} />}
+                          {isNotesExpanded && <TradeReview trade={trade} systems={systems} onUpdate={onUpdateLiveTrade} />}
                         </div>
                       );
                     })}

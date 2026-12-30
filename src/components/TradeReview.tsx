@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
 import { formatMoney } from '../brokerImport';
-import { LiveTrade } from '../types';
+import { LiveTrade, TradingSystem } from '../types';
+import { SystemSelect } from './SystemSelect';
 import { TradeSnapshots } from './TradeSnapshots';
 
 const COMMON_MISTAKES = ['Entered too early', 'Chased price', 'Moved stop loss', 'Exited too early', 'Held too long', 'Risked too much', 'Revenge trade', 'Outside plan'];
 
 interface TradeReviewProps {
   trade: LiveTrade;
+  systems: TradingSystem[];
   onUpdate: (trade: LiveTrade) => void;
 }
 
 /** Notes, mistakes, entry rules and chart for one closed trade. */
-export const TradeReview: React.FC<TradeReviewProps> = ({ trade, onUpdate }) => {
+export const TradeReview: React.FC<TradeReviewProps> = ({ trade, systems, onUpdate }) => {
   const [draft, setDraft] = useState('');
   const mistakes = trade.mistakes ?? [];
   const choices = [...COMMON_MISTAKES, ...mistakes.filter(m => !COMMON_MISTAKES.includes(m))];
@@ -22,6 +24,11 @@ export const TradeReview: React.FC<TradeReviewProps> = ({ trade, onUpdate }) => 
 
   return (
     <div className="grid grid-cols-1 @4xl:grid-cols-2 gap-4 text-left">
+      <label className="@4xl:col-span-2 flex items-center gap-2 text-xs text-zinc-400">
+        System
+        <SystemSelect trade={trade} systems={systems} onUpdate={onUpdate} />
+      </label>
+
       <label className="block space-y-1.5">
         <span className="text-xs text-zinc-400">Notes</span>
         <textarea
