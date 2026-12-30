@@ -1,28 +1,30 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Bookmark, FlaskConical, FolderPlus, Pencil, Play, Trash2, Wand2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Bookmark, CandlestickChart, FlaskConical, FolderPlus, Pencil, Play, Trash2, Wand2 } from 'lucide-react';
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { TradingSystem } from '../../types';
 import { readStrategy } from '../../replay/describe';
 import { Candle } from '../../replay/engine';
+import { Example, EXAMPLES_NEEDED, readExamples, saveExamples } from '../../replay/examples';
 import { ActiveIndicator, readRecipes, saveRecipes } from '../../replay/indicators';
 import { findMarket, findTimeframe, Market, Timeframe, TIMEFRAMES } from '../../replay/markets';
 import { loadBefore, loadRange, PriceError, readPriceKey, savePriceKey } from '../../replay/prices';
-import { calculateRecipe, isOnPrice, Recipe, refName, refsOf, rulesText, Side, TEMPLATES } from '../../replay/recipe';
+import { calculateRecipe, isOnPrice, Recipe, RecipeDrawing, refName, refsOf, rulesText, Side, TEMPLATES } from '../../replay/recipe';
 import {
-  defaultCost, describedSetup, fitSetup, hoursText, judge, KeptTest, nearestPeriod, periodsFor, readStrategies, reasonText, runStrategy, saveStrategies, SESSIONS, setupLines, signalsFor, StrategyResult, StrategySetup, StrategyTrade, toBacktests, TradingHours, warmUpCandles, withSignals,
+  defaultCost, describedSetup, fitSetup, hoursText, judge, KeptTest, nearestPeriod, periodsFor, readStrategies, runStrategy, saveStrategies, SESSIONS, setupLines, signalsFor, StrategyResult, StrategySetup, toBacktests, TradingHours, warmUpCandles, withSignals,
 } from '../../replay/strategy';
 import { EquityChart } from '../EquityChart';
 import { signedR, toneOf } from '../shell/Today';
 import { IndicatorMaker, Signals } from './IndicatorMaker';
+import { ChartReplay } from './ChartReplay';
+import { ExampleCheck } from './ExampleCheck';
 import { NumberField, Toggle } from './IndicatorSettings';
 import { MarketPicker } from './MarketPicker';
 import { PriceKeyField } from './PriceKeyField';
-import { ChartMarker, Level, ReplayChart } from './ReplayChart';
+import { TestPlayer } from './TestPlayer';
 
 const LOG_LIMIT = 300; // the trade log shows every row at once
-const LIST_STEP = 25;
-const CHART_CANDLES = 1000;
 const NO_INDICATORS: ActiveIndicator[] = [];
+const NO_SYSTEMS: TradingSystem[] = [];
 const ignore = () => {};
 
 interface StrategyTesterProps {
@@ -40,6 +42,8 @@ interface Run {
   timeframe: Timeframe;
   candles: Candle[];
   result: StrategyResult;
+  /** The indicator as it looks on the chart */
+  drawing: RecipeDrawing;
   /** Parts of the description that this did not test */
   leftOut: string[];
 }
@@ -57,7 +61,6 @@ const findStrategy = (id: string, own: Recipe[]) => own.find(r => r.id === id) ?
 const signedPct = (n: number) => `${n > 0 ? '+' : ''}${Math.abs(n) >= 100 ? Math.round(n).toLocaleString('en') : n.toFixed(1)}%`;
 const dollars = (n: number) => `${Math.round(n) < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en')}`;
 const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-const moment = (seconds: number) => new Date(seconds * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
 /** One side's rules as a sentence, so the price in it needs no capital */
 const sideText = (recipe: Recipe, side: Side) => `${side === 'buy' ? 'Buy' : 'Sell'} when ${rulesText(recipe, recipe.signals[side])}`;
 const joined = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
@@ -76,14 +79,21 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
   const [kept, setKept] = useState<KeptTest[]>(saved.kept);
   const [sentence, setSentence] = useState('');
   const [reading, setReading] = useState<Reading | null>(null);
+  const [examples, setExamples] = useState<Example[]>(readExamples);
+  /** The user is showing trades on the replay chart */
+  const [isShowing, setIsShowing] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<PriceError | null>(null);
   const [run, setRun] = useState<Run | null>(null);
+  /** The figures wait for the chart to reach the end */
+  const [isWatched, setIsWatched] = useState(false);
+  const showFigures = useCallback(() => setIsWatched(true), []);
   const [making, setMaking] = useState<Candle[] | null>(null);
   const [key, setKey] = useState(readPriceKey);
   const [hasKey, setHasKey] = useState(() => readPriceKey() !== '');
   const results = useRef<HTMLDivElement>(null);
+  const runs = useRef(0);
 
   const source = findStrategy(setup.recipeId, recipes);
   const recipe = useMemo(() => withSignals(source, setup.signals), [source, setup.signals]);
@@ -115,6 +125,16 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     setIsEditing(false);
     change({ recipeId: made.id, signals: null, exits: NO_RULES });
   };
+  const keepExamples = (next: Example[]) => { setExamples(next); saveExamples(next); };
+  /** Takes over what the example trades showed. Other rules on other lines go in a copy, so the user's own indicator stays as it is. */
+  const adjust = (made: Recipe | null, next: Partial<StrategySetup>) => {
+    if (!made) { change(next); return; }
+    const own = source.id.endsWith('-shown') ? { ...made, id: source.id, name: source.name } : { ...made, id: `${source.id}-shown`, name: `${source.name}, as I trade it` };
+    const list = recipes.some(r => r.id === own.id) ? recipes.map(r => (r.id === own.id ? own : r)) : [...recipes, own];
+    setRecipes(list);
+    saveRecipes(list);
+    change({ ...next, recipeId: own.id, signals: null });
+  };
   const describe = () => {
     const { recipe: made, setup: said, assumed, ...rest } = readStrategy(sentence, market, ownZone());
     if (made.signals.buy.length + made.signals.sell.length === 0) { setReading({ ...rest, recipeId: null, assumed: [] }); return; }
@@ -144,6 +164,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     }
   };
 
+  const showTrades = () => { saveKey(); setRun(null); setIsShowing(true); };
   const openMaker = () => void attempt(async () => {
     saveKey();
     setProgress('Opening…');
@@ -166,8 +187,10 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
       timeframe: timeframe.seconds >= 86400 ? '1D' : String(timeframe.seconds / 60), timezone: 'Etc/UTC', session: '24x7', tickerid: market.pair, currency: market.pair.split('/')[1] ?? 'USD',
       mintick: 1 / 10 ** market.digits, symbolType: 'forex', lastBarConfirmed: true, now: (candles[candles.length - 1].time + timeframe.seconds) * 1000, foregroundColor: '#eceff3', backgroundColor: '#0b0d12',
     }, loadIndicator);
+    setIsWatched(false);
+    runs.current++;
     setRun({
-      setup, recipe, market, timeframe, candles, result: runStrategy(fitted, candles, signalsFor(fitted, candles, calculated), from, timeframe, market.digits),
+      setup, drawing: calculated, recipe, market, timeframe, candles, result: runStrategy(fitted, candles, signalsFor(fitted, candles, calculated), from, timeframe, market.digits),
       leftOut: reading?.recipeId === recipe.id ? [...reading.untestable, ...reading.skipped.map(s => `“${s}”`)] : [],
     });
   });
@@ -198,6 +221,18 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
       images: [], backtests: toBacktests(result.trades.slice(-LOG_LIMIT), run.market, run.timeframe), createdAt: new Date().toISOString(),
     });
   };
+
+  if (isShowing) {
+    return (
+      <ChartReplay
+        systems={NO_SYSTEMS} activeSystemId="" isLight={isLight} winColor={winColor} lossColor={lossColor} onLogTrade={ignore} onUpdateTrade={ignore} onRemoveTrade={ignore}
+        lesson={{
+          market, timeframe, examples, onExample: e => keepExamples([...examples, e]), onDelete: id => keepExamples(examples.filter(e => e.id !== id)),
+          onClose: () => { setRecipes(readRecipes()); setIsShowing(false); },
+        }}
+      />
+    );
+  }
 
   return (
     <div className="strategy">
@@ -241,6 +276,17 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
                 <button type="button" onClick={() => setIsEditing(true)} className="maker-link"><Pencil className="w-3.5 h-3.5" /> Change the rules</button>
               </div>
             )}
+          </div>
+
+          <div className="strategy-show">
+            <h3 className="text-sm font-semibold text-zinc-100">Show how you trade</h3>
+            <p className="text-xs text-zinc-500">{examples.length === 0
+              ? `Words can miss things. Make ${EXAMPLES_NEEDED} trades on the ${market.pair} ${timeframe.label} chart, with your own indicators and lines, and I compare them with your rules.`
+              : examples.length < EXAMPLES_NEEDED ? `${examples.length} of ${EXAMPLES_NEEDED} trades done.` : `${examples.length} trades shown. See how they compare with your rules.`}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={showTrades} disabled={isBusy || (needsKey && !key.trim())} className="replay-button"><CandlestickChart className="w-4 h-4" /> {examples.length === 0 ? `Show ${EXAMPLES_NEEDED} trades` : 'Show more trades'}</button>
+              {examples.length > 0 && <button type="button" onClick={() => keepExamples([])} className="maker-link">Start over</button>}
+            </div>
           </div>
 
           <div className="space-y-3">
@@ -327,15 +373,21 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
         </div>
       </section>
 
-      <div ref={results} className="strategy-results">
+      <div className="strategy-results">
+        {examples.length >= EXAMPLES_NEEDED && <ExampleCheck examples={examples} recipe={recipe} recipes={recipes} setup={fitted} onShowMore={showTrades} onChange={adjust} />}
         {run
-          ? <Results key={`${run.result.to}-${run.result.trades.length}-${run.result.endBalance}`} run={run} isOutdated={isOutdated} isLight={isLight} winColor={winColor} lossColor={lossColor} onKeep={keepTest} onSaveAsSystem={saveAsSystem} />
+          ? (
+            <div key={runs.current} ref={results} className="strategy-results">
+              {run.result.trades.length > 0 && <TestPlayer run={run} isLight={isLight} winColor={winColor} lossColor={lossColor} onFinish={showFigures} />}
+              {(isWatched || run.result.trades.length === 0) && <Results run={run} isOutdated={isOutdated} onKeep={keepTest} onSaveAsSystem={saveAsSystem} />}
+            </div>
+          )
           : (
             <section className="panel strategy-empty">
               <div>
                 <FlaskConical className="w-7 h-7 mx-auto text-zinc-500" />
                 <h3 className="mt-3 text-sm font-semibold text-zinc-100">See how your rules would have done</h3>
-                <p className="mt-1 mx-auto max-w-sm text-[13px] text-zinc-400">Every signal is traded over past prices, with fees taken off. You get the win rate, the profit and the biggest drop.</p>
+                <p className="mt-1 mx-auto max-w-sm text-[13px] text-zinc-400">Watch every signal being traded on the chart, as slow or as fast as you like, with fees taken off.</p>
               </div>
             </section>
           )}
@@ -426,20 +478,14 @@ const Tile: React.FC<{ label: string; value: string; detail: string; tone?: stri
 interface ResultsProps {
   run: Run;
   isOutdated: boolean;
-  isLight: boolean;
-  winColor: string;
-  lossColor: string;
   onKeep: () => void;
   onSaveAsSystem: () => void;
 }
 
-const Results: React.FC<ResultsProps> = ({ run, isOutdated, isLight, winColor, lossColor, onKeep, onSaveAsSystem }) => {
-  const { result, setup, recipe, market, timeframe, candles, leftOut } = run;
+const Results: React.FC<ResultsProps> = ({ run, isOutdated, onKeep, onSaveAsSystem }) => {
+  const { result, setup, recipe, market, timeframe, leftOut } = run;
   const { trades } = result;
-  const [selected, setSelected] = useState<StrategyTrade | null>(trades[trades.length - 1] ?? null);
-  const [listed, setListed] = useState(LIST_STEP);
   const [isKept, setIsKept] = useState(false);
-  const chart = useRef<HTMLElement>(null);
   const equity = useMemo(() => [setup.balance, ...trades.map(t => t.balance)], [setup.balance, trades]);
   const subtitle = `${market.pair}, ${timeframe.label} candles, ${day(result.from)} to ${day(result.to)}`;
 
@@ -504,40 +550,6 @@ const Results: React.FC<ResultsProps> = ({ run, isOutdated, isLight, winColor, l
         </div>
       </section>
 
-      {selected && (
-        <section ref={chart} className="panel replay-main" aria-label="Trade on the chart">
-          <div>
-            <header className="flex flex-wrap items-baseline gap-x-3 px-4 py-3 text-[13px]">
-              <h3 className="font-semibold text-zinc-100">{selected.position.direction === 'long' ? 'Buy' : 'Sell'} at {selected.position.entry.toFixed(market.digits)}</h3>
-              <span className="mr-auto text-xs text-zinc-500">{moment(selected.position.openedAt)} UTC. {selected.reason === 'end' ? reasonText(selected) : `Closed by: ${reasonText(selected).toLowerCase()}`}</span>
-              <span className={`figure font-semibold ${toneOf(selected.r)}`}>{signedR(selected.r)}</span>
-            </header>
-            <div className="strategy-chart"><TradeChart run={run} trade={selected} isLight={isLight} winColor={winColor} lossColor={lossColor} candles={candles} /></div>
-          </div>
-        </section>
-      )}
-
-      <section className="panel" aria-label="Trades">
-        <div>
-          <h3 className="text-sm font-semibold text-zinc-100">Every trade</h3>
-          <p className="mt-0.5 text-xs text-zinc-500">Pick one to see it on the chart. Times are UTC.</p>
-          <ul className="mt-3 -mx-2">
-            {trades.slice(-listed).reverse().map(t => (
-              <li key={t.position.openedAt}>
-                <button type="button" aria-pressed={selected === t} onClick={() => { setSelected(t); chart.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }} className="strategy-trade">
-                  <span className={t.position.direction === 'long' ? 'text-emerald-400' : 'text-rose-400'}>{t.position.direction === 'long' ? 'Buy' : 'Sell'}</span>
-                  <span>{moment(t.position.openedAt)}</span>
-                  <span className="max-sm:hidden">{reasonText(t)}</span>
-                  <span className={`figure ${toneOf(t.r)}`}>{signedR(t.r)}</span>
-                  <span className="figure">{dollars(t.money)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {trades.length > listed && <button type="button" onClick={() => setListed(listed + LIST_STEP * 4)} className="replay-button mt-3">Show more</button>}
-        </div>
-      </section>
-
       <p className="replay-credit">
         A trade opens at the next candle’s opening price after its signal, and one trade is open at a time. If a candle touches both the stop and the target, the stop counts. Overnight interest is not included.
         Past results do not predict future ones. Prices: {market.source === 'binance'
@@ -545,36 +557,6 @@ const Results: React.FC<ResultsProps> = ({ run, isOutdated, isLight, winColor, l
           : <a href="https://twelvedata.com" target="_blank" rel="noreferrer">Data provided by Twelve Data</a>}.
       </p>
     </>
-  );
-};
-
-/** The candles around one trade, with its levels and the indicator that gave the signal. */
-const TradeChart: React.FC<{ run: Run; trade: StrategyTrade; candles: Candle[]; isLight: boolean; winColor: string; lossColor: string }> = ({ run, trade, candles, isLight, winColor, lossColor }) => {
-  const { recipe, market, timeframe } = run;
-  const { position, exit, reason } = trade;
-  // Levels are hit during a candle, and count from its end. An opposite signal closes at a candle's start.
-  const exitTime = reason === 'signal' || reason === 'rule' || reason === 'time' ? exit.time : exit.time - timeframe.seconds;
-  const shown = useMemo(() => {
-    const end = candles.findIndex(c => c.time >= exitTime) + 20;
-    return candles.slice(Math.max(0, end - CHART_CANDLES), end);
-  }, [candles, exitTime]);
-  // The chart knows Michael's bands by their id, without the tested rules, so what was tested gets an id of its own
-  const recipes = useMemo(() => [{ ...recipe, id: `tested-${recipe.id}` }], [recipe]);
-  const indicators = useMemo((): ActiveIndicator[] => [{ key: 'tested', id: recipes[0].id, inputs: {}, plots: {} }], [recipes]);
-  const levels = useMemo((): Level[] => [
-    { name: 'entry', price: position.entry, label: position.direction === 'long' ? 'Bought' : 'Sold', isDraggable: false },
-    { name: 'stop', price: position.stop, label: position.stop === position.initialStop ? 'Stop' : position.stop === position.entry ? 'Break even' : 'Trailing stop', isDraggable: false },
-    ...(position.target === null ? [] : [{ name: 'target' as const, price: position.target, label: 'Target', isDraggable: false }]),
-  ], [position]);
-  const markers = useMemo((): ChartMarker[] => [
-    { time: position.openedAt, direction: position.direction, text: '' },
-    { time: exitTime, direction: position.direction, text: signedR(trade.r), isExit: true },
-  ], [position, exitTime, trade.r]);
-  return (
-    <ReplayChart
-      viewKey={`strategy-${market.id}-${timeframe.id}-${position.openedAt}`} candles={shown} digits={market.digits} seconds={timeframe.seconds} pair={market.pair} levels={levels} markers={markers}
-      indicators={indicators} recipes={recipes} isLight={isLight} winColor={winColor} lossColor={lossColor} onMoveLevel={ignore} onIndicatorFailed={ignore}
-    />
   );
 };
 
