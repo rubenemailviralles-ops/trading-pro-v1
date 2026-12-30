@@ -310,17 +310,22 @@ export const findSignals = (rules: Rule[], values: Record<Ref, number[]>, count:
   return sets.length < 2 ? sets[0] ?? [] : [...new Set(sets.flat())].sort((a, b) => a - b);
 };
 
+/** On which candles a rule is true, whether or not it was already */
+export const truthOf = (rule: Rule, values: Record<Ref, number[]>, count: number): boolean[] => {
+  const left = values[rule.left] ?? [];
+  const right = typeof rule.right === 'number' ? Array<number>(count).fill(rule.right) : values[rule.right] ?? [];
+  return Array.from({ length: count }, (_, i) => {
+    for (let back = 0; back <= Math.min(rule.within ?? 0, i); back++) if (testRule(rule, left, right, i - back)) return true;
+    return false;
+  });
+};
+
 const findSet = (rules: Rule[], values: Record<Ref, number[]>, count: number): number[] => {
-  const sides = rules.map(rule => ({
-    rule, left: values[rule.left] ?? [], right: typeof rule.right === 'number' ? Array<number>(count).fill(rule.right) : values[rule.right] ?? [],
-  }));
+  const truths = rules.map(rule => truthOf(rule, values, count));
   const found: number[] = [];
   let was = true; // rules already true on the first candle are not a new signal
   for (let i = 0; i < count; i++) {
-    const is = sides.every(({ rule, left, right }) => {
-      for (let back = 0; back <= Math.min(rule.within ?? 0, i); back++) if (testRule(rule, left, right, i - back)) return true;
-      return false;
-    });
+    const is = truths.every(t => t[i]);
     if (is && !was) found.push(i);
     was = is;
   }

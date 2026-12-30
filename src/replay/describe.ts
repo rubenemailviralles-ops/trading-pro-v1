@@ -203,7 +203,7 @@ const amountsIn = (text: string): Amount[] => [...text.matchAll(AMOUNT)].filter(
   size: Number(m[2]), unit: !m[3] ? '' : m[3] === '%' ? '%' : m[3] === 'rangex' ? 'range' : m[3].startsWith('r') ? 'r' : 'pips', index: m.index, end: m.index + m[0].length,
 }));
 
-const PERCENTAGES = /^(rsi|stoch|stoch-rsi|mfi|connors-rsi|ultimate-osc)$/;
+export const PERCENTAGES = /^(rsi|stoch|stoch-rsi|mfi|connors-rsi|ultimate-osc)$/;
 /** Indicators that measure how much, not which way */
 const STRENGTHS = /^(adx|atr|adr|choppiness|bb-bandwidth|hist-volatility|stdev|ulcer-index|mass-index|relative-volume-at-time|24-hour-volume)$/;
 const MIRRORED: Record<Ref, Ref> = { high: 'low', low: 'high', dayhigh: 'daylow', daylow: 'dayhigh', 'gap-up': 'gap-down', 'gap-down': 'gap-up' };
@@ -221,6 +221,27 @@ const FILLER = new RegExp(`^(${`a|an|the|i|we|my|me|you|it|its|is|are|be|was|wil
 |trade|trades|trading|take|taking|enter|entry|entries|entering|open|opens|position|positions|go|going|setup|setups|signal|signals|confirmation|confirm|confirms|confirmed|please|first|always|usually|again|back|next|new|current|chart|candle|candles|close|closes|closed
 |price|market|rules?|conditions?|strategy|system|now|same|time|each|every|all|one|must|need|needs|should|do|place|immediately|side|direction|with|from|happens|happen|yes|ok|put|set|sit|goes|does|area|level|zone|line|time|loss|profit|stop|out|even|still|full|clear|good|strong|clearly|which|means|because|very|really|timeframe|order|orders|pending|test|between`.replace(/\s/g, '')})$`);
 const ORDINARY_IN_LINES = /^(show|draw|add|make|create|build|give|plus|colou?r(ed)?|bands?|clouds?|ribbons?|fill(ed)?|shad(e|ed|ing)|lines?|indicators?|combined?|combining|mix|together|custom|period|days?|trend|up|down|average|length)$/;
+
+const mirrorRef = (recipe: Recipe, ref: Ref): Ref => {
+  if (MIRRORED[ref]) return MIRRORED[ref];
+  if (/^(highest|lowest)@/.test(ref)) return ref.replace(/highest|lowest/, m => (m === 'highest' ? 'lowest' : 'highest'));
+  const outputs = outputsOf(recipe.parts.find(p => ref.startsWith(`${p.key}:`))?.indicator ?? '');
+  const own = outputs.find(o => ref.endsWith(`:${o.id}`));
+  const facing = own && MIRRORED_LINES[own.title] && outputs.find(o => MIRRORED_LINES[own.title].test(o.title));
+  return facing ? ref.replace(/:.*/, `:${facing.id}`) : ref;
+};
+/** The same rule for the other side. `addPattern` puts the counterpart of a candle pattern in the recipe and gives its key. */
+export const mirrorRule = (recipe: Recipe, rule: Rule, addPattern: (id: string, timeframe: number) => string): Rule => {
+  const { left, test, right } = rule;
+  const part = recipe.parts.find(p => left.startsWith(`${p.key}:`));
+  if (left === 'volume' || (part && STRENGTHS.test(part.indicator)) || (part?.indicator === 'dmi' && left.endsWith(':plot0'))) return rule;
+  if (test === 'appears' && part) {
+    const other = counterpart(part.indicator);
+    return outputsOf(other).length > 0 ? { ...rule, left: `${addPattern(other, part.timeframe)}:${outputsOf(other)[0].id}` } : rule;
+  }
+  const facing = typeof right !== 'number' ? mirrorRef(recipe, right) : part && PERCENTAGES.test(part.indicator) ? 100 - right : part?.indicator === 'williams-r' ? -100 - right : right === 0 ? 0 : -right;
+  return { ...rule, left: mirrorRef(recipe, left), test: OPPOSITE[test], right: facing };
+};
 
 interface Context { sides: Side[]; isExit: boolean; isNegative: boolean; isFilter: boolean; isNew: boolean }
 
@@ -699,25 +720,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
     return [rule(left, test, right)];
   };
 
-  const mirrorRef = (ref: Ref): Ref => {
-    if (MIRRORED[ref]) return MIRRORED[ref];
-    if (/^(highest|lowest)@/.test(ref)) return ref.replace(/highest|lowest/, m => (m === 'highest' ? 'lowest' : 'highest'));
-    const outputs = outputsOf(recipe.parts.find(p => ref.startsWith(`${p.key}:`))?.indicator ?? '');
-    const own = outputs.find(o => ref.endsWith(`:${o.id}`));
-    const facing = own && MIRRORED_LINES[own.title] && outputs.find(o => MIRRORED_LINES[own.title].test(o.title));
-    return facing ? ref.replace(/:.*/, `:${facing.id}`) : ref;
-  };
-  const mirror = (rule: Rule): Rule => {
-    const { left, test, right } = rule;
-    const part = recipe.parts.find(p => left.startsWith(`${p.key}:`));
-    if (left === 'volume' || (part && STRENGTHS.test(part.indicator)) || (part?.indicator === 'dmi' && left.endsWith(':plot0'))) return rule;
-    if (test === 'appears' && part) {
-      const other = counterpart(part.indicator);
-      return outputsOf(other).length > 0 ? { ...rule, left: only(add(other, [], part.timeframe)) } : rule;
-    }
-    const facing = typeof right !== 'number' ? mirrorRef(right) : part && PERCENTAGES.test(part.indicator) ? 100 - right : part?.indicator === 'williams-r' ? -100 - right : right === 0 ? 0 : -right;
-    return { ...rule, left: mirrorRef(left), test: OPPOSITE[test], right: facing };
-  };
+  const mirror = (rule: Rule): Rule => mirrorRule(recipe, rule, (id, timeframe) => add(id, [], timeframe));
 
   // --- Stops and targets ---
   const exits: Record<Side, Rule[][]> = { buy: [], sell: [] };

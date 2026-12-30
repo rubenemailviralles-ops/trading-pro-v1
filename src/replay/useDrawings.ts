@@ -240,6 +240,8 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
     isBusy: tool !== null || selected.length > 0 || editing !== null,
     /** Saves what is on screen at once. Gives the id of its chart, or null while that is empty. */
     saveNow: () => { flush(); return loaded.current.chartId; },
+    /** Everything drawn on the chart now */
+    all: () => manager.current?.drawings() ?? [],
     undo: () => go(-1),
     redo: () => go(1),
     remove: (ids: string[]) => ids.forEach(id => manager.current?.remove(id)),

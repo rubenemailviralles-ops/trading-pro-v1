@@ -1,10 +1,12 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { Maximize2, Minimize2, Pause, Play, SkipForward, Trash2, X } from 'lucide-react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Dices, Maximize2, Minimize2, Pause, Play, SkipForward, Trash2, X } from 'lucide-react';
 import { hasLargeStorage } from '../../storage';
 import { readSnapshotSwitch } from '../../snapshots';
 import { BacktestTrade, LiveTrade, TradingSystem } from '../../types';
-import { averageRange, checkLevels, DEFAULT_PLAN, Direction, Exit, ExitPlan, groupCandles, trailAfterMove, trailWithout } from '../../replay/engine';
-import { TIMEFRAMES } from '../../replay/markets';
+import { averageRange, checkLevels, DEFAULT_PLAN, Direction, Exit, ExitPlan, groupCandles, Position, rMultiple, toBacktestTrade, trailAfterMove, trailWithout } from '../../replay/engine';
+import { Example, EXAMPLES_NEEDED, linesAt } from '../../replay/examples';
+import { findMarket, findTimeframe, Market, Timeframe, TIMEFRAMES } from '../../replay/markets';
+import { randomStart } from '../../replay/prices';
 import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
 import { useChartLook } from '../../replay/chartLook';
 import { offsetText, zonedText } from '../../replay/timezone';
@@ -19,11 +21,12 @@ import { DrawButton, DrawingBar, DrawingLayer, DrawnTrade, useDrawingKeys } from
 import { IndicatorButtons, IndicatorChips, IndicatorDialogs, useIndicatorTools } from './IndicatorTools';
 import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
 import { ReplayStart } from './ReplayStart';
+import { SpeedSlider } from './SpeedSlider';
 import { Draft, TradeTicket } from './TradeTicket';
 
 const ReplayCamera = lazy(() => import('./SnapshotCamera').then(m => ({ default: m.ReplayCamera })));
 
-const SPEEDS = [1, 2, 5, 10];
+const [SLOWEST, FASTEST] = [0.5, 100]; // candles a second
 const PICTURE_CANDLES = 1500; // enough for the indicators
 
 interface ChartReplayProps {
@@ -35,6 +38,17 @@ interface ChartReplayProps {
   onLogTrade: (systemId: string, trade: BacktestTrade) => void;
   onUpdateTrade: (systemId: string, tradeId: string, change: (trade: BacktestTrade) => BacktestTrade) => void;
   onRemoveTrade: (systemId: string, tradeId: string) => void;
+  /** Collects example trades for a strategy test instead of trades for a system */
+  lesson?: Lesson;
+}
+
+export interface Lesson {
+  market: Market;
+  timeframe: Timeframe;
+  examples: Example[];
+  onExample: (example: Example) => void;
+  onDelete: (id: string) => void;
+  onClose: () => void;
 }
 
 /** A practice trade as the camera reads it. */
@@ -48,13 +62,21 @@ const formatMoment = (seconds: number, zone: string) => zonedText(seconds, zone,
   weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
 });
 
-export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemId, isLight, winColor, lossColor, onLogTrade, onUpdateTrade, onRemoveTrade }) => {
+export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemId, isLight, winColor, lossColor, onLogTrade, onUpdateTrade, onRemoveTrade, lesson }) => {
   // Finished trades that still need a picture, one at a time
   const [toPicture, setToPicture] = useState<{ systemId: string; trade: BacktestTrade; exit: Exit; stop: number; target: number | null }[]>([]);
+  /** What was on the chart when the open trade was placed, and where its stop was put since */
+  const opening = useRef<Pick<Example, 'indicators' | 'lines' | 'moves'> | null>(null);
   const replay = useReplay((systemId, trade, position, exit) => {
+    if (lesson) {
+      const { indicators: on, lines, moves } = opening.current ?? { ...onChart(position.openedAt), moves: [] };
+      lesson.onExample({ id: trade.id, marketId: lesson.market.id, timeframeId: lesson.timeframe.id, position, exit, indicators: on, lines, moves });
+      opening.current = null;
+      return;
+    }
     onLogTrade(systemId, trade);
     if (readSnapshotSwitch() && hasLargeStorage()) setToPicture(list => [...list, { systemId, trade, exit, stop: position.stop, target: position.target }]);
-  });
+  }, lesson ? 'replay_lesson' : undefined);
   const { session, isPlaying, setIsPlaying, speed, setSpeed, step, error, loadMore } = replay;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [isFocused, setIsFocused] = useState(false);
@@ -75,11 +97,16 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
   const drawings = useDrawings({ place: 'replay', marketId: market?.id ?? '', pair: market?.pair ?? '', candles, timezone, isIntraday: view < 86400 });
   useDrawingKeys(drawings, isDialogOpen);
 
+  const onChart = (time: number) => ({ indicators: indicators.map(({ id, inputs }) => ({ id, inputs })), lines: linesAt(drawings.all(), time) });
+  const anotherDay = () => { setDraft(null); if (lesson) void replay.begin({ market: lesson.market, timeframe: lesson.timeframe, systemId: 'lesson', time: randomStart(lesson.market, lesson.timeframe) }); };
+  useEffect(anotherDay, []);
+
   const trades = useMemo(() => {
     if (!session) return [];
+    if (lesson) return lesson.examples.filter(e => session.tradeIds.includes(e.id)).map(e => ({ ...toBacktestTrade(e.position, e.exit, '', '', session.market.digits), id: e.id }));
     const log = systems.find(s => s.id === session.systemId)?.backtests ?? [];
     return session.tradeIds.flatMap(id => log.find(t => t.id === id) ?? []);
-  }, [systems, session?.systemId, session?.tradeIds]);
+  }, [systems, session?.systemId, session?.tradeIds, lesson?.examples]);
 
   const price = session ? session.candles[session.shown - 1].close : 0;
   const digits = market?.digits ?? 2;
@@ -112,7 +139,8 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
   };
 
   const place = () => {
-    if (!draft) return;
+    if (!draft || !session) return;
+    if (lesson) opening.current = { ...onChart(session.candles[session.shown - 1].time), moves: [] };
     replay.openTrade(draft.direction, parseFloat(draft.stop), draft.target.trim() === '' ? null : parseFloat(draft.target), draft.trailR);
     setDraft(null);
   };
@@ -122,11 +150,16 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
     return draft ? draftLevels(draft, price) : [];
   }, [position, draft, price]);
 
+  const moveLevels = (next: Partial<Pick<Position, 'stop' | 'target' | 'trailR'>>) => {
+    // A drag passes many prices on the way to the one that counts
+    if (opening.current && next.stop !== undefined) opening.current.moves = [...opening.current.moves.filter(m => m.price !== price), { stop: next.stop, price }];
+    replay.moveLevels(next);
+  };
   const moveLevel = (name: LevelName, value: number) => {
     if (position) {
       const next = { stop: position.stop, target: position.target, [name]: value };
       if (checkLevels(position.direction, price, next.stop, next.target) === null) {
-        replay.moveLevels({ [name]: value, ...(name === 'stop' ? { trailR: trailAfterMove(position, price, value) } : {}) });
+        moveLevels({ [name]: value, ...(name === 'stop' ? { trailR: trailAfterMove(position, price, value) } : {}) });
       }
     } else {
       setDraft(current => current && { ...current, [name]: value.toFixed(digits) });
@@ -188,6 +221,17 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
     );
   };
 
+  if (lesson && (!session || !market)) {
+    return (
+      <section className="panel lesson-wait"><div>
+        {error ? <p role="alert" className="text-[13px] text-rose-400">{error.message}</p> : <p className="text-[13px] text-zinc-400">Loading prices…</p>}
+        <div className="flex justify-center gap-2">
+          {error && <button type="button" onClick={anotherDay} className="replay-button">Try again</button>}
+          <button type="button" onClick={lesson.onClose} className="replay-button">Back to the test</button>
+        </div>
+      </div></section>
+    );
+  }
   if (!session || !market) return <><ReplayStart replay={replay} systems={systems} activeSystemId={activeSystemId} />{notesFor(activeSystemId)}</>;
 
   const picture = toPicture[0];
@@ -202,14 +246,18 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
       <section className="panel replay-main" aria-label="Replay chart">
         <div className="replay-layout">
           <header className="replay-toolbar">
-            <button type="button" onClick={() => { setDraft(null); setIsFocused(false); replay.leave(); }} className="replay-icon" title="Choose another market or day" aria-label="Choose another market or day"><X className="w-4 h-4" /></button>
+            <button type="button" onClick={() => { setDraft(null); setIsFocused(false); if (lesson) lesson.onClose(); else replay.leave(); }} className="replay-icon" title={lesson ? 'Back to the test' : 'Choose another market or day'} aria-label={lesson ? 'Back to the test' : 'Choose another market or day'}><X className="w-4 h-4" /></button>
             <div className="mr-auto min-w-0 flex-1">
               <h2 className="text-[15px] font-semibold leading-tight text-zinc-100">{market.pair}</h2>
-              <p className="text-xs tabular-nums text-zinc-500 sm:truncate">{formatMoment(lastCandle.time + seconds, timezone)} {offsetText(timezone, lastCandle.time)}</p>
+              <p className="text-xs tabular-nums text-zinc-500 sm:truncate">{lesson && <span className="text-zinc-400">{lesson.examples.length < EXAMPLES_NEEDED ? `Trade ${lesson.examples.length + 1} of ${EXAMPLES_NEEDED}` : `${lesson.examples.length} trades shown`}, </span>}{formatMoment(lastCandle.time + seconds, timezone)} {offsetText(timezone, lastCandle.time)}</p>
             </div>
-            <div className="replay-segment is-compact replay-views" role="group" aria-label="Candle size">
-              {TIMEFRAMES.map(t => <button key={t.id} type="button" disabled={replay.isLoading} aria-pressed={view === t.seconds} onClick={() => void replay.changeTimeframe(t)}>{t.label}</button>)}
-            </div>
+            {lesson
+              ? <button type="button" onClick={anotherDay} disabled={replay.isLoading || position !== null} className="replay-button lesson-day" title={position ? 'Close your trade first' : undefined}><Dices className="w-4 h-4" /> Another day</button>
+              : (
+                <div className="replay-segment is-compact replay-views" role="group" aria-label="Candle size">
+                  {TIMEFRAMES.map(t => <button key={t.id} type="button" disabled={replay.isLoading} aria-pressed={view === t.seconds} onClick={() => void replay.changeTimeframe(t)}>{t.label}</button>)}
+                </div>
+              )}
             <DrawButton drawings={drawings} />
             <IndicatorButtons tools={tools} />
             <button type="button" onClick={() => setIsFocused(!isFocused)} className="replay-icon" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
@@ -237,9 +285,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
               {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 translate-x-px" />}
             </button>
             <button type="button" onClick={() => { setIsPlaying(false); step(); }} disabled={isFinished} className="replay-button" title="Next candle (right arrow)"><SkipForward className="w-4 h-4" /> Next<span className="hidden sm:inline -ml-1">candle</span></button>
-            <div className="replay-segment is-compact ml-auto" role="group" aria-label="Speed">
-              {SPEEDS.map(s => <button key={s} type="button" aria-pressed={speed === s} onClick={() => setSpeed(s)} title={`${s} candle${s > 1 ? 's' : ''} a second`}>{s}×</button>)}
-            </div>
+            <SpeedSlider speed={speed} min={SLOWEST} max={FASTEST} onChange={setSpeed} />
           </div>
           {(error || isFinished) && (
             <p role="alert" className="px-4 pb-3 text-xs text-rose-400">
@@ -250,15 +296,15 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
       </section>
 
       <aside className="replay-side">
-        {notesFor(session.systemId)}
+        {lesson ? <LessonPanel lesson={lesson} /> : notesFor(session.systemId)}
         <section className="panel" aria-label="Trade">
           <TradeTicket
             price={price} digits={digits} draft={draft} position={position} plan={plan} systemName={system?.name} onSavePlan={savePlan}
-            onDraft={setDraft} onPick={pick} onPlace={place} onMoveLevels={replay.moveLevels} onClose={replay.closeTrade}
+            onDraft={setDraft} onPick={pick} onPlace={place} onMoveLevels={moveLevels} onClose={replay.closeTrade}
           />
         </section>
 
-        <section className="panel" aria-label="This session">
+        {!lesson && <section className="panel" aria-label="This session">
           <div className="space-y-4">
             <div className="grid grid-cols-3 gap-2">
               <div><span className="block text-xs text-zinc-500">Session</span><span className={`text-lg font-semibold tabular-nums ${toneOf(totalR)}`}>{signedR(totalR)}</span></div>
@@ -279,7 +325,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
             )}
             <p className="text-xs text-zinc-500">{system ? `Finished trades are saved to ${system.name}, tagged Replay.` : 'The system these trades belong to was deleted, so new ones are not saved.'}</p>
           </div>
-        </section>
+        </section>}
 
         <p className="replay-credit">
           Prices: {market.source === 'binance'
@@ -303,5 +349,44 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
       )}
       <IndicatorDialogs tools={tools} candles={candles} digits={digits} seconds={view} pair={market.pair} isLight={isLight} winColor={winColor} lossColor={lossColor} />
     </div>
+  );
+};
+
+/** What the user is asked to do, and the trades that they have shown so far. */
+const LessonPanel: React.FC<{ lesson: Lesson }> = ({ lesson: { examples, onDelete, onClose } }) => {
+  const done = examples.length;
+  const isEnough = done >= EXAMPLES_NEEDED;
+  return (
+    <section className="panel" aria-label="Your example trades">
+      <div className="space-y-3">
+        <div className="flex items-center gap-2">
+          <h3 className="mr-auto text-sm font-semibold text-zinc-100">Show how you trade</h3>
+          <span className="lesson-steps" role="img" aria-label={`${done} of ${EXAMPLES_NEEDED} trades done`}>
+            {Array.from({ length: EXAMPLES_NEEDED }, (_, i) => <i key={i} className={i < done ? 'is-done' : ''}>{i < done ? <Check className="w-3 h-3" /> : i + 1}</i>)}
+          </span>
+        </div>
+        <p className="text-[13px] text-zinc-400">Put on the indicators you use and draw your lines. Then press play, and buy or sell where your system says so. Move your stop and close as you always do.</p>
+        {done > 0 && (
+          <ul className="-mx-2 max-h-48 overflow-y-auto">
+            {examples.map((e, i) => {
+              const r = rMultiple(e.position, e.exit.price);
+              return (
+                <li key={e.id} className="group flex items-center gap-3 px-2 py-1.5 rounded-lg text-xs tabular-nums">
+                  <span className="text-zinc-500">{i + 1}</span>
+                  <span className={e.position.direction === 'long' ? 'text-emerald-400' : 'text-rose-400'}>{e.position.direction === 'long' ? 'Buy' : 'Sell'}</span>
+                  <span className="mr-auto text-zinc-400">{findMarket(e.marketId).pair}, {findTimeframe(e.timeframeId).label}</span>
+                  <span className={`font-semibold ${toneOf(r)}`}>{signedR(r)}</span>
+                  <button type="button" aria-label={`Delete example ${i + 1}`} onClick={() => onDelete(e.id)} className="replay-delete"><Trash2 className="w-3.5 h-3.5" /></button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <button type="button" onClick={onClose} className={isEnough ? 'sidebar-primary w-full h-10 rounded-lg text-[13px] font-semibold cursor-pointer' : 'replay-button w-full justify-center'}>
+          {isEnough ? 'Compare with my rules' : 'Finish later'}
+        </button>
+        {isEnough && <p className="text-xs text-zinc-500">More trades make the comparison more certain.</p>}
+      </div>
+    </section>
   );
 };
