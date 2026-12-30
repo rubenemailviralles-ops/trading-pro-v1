@@ -132,7 +132,7 @@ describe('describing an indicator in words', () => {
     }],
     ['buy when macd crosses above its signal line', { parts: ['macd'], buy: ['MACD 12 crosses above MACD 12, Signal line'], skipped: [] }],
     ['buy on a bullish engulfing', { parts: ['engulfing-bullish'], buy: ['Engulfing (bullish) appears'], skipped: [] }],
-    ['rsi with fibonacci', { parts: ['rsi'], skipped: ['fibonacci'] }],
+    ['rsi with fibonacci', { parts: ['rsi'], skipped: ['Fibonacci levels'] }],
     ['buy when the moon is happy', { parts: [], buy: [], skipped: ['the moon is happy'] }],
   ])('%s', (text, expected) => expect(read(text)).toMatchObject(expected));
 });

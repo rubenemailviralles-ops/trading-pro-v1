@@ -4,9 +4,9 @@ import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { Candle } from './engine';
 import { findMarket, findTimeframe, MARKETS, TIMEFRAMES } from './markets';
 import { loadRange } from './prices';
-import { addPart, calculateRecipe, emptyRecipe, MICHAELS_BANDS, ruleText, TEMPLATES } from './recipe';
+import { addPart, calculateRecipe, emptyRecipe, MICHAELS_BANDS, Recipe, ruleText, TEMPLATES } from './recipe';
 import {
-  cleanSetup, DEFAULT_SETUP, judge, nearestPeriod, periodsFor, readStrategies, runStrategy, saveStrategies, StrategySetup, suggestSignals, toBacktests, warmUpCandles, withSignals,
+  cleanSetup, DEFAULT_SETUP, describedSetup, isOpenAt, judge, nearestPeriod, periodsFor, pipOf, readStrategies, runStrategy, saveStrategies, SESSIONS, StrategySetup, suggestSignals, toBacktests, warmUpCandles, withSignals,
 } from './strategy';
 
 const HOUR = { seconds: 3600 };
@@ -201,4 +201,101 @@ describe('periods and prices', () => {
     expect(fetched.mock.calls.length).toBe(calls);
     vi.unstubAllGlobals();
   });
+});
+
+describe('ways out and limits', () => {
+  const quiet = (count: number) => Array.from({ length: count }, () => [100, 100.5, 99.5, 100]);
+  const none = { stopKind: 'percent' as const, stopSize: 10, targetR: null };
+
+  it('puts the stop where it was asked for', () => {
+    const entryStop = (change: Partial<StrategySetup>, stopLine?: number[]) => runStrategy(setup(change), chart(...quiet(2)), { buys: [13], sells: [], stopLine }, 0, HOUR, 2).trades[0]?.position.initialStop;
+    expect(entryStop({ stopKind: 'swing', stopSize: 5 })).toBe(99);
+    expect(entryStop({ stopKind: 'percent', stopSize: 3 })).toBeCloseTo(97);
+    expect(entryStop({ stopKind: 'pips', stopSize: 4, marketId: 'btc' })).toBe(96);
+    expect(entryStop({ stopKind: 'line', stopRef: 'p1:plot0' }, Array(16).fill(98.5))).toBe(98.5);
+    // A line on the wrong side of price can't be a stop
+    expect(entryStop({ stopKind: 'line', stopRef: 'p1:plot0' }, Array(16).fill(102))).toBeUndefined();
+  });
+
+  it('counts pips the way the market does', () => {
+    expect(pipOf(findMarket('eurusdt'))).toBe(0.0001);
+    expect(pipOf(MARKETS.find(m => m.pair === 'USD/JPY')!)).toBe(0.01);
+    expect(pipOf(findMarket('gold'))).toBe(0.1);
+  });
+
+  it('measures the target in percent or pips', () => {
+    expect(run(chart(...quiet(1)), { buys: [13] }, { targetR: 4, targetKind: 'percent' }).trades[0].position.target).toBeCloseTo(104);
+    expect(run(chart(...quiet(1)), { buys: [13] }, { targetR: 7, targetKind: 'pips' }).trades[0].position.target).toBe(107);
+  });
+
+  it('closes on an exit rule at the next opening price', () => {
+    const result = runStrategy(setup(none), chart(...quiet(2), [101, 102, 100, 101]), { buys: [13], sells: [], closeBuys: [15] }, 0, HOUR, 2);
+    expect(result.trades[0]).toMatchObject({ reason: 'rule', exit: { price: 101, time: 16 * 3600 } });
+  });
+
+  it('closes after a number of candles', () => {
+    expect(run(chart(...quiet(6)), { buys: [13] }, { ...none, maxCandles: 3 }).trades[0]).toMatchObject({ reason: 'time', exit: { time: 17 * 3600 } });
+  });
+
+  it('moves the stop to the entry once it is far enough ahead', () => {
+    const candles = chart([100, 102.5, 100, 102], [102, 102, 99, 99.5]);
+    expect(run(candles, { buys: [13] }, { targetR: 5, breakEvenR: 1 }).trades[0]).toMatchObject({ reason: 'even', r: 0 });
+    expect(run(candles, { buys: [13] }, { targetR: 5 }).trades[0].reason).not.toBe('even');
+  });
+
+  it('opens no more trades a day than allowed', () => {
+    const candles = chart(...quiet(9));
+    const buys = [13, 15, 17, 19];
+    expect(run(candles, { buys }, { ...none, maxCandles: 1 }).trades).toHaveLength(4);
+    expect(run(candles, { buys }, { ...none, maxCandles: 1, maxPerDay: 2 }).trades).toHaveLength(2);
+  });
+
+  it('keeps to the hours of a session, also in summer time', () => {
+    const at = (iso: string) => Date.parse(iso) / 1000;
+    const london = { hours: SESSIONS.find(s => s.name === 'London')!, daysOff: [] };
+    expect(isOpenAt(london, at('2025-01-15T07:30Z'))).toBe(false);
+    expect(isOpenAt(london, at('2025-07-15T07:30Z'))).toBe(true);
+    expect(isOpenAt({ hours: null, daysOff: [5] }, at('2025-01-17T12:00Z'))).toBe(false);
+    const overnight = { hours: { from: 1320, to: 120, zone: 'UTC', name: '' }, daysOff: [] };
+    expect(isOpenAt(overnight, at('2025-01-15T23:00Z'))).toBe(true);
+    expect(isOpenAt(overnight, at('2025-01-15T12:00Z'))).toBe(false);
+  });
+
+  it('starts a described strategy without what is left of the one before', () => {
+    const before = { ...DEFAULT_SETUP, marketId: 'gold', riskPct: 3, trailR: 1, hours: SESSIONS[0], maxPerDay: 1 };
+    const { setup: next, assumed } = describedSetup(before, 'mine', { stopKind: 'pips', stopSize: 10, targetR: 3 });
+    expect(next).toMatchObject({ recipeId: 'mine', marketId: 'gold', riskPct: 3, trailR: null, hours: null, maxPerDay: null, stopKind: 'pips', stopSize: 10, targetR: 3, exitsOnOpposite: false });
+    expect(assumed).toEqual([]);
+    expect(describedSetup(before, 'mine', {}).assumed).toHaveLength(2);
+  });
+
+  it('cleans what an older version saved', () => {
+    expect(cleanSetup({ stopKind: 'percent', stopSize: 3 })).toMatchObject({ exits: { buy: [], sell: [] }, targetKind: 'R', hours: null, daysOff: [], maxPerDay: null });
+    expect(cleanSetup({ hours: { from: 1, to: 2, zone: 'Not/AZone', name: '' } }).hours).toBeNull();
+  });
+});
+
+describe('rules on price alone', () => {
+  const candles = chart([100, 104, 100, 103], [103, 104, 98, 99]);
+  const signals = (buy: Recipe['signals']['buy']) => calculateRecipe({ ...emptyRecipe(), signals: { buy, sell: [] } }, candles, 3600, {}, loadIndicator).then(r => r.buys);
+
+  it('knows the high of the last candles, without the one that breaks it', async () => {
+    expect(await signals([{ left: 'close', test: 'crosses-above', right: 'highest@5' }])).toEqual([14]);
+    expect(await signals([{ left: 'low', test: 'below', right: 'lowest@5' }])).toEqual([15]);
+  });
+
+  it('takes any of the sets, and remembers what came just before', async () => {
+    const up = { left: 'close', test: 'crosses-above', right: 'highest@5' } as const;
+    const down = { left: 'low', test: 'below', right: 'lowest@5' } as const;
+    expect(await signals([up, down])).toEqual([]);
+    expect(await signals([up, { ...down, or: true }])).toEqual([14, 15]);
+    expect(await signals([{ ...up, within: 3 }, down])).toEqual([15]);
+  });
+});
+
+it('saves tested trades without asking for a note on each', () => {
+  const { trades } = run(chart([100, 110, 90, 105]), { buys: [13] });
+  const [saved] = toBacktests(trades, findMarket('btc'), findTimeframe('1h'));
+  expect(saved.closedBy).toBe('stop');
+  expect(saved.needsNote).toBeUndefined();
 });

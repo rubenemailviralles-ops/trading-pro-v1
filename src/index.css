@@ -3077,6 +3077,32 @@ li:has(> .replay-row) {
   color: var(--color-zinc-500);
 }
 
+.maker-and button {
+  min-height: 1.75rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.maker-and button:hover {
+  color: var(--color-zinc-100);
+  border-color: var(--color-zinc-600);
+}
+
+.maker-within {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  color: var(--color-zinc-400);
+}
+
+.maker-within button {
+  cursor: pointer;
+}
+
 .maker-link {
   display: inline-flex;
   align-items: center;
@@ -3274,6 +3300,15 @@ li:has(> .replay-row) {
   font-size: 0.875rem;
 }
 
+.strategy .maker-ask {
+  flex-direction: column;
+}
+
+.strategy .maker-ask textarea {
+  width: 100%;
+  min-height: 9rem;
+}
+
 #block-backtest-selector .replay-segment svg {
   flex-shrink: 0;
 }
@@ -3310,6 +3345,45 @@ li:has(> .replay-row) {
 
 .maker-number.strategy-wide {
   width: 7rem;
+}
+
+.maker-select.strategy-short {
+  flex: 0 0 4.75rem;
+}
+
+.maker-select.strategy-time {
+  flex: 0 0 7rem;
+}
+
+.strategy-reading {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--color-zinc-400);
+}
+
+.strategy-reading strong {
+  font-weight: 600;
+  color: var(--color-zinc-200);
+}
+
+.strategy-reading ul {
+  padding-left: 1rem;
+  list-style: disc;
+}
+
+.strategy-reading .is-missing strong {
+  color: var(--color-amber-400);
+}
+
+.strategy-reading .is-good strong {
+  color: var(--color-emerald-400);
 }
 
 .strategy-empty {
@@ -3615,7 +3689,27 @@ li:has(> .replay-row) {
   color: #0f172a;
 }
 
-.theme-light :is(.maker-option, .maker-pair, .maker-link, .maker-status, .maker-and, .maker-icon) {
+.theme-light .maker-and button {
+  border-color: #cbd5e1;
+}
+
+.theme-light .strategy-reading {
+  border-color: #e2e8f0;
+}
+
+.theme-light .strategy-reading strong {
+  color: #0f172a;
+}
+
+.theme-light .strategy-reading .is-missing strong {
+  color: #b45309;
+}
+
+.theme-light .strategy-reading .is-good strong {
+  color: #047857;
+}
+
+.theme-light :is(.maker-option, .maker-pair, .maker-link, .maker-status, .maker-and, .maker-within, .strategy-reading, .maker-icon) {
   color: #475569;
 }
 

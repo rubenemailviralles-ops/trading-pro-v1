@@ -6,7 +6,7 @@ import { Candle } from '../../replay/engine';
 import { ActiveIndicator, INDICATORS } from '../../replay/indicators';
 import { TIMEFRAMES } from '../../replay/markets';
 import {
-  addMix, addPart, clashingParts, copyRecipe, DOWN, emptyRecipe, isHiddenInput, isOnPrice, isPattern, Mix, MIXES, MixKind, needsRight, outputsOf, Part, PART_INDICATORS, partEntry,
+  addMix, addPart, EXTRAS, isEvent, isExtra, keepRules, clashingParts, copyRecipe, DOWN, emptyRecipe, isHiddenInput, isOnPrice, isPattern, Mix, MIXES, MixKind, needsRight, outputsOf, Part, PART_INDICATORS, partEntry,
   partName, partOf, PRICES, Recipe, RecipeDrawing, Ref, refName, refsOf, removePiece, Rule, Side, TEMPLATES, Test, TESTS, UP,
 } from '../../replay/recipe';
 import { IndicatorPicker } from './IndicatorPicker';
@@ -361,12 +361,18 @@ const Bands: React.FC<StepProps> = ({ recipe, onChange }) => {
   );
 };
 
-export const Signals: React.FC<StepProps & { title?: string; hint?: string }> = ({ recipe, onChange, title = 'Buy and sell signals', hint = 'An arrow appears on the candle where all of the rules come true.' }) => {
-  if (recipe.parts.length === 0) return null;
-  const refs = refsOf(recipe);
+const SIGNAL_HEADINGS = { buy: 'Buy when', sell: 'Sell when' };
+
+export const Signals: React.FC<StepProps & { title?: string; hint?: string; headings?: typeof SIGNAL_HEADINGS }> = ({ recipe, onChange, headings, title = 'Buy and sell signals', hint = 'An arrow appears on the candle where all of the rules come true.' }) => {
+  // Price alone is enough for a strategy, but not for an indicator
+  if (recipe.parts.length === 0 && !headings) return null;
+  const used = [...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]).filter((r): r is Ref => typeof r === 'string' && isExtra(r));
+  const refs = [...new Set([...refsOf(recipe), ...EXTRAS, ...used])];
+  const isHappening = (ref: Ref) => { const part = partOf(recipe, ref); return isEvent(ref) || Boolean(part && isPattern(part)); };
   const suggest = (side: Side): Rule => {
     const used = recipe.signals[side].map(r => r.left);
     const part = recipe.parts.find(p => !outputsOf(p.indicator).some(o => used.includes(`${p.key}:${o.id}`))) ?? recipe.parts[0];
+    if (!part) return side === 'buy' ? { left: 'close', test: 'crosses-above', right: 'highest@20' } : { left: 'close', test: 'crosses-below', right: 'lowest@20' };
     const ref = `${part.key}:${outputsOf(part.indicator)[0].id}`;
     if (isPattern(part)) return { left: ref, test: 'appears', right: 0 };
     if (isOnPrice(recipe, ref)) return { left: 'close', test: side === 'buy' ? 'crosses-above' : 'crosses-below', right: ref };
@@ -381,17 +387,18 @@ export const Signals: React.FC<StepProps & { title?: string; hint?: string }> = 
         const setRule = (index: number, rule: Rule) => setRules(side, rules.map((r, i) => (i === index ? rule : r)));
         return (
           <article key={side} className={`maker-card maker-signal is-${side}`}>
-            <h5>{side === 'buy' ? <ArrowUp className="w-4 h-4" /> : <ArrowDown className="w-4 h-4" />}{side === 'buy' ? 'Buy' : 'Sell'} when</h5>
+            <h5>{side === 'buy' ? <ArrowUp className="w-4 h-4" /> : <ArrowDown className="w-4 h-4" />}{(headings ?? SIGNAL_HEADINGS)[side]}</h5>
             {rules.map((rule, i) => {
-              const part = partOf(recipe, rule.left);
-              const isPatternRule = Boolean(part && isPattern(part));
+              const isPatternRule = isHappening(rule.left);
               return (
                 <div key={i} className="maker-rule">
-                  {i > 0 && <span className="maker-and">and</span>}
+                  {i > 0 && (
+                    <span className="maker-and">
+                      <button type="button" onClick={() => setRule(i, { ...rule, or: !rule.or })} title="Switch between and, or" aria-label={`Before ${side} rule ${i + 1}: ${rule.or ? 'or' : 'and'}. Press to switch`}>{rule.or ? 'or' : 'and'}</button>
+                    </span>
+                  )}
                   <RefSelect recipe={recipe} refs={refs} value={rule.left} label={`${side} rule ${i + 1}: line`} onChange={left => {
-                    const next = partOf(recipe, left);
-                    const nowPattern = Boolean(next && isPattern(next));
-                    setRule(i, nowPattern ? { left, test: 'appears', right: 0 } : { ...rule, left, test: rule.test === 'appears' ? 'rising' : rule.test });
+                    setRule(i, isHappening(left) ? { ...rule, left, test: 'appears', right: 0 } : { ...rule, left, test: rule.test === 'appears' ? 'rising' : rule.test });
                   }} />
                   {isPatternRule ? <span className="text-[13px] text-zinc-400">appears</span> : (
                     <select aria-label={`${side} rule ${i + 1}: test`} value={rule.test} onChange={e => setRule(i, { ...rule, test: e.target.value as Test })} className="maker-select">
@@ -401,13 +408,19 @@ export const Signals: React.FC<StepProps & { title?: string; hint?: string }> = 
                   {needsRight(rule.test) && (
                     <>
                       <RefSelect
-                        recipe={recipe} refs={refs.filter(r => { const p = partOf(recipe, r); return r !== rule.left && !(p && isPattern(p)); })} numberOption="a number"
+                        recipe={recipe} refs={refs.filter(r => r !== rule.left && !isHappening(r))} numberOption="a number"
                         value={typeof rule.right === 'number' ? 'number' : rule.right} label={`${side} rule ${i + 1}: compared with`} onChange={right => setRule(i, { ...rule, right: right === 'number' ? 50 : right })}
                       />
                       {typeof rule.right === 'number' && <NumberField label={`${side} rule ${i + 1}: number`} className="maker-number" value={rule.right} isWhole={false} onChange={right => setRule(i, { ...rule, right })} />}
                     </>
                   )}
-                  <button type="button" onClick={() => setRules(side, rules.filter((_, k) => k !== i))} className="maker-icon" aria-label={`Remove ${side} rule ${i + 1}`}><X className="w-4 h-4" /></button>
+                  {rule.within !== undefined && (
+                    <span className="maker-within">
+                      in the last <NumberField label={`${side} rule ${i + 1}: candles back`} className="maker-number" value={rule.within} min={1} max={200} isWhole onChange={within => setRule(i, { ...rule, within })} /> candles
+                      <button type="button" className="underline" onClick={() => setRule(i, { ...rule, within: undefined })}>only now</button>
+                    </span>
+                  )}
+                  <button type="button" onClick={() => setRules(side, keepRules(rules, (_, k) => k !== i))} className="maker-icon" aria-label={`Remove ${side} rule ${i + 1}`}><X className="w-4 h-4" /></button>
                 </div>
               );
             })}
