@@ -72,6 +72,7 @@ import { ChartCandlestick,
   GripVertical
 } from 'lucide-react';
 import { LANGUAGES, getTranslation } from './translations';
+import { ChartNewsSetting } from './components/ChartNewsSetting';
 import { keepSnapshots, readSnapshotSwitch, saveSnapshotSwitch } from './snapshots';
 import { useSnapshots } from './useSnapshots';
 import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } from './bybitSync';
@@ -2139,6 +2140,8 @@ export default function App() {
                   <button type="button" role="switch" aria-label="Save chart pictures" aria-checked={takesSnapshots} onClick={() => switchSnapshots(!takesSnapshots)} className="replay-switch shrink-0"><span /></button>
                 </div>
               </div>
+
+              <ChartNewsSetting />
 
               {/* Language Selector with Search */}
               <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
