@@ -155,7 +155,7 @@ async function open({ account, region, apiKey, key }: TradeKey): Promise<BrokerS
 }
 
 export const bybit: Broker = {
-  id: 'bybit', name: 'Bybit', offers: 'Crypto futures', open, canTrail: true, demoHasRegions: false, hash: 'SHA-256', standardFee: '0.055%',
+  id: 'bybit', name: 'Bybit', offers: 'Crypto futures', open, canTrail: true, sendsStopWithEntry: true, demoHasRegions: false, hash: 'SHA-256', standardFee: '0.055%',
   symbols: { btc: 'BTCUSDT', eth: 'ETHUSDT', sol: 'SOLUSDT', xrp: 'XRPUSDT', gold: 'PAXGUSDT' },
   regions: BYBIT_REGIONS,
   labels: { apiKey: 'API key', secret: 'API secret' },
