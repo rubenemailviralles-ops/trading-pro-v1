@@ -1047,7 +1047,10 @@ export default function App() {
       const isTyping = target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
       if (isTyping || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('#application-container .fixed.inset-0')) return;
       const tab = (['backtesting', 'live', 'notes', 'journal', 'review'] as const)[Number(e.key) - 1];
-      if (tab) setActiveTab(tab);
+      if (tab) {
+        setActiveTab(tab);
+        window.scrollTo(0, 0);
+      }
       else if (e.key.toLowerCase() === 'n') {
         e.preventDefault();
         openNewTradeRef.current();

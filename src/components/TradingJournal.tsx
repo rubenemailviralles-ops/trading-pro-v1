@@ -509,7 +509,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                 className="flex items-center gap-1 bg-zinc-950/60 border border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800 px-2 py-1 rounded-lg text-[10px] font-mono text-zinc-300 hover:text-white transition-all cursor-pointer"
               >
                 <Clock className="w-3 h-3 text-emerald-400" />
-                <span>Day</span>
+                <span>Today</span>
               </button>
             )}
           </div>
