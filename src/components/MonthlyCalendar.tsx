@@ -300,11 +300,11 @@ export function MonthlyCalendar({ trades }: MonthlyCalendarProps) {
             </button>
             <CalendarDays className="w-4 h-4 text-purple-400" />
             <h4 className="text-zinc-200 text-xs font-mono font-bold uppercase tracking-wider group-hover/title:text-zinc-100 transition-colors">
-              Monthly Performance Calendar
+              Monthly calendar
             </h4>
           </div>
           <p className="text-[11px] text-zinc-550 font-sans pl-6">
-            Chronological calendar tracking daily net returns, sample size, and win rate.
+            Your result for each day.
           </p>
         </div>
 

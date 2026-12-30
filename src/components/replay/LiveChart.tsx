@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Maximize2, Minimize2, X } from 'lucide-react';
 import { LiveTrade, TradingSystem } from '../../types';
-import { computeOutcomeAndR } from '../LiveTradesTracker';
+import { computeOutcomeAndR } from '../../outcome';
 import { SetupChecklist } from '../SetupChecklist';
 import { NewsWarning } from '../NewsWarning';
 import { currenciesOf, eventsFor } from '../../news/news';

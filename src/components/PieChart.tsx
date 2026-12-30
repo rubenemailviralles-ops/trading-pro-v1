@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { BacktestTrade } from '../types';
-import { motion } from 'motion/react';
 import { ChevronDown } from 'lucide-react';
 
 interface PieChartProps {
@@ -146,12 +145,9 @@ export const PieChartContent: React.FC<PieChartProps> = ({ trades, title = "Trad
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
 
   return (
-    <motion.div 
-      initial={{ opacity: 0, y: 15 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: "easeOut" }}
+    <div
       id="outcomes-pie-card" 
-      className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 flex flex-col shadow-sm gap-4 w-full"
+      className="rise-in bg-zinc-900 border border-zinc-800 rounded-xl p-5 flex flex-col shadow-sm gap-4 w-full"
     >
       {/* Header */}
       <div 
@@ -350,6 +346,6 @@ export const PieChartContent: React.FC<PieChartProps> = ({ trades, title = "Trad
           </div>
         </div>
       )}
-    </motion.div>
+    </div>
   );
 };

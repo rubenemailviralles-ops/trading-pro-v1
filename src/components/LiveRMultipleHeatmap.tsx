@@ -461,11 +461,11 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
             </button>
             <Clock className="w-4 h-4 text-purple-400" />
             <h4 className="text-zinc-200 text-xs font-mono font-bold uppercase tracking-wider group-hover/title:text-zinc-100 transition-colors">
-              R-Multiple Hourly Heatmap Clustering (Live Trades)
+              Results by hour (Live Trades)
             </h4>
           </div>
           <p className="text-[11px] text-zinc-500 font-sans leading-relaxed pl-6">
-            Identifies execution clusters and hourly profitability anomalies across NY, London, and Asian sessions.
+            Which hours make and lose money.
           </p>
         </div>
 
@@ -627,7 +627,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
           </div>
           <div className="flex items-center gap-1.5 text-[9.5px] text-zinc-400 font-mono">
             <span className="w-2.5 h-2.5 rounded bg-amber-950/10 border border-amber-900/30"></span>
-            <span>Running Active Setups</span>
+            <span>Open trades</span>
           </div>
           <div className="flex items-center gap-1.5 text-[9.5px] text-zinc-400 font-mono">
             <span className="w-2.5 h-2.5 rounded bg-zinc-950/20 border border-zinc-850/40"></span>
@@ -732,7 +732,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
               <Sparkles className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
               <div className="flex items-center gap-1">
                 <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-400 group-hover/title:text-white ${isEdgesMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
-                <span>Operational Edges & Optimal Continuous Windows (Interactive)</span>
+                <span>Best and worst hours</span>
               </div>
             </span>
             {isEdgesMinimized && (
@@ -750,25 +750,25 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                   <div className="space-y-3">
                     <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-mono font-bold uppercase tracking-wide">
                       <Sparkles className="w-4 h-4 text-emerald-400" />
-                      <span>Peak Performance Node (Live)</span>
+                      <span>Best hours</span>
                     </div>
                     <div className="space-y-1">
                       <div className="text-[10px] font-mono text-zinc-400 flex justify-between">
-                        <span>Optimal Hour Span:</span>
+                        <span>Hours</span>
                         <span className="text-emerald-300 font-bold">
                           {String(dualInsights.best.startHour).padStart(2, '0')}:00 - {String(dualInsights.best.endHour).padStart(2, '0')}:00
                         </span>
                       </div>
                       <div className="text-[10px] font-mono text-zinc-400 flex justify-between">
-                        <span>Accrued Profit:</span>
+                        <span>Result</span>
                         <span className="text-emerald-400 font-black">+{dualInsights.best.totalR.toFixed(2)} R</span>
                       </div>
                       <div className="text-[10px] font-mono text-zinc-400 flex justify-between">
-                        <span>Win Rate inside Span:</span>
+                        <span>Win rate</span>
                         <span className="text-zinc-200 font-semibold">{dualInsights.best.winRate.toFixed(1)}%</span>
                       </div>
                       <div className="text-[10px] font-mono text-zinc-400 flex justify-between">
-                        <span>Span Sample Size:</span>
+                        <span>Trades</span>
                         <span className="text-zinc-300 font-medium">{dualInsights.best.tradesList.length} trades</span>
                       </div>
                     </div>
@@ -783,7 +783,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                       }}
                       className="text-[9px] font-mono text-emerald-400 hover:text-emerald-300 font-bold uppercase tracking-wider flex items-center gap-1 hover:underline cursor-pointer"
                     >
-                      <span>Analyze Window Equity</span>
+                      <span>See how it grew</span>
                       <ArrowRight className="w-3 h-3" />
                     </button>
                   </div>
@@ -810,11 +810,11 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                         <span className="text-rose-450 font-black">{dualInsights.worst.totalR.toFixed(2)} R</span>
                       </div>
                       <div className="text-[10px] font-mono text-zinc-405 flex justify-between">
-                        <span>Win Rate inside Span:</span>
+                        <span>Win rate</span>
                         <span className="text-zinc-200 font-semibold">{dualInsights.worst.winRate.toFixed(1)}%</span>
                       </div>
                       <div className="text-[10px] font-mono text-zinc-404 flex justify-between">
-                        <span>Span Sample Size:</span>
+                        <span>Trades</span>
                         <span className="text-zinc-300 font-medium">{dualInsights.worst.tradesList.length} trades</span>
                       </div>
                     </div>
@@ -829,7 +829,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                       }}
                       className="text-[9px] font-mono text-rose-400 hover:text-rose-350 font-bold uppercase tracking-wider flex items-center gap-1 hover:underline cursor-pointer"
                     >
-                      <span>Analyze Window Equity</span>
+                      <span>See how it grew</span>
                       <ArrowRight className="w-3 h-3" />
                     </button>
                   </div>

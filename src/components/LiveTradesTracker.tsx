@@ -4,6 +4,7 @@ import { useQuickTags } from '../hooks/useQuickTags';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { saveSetting } from '../storage';
 import { Plus, Check, Play, TrendingUp, TrendingDown, Clock, HelpCircle, Archive, Trash2, Image, Camera, ChevronDown, ChevronUp, FileText, Target, BarChart2, Award, Zap, Calendar, ChevronLeft, ChevronRight, Sliders, ShieldAlert, DollarSign, AlertTriangle, X, GripVertical, Percent, Download } from 'lucide-react';
+import { computeOutcomeAndR } from '../outcome';
 import { ModalPortal } from './ModalPortal';
 import { sortChronologically } from '../analytics';
 import { PerformanceBreakdown } from './PerformanceBreakdown';
@@ -20,52 +21,6 @@ import { StatsSection, DataFiltersSection, SystemDetailsSection } from './StatsC
 import { getSessionForTime } from '../sessions';
 import { MonthlyCalendar } from './MonthlyCalendar';
 import { CumulativeCurveProgression, EquityAndMonteCarloSuite } from './EquityAndMonteCarloSuite';
-
-export const computeOutcomeAndR = (
-  trade: { direction: 'long' | 'short'; entryPrice: number; stopLoss?: number },
-  exitPrice: number,
-  preferredStatus?: LiveTradeStatus
-): { status: LiveTradeStatus; rMultiple?: number } => {
-  // Without a stop loss the risk is unknown, so there is an outcome but no R
-  if (trade.stopLoss === undefined) {
-    const move = trade.direction === 'long' ? exitPrice - trade.entryPrice : trade.entryPrice - exitPrice;
-    return { status: move > 0 ? 'won' : move < 0 ? 'lost' : 'breakeven' };
-  }
-  const risk = Math.abs(trade.entryPrice - trade.stopLoss);
-  let rMultiple = 0;
-
-  if (risk > 0) {
-    const reward = trade.direction === 'long' 
-      ? (exitPrice - trade.entryPrice) 
-      : (trade.entryPrice - exitPrice);
-    rMultiple = Number((reward / risk).toFixed(2));
-  }
-
-  // Force a lost status if stop loss or worse is hit, or if rMultiple is negative:
-  const isBelowOrAtStopLoss = trade.direction === 'long' 
-    ? (exitPrice <= trade.stopLoss) 
-    : (exitPrice >= trade.stopLoss);
-
-  const isLoss = trade.direction === 'long'
-    ? (exitPrice < trade.entryPrice)
-    : (exitPrice > trade.entryPrice);
-
-  let status: LiveTradeStatus = preferredStatus || 'won';
-
-  if (isBelowOrAtStopLoss || isLoss || rMultiple < 0) {
-    status = 'lost';
-  } else if (exitPrice === trade.entryPrice || rMultiple === 0) {
-    status = 'breakeven';
-  } else {
-    if (preferredStatus === 'lost' || !preferredStatus) {
-      status = 'won';
-    } else {
-      status = preferredStatus;
-    }
-  }
-
-  return { status, rMultiple };
-};
 
 interface LiveTradesTrackerProps {
   systems: TradingSystem[];
@@ -261,7 +216,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   // Active trade notes inline editing
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   
-  // Selected trade in the Trading Notes Center
+  // Selected trade in the Trade notes
   const [selectedCenterTradeId, setSelectedCenterTradeId] = useState<string | null>(null);
   const [showOnlyWithNotes, setShowOnlyWithNotes] = useState(true);
 
@@ -723,7 +678,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
     return sortBy === 'oldest' ? oldestFirst : oldestFirst.reverse();
   }, [completedTrades, tradeSearch, outcomeFilter, sortBy]);
 
-  // Compute filtered list of live trades for Trading Notes Center
+  // Compute filtered list of live trades for Trade notes
   const filteredCenterTrades = React.useMemo(() => {
     let list = [...liveTrades].sort((a, b) => b.tradeNumber - a.tradeNumber);
     if (showOnlyWithNotes) {
@@ -732,7 +687,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
     return list;
   }, [liveTrades, showOnlyWithNotes]);
 
-  // Find currently selected trade in Trading Notes Center
+  // Find currently selected trade in Trade notes
   const activeCenterTrade = React.useMemo(() => {
     if (selectedCenterTradeId) {
       return liveTrades.find(t => t.id === selectedCenterTradeId) || null;
@@ -905,7 +860,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
       return <PerformanceBreakdown trades={filteredLiveTrades} systems={systems} />;
     }
     if (onlyBlockId === 'live-pie') {
-      return <PieChartContent key={`pie-live-${liveTrades.length}`} trades={mappedBacktestTrades} title="Forward Live Trade Outcome Breakdown" />;
+      return <PieChartContent key={`pie-live-${liveTrades.length}`} trades={mappedBacktestTrades} title="Wins and losses" />;
     }
     if (onlyBlockId === 'live-heatmap') {
       return <LiveRMultipleHeatmap trades={liveTrades} />;
@@ -1219,7 +1174,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
             {!isLiveJournalMinimized && (
               <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 pt-3 border-t border-zinc-850/60 animate-in fade-in duration-200">
                 <div className="px-1">
-                  <p className="text-[11px] text-zinc-500">Bridge systems from backtesting into real active logging with setup charts.</p>
+                  <p className="text-[11px] text-zinc-500">Log your live trades here, or bring them in from a file.</p>
                 </div>
                 <div className="flex flex-col gap-2 shrink-0">
                   <button
@@ -1231,7 +1186,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                     className="flex items-center gap-1.5 px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-950 font-bold font-mono text-xs rounded-lg shadow-md transition-all active:scale-95 cursor-pointer shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Post Live Log</span>
+                    <span>Log a trade</span>
                   </button>
                   {onOpenImport && (
                     <button
@@ -1250,16 +1205,15 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
 
           {/* Risk limits inline config section */}
           {!isLiveJournalMinimized && (
-            <div className="bg-zinc-950/20 border border-zinc-850 rounded-xl p-3.5 space-y-3.5 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Sliders className="w-4 h-4 text-purple-400" />
-                  <h4 className="text-zinc-200 text-xs font-mono font-bold uppercase tracking-wider">Risk Limit & Execution Parameters</h4>
-                </div>
-              </div>
+            <details className="fold">
+              <summary>
+                <Sliders className="w-4 h-4 text-purple-400" />
+                <span>Risk limits: {riskPerTrade || 0}% a trade, stop at {redLimit || 0}% a day</span>
+                <ChevronDown className="w-4 h-4" />
+              </summary>
               <div className="grid grid-cols-1 @xl:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Yellow Warning Limit (%)</label>
+                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Warn me at a loss of (%)</label>
                   <input
                     type="number"
                     step="0.5"
@@ -1269,7 +1223,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Daily Loss Limit (%)</label>
+                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Stop me at a loss of (%)</label>
                   <input
                     type="number"
                     step="0.5"
@@ -1279,7 +1233,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Risk Per Trade (%)</label>
+                  <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">Risk per trade (%)</label>
                   <input
                     type="number"
                     step="0.1"
@@ -1289,7 +1243,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                   />
                 </div>
               </div>
-            </div>
+            </details>
           )}
 
           {newTradeForm}
@@ -1308,11 +1262,11 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
               <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
               <div className="flex items-center gap-1">
                 <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-400 group-hover/actpos:text-white ${isActivePositionsMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
-                <span>Active Live Positions ({activeTrades.length})</span>
+                <span>Open trades ({activeTrades.length})</span>
               </div>
             </h4>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-zinc-500 font-mono">Currently working in live market conditions</span>
+              <span className="text-[10px] text-zinc-500 font-mono">Still running</span>
               {isActivePositionsMinimized && (
                 <span className="text-[9px] font-mono text-zinc-500 bg-zinc-900 border border-zinc-805 px-1.5 py-0.5 rounded animate-in fade-in">
                   Click to expand
@@ -1326,9 +1280,9 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
               {activeTrades.length === 0 ? (
                 <div className="border border-dashed border-zinc-850 bg-zinc-950/25 rounded-xl p-8 text-center flex flex-col items-center justify-center">
                   <Clock className="w-5 h-5 text-zinc-605 mb-1.5" />
-                  <span className="text-zinc-400 font-medium text-xs font-sans">No Active Live Positions</span>
+                  <span className="text-zinc-400 font-medium text-xs font-sans">No open trades</span>
                   <p className="text-[10px] text-zinc-500 mt-1 max-w-xs font-sans text-center">
-                    There are no current running trades. Add one from the live chart, or press "Post Live Log".
+                    There are no current running trades. Add one from the live chart, or press "Log a trade".
                   </p>
                 </div>
               ) : (
@@ -1377,7 +1331,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                                 }}
                                 className="px-3.5 py-1.5 rounded-lg border border-zinc-800 bg-zinc-805 hover:bg-zinc-700 text-zinc-100 font-mono text-[11px] font-semibold transition-all cursor-pointer shadow"
                               >
-                                Resolve Trade
+                                Close trade
                               </button>
 
                               <button
@@ -1438,7 +1392,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
 
                           {/* Live Execution Risk Indicator */}
                           <div className="px-5 py-2 bg-zinc-950/25 border-b border-zinc-900/10 flex justify-between items-center text-[10px] font-mono">
-                            <span className="text-zinc-500 uppercase">Live Slot Risk:</span>
+                            <span className="text-zinc-500 uppercase">Risk</span>
                             <span className="text-zinc-300 font-bold flex items-center gap-1">
                               <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
                               <span>{riskPerTrade}% Risk</span>
@@ -1535,7 +1489,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                           {trade.notes && (
                             <div className="px-5 py-2.5 bg-zinc-950/20">
                               <p className="text-[11px] text-zinc-400 font-mono">
-                                <span className="text-zinc-550 font-semibold uppercase mr-1.5">[Notes]:</span> 
+                                <span className="text-zinc-550 font-semibold uppercase mr-1.5">Notes:</span> 
                                 {trade.notes}
                               </p>
                             </div>
@@ -1589,16 +1543,16 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                 <Archive className="w-4 h-4 text-emerald-400" />
                 <div className="flex items-center gap-1">
                   <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-400 group-hover/fwd:text-white ${isJournalMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
-                  <span>Forward Live Journal</span>
+                  <span>Closed trades</span>
                 </div>
               </h4>
               <p className="text-[11px] text-zinc-500 font-sans">
-                Completed executions registered on live market. Toggle notes to expand detailed logs. {isJournalMinimized ? 'Click to expand.' : 'Click to collapse.'}
+                Your finished live trades. {isJournalMinimized ? 'Click to expand.' : 'Click to collapse.'}
               </p>
             </div>
             <div className="flex items-center gap-2 self-start @xl:self-auto">
               <span className="text-[10px] font-mono font-bold px-2.5 py-1 bg-zinc-950 border border-zinc-800 text-zinc-400 rounded-lg">
-                {completedTrades.length} Completed Trades
+                {completedTrades.length} closed
               </span>
             </div>
           </div>
@@ -1608,9 +1562,9 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
               {completedTrades.length === 0 ? (
                 <div className="border border-dashed border-zinc-850 bg-zinc-950/15 rounded-xl p-10 text-center flex flex-col items-center">
                   <HelpCircle className="w-6 h-6 text-zinc-700 mb-1.5" />
-                  <span className="text-zinc-450 font-medium text-xs font-sans">Completed Journal is Empty</span>
+                  <span className="text-zinc-450 font-medium text-xs font-sans">No closed trades yet</span>
                   <p className="text-[11px] text-zinc-550 mt-0.5 max-w-xs font-sans text-center">
-                    Once you resolve an active live setup, its details populate here as a clean editable row registry.
+                    Trades appear here once you close them.
                   </p>
                 </div>
               ) : (
@@ -1656,7 +1610,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                           <th className="py-1 px-2">Take Profit</th>
                           <th className="py-1 px-2 w-28">Exit Price</th>
                           <th className="py-1 px-2 w-32">Outcome</th>
-                          <th className="py-1 px-2 w-28 text-center">Net R-Mult</th>
+                          <th className="py-1 px-2 w-28 text-center">Result (R)</th>
                           <th className="py-1 px-2 w-48">Close Date & Time</th>
                           <th className="py-1 px-2 w-64">Tags</th>
                           <th className="py-1 px-2 text-center w-28 sticky right-0 bg-zinc-950">Review</th>
@@ -1954,11 +1908,11 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                 <Calendar className="w-4 h-4 text-emerald-400" />
                 <div className="flex items-center gap-1">
                   <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-400 group-hover/cal:text-white ${isCalendarMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
-                  <span>Operational Live Calendar Ledger</span>
+                  <span>Daily calendar</span>
                 </div>
               </h4>
               <p className="text-[11px] text-zinc-550 font-sans">
-                Navigate back in time to select dates, analyze daily executions, track historical R.
+                Pick a day to see its trades.
               </p>
             </div>
             
@@ -2011,17 +1965,17 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
               {/* Calendar stats strip */}
               <div className="grid grid-cols-3 gap-3 @2xl:max-w-xl">
                 <div className="bg-zinc-950/80 p-2.5 rounded-lg border border-zinc-850 text-left">
-                  <span className="block text-[9px] uppercase font-mono text-zinc-500">Month Trades</span>
+                  <span className="block text-[9px] uppercase font-mono text-zinc-500">Trades this month</span>
                   <span className="text-xs font-mono font-bold text-zinc-300">{monthlyStats.totalCount} Trades</span>
                 </div>
                 <div className="bg-zinc-950/80 p-2.5 rounded-lg border border-zinc-850 text-left">
-                  <span className="block text-[9px] uppercase font-mono text-zinc-500">Month Accrued R</span>
+                  <span className="block text-[9px] uppercase font-mono text-zinc-500">Month result</span>
                   <span className={`text-xs font-mono font-black ${monthlyStats.totalR >= 0 ? 'text-emerald-400' : 'text-rose-455'}`}>
                     {monthlyStats.totalR >= 0 ? '+' : ''}{monthlyStats.totalR.toFixed(2)} R
                   </span>
                 </div>
                 <div className="bg-zinc-950/80 p-2.5 rounded-lg border border-zinc-850 text-left">
-                  <span className="block text-[9px] uppercase font-mono text-zinc-500">Month Win Rate</span>
+                  <span className="block text-[9px] uppercase font-mono text-zinc-500">Win rate</span>
                   <span className="text-xs font-mono font-bold text-zinc-300">{monthlyStats.winRate.toFixed(1)}%</span>
                 </div>
               </div>
@@ -2101,7 +2055,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                 <div className="@4xl:col-span-4 flex flex-col justify-between bg-zinc-950/40 rounded-xl p-4 border border-zinc-850">
                   <div className="space-y-4">
                     <div className="border-b border-zinc-850 pb-2">
-                      <span className="block text-[9px] font-mono font-bold text-zinc-500 uppercase tracking-wider">Day Journal Panel</span>
+                      <span className="block text-[9px] font-mono font-bold text-zinc-500 uppercase tracking-wider">This day</span>
                       <h5 className="text-[12px] font-mono font-bold text-zinc-150 uppercase tracking-tight mt-0.5 flex items-center justify-between">
                         <span>{new Date(selectedCalendarDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                         {(() => {
@@ -2136,7 +2090,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                             <div className="flex items-center gap-1.5">
                               <ShieldAlert className={`w-4 h-4 ${isRedDrawdown ? 'text-rose-500 animate-bounce' : isYellowDrawdown ? 'text-amber-400 animate-pulse' : 'text-purple-400'}`} />
                               <span className="text-[10px] font-mono font-bold text-zinc-300 uppercase tracking-wider">
-                                Risk & Drawdown Guard
+                                Drawdown
                               </span>
                             </div>
                             <button
@@ -2402,7 +2356,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
               {!isLiveJournalMinimized && (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-zinc-850/60 animate-in fade-in duration-200">
                   <div className="px-1">
-                    <p className="text-[11px] text-zinc-500">Bridge systems from backtesting into real active logging with setup charts.</p>
+                    <p className="text-[11px] text-zinc-500">Log your live trades here, or bring them in from a file.</p>
                   </div>
                   <button
                     onClick={(e) => {
@@ -2413,7 +2367,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                     className="flex items-center gap-1.5 px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-950 font-bold font-mono text-xs rounded-lg shadow-md transition-all active:scale-95 cursor-pointer shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Post Live Log</span>
+                    <span>Log a trade</span>
                   </button>
                 </div>
               )}
@@ -2717,7 +2671,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
         </>
       )}
 
-      {/* Active Live Positions Block wrapped */}
+      {/* Open trades Block wrapped */}
       {isBlockActive('active-positions') && (
         <div 
           id="block-active-positions" 
@@ -2763,7 +2717,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
               <span className="text-[9.5px] font-mono uppercase tracking-wider pr-1 font-bold">CUSTOMIZE drag layout</span>
             </div>
           )}
-        {/* Active Live Positions Block */}
+        {/* Open trades Block */}
         <div id="active-positions-block" className="space-y-3 animate-in fade-in duration-200">
         <div 
           className="flex items-center justify-between border-b border-zinc-805 pb-2 cursor-pointer select-none group/actpos"
@@ -2773,11 +2727,11 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
             <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
             <div className="flex items-center gap-1">
               <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-400 group-hover/actpos:text-white ${isActivePositionsMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
-              <span>Active Live Positions ({activeTrades.length})</span>
+              <span>Open trades ({activeTrades.length})</span>
             </div>
           </h4>
           <div className="flex items-center gap-2">
-            <span className="text-[10px] text-zinc-500 font-mono">Currently working in live market conditions</span>
+            <span className="text-[10px] text-zinc-500 font-mono">Still running</span>
             {isActivePositionsMinimized && (
               <span className="text-[9px] font-mono text-zinc-500 bg-zinc-900 border border-zinc-805 px-1.5 py-0.5 rounded animate-in fade-in">
                 Click to expand
@@ -2791,9 +2745,9 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
             {activeTrades.length === 0 ? (
           <div className="border border-dashed border-zinc-850 bg-zinc-950/25 rounded-xl p-8 text-center flex flex-col items-center justify-center">
             <Clock className="w-5 h-5 text-zinc-650 mb-1.5" />
-            <span className="text-zinc-400 font-medium text-xs font-sans">No Active Live Positions</span>
+            <span className="text-zinc-400 font-medium text-xs font-sans">No open trades</span>
             <p className="text-[10px] text-zinc-500 mt-1 max-w-xs font-sans text-center">
-              There are no current running trades. Add one from the live chart, or press "Post Live Log".
+              There are no current running trades. Add one from the live chart, or press "Log a trade".
             </p>
           </div>
         ) : (
@@ -2843,7 +2797,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                           }}
                           className="px-3.5 py-1.5 rounded-lg border border-zinc-800 bg-zinc-805 hover:bg-zinc-700 text-zinc-100 font-mono text-[11px] font-semibold transition-all cursor-pointer shadow"
                         >
-                          Resolve Trade
+                          Close trade
                         </button>
 
                         <button
@@ -2905,7 +2859,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
 
                     {/* Live Execution Risk Indicator */}
                     <div className="px-5 py-2 bg-zinc-950/25 border-b border-zinc-900/10 flex justify-between items-center text-[10px] font-mono">
-                      <span className="text-zinc-500 uppercase">Live Slot Risk:</span>
+                      <span className="text-zinc-500 uppercase">Risk</span>
                       <span className="text-zinc-300 font-bold flex items-center gap-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
                         <span>{riskPerTrade}% Risk</span>
@@ -3010,7 +2964,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                     {trade.notes && (
                       <div className="px-5 py-2.5 bg-zinc-950/20 font-medium">
                         <p className="text-[11px] text-zinc-400 font-mono">
-                          <span className="text-zinc-500 font-semibold uppercase mr-1.5">[Notes]:</span> 
+                          <span className="text-zinc-500 font-semibold uppercase mr-1.5">Notes:</span> 
                           {trade.notes}
                         </p>
                       </div>
@@ -3289,7 +3243,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
       </div>
       )}
 
-      {/* Completed Forward Live Journal Block wrapped */}
+      {/* Completed Closed trades Block wrapped */}
       {isBlockActive('fwd-journal') && (
         <div 
           id="block-fwd-journal" 
@@ -3335,7 +3289,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
               <span className="text-[9.5px] font-mono uppercase tracking-wider pr-1 font-bold">CUSTOMIZE drag layout</span>
             </div>
           )}
-        {/* Completed Forward Live Journal Block */}
+        {/* Completed Closed trades Block */}
         <div id="completed-forward-journal-block" className="space-y-4 pt-4 border-t border-zinc-800/40">
         <div 
           className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 pb-2 border-b border-zinc-800/60 cursor-pointer select-none group/fwd"
@@ -3346,16 +3300,16 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
               <Archive className="w-4 h-4 text-emerald-400" />
               <div className="flex items-center gap-1">
                 <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-400 group-hover/fwd:text-white ${isJournalMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
-                <span>Forward Live Journal Block</span>
+                <span>Closed trades Block</span>
               </div>
             </h4>
             <p className="text-[11px] text-zinc-500 font-sans">
-              Completed executions registered on live market. Toggle notes to expand detailed logs. {isJournalMinimized ? 'Click to expand.' : 'Click to collapse.'}
+              Your finished live trades. {isJournalMinimized ? 'Click to expand.' : 'Click to collapse.'}
             </p>
           </div>
           <div className="flex items-center gap-2 self-start sm:self-auto">
             <span className="text-[10px] font-mono font-bold px-2.5 py-1 bg-zinc-950 border border-zinc-800 text-zinc-400 rounded-lg">
-              {completedTrades.length} Completed Trades
+              {completedTrades.length} closed
             </span>
           </div>
         </div>
@@ -3365,9 +3319,9 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
             {completedTrades.length === 0 ? (
           <div className="border border-dashed border-zinc-850 bg-zinc-950/15 rounded-xl p-10 text-center flex flex-col items-center">
             <HelpCircle className="w-6 h-6 text-zinc-700 mb-1.5" />
-            <span className="text-zinc-450 font-medium text-xs font-sans">Completed Journal is Empty</span>
+            <span className="text-zinc-450 font-medium text-xs font-sans">No closed trades yet</span>
             <p className="text-[11px] text-zinc-550 mt-0.5 max-w-xs font-sans text-center">
-              Once you resolve an active live setup, its details populate here as a clean editable row registry.
+              Trades appear here once you close them.
             </p>
           </div>
         ) : (
@@ -3385,7 +3339,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                     <th className="py-3 px-3">Take Profit</th>
                     <th className="py-3 px-3 w-28">Exit Price</th>
                     <th className="py-3 px-3 w-32">Outcome</th>
-                    <th className="py-3 px-3 w-28 text-center">Net R-Mult</th>
+                    <th className="py-3 px-3 w-28 text-center">Result (R)</th>
                     <th className="py-3 px-3 w-48">Close Date & Time</th>
                     <th className="py-3 px-3 w-64">Tags</th>
                     <th className="py-3 px-3 text-center w-28">Notes & Del</th>
@@ -3655,7 +3609,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                                 <div className="flex justify-between items-center bg-zinc-900/60 p-2 rounded-lg border border-zinc-850">
                                   <span className="text-[10px] font-mono font-black text-zinc-350 uppercase tracking-widest flex items-center gap-1.5">
                                     <span className="text-emerald-400">📝</span>
-                                    <span>Attached Forward Live Journal Notes Workspace</span>
+                                    <span>Attached Closed trades Notes Workspace</span>
                                   </span>
                                   <span className="text-[9px] text-zinc-500 font-mono">ID reference: {trade.id}</span>
                                 </div>
@@ -3949,7 +3903,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
       </div>
       )}
 
-      {/* Sorted/Customizable Forward Live Journal blocks */}
+      {/* Sorted/Customizable Closed trades blocks */}
       <div 
         id="block-live-streak" 
         style={getBlockStyle('live-streak')} 
@@ -4082,7 +4036,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
           <GripVertical className="w-3.5 h-3.5" />
           <span className="text-[9.5px] font-mono uppercase tracking-wider pr-1 font-bold">CUSTOMIZE drag layout</span>
         </div>
-        <PieChartContent key={`pie-live-${liveTrades.length}`} trades={mappedBacktestTrades} title="Forward Live Trade Outcome Breakdown" />
+        <PieChartContent key={`pie-live-${liveTrades.length}`} trades={mappedBacktestTrades} title="Wins and losses" />
       </div>
 
       <div 
@@ -4191,11 +4145,11 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                 <Calendar className="w-4 h-4 text-emerald-400" />
                 <div className="flex items-center gap-1">
                   <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-400 group-hover/cal:text-white ${isCalendarMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
-                  <span>Operational Live Calendar Ledger</span>
+                  <span>Daily calendar</span>
                 </div>
               </h4>
               <p className="text-[11px] text-zinc-550 font-sans">
-                Navigate back in time to select dates, analyze daily executions, track historical R. {isCalendarMinimized ? 'Click to expand.' : 'Click to collapse.'}
+                Pick a day to see its trades. {isCalendarMinimized ? 'Click to expand.' : 'Click to collapse.'}
               </p>
             </div>
             
@@ -4244,17 +4198,17 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
               {/* Calendar stats strip */}
               <div className="grid grid-cols-3 gap-3 md:max-w-xl">
             <div className="bg-zinc-950/80 p-2.5 rounded-lg border border-zinc-850 text-left">
-              <span className="block text-[9px] uppercase font-mono text-zinc-500">Month Trades</span>
+              <span className="block text-[9px] uppercase font-mono text-zinc-500">Trades this month</span>
               <span className="text-xs font-mono font-bold text-zinc-300">{monthlyStats.totalCount} Trades</span>
             </div>
             <div className="bg-zinc-950/80 p-2.5 rounded-lg border border-zinc-850 text-left">
-              <span className="block text-[9px] uppercase font-mono text-zinc-500">Month Accrued R</span>
+              <span className="block text-[9px] uppercase font-mono text-zinc-500">Month result</span>
               <span className={`text-xs font-mono font-black ${monthlyStats.totalR >= 0 ? 'text-emerald-400' : 'text-rose-455'}`}>
                 {monthlyStats.totalR >= 0 ? '+' : ''}{monthlyStats.totalR.toFixed(2)} R
               </span>
             </div>
             <div className="bg-zinc-950/80 p-2.5 rounded-lg border border-zinc-850 text-left">
-              <span className="block text-[9px] uppercase font-mono text-zinc-550">Month Win Rate</span>
+              <span className="block text-[9px] uppercase font-mono text-zinc-550">Win rate</span>
               <span className="text-xs font-mono font-bold text-zinc-300">{monthlyStats.winRate.toFixed(1)}%</span>
             </div>
           </div>
@@ -4342,7 +4296,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
             <div className="lg:col-span-4 flex flex-col justify-between bg-zinc-950/40 rounded-xl p-4 border border-zinc-850">
               <div className="space-y-4">
                 <div className="border-b border-zinc-850 pb-2">
-                  <span className="block text-[9px] font-mono font-bold text-zinc-550 uppercase tracking-wider">Day Journal Panel</span>
+                  <span className="block text-[9px] font-mono font-bold text-zinc-550 uppercase tracking-wider">This day</span>
                   <h5 className="text-[12px] font-mono font-bold text-zinc-150 uppercase tracking-tight mt-0.5 flex items-center justify-between">
                     <span>{new Date(selectedCalendarDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                     {(() => {
@@ -4391,7 +4345,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                         <div className="flex items-center gap-1.5">
                           <ShieldAlert className={`w-4 h-4 ${isRedDrawdown ? 'text-rose-500 animate-bounce' : isYellowDrawdown ? 'text-amber-400 animate-pulse' : 'text-purple-400'}`} />
                           <span className="text-[10px] font-mono font-bold text-zinc-300 uppercase tracking-wider">
-                            Risk & Drawdown Guard
+                            Drawdown
                           </span>
                         </div>
                         <button

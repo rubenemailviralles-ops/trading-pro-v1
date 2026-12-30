@@ -327,7 +327,7 @@ export const SYSTEM_COLORS = [
 ];
 
 /* ========================================================================= */
-/* BLOCK 1: Advanced Multi-System Comparison Ledger Selector                 */
+/* BLOCK 1: Systems to compare                 */
 /* ========================================================================= */
 export const SystemComparisonSelector: React.FC<SystemComparisonSelectorProps> = ({
   systems,
@@ -353,7 +353,7 @@ export const SystemComparisonSelector: React.FC<SystemComparisonSelectorProps> =
           </button>
           <GitCompare className="w-4 h-4 text-purple-400" />
           <span className="text-xs font-bold font-mono uppercase tracking-wider text-zinc-400 group-hover/title:text-zinc-200 transition-colors">
-            Advanced Multi-System Comparison Ledger Selector
+            Systems to compare
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -431,7 +431,7 @@ export const SystemComparisonSelector: React.FC<SystemComparisonSelectorProps> =
 };
 
 /* ========================================================================= */
-/* BLOCK 2: System Performance Contrast Metrics Matrix                       */
+/* BLOCK 2: Compare numbers                       */
 /* ========================================================================= */
 export const SystemPerformanceMatrix: React.FC<SystemPerformanceMatrixProps> = ({
   systems,
@@ -451,7 +451,7 @@ export const SystemPerformanceMatrix: React.FC<SystemPerformanceMatrixProps> = (
   }, [selectedSystems]);
 
   if (selectedSystems.length < 2) {
-    return <FallbackSelectorMessage icon={<Activity className="w-5 h-5 text-zinc-500" />} text="System Performance Contrast Metrics Matrix" />;
+    return <FallbackSelectorMessage icon={<Activity className="w-5 h-5 text-zinc-500" />} text="Compare numbers" />;
   }
 
   return (
@@ -470,7 +470,7 @@ export const SystemPerformanceMatrix: React.FC<SystemPerformanceMatrixProps> = (
           </button>
           <Activity className="w-4 h-4 text-purple-400" />
           <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-300">
-            System Performance Contrast Metrics Matrix
+            Compare numbers
           </span>
         </div>
       </div>
@@ -582,7 +582,7 @@ export const SystemPerformanceMatrix: React.FC<SystemPerformanceMatrixProps> = (
 };
 
 /* ========================================================================= */
-/* BLOCK 3: Cumulative Equity Curve Overlay                                 */
+/* BLOCK 3: Compare equity curves                                 */
 /* ========================================================================= */
 export const CumulativeEquityOverlay: React.FC<CumulativeEquityOverlayProps> = ({
   systems,
@@ -640,7 +640,7 @@ export const CumulativeEquityOverlay: React.FC<CumulativeEquityOverlayProps> = (
   }, [selectedSystems]);
 
   if (selectedSystems.length < 2) {
-    return <FallbackSelectorMessage icon={<TrendingUp className="w-5 h-5 text-zinc-500" />} text="Cumulative Equity Curve Overlay" />;
+    return <FallbackSelectorMessage icon={<TrendingUp className="w-5 h-5 text-zinc-500" />} text="Compare equity curves" />;
   }
 
   return (
@@ -659,7 +659,7 @@ export const CumulativeEquityOverlay: React.FC<CumulativeEquityOverlayProps> = (
           </button>
           <TrendingUp className="w-4 h-4 text-emerald-400" />
           <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-200">
-            Cumulative Equity Curve Overlay (Accrued R)
+            Compare equity curves (Accrued R)
           </span>
         </div>
         
@@ -747,7 +747,7 @@ export const CumulativeEquityOverlay: React.FC<CumulativeEquityOverlayProps> = (
 };
 
 /* ========================================================================= */
-/* BLOCK 4: Monte Carlo Milestone & Drawdown Ruin Engine                     */
+/* BLOCK 4: Chance of a big loss                     */
 /* ========================================================================= */
 export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
   systems,
@@ -807,7 +807,7 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
   }, [selectedSystems]);
 
   if (selectedSystems.length < 2) {
-    return <FallbackSelectorMessage icon={<Sparkles className="w-5 h-5 text-zinc-500" />} text="Monte Carlo Milestone & Drawdown Ruin Engine" />;
+    return <FallbackSelectorMessage icon={<Sparkles className="w-5 h-5 text-zinc-500" />} text="Chance of a big loss" />;
   }
 
   return (
@@ -826,7 +826,7 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
           </button>
           <Sparkles className="w-4 h-4 text-purple-400" />
           <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-200">
-            Monte Carlo Milestone & Drawdown Ruin Engine
+            Chance of a big loss
           </h4>
         </div>
         
@@ -1093,7 +1093,7 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
 };
 
 /* ========================================================================= */
-/* BLOCK 5: Monte Carlo Randomized Simulation Paths                         */
+/* BLOCK 5: Possible futures                         */
 /* ========================================================================= */
 export const MonteCarloPathsChart: React.FC<MonteCarloPathsChartProps> = ({
   systems,
@@ -1163,7 +1163,7 @@ export const MonteCarloPathsChart: React.FC<MonteCarloPathsChartProps> = ({
   }, [simResults, mcTradesCount]);
 
   if (selectedSystems.length < 2) {
-    return <FallbackSelectorMessage icon={<BarChart2 className="w-5 h-5 text-zinc-500" />} text="Monte Carlo Randomized Simulation Paths" />;
+    return <FallbackSelectorMessage icon={<BarChart2 className="w-5 h-5 text-zinc-500" />} text="Possible futures" />;
   }
 
   return (
@@ -1182,7 +1182,7 @@ export const MonteCarloPathsChart: React.FC<MonteCarloPathsChartProps> = ({
           </button>
           <BarChart2 className="w-4 h-4 text-purple-400" />
           <span className="text-[10px] font-mono font-bold uppercase text-zinc-200 tracking-wide block">
-            Monte Carlo Randomized Simulation Paths
+            Possible futures
           </span>
         </div>
       </div>

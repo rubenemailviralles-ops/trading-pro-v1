@@ -1,0 +1,116 @@
+/* Reading, touch and movement, on top of the styles in index.css */
+
+/* The smallest labels, one step up from index.css */
+.text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\] { font-size: 11px; }
+.text-\[10px\], .text-\[10\.5px\] { font-size: 11.5px; }
+.text-\[11px\], .text-\[11\.5px\] { font-size: 12.5px; }
+
+/* Taps answer at once: no wait for a double tap, and a small press */
+button, a, select, summary, [role="switch"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#application-container button:not(:disabled) {
+  transition-property: color, background-color, border-color, opacity, transform;
+  transition-duration: 0.15s;
+}
+
+#application-container button:not(:disabled):active {
+  opacity: 0.8;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* Content fades in. It has no lasting transform, which would trap full screen charts inside a panel. */
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+.rise-in {
+  animation: rise-in 0.2s ease-out;
+}
+
+.dashboard,
+.phone-groups + * {
+  animation: fade-in 0.15s ease-out;
+}
+
+.panel-waiting {
+  border-radius: 0.5rem;
+  background-color: color-mix(in oklab, var(--color-zinc-800) 35%, transparent);
+}
+
+.theme-light .panel-waiting {
+  background-color: #f1f5f9;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-zinc-400);
+}
+
+.pager button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.5rem;
+  color: var(--color-zinc-200);
+  cursor: pointer;
+}
+
+.pager button:disabled {
+  opacity: 0.35;
+}
+
+.theme-light .pager,
+.theme-light .pager button {
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+/* Settings that are rarely changed, folded to one line that shows their values */
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-size: 0.8125rem;
+  color: var(--color-zinc-300);
+  cursor: pointer;
+  list-style: none;
+}
+
+.fold > summary::-webkit-details-marker { display: none; }
+
+.fold > summary > svg:last-child {
+  margin-left: auto;
+  transition: transform 0.15s;
+}
+
+.fold[open] > summary > svg:last-child {
+  transform: rotate(180deg);
+}
+
+.theme-light .fold > summary {
+  color: #334155;
+}
+
+/* Day mode drew these dark see-through boxes as solid gray */
+.theme-light .dashboard .bg-zinc-950\/80 {
+  background-color: #f1f5f9 !important;
+}

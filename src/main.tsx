@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import {loadAppData} from './storage';
 import './index.css';
+import './polish.css';
 
 const root = createRoot(document.getElementById('root')!);
 

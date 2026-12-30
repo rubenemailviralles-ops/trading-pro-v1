@@ -181,12 +181,12 @@ export const EquityAndMonteCarloSuite: React.FC<EquityAndMonteCarloSuiteProps> =
               <div className="flex items-center gap-1.5 focus:outline-none">
                 <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-400 group-hover/title:text-white ${isParamsMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
                 <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-200 group-hover/title:text-zinc-100 transition-colors">
-                  Actual Equity Progression Curve Overlay: {title}
+                  Balance and risk: {title}
                 </h3>
               </div>
             </div>
             <p className="text-[10px] text-zinc-550 font-sans pl-5 sm:pl-6">
-              Analyzes and projects historical actual equity progression and variance based on settled trade sequences.
+              How your balance would have grown with these settings.
             </p>
           </div>
 
@@ -471,12 +471,12 @@ export const EquityProgressionOverlay: React.FC<EquityProgressionOverlayProps> =
             <div className="flex items-center gap-1.5 focus:outline-none">
               <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-400 group-hover/title:text-white ${isParamsMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
               <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-200 group-hover/title:text-zinc-100 transition-colors">
-                Actual Equity Progression Curve Overlay: {title}
+                Balance and risk: {title}
               </h3>
             </div>
           </div>
           <p className="text-[10px] text-zinc-550 font-sans pl-5 @xl:pl-6">
-            Analyzes and projects historical actual equity progression and variance based on settled trade sequences.
+            How your balance would have grown with these settings.
           </p>
         </div>
 
