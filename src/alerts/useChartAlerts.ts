@@ -4,7 +4,11 @@ import type { Market, Timeframe } from '../replay/markets';
 import type { Drawings } from '../replay/useDrawings';
 import { addAlert, isWatching, type PriceAlert, removeAlert, startAlert, stopAlert, useAlertState, watchedAlerts } from './alerts';
 import { canAlert } from './lines';
+import { saveSetting } from '../storage';
+import { readOpenTrades } from './trades';
 import { askPhone, isPhoneApp, onPhoneStatus, type PhoneStatus } from './phone';
+
+const ASKED_SETTING = 'open_trades_asked';
 
 export type Permission = 'granted' | 'default' | 'denied' | 'missing';
 const webPermission = (): Permission => ('Notification' in window ? Notification.permission : 'missing');
@@ -41,11 +45,20 @@ export const useChartAlerts = ({ drawings, market, timeframe, price }: { drawing
     hasShownSetup.current = true;
   };
 
+  /** Asks once whether the app may tell when it closes a trade. On a phone that also covers trades logged without the chart. */
+  const askForTrades = () => {
+    if (localStorage.getItem(ASKED_SETTING) || (isPhoneApp() ? !phone || phone.canNotify : permission !== 'default')) return;
+    saveSetting(ASKED_SETTING, 'true');
+    allowNotifications();
+  };
+  const hasTrades = readOpenTrades().length > 0;
+  useEffect(() => { if (phone && hasTrades) askForTrades(); }, [phone, hasTrades]);
+
   const priceIn = (marketId: string) => (marketId === market.id && price !== null ? price : undefined);
   const findFor = (d: Drawing) => alerts.find(a => a.kind === 'line' && a.drawingId === d.id && a.chartId === drawings.chart?.id);
 
   return {
-    alerts, progress, health: state.health, market, timeframe, phone, permission, isOpen, setIsOpen, allowNotifications,
+    alerts, progress, health: state.health, market, timeframe, phone, permission, isOpen, setIsOpen, allowNotifications, askForTrades,
     watching: watchedAlerts(state).length,
     canAlert: (d: Drawing) => canAlert(d.kind),
     isOnFor: (d: Drawing) => { const alert = findFor(d); return alert !== undefined && isWatching(alert, progress); },

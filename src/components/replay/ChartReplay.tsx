@@ -1,13 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Maximize2, Minimize2, Pause, Play, SkipForward, Trash2, X } from 'lucide-react';
-import { BacktestTrade, TradingSystem } from '../../types';
-import { averageRange, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, groupCandles, trailAfterMove, trailWithout } from '../../replay/engine';
+import { hasLargeStorage } from '../../storage';
+import { readSnapshotSwitch } from '../../snapshots';
+import { BacktestTrade, LiveTrade, TradingSystem } from '../../types';
+import { averageRange, checkLevels, DEFAULT_PLAN, Direction, Exit, ExitPlan, groupCandles, trailAfterMove, trailWithout } from '../../replay/engine';
 import { TIMEFRAMES } from '../../replay/markets';
 import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
 import { useChartLook } from '../../replay/chartLook';
 import { offsetText, zonedText } from '../../replay/timezone';
 import { useDrawings } from '../../replay/useDrawings';
 import { useReplay } from '../../replay/useReplay';
+import { closeToast } from '../../toasts';
+import { addNote, NotesNeeded, replayNotesNeeded } from '../NotesNeeded';
 import { signedR, toneOf } from '../shell/Today';
 import { draftLevels, positionLevels } from './levels';
 import { ChartFooter } from './ChartFooter';
@@ -17,7 +21,10 @@ import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
 import { ReplayStart } from './ReplayStart';
 import { Draft, TradeTicket } from './TradeTicket';
 
+const ReplayCamera = lazy(() => import('./SnapshotCamera').then(m => ({ default: m.ReplayCamera })));
+
 const SPEEDS = [1, 2, 5, 10];
+const PICTURE_CANDLES = 1500; // enough for the indicators
 
 interface ChartReplayProps {
   systems: TradingSystem[];
@@ -26,15 +33,28 @@ interface ChartReplayProps {
   winColor: string;
   lossColor: string;
   onLogTrade: (systemId: string, trade: BacktestTrade) => void;
+  onUpdateTrade: (systemId: string, tradeId: string, change: (trade: BacktestTrade) => BacktestTrade) => void;
   onRemoveTrade: (systemId: string, tradeId: string) => void;
 }
+
+/** A practice trade as the camera reads it. */
+const asLiveTrade = ({ trade, stop, target }: { trade: BacktestTrade; stop: number; target: number | null }): LiveTrade => ({
+  id: trade.id, systemId: '', tradeNumber: 0, pair: trade.pair!, direction: trade.direction!, entryPrice: Number(trade.entryPrice), stopLoss: Number(trade.stopLoss), takeProfit: target ?? undefined,
+  exitPrice: Number(trade.exitPrice), status: trade.outcome === 'win' ? 'won' : trade.outcome === 'loss' ? 'lost' : 'breakeven', rMultiple: Number(trade.rMultiple), notes: '',
+  date: trade.date!, time: trade.time, chart: { stop, since: 0 },
+});
 
 const formatMoment = (seconds: number, zone: string) => zonedText(seconds, zone, {
   weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
 });
 
-export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemId, isLight, winColor, lossColor, onLogTrade, onRemoveTrade }) => {
-  const replay = useReplay(onLogTrade);
+export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemId, isLight, winColor, lossColor, onLogTrade, onUpdateTrade, onRemoveTrade }) => {
+  // Finished trades that still need a picture, one at a time
+  const [toPicture, setToPicture] = useState<{ systemId: string; trade: BacktestTrade; exit: Exit; stop: number; target: number | null }[]>([]);
+  const replay = useReplay((systemId, trade, position, exit) => {
+    onLogTrade(systemId, trade);
+    if (readSnapshotSwitch() && hasLargeStorage()) setToPicture(list => [...list, { systemId, trade, exit, stop: position.stop, target: position.target }]);
+  });
   const { session, isPlaying, setIsPlaying, speed, setSpeed, step, error, loadMore } = replay;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [isFocused, setIsFocused] = useState(false);
@@ -152,8 +172,25 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [session !== null, isDialogOpen, drawings.isBusy, pick, step, setIsPlaying]);
 
-  if (!session || !market) return <ReplayStart replay={replay} systems={systems} activeSystemId={activeSystemId} />;
+  const notesFor = (systemId: string) => {
+    const change = (id: string, next: (trade: BacktestTrade) => BacktestTrade) => {
+      onUpdateTrade(systemId, id, next);
+      closeToast(`trade-${id}`);
+    };
+    const waiting = replayNotesNeeded(systems.find(s => s.id === systemId)?.backtests ?? []);
+    return waiting.length > 0 && (
+      <div className="panel replay-notes">
+        <NotesNeeded
+          trades={waiting} onSkip={id => change(id, t => ({ ...t, needsNote: undefined }))}
+          onSave={(id, note) => change(id, t => ({ ...t, notes: addNote(t.notes, note), needsNote: undefined }))}
+        />
+      </div>
+    );
+  };
 
+  if (!session || !market) return <><ReplayStart replay={replay} systems={systems} activeSystemId={activeSystemId} />{notesFor(activeSystemId)}</>;
+
+  const picture = toPicture[0];
   const lastCandle = session.candles[session.shown - 1];
   const isFinished = session.isAtEnd && session.shown >= session.candles.length;
   const totalR = trades.reduce((sum, t) => sum + Number(t.rMultiple || 0), 0);
@@ -213,6 +250,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
       </section>
 
       <aside className="replay-side">
+        {notesFor(session.systemId)}
         <section className="panel" aria-label="Trade">
           <TradeTicket
             price={price} digits={digits} draft={draft} position={position} plan={plan} systemName={system?.name} onSavePlan={savePlan}
@@ -251,6 +289,18 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
         </p>
       </aside>
 
+      {picture && (
+        <Suspense fallback={null}>
+          <ReplayCamera
+            key={picture.trade.id} trade={asLiveTrade(picture)} at={picture.exit.time} market={market} timeframe={session.view.timeframe} step={seconds}
+            candles={candles.slice(-PICTURE_CANDLES)} isLight={isLight} winColor={winColor} lossColor={lossColor}
+            onPicture={image => {
+              if (image) onUpdateTrade(picture.systemId, picture.trade.id, t => ({ ...t, snapshots: { close: { image, at: picture.exit.time } } }));
+              setToPicture(list => list.filter(p => p !== picture));
+            }}
+          />
+        </Suspense>
+      )}
       <IndicatorDialogs tools={tools} candles={candles} digits={digits} seconds={view} pair={market.pair} isLight={isLight} winColor={winColor} lossColor={lossColor} />
     </div>
   );

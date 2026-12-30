@@ -9,6 +9,7 @@ import {
   alertPlace, brokenReason, drawingOf, HEALTH_SETTING, type Hit, notifyAlerts, type PriceAlert, PROGRESS_SETTING, readAlerts, readHealth, readProgress, recipeOf,
 } from './alerts';
 import { createChecker } from './checker';
+import { exitMessage, readOpenTrades, readTradeProgress, readUrgent, saveTradeProgress } from './trades';
 import { TOOL_NAMES } from '../replay/drawingTools';
 
 export interface AlertMessage { id: string; marketId: string; title: string; text: string }
@@ -33,7 +34,7 @@ export const messageFor = (alert: PriceAlert, hit: Hit, count: number): AlertMes
 };
 
 /** The checker with the app's own prices, storage and indicators. */
-export const startChecker = (onAlert: (message: AlertMessage) => void) => {
+export const startChecker = (onAlert: (message: AlertMessage) => void, onExit: (message: AlertMessage) => void = () => {}) => {
   const checker = createChecker({
     now: () => Date.now() / 1000,
     load: loadLatest, readAlerts, readProgress, drawingOf, recipeOf,
@@ -48,6 +49,8 @@ export const startChecker = (onAlert: (message: AlertMessage) => void) => {
       return { buy: buys, sell: sells };
     },
     onHit: (alert, hit, count) => onAlert(messageFor(alert, hit, count)),
+    readTrades: readOpenTrades, readTradeProgress, saveTradeProgress, readUrgent,
+    onExit: (trade, position, exit) => onExit(exitMessage(trade, position, exit)),
   });
 
   let running: ReturnType<typeof checker.check> | null = null;

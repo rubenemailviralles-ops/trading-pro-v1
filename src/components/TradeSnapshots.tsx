@@ -4,10 +4,11 @@ import { SnapshotKind, whyNoSnapshot } from '../snapshots';
 import { LiveTrade } from '../types';
 import { ModalPortal } from './ModalPortal';
 
-const KINDS: { kind: SnapshotKind; name: string }[] = [{ kind: 'open', name: 'When you opened' }, { kind: 'close', name: 'When you closed' }];
+const KINDS: { kind: SnapshotKind; name: string }[] = [{ kind: 'open', name: 'When it opened' }, { kind: 'close', name: 'When it closed' }];
 
 interface TradeSnapshotsProps {
-  trade: LiveTrade;
+  trade: Pick<LiveTrade, 'pair' | 'snapshots'> | LiveTrade;
+  /** Without it, pictures cannot be deleted */
   onUpdate?: (trade: LiveTrade) => void;
   className?: string;
 }
@@ -19,7 +20,7 @@ export const TradeSnapshots: React.FC<TradeSnapshotsProps> = ({ trade, onUpdate,
     const snapshot = trade.snapshots?.[kind];
     return snapshot ? [{ kind, name, ...snapshot }] : [];
   });
-  const reason = pictures.length === 0 ? whyNoSnapshot(trade) : null;
+  const reason = pictures.length === 0 && 'status' in trade ? whyNoSnapshot(trade) : null;
   if (reason) return <p className={`text-xs text-zinc-500 ${className}`}>{reason}</p>;
   if (pictures.length === 0) return null;
   const large = pictures.find(p => p.kind === shown);
@@ -39,7 +40,7 @@ export const TradeSnapshots: React.FC<TradeSnapshotsProps> = ({ trade, onUpdate,
           title={`${trade.pair}, ${large.name.toLowerCase()}`} image={large.image} onClose={() => setShown(null)}
           note={large.isLate ? 'The app drew this after that moment, with the drawings and indicators you had by then.' : undefined}
           others={pictures.length > 1 ? pictures.map(({ kind, name }) => ({ name, isOn: kind === shown, onPick: () => setShown(kind) })) : []}
-          onDelete={onUpdate && (() => { onUpdate({ ...trade, snapshots: { ...trade.snapshots, [large.kind]: null } }); setShown(null); })}
+          onDelete={onUpdate && 'status' in trade ? (() => { onUpdate({ ...trade, snapshots: { ...trade.snapshots, [large.kind]: null } }); setShown(null); }) : undefined}
         />
       )}
     </div>

@@ -75,7 +75,7 @@ const readSaved = (): SavedSession | null => {
  * Runs one replay: loads prices, reveals candles one at a time and closes the open trade when a level
  * is hit. `onTradeClosed` gets every finished trade.
  */
-export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade) => void) => {
+export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade, position: Position, exit: Exit) => void) => {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<PriceError | null>(null);
@@ -153,7 +153,7 @@ export const useReplay = (onTradeClosed: (systemId: string, trade: BacktestTrade
 
   const finishTrade = (current: Session, exit: Exit): Session => {
     const trade = toBacktestTrade(current.position!, exit, current.market.pair, current.view.timeframe.label, current.market.digits);
-    logTrade.current(current.systemId, trade);
+    logTrade.current(current.systemId, trade, current.position!, exit);
     setIsPlaying(false);
     return { ...current, position: null, tradeIds: [...current.tradeIds, trade.id] };
   };
