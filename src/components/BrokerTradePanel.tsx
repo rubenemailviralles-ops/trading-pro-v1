@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { BROKERS, brokerOf } from '../brokers';
-import { Broker, BrokerError, BrokerId, isRealOpen, TradeAccount } from '../brokers/broker';
+import { Broker, BrokerError, BrokerId, TradeAccount } from '../brokers/broker';
 import { connectionOf, partsOf } from '../brokers/keys';
 import { BrokerTrading } from '../useBrokerTrading';
 import { field, Labelled, primary } from './BybitPanel';
@@ -13,13 +13,13 @@ const TradeAccountPanel: React.FC<{ trading: BrokerTrading; broker: Broker; acco
   const [apiKey, setApiKey] = useState('');
   const [secret, setSecret] = useState('');
   const [passphrase, setPassphrase] = useState('');
+  const [accountId, setAccountId] = useState('');
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { name, labels } = broker;
   const isReal = account === 'real';
   const connection = connectionOf(broker.id, account);
   const isConnected = trading.connected.has(connection);
-  const isLocked = isReal && !isRealOpen(broker.id);
   const hasRegions = Object.keys(broker.regions).length > 1 && (isReal || broker.demoHasRegions);
   const isComplete = apiKey.trim() && (!labels.secret || secret.trim()) && (!labels.passphrase || passphrase);
 
@@ -28,7 +28,7 @@ const TradeAccountPanel: React.FC<{ trading: BrokerTrading; broker: Broker; acco
     setError(null);
     setIsConnecting(true);
     try {
-      await trading.connect(broker.id, account, { region, apiKey: apiKey.trim(), secret: secret.trim(), passphrase });
+      await trading.connect(broker.id, account, { region, apiKey: apiKey.trim(), secret: secret.trim(), passphrase, accountId: accountId.trim() });
       setApiKey('');
       setSecret('');
       setPassphrase('');
@@ -42,8 +42,7 @@ const TradeAccountPanel: React.FC<{ trading: BrokerTrading; broker: Broker; acco
   };
 
   const about = isConnected ? 'Connected. Choose it on the live chart to trade.'
-    : isLocked ? 'Locked until demo trades have been tested.'
-      : isReal ? 'Trades with your own money.' : `Practise with ${name}'s demo money.`;
+    : isReal ? 'Trades with your own money.' : `Practise with ${name}'s demo money.`;
 
   return (
     <div>
@@ -55,14 +54,15 @@ const TradeAccountPanel: React.FC<{ trading: BrokerTrading; broker: Broker; acco
         </div>
         {isConnected
           ? <button type="button" onClick={() => void trading.disconnect(connection)} className="shrink-0 text-xs text-zinc-400 underline underline-offset-4 cursor-pointer">Disconnect</button>
-          : !isOpen && !isLocked && <button type="button" onClick={() => setIsOpen(true)} className={`${primary} shrink-0`}>Connect {account}</button>}
+          : !isOpen && <button type="button" onClick={() => setIsOpen(true)} className={`${primary} shrink-0`}>Connect {account}</button>}
       </div>
 
-      {!isConnected && !isLocked && isOpen && (
+      {!isConnected && isOpen && (
         <form onSubmit={submit} className="px-4 pb-4 space-y-4">
           {isReal && (
             <p className="p-3 rounded-lg border border-amber-500 text-xs leading-relaxed text-amber-400">
               Orders will use the real money in your {name} account, and you can lose it. Try your trades on demo first. Anyone who can open this app on this device can place trades with it.
+              {!broker.sendsStopWithEntry && ` ${name} takes your stop just after the trade opens, not together with it. If your connection drops in between, the trade has no stop until you open the app again.`}
               {!broker.seesWithdrawals.real && ` The app cannot see whether a ${name} key may withdraw, so make sure that yours may not.`}
             </p>
           )}
@@ -89,6 +89,11 @@ const TradeAccountPanel: React.FC<{ trading: BrokerTrading; broker: Broker; acco
             {labels.passphrase && (
               <Labelled label={labels.passphrase}>
                 <input type="password" value={passphrase} onChange={e => setPassphrase(e.target.value)} autoComplete="off" className={field} />
+              </Labelled>
+            )}
+            {labels.accountId && (
+              <Labelled label={labels.accountId}>
+                <input type="text" value={accountId} onChange={e => setAccountId(e.target.value)} autoComplete="off" spellCheck={false} className={field} />
               </Labelled>
             )}
           </div>

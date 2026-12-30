@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyImport, planImport } from './brokerImport';
 import { buildTrades } from './bybit';
+import { BROKERS } from './brokers';
 import { OrderPlan, Quote, SizedOrder, sizeOrder } from './brokers/broker';
 import { toSigningKey } from './brokers/http';
 import type { Connection } from './brokers/keys';
@@ -22,8 +23,6 @@ vi.mock('./brokers/keys', async original => ({
   saveTradeKey: async (key: { broker: string; account: string }) => { keys.saved[`${key.broker}:${key.account}`] = key; },
   forgetTradeKey: async (connection: string) => { delete keys.saved[connection]; },
 }));
-// Real money is locked in the app. Here it is open for Bybit alone, to check that it stays apart from demo.
-vi.mock('./brokers/broker', async original => ({ ...await original<typeof import('./brokers/broker')>(), isRealOpen: (broker: string) => broker === 'bybit' }));
 
 const quote: Quote = {
   contract: { symbol: 'BTCUSDT', tick: '0.10', step: '0.001', minSize: 0.001, maxSize: 100, minValue: 5 },
@@ -411,12 +410,41 @@ describe.each([
     expect(app.current.journal[0].status).toBe('lost');
   });
 
-  it('explains a wrong key, and keeps real money locked', async () => {
+  it('explains a wrong key', async () => {
     const app = await start();
     await expect(app.current.trading.connect(id, 'demo', { ...access, apiKey: isYen ? 'other' : 'k', secret: 'other' })).rejects.toThrow(/does not accept|did not accept/);
-    const before = broker.requests.length;
-    await expect(app.current.trading.connect(id, 'real', access)).rejects.toThrow('not switched on');
-    expect(broker.requests).toHaveLength(before);
+  });
+
+  it('trades with real money only on the real account, and follows it there', async () => {
+    const app = await start();
+    const demo = broker;
+    const seen = demo.requests.length;
+    broker = new Fake();
+    broker.account = 'real';
+    broker.equity = 5000;
+    vi.stubGlobal('fetch', broker.fetch);
+    await act(async () => { await app.current.trading.connect(id, 'real', access); });
+    await act(async () => { await app.current.trading.place(`${id}:real`, symbol, plan, draft); });
+    expect(broker.entries).toBe(1);
+    expect(demo.requests).toHaveLength(seen);
+    expect([held('stop'), held('target')]).toEqual([[stop], [target]]);
+    const { live } = app.current.journal[0].broker!;
+    expect(live!.account).toBe('real');
+    expect(live!.risk).toBeGreaterThan(48);
+    expect(live!.risk).toBeLessThanOrEqual(50);
+    await act(async () => { await app.current.trading.close(app.current.journal[0]); });
+    expect(broker.position).toBeNull();
+    expect(app.current.journal[0].status).toBe('lost');
+  });
+
+  it.runIf(id === 'binance' || id === 'okx')('refuses a real key that can take money out', async () => {
+    const app = await start();
+    broker = new Fake();
+    broker.account = 'real';
+    broker.canWithdraw = true;
+    vi.stubGlobal('fetch', broker.fetch);
+    await expect(app.current.trading.connect(id, 'real', access)).rejects.toThrow(/out of your account/);
+    expect(app.current.trading.connected).toEqual(new Set([on]));
   });
 });
 
@@ -431,5 +459,19 @@ it('keeps an exit left over from an earlier trade away from the next one', async
     await session.sendEntry(fresh, 'long', sizeOrder(fresh, long, open.name) as SizedOrder, 'tp-1');
     expect(fake.exits.map(e => Number(e.price))).toEqual([99_000, 102_000]);
   }
+  vi.unstubAllGlobals();
+});
+
+it('asks which OANDA account to use before real money can go to the wrong one', async () => {
+  const fake = new FakeOanda();
+  fake.account = 'real';
+  fake.otherAccounts = ['101-2'];
+  vi.stubGlobal('fetch', fake.fetch);
+  const oanda = BROKERS.find(b => b.id === 'oanda')!;
+  const open = (accountId?: string) => oanda.open({ broker: 'oanda', account: 'real', region: 'global', apiKey: 'token', accountId });
+  await expect(open()).rejects.toThrow('101-1, 101-2');
+  await expect(open('101-9')).rejects.toThrow('does not open that account');
+  await (await open('101-1')).check();
+  expect(fake.requests.at(-1)!.path).toBe('/v3/accounts/101-1/summary');
   vi.unstubAllGlobals();
 });

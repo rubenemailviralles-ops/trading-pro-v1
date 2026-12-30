@@ -1,7 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import { FAKE_SECRET } from './fakeBybit';
 
-// Small stand-ins for the demo accounts of the other brokers, for tests only. They check signatures the way each
+// Small stand-ins for the other brokers, for tests only. They check signatures the way each
 // broker documents them, and refuse any address or field that they do not know.
 
 type Side = 'long' | 'short';
@@ -22,6 +22,7 @@ abstract class FakeBroker {
   requests: Sent[] = [];
   /** What goes wrong with the next order. */
   fault: 'none' | 'answerLost' | 'stopRefused' | 'notFilled' = 'none';
+  account: 'demo' | 'real' = 'demo';
   canWithdraw = false;
   isHedged = false;
   private nextId = 1;
@@ -77,7 +78,7 @@ class Refusal { constructor(readonly status: number, readonly body: unknown) {} 
 
 export class FakeBinance extends FakeBroker {
   protected answer({ method, path, query, headers, url }: Sent): unknown {
-    if (url.host !== 'demo-fapi.binance.com') throw new Error(`Wrong host ${url.host}`);
+    if (url.host !== (this.account === 'demo' ? 'demo-fapi.binance.com' : 'fapi.binance.com') && path !== '/sapi/v1/account/apiRestrictions') throw new Error(`Wrong host ${url.host}`);
     if (path === '/fapi/v1/time') return { serverTime: Date.now() };
     if (path === '/fapi/v1/exchangeInfo') return { symbols: [{ symbol: 'ETHUSDT', status: 'TRADING', filters: [] }, { symbol: 'BTCUSDT', status: 'TRADING', filters: [
       { filterType: 'PRICE_FILTER', tickSize: '0.10' }, { filterType: 'LOT_SIZE', stepSize: '0.001', minQty: '0.001', maxQty: '1000' }, { filterType: 'MARKET_LOT_SIZE', maxQty: '120' }, { filterType: 'MIN_NOTIONAL', notional: '100' },
@@ -91,6 +92,9 @@ export class FakeBinance extends FakeBroker {
       { side: c.side === 'long' ? 'SELL' : 'BUY', price: String(c.exit), qty: String(c.size), realizedPnl: String((c.exit - c.entry) * c.size * (c.side === 'long' ? 1 : -1)), commission: String(c.exit * c.size * FEE), commissionAsset: 'USDT', time: c.at },
     ]).filter(t => t.time >= Number(query.startTime) && t.time <= Number(query.endTime));
     switch (`${method} ${path}`) {
+      case 'GET /sapi/v1/account/apiRestrictions':
+        if (url.host !== 'api.binance.com' || this.account !== 'real') throw new Error(`Wrong host ${url.host}`);
+        return { enableWithdrawals: this.canWithdraw, enableInternalTransfer: false, permitsUniversalTransfer: false, enableFutures: true };
       case 'GET /fapi/v1/positionSide/dual': return { dualSidePosition: this.isHedged };
       case 'GET /fapi/v1/commissionRate': return { takerCommissionRate: String(FEE) };
       case 'GET /fapi/v1/symbolConfig': return [{ symbol: 'BTCUSDT', marginType: 'CROSSED', leverage: 20 }];
@@ -129,7 +133,7 @@ export class FakeOkx extends FakeBroker {
     const signed = headers['ok-access-timestamp'] + method + path + url.search + text;
     if (headers['ok-access-passphrase'] !== 'pass') return { code: '50105', msg: 'Request header OK-ACCESS-PASSPHRASE incorrect.', data: [] };
     if (createHmac('sha256', FAKE_SECRET).update(signed).digest('base64') !== headers['ok-access-sign']) return { code: '50113', msg: 'Invalid Sign', data: [] };
-    if (headers['x-simulated-trading'] !== '1') return { code: '50101', msg: 'APIKey does not match current environment.', data: [] };
+    if (headers['x-simulated-trading'] !== (this.account === 'demo' ? '1' : undefined)) return { code: '50101', msg: 'APIKey does not match current environment.', data: [] };
     const contracts = (size: number) => String(Number((size / 0.01).toFixed(6)));
     switch (`${method} ${path.replace('/api/v5', '')}`) {
       case 'GET /account/config': return this.ok({ perm: `read_only,trade${this.canWithdraw ? ',withdraw' : ''}`, posMode: this.isHedged ? 'long_short_mode' : 'net_mode', acctLv: '2' });
@@ -180,7 +184,7 @@ export class FakeOkx extends FakeBroker {
 
 export class FakeGate extends FakeBroker {
   protected answer({ method, path, query, headers, body, text, url }: Sent): unknown {
-    if (url.host !== 'api-testnet.gateapi.io') throw new Error(`Wrong host ${url.host}`);
+    if (url.host !== (this.account === 'demo' ? 'api-testnet.gateapi.io' : 'api.gateio.ws')) throw new Error(`Wrong host ${url.host}`);
     if (path === '/api/v4/spot/time') return { server_time: Date.now() };
     const route = `${method} ${path.replace('/api/v4/futures/usdt', '')}`;
     if (route === 'GET /contracts/BTC_USDT') return { quanto_multiplier: '0.0001', order_price_round: '0.1', order_size_min: 1, order_size_max: 1_000_000, taker_fee_rate: '0.00075', in_delisting: false, status: 'trading' };
@@ -234,11 +238,12 @@ export class FakeOanda extends FakeBroker {
   ask = 150;
   /** Euros for one yen. */
   yen = 0.006;
+  otherAccounts: string[] = [];
   private tradeId = '';
   protected answer({ method, path, headers, body, url }: Sent): unknown {
-    if (url.host !== 'api-fxpractice.oanda.com') throw new Error(`Wrong host ${url.host}`);
+    if (url.host !== (this.account === 'demo' ? 'api-fxpractice.oanda.com' : 'api-fxtrade.oanda.com')) throw new Error(`Wrong host ${url.host}`);
     if (headers.authorization !== 'Bearer token') return new Refusal(401, { errorMessage: 'Insufficient authorization to perform request.' });
-    if (path === '/v3/accounts') return { accounts: [{ id: 'mt', tags: ['MT4'] }, { id: '101-1', tags: [] }] };
+    if (path === '/v3/accounts') return { accounts: [{ id: 'mt', tags: ['MT4'] }, { id: '101-1', tags: [] }, ...this.otherAccounts.map(id => ({ id, tags: [] }))] };
     const route = `${method} ${path.replace('/v3/accounts/101-1', '')}`;
     const price = (kind: Exit['kind']) => this.exits.find(e => e.kind === kind)?.price;
     if (route.startsWith('GET /orders/@')) {
