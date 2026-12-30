@@ -27,7 +27,15 @@ export type MixKind = 'average' | 'difference' | 'ratio' | 'highest' | 'lowest';
 export interface Mix { key: string; left: Ref; right: Ref; kind: MixKind; color: string; isHidden?: boolean }
 export interface Band { left: Ref; right: Ref; up: string; down: string }
 export type Test = 'crosses-above' | 'crosses-below' | 'above' | 'below' | 'rising' | 'falling' | 'appears';
-export interface Rule { left: Ref; test: Test; right: Ref | number }
+export interface Rule {
+  left: Ref;
+  test: Test;
+  right: Ref | number;
+  /** Starts another set of rules: a signal needs all rules of one set, whichever comes true first */
+  or?: boolean;
+  /** Also counts when it was true on one of this many candles before */
+  within?: number;
+}
 export type Side = 'buy' | 'sell';
 
 export interface Recipe {
@@ -115,6 +123,27 @@ export const refsOf = (recipe: Recipe): Ref[] => [
   ...recipe.mixes.map(m => `${m.key}:mix`),
 ];
 
+/** Takes rules out without joining the set that they start to the set before it. */
+export const keepRules = (rules: Rule[], isKept: (rule: Rule, index: number) => boolean): Rule[] => {
+  let startsSet = false;
+  const kept: Rule[] = [];
+  rules.forEach((rule, i) => {
+    if (rule.or) startsSet = true;
+    if (!isKept(rule, i)) return;
+    const { or, ...rest } = rule;
+    kept.push(startsSet && kept.length > 0 ? { ...rest, or: true } : or ? rest : rule);
+    startsSet = false;
+  });
+  return kept;
+};
+
+/** The rules as sets, of which one is enough. */
+export const setsOf = (rules: Rule[]): Rule[][] => rules.reduce<Rule[][]>((sets, rule) => {
+  if (rule.or || sets.length === 0) sets.push([rule]);
+  else sets[sets.length - 1].push(rule);
+  return sets;
+}, []);
+
 /** Drops whatever refers to something that is gone. */
 export const tidy = (recipe: Recipe): Recipe => {
   const parts = recipe.parts.filter(p => outputsOf(p.indicator).length > 0);
@@ -126,8 +155,8 @@ export const tidy = (recipe: Recipe): Recipe => {
     mixes = kept;
   }
   const known = new Set(refsOf({ ...recipe, parts, mixes }));
-  const isKnown = (r: Ref | number) => typeof r === 'number' || known.has(r);
-  const keep = (rules: Rule[]) => rules.filter(r => isKnown(r.left) && (!needsRight(r.test) || isKnown(r.right)));
+  const isKnown = (r: Ref | number) => typeof r === 'number' || known.has(r) || isExtra(r);
+  const keep = (rules: Rule[]) => keepRules(rules, r => isKnown(r.left) && (!needsRight(r.test) || isKnown(r.right)));
   return {
     ...recipe, parts, mixes,
     bands: recipe.bands.filter(b => isKnown(b.left) && isKnown(b.right)),
@@ -138,11 +167,55 @@ export const tidy = (recipe: Recipe): Recipe => {
 export const removePiece = (recipe: Recipe, key: string): Recipe =>
   tidy({ ...recipe, parts: recipe.parts.filter(p => p.key !== key), mixes: recipe.mixes.filter(m => m.key !== key) });
 
+/** Values worked out from the candles alone, which rules can use without adding an indicator. A number after @ is a count of candles. */
+const EXTRA = /^(highest|lowest|volavg)@([1-9]\d{0,2})$|^(dayhigh|daylow|gap-up|gap-down)$/;
+export const isExtra = (ref: Ref): boolean => EXTRA.test(ref);
+export const isEvent = (ref: Ref): boolean => ref === 'gap-up' || ref === 'gap-down';
+export const EXTRAS: Ref[] = ['highest@1', 'lowest@1', 'highest@20', 'lowest@20', 'dayhigh', 'daylow', 'volavg@20', 'gap-up', 'gap-down'];
+
+const extraName = (ref: Ref): string => {
+  const [, kind, count] = EXTRA.exec(ref)!;
+  if (kind === 'volavg') return `Average volume of ${count} candles`;
+  if (kind) return count === '1' ? `Previous candle’s ${kind === 'highest' ? 'high' : 'low'}` : `${kind === 'highest' ? 'Highest high' : 'Lowest low'} of the last ${count} candles`;
+  return { dayhigh: 'Yesterday’s high', daylow: 'Yesterday’s low', 'gap-up': 'Bullish fair value gap', 'gap-down': 'Bearish fair value gap' }[ref]!;
+};
+
+const extraValues = (ref: Ref, candles: Candle[]): number[] => {
+  const [, kind, digits] = EXTRA.exec(ref)!;
+  const count = Number(digits);
+  if (kind === 'volavg') return average(candles.map(c => c.volume), count);
+  // The candle itself is left out, or price could never close beyond them
+  if (kind) {
+    return candles.map((_, i) => {
+      if (i < count) return NaN;
+      let edge = kind === 'highest' ? -Infinity : Infinity;
+      for (let k = i - count; k < i; k++) edge = kind === 'highest' ? Math.max(edge, candles[k].high) : Math.min(edge, candles[k].low);
+      return edge;
+    });
+  }
+  if (ref === 'gap-up') return candles.map((c, i) => (i > 1 && c.low > candles[i - 2].high ? 1 : 0));
+  if (ref === 'gap-down') return candles.map((c, i) => (i > 1 && c.high < candles[i - 2].low ? 1 : 0));
+  // The days of the market's clock, in UTC. A new day only knows the one before it.
+  let day = -1;
+  let [now, before] = [NaN, NaN];
+  return candles.map(c => {
+    const own = Math.floor(c.time / 86400);
+    if (own !== day) { [day, before, now] = [own, now, NaN]; }
+    now = Number.isNaN(now) ? (ref === 'dayhigh' ? c.high : c.low) : ref === 'dayhigh' ? Math.max(now, c.high) : Math.min(now, c.low);
+    return before;
+  });
+};
+
+/** Works out the values that these rules need and that no indicator gives. */
+export const addExtras = (values: Record<Ref, number[]>, candles: Candle[], refs: (Ref | number | null | undefined)[]) => {
+  refs.forEach(ref => { if (typeof ref === 'string' && isExtra(ref) && !values[ref]) values[ref] = extraValues(ref, candles); });
+};
+
 const splitRef = (ref: Ref) => ref.split(':') as [string, string | undefined];
 export const partOf = (recipe: Recipe, ref: Ref) => recipe.parts.find(p => p.key === splitRef(ref)[0]);
 
 export const isOnPrice = (recipe: Recipe, ref: Ref): boolean => {
-  if (ref in PRICES) return ref !== 'volume';
+  if (ref in PRICES || isExtra(ref)) return ref !== 'volume' && !ref.startsWith('volavg');
   const part = partOf(recipe, ref);
   if (part) return partEntry(part).overlay && !part.isFitted;
   const mix = recipe.mixes.find(m => m.key === splitRef(ref)[0]);
@@ -159,6 +232,7 @@ export const partName = (part: Part): string => {
 
 export const refName = (recipe: Recipe, ref: Ref): string => {
   if (ref in PRICES) return PRICES[ref];
+  if (isExtra(ref)) return extraName(ref);
   const part = partOf(recipe, ref);
   if (part) {
     const outputs = outputsOf(part.indicator);
@@ -169,11 +243,16 @@ export const refName = (recipe: Recipe, ref: Ref): string => {
   return mix ? `${MIXES[mix.kind].toLowerCase()} ${refName(recipe, mix.left)} and ${refName(recipe, mix.right)}`.replace(/^./, c => c.toUpperCase()) : 'Removed line';
 };
 
-export const ruleText = (recipe: Recipe, { left, test, right }: Rule): string => {
-  if (test === 'appears') return `${refName(recipe, left)} appears`;
+export const ruleText = (recipe: Recipe, { left, test, right, within }: Rule): string => {
+  const recently = within ? ` in the last ${within} candles` : '';
+  if (test === 'appears') return `${refName(recipe, left)} appears${recently}`;
   const start = `${refName(recipe, left)} ${TESTS[test]}`;
-  return needsRight(test) ? `${start} ${typeof right === 'number' ? right : refName(recipe, right)}` : start;
+  return (needsRight(test) ? `${start} ${typeof right === 'number' ? right : refName(recipe, right)}` : start) + recently;
 };
+
+/** All rules of a side as one sentence. Names of prices and highs need no capital in the middle of it. */
+export const rulesText = (recipe: Recipe, rules: Rule[]): string => setsOf(rules)
+  .map(set => set.map(r => ruleText(recipe, r).replace(/\b(Price|Open|High|Low|Volume|Highest high|Lowest low|Previous candle|Yesterday|Average volume|Bullish|Bearish)(?=’| |$)/g, word => word.toLowerCase())).join(' and ')).join(', or ');
 
 /** How the lines are drawn, apart from their values. The two sides of a two-colour band take its colours. */
 const isRibbon = (band: Band) => band.up !== band.down;
@@ -225,16 +304,23 @@ const testRule = ({ test, right }: Rule, left: number[], other: number[], i: num
   }
 };
 
-/** The candles on which every rule becomes true. It fires once, not on each candle while the rules stay true. */
+/** The candles on which every rule of a set becomes true. It fires once, not on each candle while the rules stay true. */
 export const findSignals = (rules: Rule[], values: Record<Ref, number[]>, count: number): number[] => {
-  if (rules.length === 0) return [];
+  const sets = setsOf(rules).map(set => findSet(set, values, count));
+  return sets.length < 2 ? sets[0] ?? [] : [...new Set(sets.flat())].sort((a, b) => a - b);
+};
+
+const findSet = (rules: Rule[], values: Record<Ref, number[]>, count: number): number[] => {
   const sides = rules.map(rule => ({
     rule, left: values[rule.left] ?? [], right: typeof rule.right === 'number' ? Array<number>(count).fill(rule.right) : values[rule.right] ?? [],
   }));
   const found: number[] = [];
   let was = true; // rules already true on the first candle are not a new signal
   for (let i = 0; i < count; i++) {
-    const is = sides.every(({ rule, left, right }) => testRule(rule, left, right, i));
+    const is = sides.every(({ rule, left, right }) => {
+      for (let back = 0; back <= Math.min(rule.within ?? 0, i); back++) if (testRule(rule, left, right, i - back)) return true;
+      return false;
+    });
     if (is && !was) found.push(i);
     was = is;
   }
@@ -314,6 +400,7 @@ export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds
     const [a, b] = [values[band.left]?.[i], values[band.right]?.[i]];
     return Number.isFinite(a) && Number.isFinite(b) ? (a >= b ? band.up : band.down) + alpha : 'transparent';
   };
+  addExtras(values, candles, [...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]));
   const buys = findSignals(recipe.signals.buy, values, candles.length);
   const sells = findSignals(recipe.signals.sell, values, candles.length);
   const markers = [
