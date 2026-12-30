@@ -72,6 +72,7 @@ import { ChartCandlestick,
   GripVertical
 } from 'lucide-react';
 import { LANGUAGES, getTranslation } from './translations';
+import { ChartNewsSetting } from './components/ChartNewsSetting';
 import { keepSnapshots, readSnapshotSwitch, saveSnapshotSwitch } from './snapshots';
 import { useSnapshots } from './useSnapshots';
 import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } from './bybitSync';
@@ -89,6 +90,7 @@ import { signedR } from './components/shell/Today';
 import { LEVEL_NAMES } from './replay/engine';
 import { closeToast, notifySystem, showToast } from './toasts';
 import { ExitNotice, keepExit, reopen, useTradeExits } from './useTradeExits';
+import { ClearLiveTrades, isOpenAtBroker } from './components/ClearLiveTrades';
 import { SaveStatusBanner } from './components/SaveStatusBanner';
 import { DesktopSidebar } from './components/shell/DesktopSidebar';
 import { TopBar } from './components/shell/TopBar';
@@ -133,9 +135,9 @@ const DEFAULT_BLOCKS: BlockLayoutItem[] = [
   { id: 'comp-mc-paths', name: 'Monte Carlo Randomized Simulation Paths', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 19, tab: 'backtesting', zone: 'main' },
 
   // Live blocks
-  { id: 'journal-live-journal', name: 'Live Journal', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 0, tab: 'live', zone: 'side' },
-  { id: 'live-equity-curve', name: 'Live Equity Curve', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 1, tab: 'live', zone: 'main' },
-  { id: 'live-chart', name: 'Live Chart', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2, tab: 'live', zone: 'main' },
+  { id: 'live-chart', name: 'Live Chart', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 0, tab: 'live', zone: 'top', placement: 2 },
+  { id: 'journal-live-journal', name: 'Live Journal', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 1, tab: 'live', zone: 'side' },
+  { id: 'live-equity-curve', name: 'Live Equity Curve', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2, tab: 'live', zone: 'main' },
   { id: 'active-positions', name: 'Active Live Positions', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 3, tab: 'live', zone: 'main' },
   { id: 'fwd-journal', name: 'Forward Live Journal', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 4, tab: 'live', zone: 'wide' },
   { id: 'live-breakdown', name: 'Results by Pair, Session and Mistake', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5, tab: 'live', zone: 'main' },
@@ -185,6 +187,13 @@ const upgradeBlock = (saved: BlockLayoutItem): BlockLayoutItem => saved.zone ? s
   ...saved,
   zone: DEFAULT_BLOCKS.find(d => d.id === saved.id)?.zone ?? 'main',
   color: saved.color === LEGACY_COLORS[saved.id] ? NEUTRAL_OUTLINE : saved.color,
+};
+
+/** Moves a panel to a new default place once. After that it stays wherever the user puts it. */
+const placeOnce = (saved: BlockLayoutItem): BlockLayoutItem => {
+  const def = DEFAULT_BLOCKS.find(d => d.id === saved.id);
+  if (!def?.placement || saved.placement === def.placement) return saved;
+  return { ...saved, zone: def.zone, order: def.order - 0.5, placement: def.placement };
 };
 
 /** Gives each tab's panels whole-number positions, which CSS `order` requires. */
@@ -379,11 +388,11 @@ export default function App() {
               // Goes just before the panel that now follows it, wherever the user has put that one
               const next = DEFAULT_BLOCKS.filter(d => d.tab === def.tab && d.zone === def.zone && d.order > def.order)
                 .map(d => merged.find((p: any) => p.id === d.id)).find(Boolean);
-              merged.push({ ...def, zone: next?.zone ?? def.zone, order: (next?.order ?? def.order) - 0.5 });
+              merged.push({ ...def, zone: next?.zone ?? def.zone, order: (next?.order ?? def.order) - 0.5, placement: undefined });
               updated = true;
             }
           });
-          merged = numberBlocks(merged);
+          merged = numberBlocks(merged.map(placeOnce));
           if (updated) {
             localStorage.setItem('app_block_layouts', JSON.stringify(merged));
           }
@@ -976,7 +985,7 @@ export default function App() {
   }, []);
 
   const handleDeleteLiveTrade = useCallback((tradeId: string) => {
-    rememberDeleted(liveTradesRef.current.find(t => t.id === tradeId));
+    rememberDeleted(liveTradesRef.current.filter(t => t.id === tradeId));
     setLiveTrades(prev => prev.filter(t => t.id !== tradeId));
   }, []);
 
@@ -1007,6 +1016,11 @@ export default function App() {
       onReopen={id => finishNote(id, reopen)}
     />
   );
+  const clearLiveTrades = () => {
+    rememberDeleted(liveTrades.filter(t => !isOpenAtBroker(t)));
+    setLiveTrades(prev => prev.filter(isOpenAtBroker));
+    liveTrades.forEach(t => closeToast(`trade-${t.id}`));
+  };
 
   const handleUpdateSystemRules = useCallback((systemId: string, rules: string[]) => {
     setSystems(prev => prev.map(s => s.id === systemId ? { ...s, rules } : s));
@@ -1629,6 +1643,11 @@ export default function App() {
     const shown = blockConfigs
       .filter(block => isBlockShown(block) && !(usesGroups && isInAnotherGroup(block.id)))
       .sort((a, b) => a.order - b.order);
+    // The live chart stays on top, with the systems right under it
+    const chartFirst = shown.find(b => b.zone === 'top')?.id === 'live-chart';
+    const systemResults = activeTab === 'live' && systems.length > 0 && (
+      <SystemResults trades={liveTrades} systems={systems} view={liveSystem.view} onView={liveSystem.setView} tradeSystemId={liveSystem.tradeSystemId} />
+    );
     return (<>
       {usesGroups && (
         <div className="phone-groups" role="group" aria-label="Show">
@@ -1638,13 +1657,16 @@ export default function App() {
         </div>
       )}
       {activeTab === 'live' && !shown.some(b => b.id === 'live-chart') && liveTrades.some(t => t.needsNote) && <div className="panel mb-4">{renderNotesNeeded()}</div>}
-      {activeTab === 'live' && systems.length > 0 && (
-        <SystemResults trades={liveTrades} systems={systems} view={liveSystem.view} onView={liveSystem.setView} tradeSystemId={liveSystem.tradeSystemId} />
-      )}
+      {!chartFirst && systemResults}
       <div id={`${activeTab}-grid`} key={activeTab} className="dashboard">
         {ZONES.map(({ zone, className }) => {
           const panels = shown.filter(b => b.zone === zone);
-          return panels.length > 0 && <div key={zone} className={className}>{panels.map(renderPanel)}</div>;
+          return panels.length > 0 && (
+            <div key={zone} className={className}>
+              {panels.map(renderPanel)}
+              {zone === 'top' && chartFirst && systemResults && <div className="under-chart" style={{ order: panels[0].order }}>{systemResults}</div>}
+            </div>
+          );
         })}
       </div>
       {activeTab === 'backtesting' && backtestSubTab === 'replay' && systems.length > 0 && (
@@ -2185,6 +2207,8 @@ export default function App() {
                 </div>
               </div>
 
+              <ChartNewsSetting />
+
               {/* Language Selector with Search */}
               <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
                 <div className="flex justify-between items-center">
@@ -2670,7 +2694,13 @@ export default function App() {
                 </div>
               </div>
 
+              <ClearLiveTrades liveTrades={liveTrades} onClear={clearLiveTrades} onBackup={exportToJSON} />
 
+              {/* The licence of Lightweight Charts requires this notice and link, because the charts hide its logo */}
+              <p id="chart-credit" className="text-xs text-zinc-500 leading-relaxed border-t border-zinc-800/60 pt-5">
+                Charts: TradingView Lightweight Charts™. Copyright © 2025 TradingView, Inc.{' '}
+                <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer" className="underline underline-offset-2 text-zinc-300">https://www.tradingview.com/</a>
+              </p>
 
             </div>
 

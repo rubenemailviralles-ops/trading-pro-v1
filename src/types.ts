@@ -125,6 +125,8 @@ export interface BlockLayoutItem {
   order: number;
   tab: 'backtesting' | 'live';
   zone: BlockZone;
+  /** Which default place the panel was last moved to, so a new one is applied once */
+  placement?: number;
 }
 
 
