@@ -170,7 +170,7 @@ async function open({ account, apiKey, key }: TradeKey): Promise<BrokerSession> 
 }
 
 export const binance: Broker = {
-  id: 'binance', name: NAME, offers: 'Crypto futures', open, canTrail: false, demoHasRegions: false, hash: 'SHA-256', standardFee: '0.05%',
+  id: 'binance', name: NAME, offers: 'Crypto futures', open, canTrail: false, sendsStopWithEntry: false, demoHasRegions: false, hash: 'SHA-256', standardFee: '0.05%',
   symbols: { btc: 'BTCUSDT', eth: 'ETHUSDT', sol: 'SOLUSDT', xrp: 'XRPUSDT', gold: 'PAXGUSDT' },
   regions: { global: { name: 'Binance (binance.com)', api: REAL, site: 'https://www.binance.com' } },
   labels: { apiKey: 'API key', secret: 'API secret' },

@@ -177,7 +177,7 @@ async function open({ account, apiKey, key }: TradeKey): Promise<BrokerSession> 
 const textOf = (linkId: string) => `t-${linkId.replace(/[^a-z0-9]/gi, '').slice(0, 28)}`;
 
 export const gate: Broker = {
-  id: 'gate', name: NAME, offers: 'Crypto futures', open, canTrail: false, demoHasRegions: false, hash: 'SHA-512', standardFee: '0.05%',
+  id: 'gate', name: NAME, offers: 'Crypto futures', open, canTrail: false, sendsStopWithEntry: false, demoHasRegions: false, hash: 'SHA-512', standardFee: '0.05%',
   symbols: { btc: 'BTC_USDT', eth: 'ETH_USDT', sol: 'SOL_USDT', xrp: 'XRP_USDT', gold: 'PAXG_USDT' },
   regions: { global: { name: 'Gate (gate.com)', api: REAL, site: 'https://www.gate.com' } },
   labels: { apiKey: 'API key', secret: 'API secret' },

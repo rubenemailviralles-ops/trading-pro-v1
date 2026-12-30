@@ -17,7 +17,7 @@ import { useChartLook } from '../../replay/chartLook';
 import { offsetText, zonedText } from '../../replay/timezone';
 import { useDrawings } from '../../replay/useDrawings';
 import { useLivePrices } from '../../replay/useLivePrices';
-import { BrokerError, isRealOpen, money, OrderPlan, TradeAccount } from '../../brokers/broker';
+import { BrokerError, money, OrderPlan, TradeAccount } from '../../brokers/broker';
 import { brokerOf } from '../../brokers';
 import { connectionOf } from '../../brokers/keys';
 import { saveSetting } from '../../storage';
@@ -240,6 +240,26 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   const isRealOrder = goesToBroker && !isDemo;
   const liveTrade = selected?.broker?.live;
   const isManaged = Boolean(liveTrade) && Boolean(trading?.connected.has(homeOf(liveTrade!)));
+
+  // Every switch to real money first recommends demo. It can be passed, so it advises and does not block.
+  const [isAskingReal, setIsAskingReal] = useState(false);
+  const hasReal = hasAccount('real');
+  useEffect(() => { // another broker, or a real account that was disconnected, starts on demo again
+    setIsAskingReal(false);
+    setSendTo(current => (current === 'real' ? 'demo' : current));
+  }, [chosen?.id, hasReal]);
+  const chooseAccount = (id: SendTo) => {
+    setIsAskingReal(false);
+    if (id === 'real' && target !== 'real') setIsAskingReal(true);
+    else if (id === 'journal' || hasAccount(id)) setSendTo(id);
+    else onOpenBrokers();
+  };
+  const goReal = () => {
+    setIsAskingReal(false);
+    if (hasReal) setSendTo('real');
+    else onOpenBrokers();
+  };
+  const demoTrades = liveTrades.filter(t => t.status !== 'active' && t.broker?.live && homeOf(t.broker.live) === connectionOf(chosen?.id ?? 'bybit', 'demo')).length;
 
   /** The broker of the trade in the ticket, when the app cannot trail a stop there. */
   const ticketBroker = liveTrade ? brokerOf(liveTrade.broker ?? 'bybit') : goesToBroker ? chosen! : null;
@@ -631,11 +651,20 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
                     {SEND_TO.map(([id, label]) => (
                       <button
                         key={id} type="button" aria-pressed={(target ?? 'journal') === id} disabled={trading!.isBusy} data-account={id}
-                        title={id === 'real' && !isRealOpen(chosen!.id) ? 'Locked until demo trades have been tested' : undefined}
-                        onClick={() => (id === 'journal' || hasAccount(id) ? setSendTo(id) : onOpenBrokers())}
+                        onClick={() => chooseAccount(id)}
                       >{label}</button>
                     ))}
                   </div>
+                  {isAskingReal && (
+                    <div role="alertdialog" aria-label="Test on demo first" className="live-real space-y-3">
+                      <p className="leading-relaxed">
+                        <b className="block text-[13px]">We recommend testing on demo first</b>
+                        {demoTrades === 0 ? `You have not finished a demo trade on ${chosen!.name} yet.` : `You have finished ${demoTrades} demo ${demoTrades === 1 ? 'trade' : 'trades'} on ${chosen!.name}.`} Check there that the size, stop and fees are what you expect. With Real, you can lose your own money.
+                      </p>
+                      <button type="button" onClick={() => chooseAccount('demo')} className="replay-button is-strong w-full">Test on demo</button>
+                      <button type="button" onClick={goReal} className="replay-button w-full">Continue with real money</button>
+                    </div>
+                  )}
                   {isRealOrder && <p role="status" className="live-real">Real money. Trades you place now use your own {chosen!.name} account.</p>}
                 </div>
               )}
