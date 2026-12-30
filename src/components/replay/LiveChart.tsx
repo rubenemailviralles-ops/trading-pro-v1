@@ -58,13 +58,16 @@ interface LiveChartProps {
   onOpenBrokers: () => void;
   /** Told which market is on the chart, at the start and after each change. */
   onMarketChange?: (pair: string) => void;
+  /** The system that new trades go to */
+  systemId: string;
+  onSystemChange: (systemId: string) => void;
 }
 
 /** Where a new trade goes. */
 type SendTo = 'journal' | TradeAccount;
 const SEND_TO: [SendTo, string][] = [['journal', 'Journal'], ['demo', 'Demo'], ['real', 'Real']];
 
-const readView = (): { marketId?: string; timeframeId?: string; systemId?: string; isJournalOnly?: boolean; sendTo?: SendTo } => {
+const readView = (): { marketId?: string; timeframeId?: string; isJournalOnly?: boolean; sendTo?: SendTo } => {
   try {
     return JSON.parse(localStorage.getItem(VIEW_SETTING) ?? '{}') ?? {};
   } catch {
@@ -80,18 +83,17 @@ const messageOf = (e: unknown) => {
 };
 const sideName = (direction: Direction) => (direction === 'long' ? 'Buy' : 'Sell');
 
-export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLight, winColor, lossColor, onAddLiveTrade, onUpdateLiveTrade, onDeleteLiveTrade, onUpdateSystemRules, trading, lockedBy, riskPerTrade, onOpenBrokers, onMarketChange }) => {
+export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLight, winColor, lossColor, onAddLiveTrade, onUpdateLiveTrade, onDeleteLiveTrade, onUpdateSystemRules, trading, lockedBy, riskPerTrade, onOpenBrokers, onMarketChange, systemId, onSystemChange }) => {
   const openTrades = useMemo(() => liveTrades.filter(t => t.status === 'active'), [liveTrades]);
   const [saved] = useState(readView);
   const [marketId, setMarketId] = useState(() => saved.marketId ?? (openTrades[0] && marketOf(openTrades[0].pair)?.id) ?? MARKETS[0].id);
   const [timeframeId, setTimeframeId] = useState(saved.timeframeId ?? '15m');
-  const [systemId, setSystemId] = useState(saved.systemId ?? '');
   const market = findMarket(marketId);
   const timeframe = findTimeframe(timeframeId);
   const newTradeSystem = systems.find(s => s.id === systemId) ?? systems[0];
   // Starts on demo. Real is only ever chosen by hand, and only for as long as the app stays open.
   const [sendTo, setSendTo] = useState<SendTo>(saved.sendTo ?? (saved.isJournalOnly ? 'journal' : 'demo'));
-  useEffect(() => saveSetting(VIEW_SETTING, JSON.stringify({ marketId, timeframeId, systemId, sendTo: sendTo === 'real' ? 'demo' : sendTo })), [marketId, timeframeId, systemId, sendTo]);
+  useEffect(() => saveSetting(VIEW_SETTING, JSON.stringify({ marketId, timeframeId, sendTo: sendTo === 'real' ? 'demo' : sendTo })), [marketId, timeframeId, sendTo]);
 
   useEffect(() => onMarketChange?.(market.pair), [market.pair, onMarketChange]);
 
@@ -208,6 +210,8 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   // --- Adding a trade ---
   const [draft, setDraft] = useState<Draft | null>(null);
   const [checkedRules, setCheckedRules] = useState<string[]>([]);
+  // Each system has its own rules, and it can also be changed outside the chart
+  useEffect(() => setCheckedRules([]), [newTradeSystem?.id]);
   const [notes, setNotes] = useState('');
   const [plans, setPlans] = useState(readExitPlans);
   const ticketSystem = selected ? systems.find(s => s.id === selected.systemId) : newTradeSystem;
@@ -461,7 +465,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   const systemPicker = newTradeSystem && (
     <label className="block text-xs text-zinc-500">
       <span className="block mb-1.5">System</span>
-      <select value={newTradeSystem.id} onChange={e => { setSystemId(e.target.value); setCheckedRules([]); }} className="live-field">
+      <select value={newTradeSystem.id} onChange={e => onSystemChange(e.target.value)} className="live-field">
         {systems.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select>
     </label>
