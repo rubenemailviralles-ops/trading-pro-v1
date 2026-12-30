@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { TradingSystem, LiveTrade, BacktestTrade, BlockLayoutItem, BlockZone, JournalEntry } from './types';
 import { INITIAL_SYSTEMS, generateMockTrades } from './data';
 import { useQuickTags } from './hooks/useQuickTags';
@@ -76,6 +76,8 @@ import { ChartNewsSetting } from './components/ChartNewsSetting';
 import { keepSnapshots, readSnapshotSwitch, saveSnapshotSwitch } from './snapshots';
 import { useSnapshots } from './useSnapshots';
 import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } from './bybitSync';
+import { replaceTrade, tradesOfSystem, useLiveSystem } from './liveSystems';
+import { SystemResults } from './components/SystemResults';
 import { useLossLimit } from './lossLimit';
 import { useBrokerTrading } from './useBrokerTrading';
 import { REVIEWS_KEY } from './reviewStore';
@@ -953,7 +955,10 @@ export default function App() {
   }, []);
 
   const handleUpdateLiveTrade = useCallback((updatedTrade: LiveTrade) => {
-    setLiveTrades(prev => prev.map(lt => lt.id === updatedTrade.id ? keepSnapshots(updatedTrade, lt) : lt));
+    setLiveTrades(prev => {
+      const current = prev.find(lt => lt.id === updatedTrade.id);
+      return current ? replaceTrade(prev, keepSnapshots(updatedTrade, current)) : prev;
+    });
   }, []);
 
   const handleDeleteLiveTrade = useCallback((tradeId: string) => {
@@ -970,6 +975,11 @@ export default function App() {
   // Charts and statistics follow the trades a moment later, so typing stays responsive
   const deferredLiveTrades = useDeferredValue(liveTrades);
   const deferredSystems = useDeferredValue(systems);
+
+  // The Live page can show one system's trades
+  const liveSystem = useLiveSystem(systems);
+  const shownLiveTrades = useMemo(() => tradesOfSystem(liveTrades, liveSystem.view, systems), [liveTrades, liveSystem.view, systems]);
+  const deferredShownLiveTrades = useDeferredValue(shownLiveTrades);
 
   const openNewTradeRef = useRef(openNewTrade);
   openNewTradeRef.current = openNewTrade;
@@ -1474,6 +1484,8 @@ export default function App() {
         riskPerTrade={riskPerTrade === '' ? 1 : riskPerTrade}
         onOpenBrokers={openBrokerImport}
         onMarketChange={setChartPair}
+        systemId={liveSystem.tradeSystemId}
+        onSystemChange={liveSystem.setTradeSystemId}
       />
     </Suspense>
   );
@@ -1487,7 +1499,10 @@ export default function App() {
     return (
       <LiveTradesTracker 
         systems={isEditable ? systems : deferredSystems} 
-        liveTrades={isEditable ? liveTrades : deferredLiveTrades} 
+        // The journal panel numbers new trades, so it needs all of them
+        liveTrades={blockId === 'journal-live-journal' ? liveTrades : isEditable ? shownLiveTrades : deferredShownLiveTrades} 
+        tradeSystemId={liveSystem.tradeSystemId}
+        onTradeSystemChange={liveSystem.setTradeSystemId}
         onAddLiveTrade={handleAddLiveTrade} 
         onUpdateLiveTrade={handleUpdateLiveTrade}
         onDeleteLiveTrade={handleDeleteLiveTrade}
@@ -1579,6 +1594,9 @@ export default function App() {
             <button key={id} type="button" aria-pressed={phoneGroup === id} onClick={() => setPhoneGroup(id)}>{label}</button>
           ))}
         </div>
+      )}
+      {activeTab === 'live' && systems.length > 0 && (
+        <SystemResults trades={liveTrades} systems={systems} view={liveSystem.view} onView={liveSystem.setView} tradeSystemId={liveSystem.tradeSystemId} />
       )}
       <div id={`${activeTab}-grid`} key={activeTab} className="dashboard">
         {ZONES.map(({ zone, className }) => {
@@ -1712,6 +1730,8 @@ export default function App() {
           onUpdateLiveTrade={handleUpdateLiveTrade}
           onDeleteLiveTrade={handleDeleteLiveTrade}
           onUpdateSystemRules={handleUpdateSystemRules}
+          tradeSystemId={liveSystem.tradeSystemId}
+          onTradeSystemChange={liveSystem.setTradeSystemId}
           riskPerTrade={riskPerTrade}
           isLossLimitReached={today.isLocked}
           chart={renderLiveChart()}

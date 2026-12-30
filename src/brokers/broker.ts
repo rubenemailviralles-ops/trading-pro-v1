@@ -24,6 +24,8 @@ export interface TradeKey {
   /** Signs requests. The browser never gives the secret back, so it cannot be copied out of the app. */
   key?: CryptoKey;
   passphrase?: string;
+  /** Which account to trade on, where one key can open several. */
+  accountId?: string;
 }
 
 /** What the trader types in to connect. */
@@ -32,6 +34,7 @@ export interface Credentials {
   apiKey: string;
   secret: string;
   passphrase: string;
+  accountId?: string;
 }
 
 /** Sizes are always in units of the market, such as coins or euros, also at brokers that count in contracts. */
@@ -134,24 +137,19 @@ export interface Broker {
   demoHasRegions: boolean;
   hash?: 'SHA-256' | 'SHA-512';
   /** What the broker calls the parts of a key. Those left out do not exist there. */
-  labels: { apiKey: string; secret?: string; passphrase?: string };
+  labels: { apiKey: string; secret?: string; passphrase?: string; accountId?: string };
   /** Where and how to make a key. */
   steps: Record<TradeAccount, string[]>;
   keyPage: Record<TradeAccount, string>;
   /** The app can see whether a key may withdraw, and refuses it. Otherwise the trader has to look. */
   seesWithdrawals: Record<TradeAccount, boolean>;
+  /** The stop goes along with the entry. Otherwise it follows right after, and a lost connection could come in between. */
+  sendsStopWithEntry: boolean;
   canTrail: boolean;
   /** What a trade costs there without a discount, for the app to show. */
   standardFee: string;
   open: (key: TradeKey) => Promise<BrokerSession>;
 }
-
-/**
- * Real money stays locked for every broker that is not in here. One is added only after the owner of this app said yes
- * to it, and after demo trades there showed the right size, stop, fees and result.
- */
-const REAL_MONEY: ReadonlySet<BrokerId> = new Set<BrokerId>();
-export const isRealOpen = (broker: BrokerId): boolean => REAL_MONEY.has(broker);
 
 // --- Sizes and prices ---------------------------------------------------------------
 
