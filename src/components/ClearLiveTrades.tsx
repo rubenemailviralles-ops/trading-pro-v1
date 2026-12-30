@@ -51,7 +51,7 @@ export const ClearLiveTrades: React.FC<ClearLiveTradesProps> = ({ liveTrades, on
               <button
                 type="button"
                 onClick={() => { onClear(); setCleared(removable); setIsAsking(false); }}
-                className="px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-all cursor-pointer"
+                className="px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-[#fff] text-xs font-semibold transition-all cursor-pointer"
               >
                 Delete {count(removable)}
               </button>
