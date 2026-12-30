@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { brokerOf, checkCredentials } from './brokers';
 import {
-  AccountRules, Broker, BrokerError, BrokerId, BrokerSession, Credentials, isRealOpen, money, OpenPosition, OrderPlan, OrderResult, Quote, sizeOrder, SizedOrder, toStep, TradeAccount, TradeKey,
+  AccountRules, Broker, BrokerError, BrokerId, BrokerSession, Credentials, money, OpenPosition, OrderPlan, OrderResult, Quote, sizeOrder, SizedOrder, toStep, TradeAccount, TradeKey,
 } from './brokers/broker';
 import { Connection, connectionOf, forgetTradeKey, partsOf, readTradeKeys, saveTradeKey, TradeKeys } from './brokers/keys';
 import { computeOutcomeAndR } from './components/LiveTradesTracker';
@@ -135,7 +135,6 @@ export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (tr
     const tradeKey = keys[connection];
     const [id, account] = partsOf(connection);
     if (!tradeKey) throw new BrokerError(`Connect your ${account} ${brokerOf(id).name} account first.`, 'not-connected');
-    if (account === 'real' && !isRealOpen(id)) throw new BrokerError('Trading with real money is not switched on yet.', 'locked');
     let now = sessions.current[connection];
     if (now?.key !== tradeKey || Date.now() - now.openedAt > CLOCK_MS) {
       now = { key: tradeKey, client: brokerOf(id).open(tradeKey), openedAt: Date.now(), rules: new Map() };
@@ -401,7 +400,6 @@ export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (tr
   }, [follow, getSession, sendOnce]);
 
   const connect = useCallback(async (broker: BrokerId, account: TradeAccount, credentials: Credentials) => {
-    if (account === 'real' && !isRealOpen(broker)) throw new BrokerError('Trading with real money is not switched on yet.', 'locked');
     const key = await checkCredentials(brokerOf(broker), account, credentials);
     await saveTradeKey(key);
     setKeys(all => ({ ...all, [connectionOf(broker, account)]: key }));
