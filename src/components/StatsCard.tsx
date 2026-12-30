@@ -1049,32 +1049,6 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
   );
 };
 
-export const StatsSection: React.FC<StatsCardProps> = ({ trades }) => {
-  const [selectedSession, setSelectedSession] = useState<string>('all');
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [timezoneMode, setTimezoneMode] = useState<'UTC' | 'Local'>('UTC');
-
-  return (
-    <div className="space-y-4 w-full">
-      <DataFiltersSection
-        trades={trades}
-        selectedSession={selectedSession}
-        setSelectedSession={setSelectedSession}
-        selectedTags={selectedTags}
-        setSelectedTags={setSelectedTags}
-        timezoneMode={timezoneMode}
-        setTimezoneMode={setTimezoneMode}
-      />
-      <SystemDetailsSection
-        trades={trades}
-        selectedSession={selectedSession}
-        selectedTags={selectedTags}
-        timezoneMode={timezoneMode}
-      />
-    </div>
-  );
-};
-
 const LegacyStatsSection: React.FC<StatsCardProps> = ({ trades }) => {
   const [selectedSession, setSelectedSession] = useState<string>('all');
   const [showPaceBreakdown, setShowPaceBreakdown] = useState<boolean>(false);

@@ -1576,8 +1576,6 @@ export default function App() {
         riskPerTrade={riskPerTrade}
         setRiskPerTrade={setRiskPerTrade}
         isLossLimitReached={today.isLocked}
-        blockConfigs={blockConfigs}
-        onReorderBlocks={reorderBlocks}
         onlyBlockId={blockId}
         selectedSession={selectedLiveSession}
         setSelectedSession={setSelectedLiveSession}
