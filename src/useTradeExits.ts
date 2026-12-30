@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { exitMessage, readOpenTrades, saveOpenTrades, TRAIL_STEP_R, toWatched, useTradeProgress } from './alerts/trades';
-import { computeOutcomeAndR } from './components/LiveTradesTracker';
+import { computeOutcomeAndR } from './outcome';
 import { closedByOf, Exit, rMultiple } from './replay/engine';
 import { openedAt } from './replay/live';
 import { snapshotMarket } from './snapshots';

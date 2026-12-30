@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { LiveTrade, TradingSystem } from '../types';
 import { TradeSnapshots } from './TradeSnapshots';
+import { Pager, usePages } from './Pager';
 import { 
   Camera, 
   Image as ImageIcon, 
@@ -62,6 +63,8 @@ export function TradingNotesCenter({
     return list;
   }, [liveTrades, selectedSystemId, showOnlyWithNotes, searchQuery]);
 
+  const pages = usePages<LiveTrade>(filteredTrades, 25);
+
   // Find currently selected trade workflow active trade
   const activeTrade = useMemo(() => {
     if (selectedTradeId) {
@@ -77,13 +80,13 @@ export function TradingNotesCenter({
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-800 pb-4">
         <div>
-          <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest block leading-none">Review & Diagnostic Office</span>
+          <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest block leading-none">Your live trades</span>
           <h2 className="text-lg font-bold font-mono tracking-tight text-zinc-200 flex items-center gap-2">
             <FileEdit className="w-4.5 h-4.5 text-amber-400" />
-            <span>Trading Notes Center</span>
+            <span>Trade notes</span>
           </h2>
           <p className="text-xs text-zinc-400 mt-1 font-sans">
-            Review detailed notes, study chart screenshots, and write logs for live market execution setups.
+            Pick a trade to read or write its notes and see its chart pictures.
           </p>
         </div>
 
@@ -145,7 +148,7 @@ export function TradingNotesCenter({
             }`}
           >
             <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-            <span>{showOnlyWithNotes ? "Notes Only Screen" : "Showing All Live Logs"}</span>
+            <span>{showOnlyWithNotes ? "Only trades with notes" : "All trades"}</span>
           </button>
         </div>
 
@@ -158,9 +161,9 @@ export function TradingNotesCenter({
         <div className="lg:col-span-5 space-y-3">
           <div className="flex items-center justify-between px-1">
             <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-widest font-black">
-              Filtered Live Feed ({filteredTrades.length})
+              Trades ({filteredTrades.length})
             </span>
-            <span className="text-[9.5px] font-mono text-zinc-650">Select to open workspace</span>
+            <span className="text-[9.5px] font-mono text-zinc-650">Pick a trade to open it</span>
           </div>
 
           {filteredTrades.length === 0 ? (
@@ -168,12 +171,12 @@ export function TradingNotesCenter({
               <FileText className="w-5 h-5 text-zinc-600 mb-1.5" />
               <span className="text-zinc-500 font-medium text-xs font-sans">No matching entries found</span>
               <p className="text-[10px] text-zinc-550 mt-1 max-w-xs font-sans text-center">
-                Try clearing your search query or enabling "Showing All Live Logs."
+                Try clearing your search query or enabling "All trades."
               </p>
             </div>
           ) : (
             <div className="space-y-2 max-h-[580px] overflow-y-auto pr-1">
-              {filteredTrades.map((t) => {
+              {pages.shown.map((t) => {
                 const system = systems.find(s => s.id === t.systemId);
                 const isSelected = activeTrade?.id === t.id;
                 
@@ -249,6 +252,7 @@ export function TradingNotesCenter({
               })}
             </div>
           )}
+          <Pager pages={pages} name="trades" />
         </div>
 
         {/* Right column: Active Trade Note Workspace */}
@@ -260,12 +264,12 @@ export function TradingNotesCenter({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800 pb-3">
                 <div>
                   <h3 className="text-sm font-bold font-mono text-zinc-100 flex items-center gap-2">
-                    <span>Trade Workspace #{activeTrade.tradeNumber}</span>
+                    <span>Trade #{activeTrade.tradeNumber}</span>
                     <span className="text-zinc-600 font-normal">|</span>
                     <span className="text-amber-400 font-mono">{activeTrade.pair}</span>
                   </h3>
                   <p className="text-[11px] text-zinc-500 font-mono mt-0.5">
-                    Date of execution: {activeTrade.date} {activeTrade.time ? `at ${activeTrade.time}` : ''}
+                    Opened {activeTrade.date} {activeTrade.time ? `at ${activeTrade.time}` : ''}
                   </p>
                 </div>
 
@@ -299,7 +303,7 @@ export function TradingNotesCenter({
                   </span>
                 </div>
                 <div>
-                  <span className="block text-[9px] text-zinc-500 uppercase tracking-wider">r-Multiple Exit</span>
+                  <span className="block text-[9px] text-zinc-500 uppercase tracking-wider">Result</span>
                   <span className={`font-bold text-sm ${
                     activeTrade.rMultiple !== undefined && activeTrade.rMultiple > 0
                       ? 'text-emerald-405 text-emerald-400'
@@ -316,7 +320,7 @@ export function TradingNotesCenter({
               <div className="space-y-2">
                 <span className="block text-[10px] font-mono text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
                   <Camera className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Execution Attachment Screenshot</span>
+                  <span>Chart pictures</span>
                 </span>
                 
                 <TradeSnapshots trade={activeTrade} onUpdate={onUpdateLiveTrade} />
@@ -336,9 +340,9 @@ export function TradingNotesCenter({
                 ) : !activeTrade.snapshots?.open && !activeTrade.snapshots?.close && (
                   <div className="border border-dashed border-zinc-850 bg-zinc-900/10 rounded-xl p-8 py-10 text-center flex flex-col items-center justify-center">
                     <ImageIcon className="w-8 h-8 text-zinc-700 mb-2" />
-                    <span className="text-zinc-400 font-medium text-xs font-sans">No Screen Captured</span>
+                    <span className="text-zinc-400 font-medium text-xs font-sans">No picture</span>
                     <p className="text-[10px] text-zinc-550 mt-1 max-w-xs font-sans">
-                      This live trade was registered without a diagnostic screenshot attachment.
+                      This trade was saved without a chart picture.
                     </p>
                   </div>
                 )}
@@ -348,16 +352,16 @@ export function TradingNotesCenter({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-[10px] uppercase font-mono text-amber-400 font-bold tracking-wider flex items-center gap-1.5">
-                    <span>💬 Edit Diagnostic Notes & Reviews</span>
+                    <span>Notes</span>
                   </label>
-                  <span className="text-[9.5px] text-zinc-500 font-mono">Updates immediately</span>
+                  <span className="text-[9.5px] text-zinc-500 font-mono"></span>
                 </div>
 
                 <div className="relative">
                   <textarea
                     value={activeTrade.notes || ''}
                     onChange={(e) => onUpdateLiveTrade({ ...activeTrade, notes: e.target.value })}
-                    placeholder="Describe market mood, setup formation details, internal focus flags, or exit reasons..."
+                    placeholder="Why did you take it, how did it go, and what would you do differently?"
                     rows={6}
                     className="w-full bg-zinc-900 border border-zinc-800 rounded-xl text-xs p-3.5 text-zinc-100 outline-none focus:border-zinc-700 resize-none font-sans leading-relaxed"
                   />
@@ -366,10 +370,10 @@ export function TradingNotesCenter({
                 <div className="flex items-center justify-between text-[10px] text-zinc-500 font-mono mt-0.5">
                   <div className="flex items-center gap-1">
                     <Tag className="w-3.5 h-3.5 text-zinc-600" />
-                    <span>Auto-saving updates in realtime system</span>
+                    <span>Saved as you type</span>
                   </div>
                   <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                     ✓ Live Auto-Saved
+                     ✓ Saved
                   </span>
                 </div>
               </div>
@@ -378,9 +382,9 @@ export function TradingNotesCenter({
           ) : (
             <div className="border border-dashed border-zinc-850 rounded-2xl p-20 py-24 text-center">
               <AlertCircle className="w-8 h-8 mx-auto text-zinc-650 mb-3" />
-              <h3 className="text-zinc-400 text-xs font-mono font-bold uppercase tracking-wider">No Trade Workspace Selected</h3>
+              <h3 className="text-zinc-400 text-xs font-mono font-bold uppercase tracking-wider">No trade selected</h3>
               <p className="text-[10px] text-zinc-500 mt-1.5 max-w-xs mx-auto leading-relaxed">
-                Choose a trade log from the timeline on the left index to edit notes and view screenshots.
+                Pick a trade from the list to see its notes and pictures.
               </p>
             </div>
           )}

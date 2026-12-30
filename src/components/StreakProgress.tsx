@@ -27,7 +27,9 @@ export const StreakProgress: React.FC<StreakProgressProps> = ({ trades, maxCount
     return { w, l, b };
   }, [trades]);
 
-  const slotsToRender = Math.max(100, Math.ceil(trades.length / 50) * 50); // Round up to nearest 50, minimum 100
+  // More bars than this would each be too thin to see, so a long history shows its latest trades
+  const shownTrades = chronologicalTrades.slice(-maxCount);
+  const hidden = chronologicalTrades.length - shownTrades.length;
 
   return (
     <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 shadow-sm flex flex-col gap-3 w-full">
@@ -48,7 +50,7 @@ export const StreakProgress: React.FC<StreakProgressProps> = ({ trades, maxCount
             Trade Sequence
           </h4>
           <span className="text-[10px] font-mono bg-zinc-800/80 text-zinc-400 px-2 py-0.5 rounded-full whitespace-nowrap">
-            {trades.length} of {slotsToRender} logged
+            {trades.length} trades
           </span>
         </div>
 
@@ -66,7 +68,7 @@ export const StreakProgress: React.FC<StreakProgressProps> = ({ trades, maxCount
           <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-2 mb-1">
             <div>
               <p className="text-[11px] text-zinc-500 font-sans">
-                Taller bars are bigger wins or losses
+                Taller bars are bigger wins or losses{hidden > 0 && `. These are your last ${maxCount} trades.`}
               </p>
             </div>
             
@@ -90,8 +92,8 @@ export const StreakProgress: React.FC<StreakProgressProps> = ({ trades, maxCount
           <ResultBars
             id="reusable-streak-bar"
             className="h-20"
-            slots={slotsToRender}
-            bars={chronologicalTrades.map(t => ({
+            slots={maxCount}
+            bars={shownTrades.map(t => ({
               id: t.id,
               outcome: t.outcome === 'win' || t.outcome === 'loss' ? t.outcome : 'breakeven',
               r: Number(t.rMultiple) || 0,
@@ -101,12 +103,8 @@ export const StreakProgress: React.FC<StreakProgressProps> = ({ trades, maxCount
 
           {/* Grid count scale labels beneath */}
           <div className="flex justify-between text-[9px] font-mono text-slate-500 mt-0.5 px-0.5">
-            <span>01</span>
-            <span>{Math.round(slotsToRender * 0.2)}</span>
-            <span>{Math.round(slotsToRender * 0.4)}</span>
-            <span>{Math.round(slotsToRender * 0.6)}</span>
-            <span>{Math.round(slotsToRender * 0.8)}</span>
-            <span>{slotsToRender}</span>
+            <span>{hidden + 1}</span>
+            {[0.2, 0.4, 0.6, 0.8, 1].map(part => <span key={part}>{hidden + Math.round(maxCount * part)}</span>)}
           </div>
         </>
       )}

@@ -7,9 +7,27 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Trading Pro</title>
+    <!-- Shown at once, while the app itself is still downloading -->
+    <style>
+      body { margin: 0; background: #06080d; }
+      .boot { min-height: 100vh; display: grid; place-items: center; }
+      .boot svg { width: 56px; height: 56px; color: #5cc3ff; animation: boot 1.2s ease-in-out infinite alternate; }
+      .boot-day { background: #f8fafc; }
+      @keyframes boot { from { opacity: 0.35; } }
+      @media (prefers-reduced-motion: reduce) { .boot svg { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" role="status" aria-label="Loading">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 7h6v6" /><path d="m22 7-8.5 8.5-5-5L2 17" /></svg>
+      </div>
+    </div>
+    <script>
+      try {
+        if (localStorage.getItem('setting_theme') === 'light') document.querySelector('.boot').classList.add('boot-day');
+      } catch (e) { /* Storage is blocked: the app itself explains that */ }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -4,7 +4,7 @@ import {
   AccountRules, Broker, BrokerError, BrokerId, BrokerSession, Credentials, money, OpenPosition, OrderPlan, OrderResult, Quote, sizeOrder, SizedOrder, toStep, TradeAccount, TradeKey,
 } from './brokers/broker';
 import { Connection, connectionOf, forgetTradeKey, partsOf, readTradeKeys, saveTradeKey, TradeKeys } from './brokers/keys';
-import { computeOutcomeAndR } from './components/LiveTradesTracker';
+import { computeOutcomeAndR } from './outcome';
 import { saveSetting } from './storage';
 import { LiveTrade } from './types';
 

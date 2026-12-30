@@ -623,7 +623,7 @@ export const RMultipleHeatmap: React.FC<RMultipleHeatmapProps> = ({ trades, onSe
             </button>
             <Clock className="w-4 h-4 text-emerald-400" />
             <h4 className="text-zinc-200 text-xs font-mono font-bold uppercase tracking-wider group-hover/title:text-zinc-100 transition-colors">
-              R-Multiple Hourly Heatmap Clustering
+              Results by hour
             </h4>
           </div>
           <p className="text-[11px] text-zinc-500 font-sans pl-6">
@@ -810,7 +810,7 @@ export const RMultipleHeatmap: React.FC<RMultipleHeatmapProps> = ({ trades, onSe
         </>
       )}
 
-      {/* Monthly Performance Calendar */}
+      {/* Monthly calendar */}
       <MonthlyCalendar trades={normalizedTrades} />
 
       {/* Hour Details Panel if selected */}
@@ -894,7 +894,7 @@ export const RMultipleHeatmap: React.FC<RMultipleHeatmapProps> = ({ trades, onSe
               <Sparkles className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
               <div className="flex items-center gap-1">
                 <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-400 group-hover/title:text-white ${isEdgesMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
-                <span>Operational Edges & Optimal Continuous Windows (Interactive)</span>
+                <span>Best and worst hours</span>
               </div>
             </span>
             {isEdgesMinimized && (
@@ -1598,7 +1598,7 @@ export const HourlyHeatmapGrid: React.FC<HourlyHeatmapGridProps> = ({
             </button>
             <Clock className="w-4 h-4 text-emerald-400" />
             <h4 className="text-zinc-200 text-xs font-mono font-bold uppercase tracking-wider group-hover/title:text-zinc-100 transition-colors">
-              R-Multiple Hourly Heatmap Clustering
+              Results by hour
             </h4>
           </div>
           <p className="text-[11px] text-zinc-550 font-sans pl-6">
@@ -2179,7 +2179,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
           <Sparkles className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
           <div className="flex items-center gap-1">
             <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-400 group-hover/title:text-white ${isEdgesMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
-            <span>Operational Edges & Optimal Continuous Windows (Interactive)</span>
+            <span>Best and worst hours</span>
           </div>
         </span>
         {isEdgesMinimized && (

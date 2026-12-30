@@ -8,28 +8,9 @@ import {
   TrendPullbackSVG 
 } from './components/PatternSVGs';
 import { PieChartContent } from './components/PieChart';
-import { StatsSection } from './components/StatsCard';
 import { StreakProgress } from './components/StreakProgress';
-import { RMultipleHeatmap } from './components/RMultipleHeatmap';
 import { TradeLogTable } from './components/TradeLogTable';
 import { AddSystemModal } from './components/AddSystemModal';
-import { LiveTradesTracker } from './components/LiveTradesTracker';
-import { 
-  SystemComparisonSelector,
-  SystemPerformanceMatrix,
-  CumulativeEquityOverlay,
-  MonteCarloRuinEngine,
-  MonteCarloPathsChart
-} from './components/SystemComparison';
-import { 
-  EquityAndMonteCarloSuite, 
-  EquityProgressionOverlay, 
-  CumulativeCurveProgression 
-} from './components/EquityAndMonteCarloSuite';
-import { 
-  HourlyHeatmapGrid, 
-  OperationalEdges 
-} from './components/RMultipleHeatmap';
 import { 
   SessionPaceInfo, 
   TradeMaturationHorizon,
@@ -95,59 +76,92 @@ import { SaveStatusBanner } from './components/SaveStatusBanner';
 import { DesktopSidebar } from './components/shell/DesktopSidebar';
 import { TopBar } from './components/shell/TopBar';
 import { MobileHeader, MobileNav } from './components/shell/MobileShell';
+import { StagedPanel } from './components/StagedPanel';
 import { useMediaQuery } from './hooks/useMediaQuery';
 
+// Parts of the app that are not on the first screen are downloaded when they are first shown
+const liveTracker = () => import('./components/LiveTradesTracker');
+const comparison = () => import('./components/SystemComparison');
+const equitySuite = () => import('./components/EquityAndMonteCarloSuite');
+const heatmaps = () => import('./components/RMultipleHeatmap');
+const LiveTradesTracker = lazy(() => liveTracker().then(m => ({ default: m.LiveTradesTracker })));
+const SystemComparisonSelector = lazy(() => comparison().then(m => ({ default: m.SystemComparisonSelector })));
+const SystemPerformanceMatrix = lazy(() => comparison().then(m => ({ default: m.SystemPerformanceMatrix })));
+const CumulativeEquityOverlay = lazy(() => comparison().then(m => ({ default: m.CumulativeEquityOverlay })));
+const MonteCarloRuinEngine = lazy(() => comparison().then(m => ({ default: m.MonteCarloRuinEngine })));
+const MonteCarloPathsChart = lazy(() => comparison().then(m => ({ default: m.MonteCarloPathsChart })));
+const EquityProgressionOverlay = lazy(() => equitySuite().then(m => ({ default: m.EquityProgressionOverlay })));
+const CumulativeCurveProgression = lazy(() => equitySuite().then(m => ({ default: m.CumulativeCurveProgression })));
+const HourlyHeatmapGrid = lazy(() => heatmaps().then(m => ({ default: m.HourlyHeatmapGrid })));
+const OperationalEdges = lazy(() => heatmaps().then(m => ({ default: m.OperationalEdges })));
 const BrokerImportModal = lazy(() => import('./components/BrokerImportModal').then(m => ({ default: m.BrokerImportModal })));
 const ImportSpreadsheetModal = lazy(() => import('./components/ImportSpreadsheetModal').then(m => ({ default: m.ImportSpreadsheetModal })));
-const TradingNotesCenter = lazy(() => import('./components/TradingNotesCenter').then(m => ({ default: m.TradingNotesCenter })));
-const LiveChart = lazy(() => import('./components/replay/LiveChart').then(m => ({ default: m.LiveChart })));
+const notesCenter = () => import('./components/TradingNotesCenter');
+const TradingNotesCenter = lazy(() => notesCenter().then(m => ({ default: m.TradingNotesCenter })));
+const liveChart = () => import('./components/replay/LiveChart');
+const LiveChart = lazy(() => liveChart().then(m => ({ default: m.LiveChart })));
 const ChartLookDialog = lazy(() => import('./components/replay/ChartLookDialog').then(m => ({ default: m.ChartLookDialog })));
 const SnapshotCamera = lazy(() => import('./components/replay/SnapshotCamera').then(m => ({ default: m.SnapshotCamera })));
 const StrategyTester = lazy(() => import('./components/replay/StrategyTester').then(m => ({ default: m.StrategyTester })));
 const ChartReplay = lazy(() => import('./components/replay/ChartReplay').then(m => ({ default: m.ChartReplay })));
-const TradingJournal = lazy(() => import('./components/TradingJournal').then(m => ({ default: m.TradingJournal })));
-const WeeklyReview = lazy(() => import('./components/WeeklyReview').then(m => ({ default: m.WeeklyReview })));
+const journal = () => import('./components/TradingJournal');
+const TradingJournal = lazy(() => journal().then(m => ({ default: m.TradingJournal })));
+const weeklyReview = () => import('./components/WeeklyReview');
+const WeeklyReview = lazy(() => weeklyReview().then(m => ({ default: m.WeeklyReview })));
+
+/** Downloads the other tabs while the app is idle, so they open at once. Skipped when the user saves data. */
+const downloadTabs = async () => {
+  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  for (const load of [liveChart, liveTracker, notesCenter, journal, weeklyReview]) {
+    try {
+      await load();
+    } catch {
+      return; // Offline: each tab tries again when it is opened
+    }
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+};
 
 // Means "no custom outline", so the panel uses the theme's own border
 const NEUTRAL_OUTLINE = '#27272a';
 
 const DEFAULT_BLOCKS: BlockLayoutItem[] = [
   // Backtesting blocks
-  { id: 'systems-sidebar', name: 'Trading Systems Directory Suite', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 0, tab: 'backtesting', zone: 'side' },
-  { id: 'workspace-header', name: 'Active Workspace Information Panel', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 1, tab: 'backtesting', zone: 'top' },
-  { id: 'backtest-selector', name: 'Workstation Ledger & Systems Comparison Selector', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2, tab: 'backtesting', zone: 'top' },
-  { id: 'streak', name: 'Win/Loss Sequence Bar', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 3, tab: 'backtesting', zone: 'side' },
-  { id: 'metrics', name: 'Data Suite & Offline Review', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 4, tab: 'backtesting', zone: 'side' },
+  { id: 'systems-sidebar', name: 'Trading systems', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 0, tab: 'backtesting', zone: 'side' },
+  { id: 'workspace-header', name: 'System name', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 1, tab: 'backtesting', zone: 'top' },
+  { id: 'backtest-selector', name: 'Results, compare, replay and test', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2, tab: 'backtesting', zone: 'top' },
+  { id: 'streak', name: 'Win and loss streaks', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 3, tab: 'backtesting', zone: 'side' },
+  { id: 'metrics', name: 'Filters', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 4, tab: 'backtesting', zone: 'side' },
   { id: 'system-details', name: 'System Details', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5, tab: 'backtesting', zone: 'top' },
-  { id: 'trade-maturation', name: 'Trade Maturation & Hold Horizon Curve', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 6, tab: 'backtesting', zone: 'lower' },
-  { id: 'session-pace', name: 'Session Pace & Execution Pace Metrics', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 7, tab: 'backtesting', zone: 'lower' },
-  { id: 'pie', name: 'Outcome Breakdown Pie Chart', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 8, tab: 'backtesting', zone: 'side' },
-  { id: 'equity-overlay', name: 'Actual Equity Progression Curve Overlay', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 9, tab: 'backtesting', zone: 'main' },
-  { id: 'cumulative-progression', name: 'Cumulative Curve Progression & Monte Carlo paths', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 10, tab: 'backtesting', zone: 'main' },
-  { id: 'hourly-heatmap', name: 'R-Multiple Hourly Heatmap Clustering', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 11, tab: 'backtesting', zone: 'main' },
-  { id: 'operational-edges', name: 'Operational Edges & Optimal Continuous Window', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 12, tab: 'backtesting', zone: 'lower' },
-  { id: 'monthly-calendar', name: 'Monthly Performance Calendar', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 13, tab: 'backtesting', zone: 'main' },
-  { id: 'trade-log', name: 'Interactive Backtest Spreadsheet Ledger', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 14, tab: 'backtesting', zone: 'wide' },
-  { id: 'comp-ledger', name: 'Advanced Multi-System Comparison Ledger Selector', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 15, tab: 'backtesting', zone: 'side' },
-  { id: 'comp-matrix', name: 'System Performance Contrast Metrics Matrix', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 16, tab: 'backtesting', zone: 'main' },
-  { id: 'comp-equity', name: 'Cumulative Equity Curve Overlay', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 17, tab: 'backtesting', zone: 'main' },
-  { id: 'comp-mc-ruin', name: 'Monte Carlo Milestone & Drawdown Ruin Engine', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 18, tab: 'backtesting', zone: 'main' },
-  { id: 'comp-mc-paths', name: 'Monte Carlo Randomized Simulation Paths', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 19, tab: 'backtesting', zone: 'main' },
+  { id: 'trade-maturation', name: 'How long trades last', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 6, tab: 'backtesting', zone: 'lower' },
+  { id: 'session-pace', name: 'Trades by session', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 7, tab: 'backtesting', zone: 'lower' },
+  { id: 'pie', name: 'Wins and losses', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 8, tab: 'backtesting', zone: 'side' },
+  { id: 'equity-overlay', name: 'Balance and risk', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 9, tab: 'backtesting', zone: 'main' },
+  { id: 'cumulative-progression', name: 'Equity curve', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 10, tab: 'backtesting', zone: 'main' },
+  { id: 'hourly-heatmap', name: 'Results by hour', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 11, tab: 'backtesting', zone: 'main' },
+  { id: 'operational-edges', name: 'Best and worst hours', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 12, tab: 'backtesting', zone: 'lower' },
+  { id: 'monthly-calendar', name: 'Monthly calendar', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 13, tab: 'backtesting', zone: 'main' },
+  { id: 'trade-log', name: 'Backtest trades', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 14, tab: 'backtesting', zone: 'wide' },
+  { id: 'comp-ledger', name: 'Systems to compare', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 15, tab: 'backtesting', zone: 'side' },
+  { id: 'comp-matrix', name: 'Compare numbers', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 16, tab: 'backtesting', zone: 'main' },
+  { id: 'comp-equity', name: 'Compare equity curves', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 17, tab: 'backtesting', zone: 'main' },
+  { id: 'comp-mc-ruin', name: 'Chance of a big loss', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 18, tab: 'backtesting', zone: 'main' },
+  { id: 'comp-mc-paths', name: 'Possible futures', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 19, tab: 'backtesting', zone: 'main' },
 
   // Live blocks
   { id: 'live-chart', name: 'Live Chart', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 0, tab: 'live', zone: 'top', placement: 2 },
   { id: 'journal-live-journal', name: 'Live Journal', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 1, tab: 'live', zone: 'side' },
-  { id: 'live-equity-curve', name: 'Live Equity Curve', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2, tab: 'live', zone: 'main' },
-  { id: 'active-positions', name: 'Active Live Positions', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 3, tab: 'live', zone: 'main' },
-  { id: 'fwd-journal', name: 'Forward Live Journal', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 4, tab: 'live', zone: 'wide' },
+  { id: 'live-equity-curve', name: 'Live equity curve', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2, tab: 'live', zone: 'main' },
+  { id: 'active-positions', name: 'Open trades', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 3, tab: 'live', zone: 'main' },
+  { id: 'fwd-journal', name: 'Closed trades', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 4, tab: 'live', zone: 'wide' },
   { id: 'live-breakdown', name: 'Results by Pair, Session and Mistake', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5, tab: 'live', zone: 'main' },
-  { id: 'live-streak', name: 'Sequence Performance Bar', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 6, tab: 'live', zone: 'side' },
+  { id: 'live-streak', name: 'Win and loss streaks', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 6, tab: 'live', zone: 'side' },
   { id: 'live-system-details', name: 'System Details', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 7, tab: 'live', zone: 'top' },
-  { id: 'live-metrics', name: 'Data Suite & Offline Review', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 8, tab: 'live', zone: 'side' },
-  { id: 'live-pie', name: 'Forward Trade Outcome Breakdown', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 9, tab: 'live', zone: 'side' },
-  { id: 'live-heatmap', name: 'R-Multiple Hourly Heatmap Clustering', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 10, tab: 'live', zone: 'main' },
-  { id: 'live-calendar', name: 'Operational Live Calendar Ledger', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 11, tab: 'live', zone: 'lower' },
-  { id: 'monthly-calendar-live', name: 'Monthly Performance Calendar', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 12, tab: 'live', zone: 'lower' },
+  { id: 'live-metrics', name: 'Filters', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 8, tab: 'live', zone: 'side' },
+  { id: 'live-pie', name: 'Wins and losses', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 9, tab: 'live', zone: 'side' },
+  { id: 'live-heatmap', name: 'Results by hour', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 10, tab: 'live', zone: 'main' },
+  { id: 'live-calendar', name: 'Daily calendar', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 11, tab: 'live', zone: 'lower' },
+  { id: 'monthly-calendar-live', name: 'Monthly calendar', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 12, tab: 'live', zone: 'lower' },
 ];
 
 // Outline colors that layouts saved before zones existed got by default
@@ -377,7 +391,7 @@ export default function App() {
           // Force update metrics name if it is legacy "System Details"
           merged = merged.map(upgradeBlock).map((p: any) => {
             if (p.id === 'metrics' && p.name === 'System Details') {
-              p.name = 'Data Suite & Offline Review';
+              p.name = 'Filters';
               updated = true;
             }
             return p;
@@ -392,7 +406,8 @@ export default function App() {
               updated = true;
             }
           });
-          merged = numberBlocks(merged.map(placeOnce));
+          // Names come from this version of the app, not from the saved layout
+          merged = numberBlocks(merged.map(placeOnce)).map(b => ({ ...b, name: DEFAULT_BLOCKS.find(d => d.id === b.id)?.name ?? b.name }));
           if (updated) {
             localStorage.setItem('app_block_layouts', JSON.stringify(merged));
           }
@@ -558,10 +573,10 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Settings State matching requirements: language, theme (day/night), win/loss colors
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [lang, setLang] = useState<string>('en');
-  const [winColor, setWinColor] = useState<string>('#10b981');
-  const [lossColor, setLossColor] = useState<string>('#f43f5e');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => localStorage.getItem('setting_theme') === 'light' ? 'light' : 'dark');
+  const [lang, setLang] = useState<string>(() => localStorage.getItem('setting_lang') || 'en');
+  const [winColor, setWinColor] = useState<string>(() => localStorage.getItem('setting_winColor') || '#10b981');
+  const [lossColor, setLossColor] = useState<string>(() => localStorage.getItem('setting_lossColor') || '#f43f5e');
   const [accentColor, setAccentColor] = useState<string>(() => localStorage.getItem('setting_accentColor') || ACCENTS[0].color);
   const [yellowLimit, setYellowLimit] = useState<number | ''>(() => {
     try {
@@ -601,25 +616,9 @@ export default function App() {
     saveData('live_trades_data', liveTrades);
   }, [liveTrades]);
 
-  // Load settings on mount
   useEffect(() => {
-    const savedTheme = localStorage.getItem('setting_theme');
-    if (savedTheme === 'light' || savedTheme === 'dark') setTheme(savedTheme);
-
-    const savedLang = localStorage.getItem('setting_lang');
-    if (savedLang) setLang(savedLang);
-
-    const savedWinColor = localStorage.getItem('setting_winColor');
-    if (savedWinColor) {
-      setWinColor(savedWinColor);
-      document.documentElement.style.setProperty('--win-color', savedWinColor);
-    }
-
-    const savedLossColor = localStorage.getItem('setting_lossColor');
-    if (savedLossColor) {
-      setLossColor(savedLossColor);
-      document.documentElement.style.setProperty('--loss-color', savedLossColor);
-    }
+    const timer = setTimeout(downloadTabs, 2500);
+    return () => clearTimeout(timer);
   }, []);
 
   // Sync settings of win/loss colors dynamically to root style + LocalStorage
@@ -1117,10 +1116,10 @@ export default function App() {
               <button
                 onClick={() => setShowAddModal(true)}
                 className="flex items-center gap-1 bg-zinc-800/80 hover:bg-zinc-700 border border-zinc-700 text-zinc-100 font-mono text-[10px] sm:text-[11px] tracking-wide px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg transition-all cursor-pointer"
-                title="Add New System Definition"
+                title="Add a trading system"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Define</span>
+                <span>New system</span>
               </button>
 
               <button
@@ -1227,6 +1226,7 @@ export default function App() {
                                 setDeletingSystemId(system.id);
                                 setTimeout(() => setDeletingSystemId(curr => curr === system.id ? null : curr), 4000);
                               }}
+                              aria-label={`Delete ${system.name}`}
                               className="text-zinc-650 hover:text-rose-400 p-1.5 rounded hover:bg-zinc-800/40 transition-all cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1240,9 +1240,9 @@ export default function App() {
               )}
 
               <div className="p-3.5 bg-zinc-950/60 rounded-xl border border-zinc-800/80 space-y-2 mt-4 text-left">
-                <span className="text-[9px] font-bold font-mono text-zinc-400 uppercase tracking-widest">Axioms of Trading Log</span>
+                <span className="text-[9px] font-bold font-mono text-zinc-400 uppercase tracking-widest">Good to know</span>
                 <p className="text-[11px] text-zinc-400 leading-relaxed font-sans">
-                  The goal of backtesting is to locate statistical thresholds. Trade a minimum of 100 setups under identical physical constraints to extract a authentic Edge.
+                  Test at least 100 trades with the same rules before you trust the result.
                 </p>
               </div>
             </>
@@ -1251,7 +1251,7 @@ export default function App() {
               className="py-2 text-center text-zinc-500 hover:text-zinc-350 transition-colors font-mono text-[10.5px] cursor-pointer"
               onClick={() => setIsSystemsMinimized(false)}
             >
-              Systems Collapsed • Click parent to expand
+              Show systems
             </div>
           )}
         </div>
@@ -1266,10 +1266,10 @@ export default function App() {
           <div className="flex items-center gap-2.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
             <h3 className="text-xs font-mono font-bold tracking-tight text-zinc-100 uppercase">
-              Workspace: {activeSystem.name}
+              {activeSystem.name}
             </h3>
           </div>
-          <span className="text-[10px] font-mono text-zinc-505">Registered: {new Date(activeSystem.createdAt).toLocaleDateString()}</span>
+          <span className="text-[10px] font-mono text-zinc-505">Added {new Date(activeSystem.createdAt).toLocaleDateString()}</span>
         </div>
       );
     }
@@ -1392,7 +1392,7 @@ export default function App() {
       return <StreakProgress trades={trades} />;
     }
 
-    // 5. metrics (Data Suite & Offline Review Filters)
+    // 5. metrics (Filters Filters)
     if (blockId === 'metrics') {
       return (
         <DataFiltersSection
@@ -1593,7 +1593,7 @@ export default function App() {
     return backtestSubTab === 'individual' && systems.length > 0;
   };
 
-  const renderPanel = (block: BlockLayoutItem) => (
+  const renderPanel = (block: BlockLayoutItem, rank: number) => (
     <div
       key={block.id}
       id={`block-${block.id}`}
@@ -1633,7 +1633,7 @@ export default function App() {
       >
         <GripVertical className="w-3.5 h-3.5 rotate-90" />
       </div>
-      {block.tab === 'live' ? renderLiveBlockContent(block.id) : renderBlockContent(block.id)}
+      <StagedPanel id={block.id} rank={rank}>{block.tab === 'live' ? renderLiveBlockContent(block.id) : renderBlockContent(block.id)}</StagedPanel>
     </div>
   );
 
@@ -1643,6 +1643,9 @@ export default function App() {
     const shown = blockConfigs
       .filter(block => isBlockShown(block) && !(usesGroups && isInAnotherGroup(block.id)))
       .sort((a, b) => a.order - b.order);
+    // The top strip is drawn first, then the columns side by side
+    const ranks = ZONES.flatMap(({ zone }, column) => shown.filter(b => b.zone === zone).map((block, row) => ({ block, row: zone === 'top' ? row : isPhone ? 100 + block.order : 100 * (column > 2 ? 2 : 1) + row })))
+      .sort((a, b) => a.row - b.row).map(({ block }) => block);
     // The live chart stays on top, with the systems right under it
     const chartFirst = shown.find(b => b.zone === 'top')?.id === 'live-chart';
     const systemResults = activeTab === 'live' && systems.length > 0 && (
@@ -1663,7 +1666,7 @@ export default function App() {
           const panels = shown.filter(b => b.zone === zone);
           return panels.length > 0 && (
             <div key={zone} className={className}>
-              {panels.map(renderPanel)}
+              {panels.map(block => renderPanel(block, ranks.indexOf(block)))}
               {zone === 'top' && chartFirst && systemResults && <div className="under-chart" style={{ order: panels[0].order }}>{systemResults}</div>}
             </div>
           );
@@ -1715,7 +1718,10 @@ export default function App() {
           subtitle={getTranslation(lang, 'sub')}
           items={navItems}
           activeTab={activeTab}
-          onSelectTab={setActiveTab}
+          onSelectTab={(tab) => {
+            setActiveTab(tab);
+            window.scrollTo(0, 0);
+          }}
           onNewTrade={openNewTrade}
           onOpenSettings={() => setShowSettingsModal(true)}
           today={today}
@@ -1785,6 +1791,7 @@ export default function App() {
       )}
 
       {showNewTrade && (
+        <Suspense fallback={null}>
         <LiveTradesTracker
           onlyBlockId="new-trade-form"
           systems={systems}
@@ -1808,6 +1815,7 @@ export default function App() {
             if (liveTrades.length > tradesBefore.current) setActiveTab('live');
           }}
         />
+        </Suspense>
       )}
 
       {/* 5. Add System Modal Overlay */}
@@ -1873,8 +1881,8 @@ export default function App() {
               <div className="flex items-center gap-2.5">
                 <Sparkles className="w-5 h-5 text-emerald-400" />
                 <div>
-                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">Layout Orchestrator Center</h3>
-                  <p className="text-[10.5px] text-zinc-550 font-sans mt-0.5">Show/hide blocks, pick outlines with color wheel, order sequence & toggle glowing neon</p>
+                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">Change the layout</h3>
+                  <p className="text-[10.5px] text-zinc-550 font-sans mt-0.5">Show, hide, move and color the panels</p>
                 </div>
               </div>
               <button 
@@ -1896,7 +1904,7 @@ export default function App() {
                     : 'text-zinc-500 hover:text-zinc-305'
                 }`}
               >
-                📊 Backtesting Workstation Blocks
+                Backtesting
               </button>
               <button
                 type="button"
@@ -1907,7 +1915,7 @@ export default function App() {
                     : 'text-zinc-500 hover:text-zinc-305'
                 }`}
               >
-                ⚡ Forward Live Journal Cards
+                Live trades
               </button>
             </div>
 
@@ -1981,8 +1989,7 @@ export default function App() {
                             )}
                           </button>
                           <div>
-                            <span className="text-[9px] font-mono text-zinc-600 uppercase tracking-widest block font-bold leading-none mb-0.5">Block ID: {block.id}</span>
-                            <span className={`text-xs font-bold font-mono ${block.visible ? 'text-zinc-150' : 'text-zinc-550 line-through'}`}>{block.name}</span>
+                                            <span className={`text-xs font-bold font-mono ${block.visible ? 'text-zinc-150' : 'text-zinc-550 line-through'}`}>{block.name}</span>
                           </div>
                         </div>
 
@@ -2024,7 +2031,7 @@ export default function App() {
                             }`}
                           >
                             <span className={`w-1.5 h-1.5 rounded-full ${block.neon ? 'bg-emerald-400' : 'bg-zinc-750'}`}></span>
-                            <span>GLOW OUTLINE</span>
+                            <span>Glow</span>
                           </button>
 
                           {/* Arrange sequence buttons */}
@@ -2079,7 +2086,7 @@ export default function App() {
                 onClick={() => setShowLayoutModal(false)}
                 className="px-4.5 py-1.5 bg-zinc-100 hover:bg-zinc-250 rounded-xl text-xs font-mono text-zinc-950 font-black transition-all cursor-pointer shadow-md uppercase tracking-wider"
               >
-                Apply Layout preferences
+                Done
               </button>
             </div>
 
@@ -2102,7 +2109,7 @@ export default function App() {
             <div className="p-5 border-b border-zinc-800 flex justify-between items-center bg-zinc-950/40">
               <div className="flex items-center gap-2">
                 <Settings className="w-5 h-5 text-emerald-400" />
-                <h3 className="text-sm font-bold font-mono uppercase tracking-wider text-white">System Settings Control</h3>
+                <h3 className="text-sm font-bold font-mono uppercase tracking-wider text-white">Settings</h3>
               </div>
               <button 
                 onClick={() => {

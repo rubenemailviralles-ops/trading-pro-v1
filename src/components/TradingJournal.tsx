@@ -509,7 +509,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                 className="flex items-center gap-1 bg-zinc-950/60 border border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800 px-2 py-1 rounded-lg text-[10px] font-mono text-zinc-300 hover:text-white transition-all cursor-pointer"
               >
                 <Clock className="w-3 h-3 text-emerald-400" />
-                <span>Today</span>
+                <span>Day</span>
               </button>
             )}
           </div>
@@ -653,7 +653,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" />
-                <span>Daily Ledger & Proof</span>
+                <span>Day</span>
               </button>
               
               <button
@@ -676,7 +676,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                   className="bg-emerald-500 hover:bg-emerald-600 font-mono text-[10.5px] font-bold text-black border border-emerald-400/20 px-3.5 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-md hover:scale-[1.02] active:scale-[0.98]"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>{saveStatus === 'saved' ? 'SAVED OK ✓' : 'SAVE DRAFT'}</span>
+                  <span>{saveStatus === 'saved' ? 'Saved ✓' : 'Save'}</span>
                 </button>
               )}
               
@@ -684,11 +684,11 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                 type="button"
                 onClick={toggleDailyLedgerMinimized}
                 className="p-1.5 bg-zinc-950 hover:bg-zinc-800 border border-zinc-850 hover:border-zinc-750 rounded-xl text-zinc-400 hover:text-white transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
-                title={isDailyLedgerMinimized ? "Expand Workstation" : "Collapse Workstation"}
+                title={isDailyLedgerMinimized ? "Show" : "Hide"}
               >
                 <ChevronDown className={`w-4 h-4 transform transition-transform duration-200 ${isDailyLedgerMinimized ? '-rotate-90' : ''}`} />
                 <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider hidden sm:inline">
-                  {isDailyLedgerMinimized ? 'EXPAND' : 'COLLAPSE'}
+                  {isDailyLedgerMinimized ? 'Show' : 'Hide'}
                 </span>
               </button>
             </div>
@@ -698,7 +698,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
             <div className="p-10 text-center space-y-3 bg-zinc-950/30 py-20 border-t border-zinc-850 animate-in fade-in duration-200 flex flex-col items-center justify-center">
               <BookOpen className="w-8 h-8 mx-auto text-zinc-500 animate-pulse" />
               <h4 className="text-zinc-300 font-mono text-xs font-bold uppercase tracking-wider">
-                {activeTab === 'daily' ? 'DAILY LEDGER & PROOF IS COLLAPSED' : 'MONTHLY SUMMARY IS COLLAPSED'}
+                {activeTab === 'daily' ? 'Day is hidden' : 'Monthly summary is hidden'}
               </h4>
               <p className="text-zinc-500 font-sans text-xs max-w-sm mx-auto leading-relaxed">
                 You have minimized this block. Click the <span className="text-zinc-300 font-mono font-bold">EXPAND</span> button in the header bar above to view setup questionnaires, linked proof, and execution metrics.
@@ -861,9 +861,9 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
             <div className="md:col-span-5 p-5 space-y-4 bg-zinc-950/15">
               
               <div className="flex flex-col pb-2 border-b border-zinc-800">
-                <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest leading-none">Linked Market Proof</span>
+                <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest leading-none">From your live trades</span>
                 <div className="flex justify-between items-center mt-1.5">
-                  <h3 className="text-xs font-bold font-mono text-zinc-200 uppercase">Daily Execution Slots</h3>
+                  <h3 className="text-xs font-bold font-mono text-zinc-200 uppercase">Trades this day</h3>
                   <span className="text-[10px] font-mono font-bold bg-zinc-900 text-emerald-400 border border-zinc-800 rounded px-2 py-0.5">
                     {filteredLiveTrades.length} Trades
                   </span>
@@ -890,7 +890,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
               {filteredLiveTrades.length === 0 ? (
                 <div className="border border-dashed border-zinc-800 bg-zinc-950/20 rounded-xl p-6 text-center space-y-2 py-12">
                   <AlertCircle className="w-6 h-6 mx-auto text-zinc-650" />
-                  <p className="text-zinc-450 font-sans text-xs font-semibold">No Live Logs Executed</p>
+                  <p className="text-zinc-450 font-sans text-xs font-semibold">No trades this day</p>
                   <p className="text-[10px] text-zinc-550 font-sans max-w-[180px] mx-auto leading-relaxed">
                     No forward live trades match date {selectedDate} in registry. Linked trades render automatically to proof.
                   </p>

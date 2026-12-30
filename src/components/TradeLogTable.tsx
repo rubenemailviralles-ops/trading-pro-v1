@@ -3,6 +3,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import React, { useState, useMemo } from 'react';
 import { BacktestTrade } from '../types';
 import { BacktestNote } from './BacktestNote';
+import { Pager, usePages } from './Pager';
 import { useQuickTags } from '../hooks/useQuickTags';
 import { 
   Plus, 
@@ -123,6 +124,9 @@ const parseOutcome = (val: string | undefined): 'win' | 'loss' | 'breakeven' | '
   return '';
 };
 
+// Each row holds a dozen inputs, so drawing hundreds at once makes the page slow
+const TRADES_PER_PAGE = 25;
+
 interface TradeLogTableProps {
   trades: BacktestTrade[];
   onUpdateTrades: (updatedTrades: BacktestTrade[]) => void;
@@ -189,6 +193,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
 
     return result;
   }, [trades, selectedTags]);
+  const pages = usePages<BacktestTrade>(filteredTrades, TRADES_PER_PAGE);
 
   const addTagToTrade = (tradeId: string, tagString: string) => {
     const trimmed = tagString.trim();
@@ -249,6 +254,9 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
       });
     }
     onUpdateTrades(newTrades);
+    // The new rows go to the end, so show the first of them
+    setSelectedTags([]);
+    pages.setPage(Math.floor(currentLength / TRADES_PER_PAGE));
     setShowAddPopup(false);
   };
 
@@ -404,10 +412,10 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
               <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 ${isLogMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
             </button>
             <h4 className="text-zinc-200 text-sm font-semibold tracking-tight font-sans group-hover/title:text-white transition-colors">
-              Trade Logging Worksheet
+              Backtest trades
             </h4>
           </div>
-          <p className="text-xs text-zinc-500 font-sans mt-0.5 pl-7">Edit trades inline. R-value autofills with common defaults.</p>
+          <p className="text-xs text-zinc-500 font-sans mt-0.5 pl-7">Change any field. The result fills in from your prices.</p>
         </div>
 
         {!isLogMinimized && (
@@ -496,7 +504,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
           className="py-1 text-center text-zinc-550 hover:text-zinc-350 transition-colors font-mono text-[10.5px] cursor-pointer"
           onClick={() => setIsLogMinimized(false)}
         >
-          Worksheet Data Collapsed • Click parent to expand
+          Show trades
         </div>
       ) : (
         <>
@@ -663,13 +671,13 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
       {trades.length === 0 ? (
         <div className="border border-dashed border-zinc-800 bg-zinc-950/20 rounded-xl p-8 text-center flex flex-col items-center">
           <HelpCircle className="w-8 h-8 text-zinc-650 mb-2" />
-          <p className="text-zinc-400 text-sm font-sans">No Backtest Trades Logged Yet</p>
-          <p className="text-xs text-zinc-600 font-sans mt-1">Click the Rows button in the corner to instantiate spreadsheet slots.</p>
+          <p className="text-zinc-400 text-sm font-sans">No backtest trades yet</p>
+          <p className="text-xs text-zinc-600 font-sans mt-1">Add empty rows to type trades in, or import a file.</p>
           <button
             onClick={() => addRows(10)}
             className="mt-4 px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-750 border border-zinc-700 text-xs text-zinc-350 font-mono transition-all cursor-pointer"
           >
-            Instantiate Starter 10 Rows
+            Add 10 rows
           </button>
         </div>
       ) : (
@@ -678,8 +686,8 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
           {filteredTrades.length === 0 ? (
             <div className="border border-dashed border-zinc-805 bg-zinc-950/20 rounded-xl p-8 text-center flex flex-col items-center">
               <Filter className="w-8 h-8 text-zinc-650 mb-2 animate-pulse" />
-              <p className="text-zinc-400 text-sm font-sans font-semibold">No Trades Match Filter Criteria</p>
-              <p className="text-xs text-zinc-650 font-sans mt-1">Try deselecting tag filters or clearing active selections to view all logs.</p>
+              <p className="text-zinc-400 text-sm font-sans font-semibold">No trades match</p>
+              <p className="text-xs text-zinc-650 font-sans mt-1">Remove a tag to see more trades.</p>
               <button
                 onClick={() => {
                   setSelectedTags([]);
@@ -691,7 +699,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
             </div>
           ) : !showsTable && (
             <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
-              {filteredTrades.map((trade) => {
+              {pages.shown.map((trade) => {
                 const idx = trades.findIndex(t => t.id === trade.id);
                 if (idx === -1) return null;
 
@@ -731,6 +739,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                       <button
                         type="button"
                         onClick={() => removeRow(idx)}
+                        aria-label={`Delete trade ${trade.tradeNumber}`}
                         className="text-zinc-555 hover:text-rose-455 p-1 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -949,12 +958,12 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
 
           {/* Desktop Table View - Hidden on mobile screens but scrollable where applicable */}
           {showsTable && (<div className="overflow-x-auto rounded-lg border border-zinc-800/80 max-h-[500px] overflow-y-auto w-full">
-            <table className="w-full text-left border-collapse bg-zinc-950/40 min-w-[1060px]">
+            <table className="w-full text-left border-collapse bg-zinc-950/40 min-w-[1160px]">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-zinc-950 border-b border-zinc-800 text-zinc-400 text-[10px] uppercase tracking-wider font-mono">
                   <th className="py-3 px-2 w-12 text-center">Trade #</th>
                   <th className="py-3 px-2 w-28">Pair</th>
-                  <th className="py-3 px-2 w-24 text-center">Dir</th>
+                  <th className="py-3 px-2 w-28 min-w-28 text-center">Direction</th>
                   <th className="py-3 px-2 w-28">Entry</th>
                   <th className="py-3 px-2 w-28">Stop Loss</th>
                   <th className="py-3 px-2 w-28">Exit</th>
@@ -966,7 +975,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/60">
-                {filteredTrades.map((trade) => {
+                {pages.shown.map((trade) => {
                   const idx = trades.findIndex(t => t.id === trade.id);
                   if (idx === -1) return null;
 
@@ -1147,7 +1156,8 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                         <BacktestNote trade={trade} onChange={change => onUpdateTrades(trades.map(t => t.id === trade.id ? { ...t, ...change } : t))} />
                         <button
                           onClick={() => removeRow(idx)}
-                          title="Delete Trade Slot"
+                          aria-label={`Delete trade ${trade.tradeNumber}`}
+                          title="Delete trade"
                           className="text-zinc-600 hover:text-rose-400 transition-colors p-1 rounded-md hover:bg-rose-500/5 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1159,6 +1169,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
               </tbody>
             </table>
           </div>)}
+          <Pager pages={pages} name="trades" />
         </>
       )}
 

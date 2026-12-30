@@ -6,8 +6,8 @@ import { Gauge } from './Gauge';
 import { ResultBars, ResultBar } from './ResultBars';
 import { maxDrawdownR } from '../analytics';
 import { getSessionForTime } from '../sessions';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, CartesianGrid, LineChart, Line, Legend } from 'recharts';
-import { motion } from 'motion/react';
+
+const DurationChart = React.lazy(() => import('./DurationChart').then(m => ({ default: m.DurationChart })));
 
 interface StatsCardProps {
   trades: (BacktestTrade | LiveTrade)[];
@@ -548,11 +548,8 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
   };
 
   return (
-    <motion.div 
-      initial={{ opacity: 0, y: 15 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: "easeOut" }}
-      className="w-full"
+    <div
+      className="rise-in w-full"
     >
       <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 @2xl:p-5 shadow space-y-4 text-left">
         <div 
@@ -564,11 +561,11 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
               <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-450 group-hover/suite:text-zinc-200 ${isDataSuiteMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
               <Download className="w-4 h-4 text-purple-400" />
               <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-200 group-hover/suite:text-zinc-100 transition-colors">
-                Data Suite & Offline Review
+                Filters
               </h4>
             </div>
             <p className="text-[10px] text-zinc-500 font-sans">
-              Configure session liquidity filters, toggle execution tags, and back up or export your localized trading performance offline. {isDataSuiteMinimized ? "Click to expand." : "Click to collapse."}
+              Choose which trades to count, or save them to a file. {isDataSuiteMinimized ? "Click to expand." : "Click to collapse."}
             </p>
           </div>
         </div>
@@ -582,7 +579,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
                   <div className="flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5 text-purple-400" />
                     <span className="text-[10.5px] font-mono font-bold text-zinc-300 uppercase tracking-wider">
-                      Performance Session Filter
+                      Session
                     </span>
                   </div>
                   
@@ -615,7 +612,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
                 </div>
                 
                 <p className="text-[9.5px] text-zinc-500 font-sans leading-relaxed">
-                  Segment outcomes by primary liquidity cycles (London, New York, Asian, or Unknown).
+                  Count only trades from one session.
                 </p>
 
                 <div className="flex flex-wrap gap-1 pt-1">
@@ -651,7 +648,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
                     <div className="flex items-center gap-1.5">
                       <Target className="w-3.5 h-3.5 text-purple-400 animate-pulse" />
                       <span className="text-[10.5px] font-mono font-bold text-zinc-300 uppercase tracking-wider">
-                        Performance Tags Filter
+                        Tags
                       </span>
                     </div>
                     {selectedTags.length > 0 && (
@@ -662,7 +659,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
                   </div>
 
                   <p className="text-[9.5px] text-zinc-500 font-sans leading-relaxed">
-                    Narrow down your dashboard metrics to specific execution tags or setups.
+                    Count only trades with these tags.
                   </p>
                 </div>
 
@@ -714,10 +711,10 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
             <div className="pt-3 border-t border-zinc-800/80 flex flex-col @xl:flex-row justify-between items-start @xl:items-center gap-3">
               <div className="space-y-0.5">
                 <h5 className="text-[9.5px] font-mono font-bold tracking-wider text-zinc-455 uppercase leading-tight">
-                  Export Segment Benchmarks & Logs
+                  Export
                 </h5>
                 <p className="text-[9px] text-zinc-550 leading-relaxed font-sans">
-                  Download formatted Google Sheets/Excel CSV file or compile a clean PDF printable report of the active segmented filters.
+                  Save these trades as a spreadsheet or a PDF.
                 </p>
               </div>
               
@@ -809,7 +806,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
           </div>
         </div></ModalPortal>
       )}
-    </motion.div>
+    </div>
   );
 };
 
@@ -950,11 +947,8 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
   const breakEvenRate = stats.avgWin > 0 && stats.avgLoss > 0 ? stats.avgLoss / (stats.avgWin + stats.avgLoss) : undefined;
 
   return (
-    <motion.div 
-      initial={{ opacity: 0, y: 15 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: "easeOut" }}
-      className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 @2xl:p-5 shadow space-y-4 text-left w-full" 
+    <div
+      className="rise-in bg-zinc-900 border border-zinc-800 rounded-2xl p-4 @2xl:p-5 shadow space-y-4 text-left w-full" 
       id="system-details-metrics-block"
     >
       <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 border-b border-zinc-805/80 pb-3">
@@ -1051,7 +1045,7 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
           </div>
         </dl>
       )}
-    </motion.div>
+    </div>
   );
 };
 
@@ -1797,13 +1791,10 @@ const LegacyStatsSection: React.FC<StatsCardProps> = ({ trades }) => {
   const currentPace = sessionPaceStats[selectedSession] || { avg: 0, total: 0, loggedCount: 0, paceLabel: 'N/A', colorClass: 'text-zinc-500' };
 
   return (
-    <motion.div 
-      initial={{ opacity: 0, y: 15 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: "easeOut" }}
-      className="space-y-4"
+    <div
+      className="rise-in space-y-4"
     >
-      {/* Unified Data Suite & Offline Review Block */}
+      {/* Unified Filters Block */}
       <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 md:p-5 shadow space-y-4 text-left">
         {/* Master Header */}
         <div 
@@ -1815,11 +1806,11 @@ const LegacyStatsSection: React.FC<StatsCardProps> = ({ trades }) => {
               <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-450 group-hover/suite:text-zinc-200 ${isDataSuiteMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
               <Download className="w-4 h-4 text-purple-400" />
               <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-200 group-hover/suite:text-zinc-100 transition-colors">
-                Data Suite & Offline Review
+                Filters
               </h4>
             </div>
             <p className="text-[10px] text-zinc-500 font-sans">
-              Configure session liquidity filters, toggle execution tags, and back up or export your localized trading performance offline. {isDataSuiteMinimized ? "Click to expand." : "Click to collapse."}
+              Choose which trades to count, or save them to a file. {isDataSuiteMinimized ? "Click to expand." : "Click to collapse."}
             </p>
           </div>
         </div>
@@ -1829,13 +1820,13 @@ const LegacyStatsSection: React.FC<StatsCardProps> = ({ trades }) => {
             {/* Filters and Controls Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               
-              {/* Performance Session Filter Column */}
+              {/* Session Column */}
               <div className="bg-zinc-950/40 border border-zinc-850/60 p-3.5 rounded-xl space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5 text-purple-400" />
                     <span className="text-[10.5px] font-mono font-bold text-zinc-300 uppercase tracking-wider">
-                      Performance Session Filter
+                      Session
                     </span>
                   </div>
                   
@@ -1869,7 +1860,7 @@ const LegacyStatsSection: React.FC<StatsCardProps> = ({ trades }) => {
                 </div>
                 
                 <p className="text-[9.5px] text-zinc-500 font-sans leading-relaxed">
-                  Segment outcomes by primary liquidity cycles (London, New York, Asian, or Unknown).
+                  Count only trades from one session.
                 </p>
 
                 <div className="flex flex-wrap gap-1 pt-1">
@@ -1899,14 +1890,14 @@ const LegacyStatsSection: React.FC<StatsCardProps> = ({ trades }) => {
                 </div>
               </div>
 
-              {/* Performance Tags Filter Column */}
+              {/* Tags Column */}
               <div className="bg-zinc-950/40 border border-zinc-850/60 p-3.5 rounded-xl space-y-3 flex flex-col justify-between">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
                       <Target className="w-3.5 h-3.5 text-purple-400" />
                       <span className="text-[10.5px] font-mono font-bold text-zinc-300 uppercase tracking-wider">
-                        Performance Tags Filter
+                        Tags
                       </span>
                     </div>
                     {selectedTags.length > 0 && (
@@ -1917,7 +1908,7 @@ const LegacyStatsSection: React.FC<StatsCardProps> = ({ trades }) => {
                   </div>
 
                   <p className="text-[9.5px] text-zinc-500 font-sans leading-relaxed">
-                    Narrow down your dashboard metrics to specific execution tags or setups.
+                    Count only trades with these tags.
                   </p>
                 </div>
 
@@ -1971,10 +1962,10 @@ const LegacyStatsSection: React.FC<StatsCardProps> = ({ trades }) => {
             <div className="pt-3 border-t border-zinc-800/80 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
               <div className="space-y-0.5">
                 <h5 className="text-[9.5px] font-mono font-bold tracking-wider text-zinc-455 uppercase leading-tight">
-                  Export Segment Benchmarks & Logs
+                  Export
                 </h5>
                 <p className="text-[9px] text-zinc-550 leading-relaxed font-sans">
-                  Download formatted Google Sheets/Excel CSV file or compile a clean PDF printable report of the active segmented filters.
+                  Save these trades as a spreadsheet or a PDF.
                 </p>
               </div>
               
@@ -2115,7 +2106,7 @@ const LegacyStatsSection: React.FC<StatsCardProps> = ({ trades }) => {
               <div className="flex items-center gap-2">
                 <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-450 group-hover/pace:text-zinc-200 ${isSessionPaceMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
                 <span className="text-zinc-200 text-xs font-semibold font-mono uppercase tracking-wider">
-                  Session Pace Info: {selectedSession === 'all' ? 'All Sessions' : selectedSession}
+                  Trades by session: {selectedSession === 'all' ? 'All Sessions' : selectedSession}
                 </span>
                 <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-zinc-850 text-zinc-400">
                   Relative Speed Analytics
@@ -2310,7 +2301,7 @@ const LegacyStatsSection: React.FC<StatsCardProps> = ({ trades }) => {
           </div>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 };
 
@@ -2453,7 +2444,7 @@ export const SessionPaceInfo: React.FC<SessionPaceInfoProps> = ({
             <div className="flex items-center gap-2">
               <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-450 group-hover/pace:text-zinc-200 ${isSessionPaceMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
               <span className="text-zinc-200 text-xs font-semibold font-mono uppercase tracking-wider">
-                Session Pace Info: {selectedSession === 'all' ? 'All Sessions' : selectedSession}
+                Trades by session: {selectedSession === 'all' ? 'All Sessions' : selectedSession}
               </span>
               <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-zinc-850 text-zinc-405">
                 Relative Speed Analytics
@@ -2756,11 +2747,11 @@ export const TradeMaturationHorizon: React.FC<TradeMaturationHorizonProps> = ({
             </button>
             <Clock className="w-4 h-4 text-purple-400" />
             <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-205 group-hover/title:text-zinc-100 transition-colors">
-              Trade Maturation & Hold Horizon
+              How long trades last
             </h4>
           </div>
           <p className="text-[10px] text-zinc-500 font-sans pl-6">
-            Distribution of trade hold times categorized into 5-minute interval blocks of wins vs. losses, highlighting key threshold execution points.
+            How many minutes your wins and losses stayed open.
           </p>
         </div>
 
@@ -2817,63 +2808,11 @@ export const TradeMaturationHorizon: React.FC<TradeMaturationHorizonProps> = ({
         <div className="grid grid-cols-1 @2xl:grid-cols-12 gap-5 items-center">
           
           <div className="@2xl:col-span-7 h-52 w-full min-h-[180px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={intervalChartData}
-                margin={{ top: 10, right: 15, left: -25, bottom: 5 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#222" vertical={false} />
-                <XAxis 
-                  dataKey="name" 
-                  stroke="#71717a" 
-                  fontSize={9} 
-                  fontFamily="inherit" 
-                  tickLine={false}
-                />
-                <YAxis 
-                  stroke="#71717a" 
-                  fontSize={9} 
-                  fontFamily="inherit" 
-                  tickLine={false}
-                  allowDecimals={false}
-                />
-                <Tooltip 
-                  contentStyle={{ backgroundColor: '#09090b', borderColor: '#272712', borderRadius: '12px', fontSize: '11px', fontFamily: 'inherit', color: '#f4f4f5' }}
-                  formatter={(value: any, name: any) => {
-                    const label = name === 'wins' ? 'Wins Closed' : 'Losses Closed';
-                    return [value, label];
-                  }}
-                  labelFormatter={(label) => `Interval: ${label}`}
-                />
-                <Legend 
-                  verticalAlign="top" 
-                  height={28} 
-                  iconType="circle" 
-                  iconSize={6}
-                  wrapperStyle={{ fontSize: '9px', fontFamily: 'inherit', paddingBottom: '10px' }}
-                />
-                <Line 
-                  type="monotone" 
-                  dataKey="wins" 
-                  stroke="#10b981" 
-                  strokeWidth={2}
-                  dot={{ r: 1 }}
-                  activeDot={{ r: 4 }}
-                />
-                <Line 
-                  type="monotone" 
-                  dataKey="losses" 
-                  stroke="#ef4444" 
-                  strokeWidth={2}
-                  dot={{ r: 1 }}
-                  activeDot={{ r: 4 }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+            <React.Suspense fallback={null}><DurationChart data={intervalChartData} /></React.Suspense>
           </div>
 
           <div className="@2xl:col-span-5 bg-zinc-950/50 p-4 border border-zinc-855 rounded-xl space-y-3 shadow-inner">
-            <span className="text-[8.5px] font-mono tracking-widest text-zinc-500 uppercase block font-bold leading-none">Maturation Axiom</span>
+            <span className="text-[8.5px] font-mono tracking-widest text-zinc-500 uppercase block font-bold leading-none">What this shows</span>
             <div className="space-y-2.5 text-[11px] leading-relaxed text-zinc-400 font-sans">
               <p className="italic">
                 "{durationComparisonInsight}"
