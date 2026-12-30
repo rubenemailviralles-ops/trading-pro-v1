@@ -84,6 +84,7 @@ import { REVIEWS_KEY } from './reviewStore';
 import { flush, readData, saveData, saveSetting } from './storage';
 import { onOpenMarket, rememberMarket, takeStartMarket } from './alerts/openMarket';
 import { AlertGate } from './components/AlertGate';
+import { ClearLiveTrades, isOpenAtBroker } from './components/ClearLiveTrades';
 import { SaveStatusBanner } from './components/SaveStatusBanner';
 import { DesktopSidebar } from './components/shell/DesktopSidebar';
 import { TopBar } from './components/shell/TopBar';
@@ -969,9 +970,14 @@ export default function App() {
   }, []);
 
   const handleDeleteLiveTrade = useCallback((tradeId: string) => {
-    rememberDeleted(liveTradesRef.current.find(t => t.id === tradeId));
+    rememberDeleted(liveTradesRef.current.filter(t => t.id === tradeId));
     setLiveTrades(prev => prev.filter(t => t.id !== tradeId));
   }, []);
+
+  const clearLiveTrades = () => {
+    rememberDeleted(liveTrades.filter(t => !isOpenAtBroker(t)));
+    setLiveTrades(prev => prev.filter(isOpenAtBroker));
+  };
 
   const handleUpdateSystemRules = useCallback((systemId: string, rules: string[]) => {
     setSystems(prev => prev.map(s => s.id === systemId ? { ...s, rules } : s));
@@ -2642,6 +2648,8 @@ export default function App() {
                   </button>
                 </div>
               </div>
+
+              <ClearLiveTrades liveTrades={liveTrades} onClear={clearLiveTrades} onBackup={exportToJSON} />
 
               {/* The licence of Lightweight Charts requires this notice and link, because the charts hide its logo */}
               <p id="chart-credit" className="text-xs text-zinc-500 leading-relaxed border-t border-zinc-800/60 pt-5">

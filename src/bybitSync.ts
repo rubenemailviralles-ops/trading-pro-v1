@@ -34,10 +34,10 @@ export const readBrokerSwitch = (): boolean => {
 };
 export const saveBrokerSwitch = (isOn: boolean): void => saveSetting(SWITCH_KEY, isOn ? 'on' : 'off');
 
-/** Remembers a trade the trader deleted, so the next sync does not bring it back. */
-export const rememberDeleted = (trade?: LiveTrade): void => {
-  if (trade?.broker?.name !== 'Bybit') return;
-  saveSetting(DELETED_KEY, JSON.stringify([...(load<string[]>(DELETED_KEY) ?? []), trade.broker.key]));
+/** Remembers trades the trader deleted, so the next sync does not bring them back. */
+export const rememberDeleted = (trades: LiveTrade[]): void => {
+  const keys = trades.flatMap(({ broker }) => (broker?.name === 'Bybit' ? [broker.key] : []));
+  if (keys.length > 0) saveSetting(DELETED_KEY, JSON.stringify([...new Set([...(load<string[]>(DELETED_KEY) ?? []), ...keys])]));
 };
 
 export interface BybitSync {
