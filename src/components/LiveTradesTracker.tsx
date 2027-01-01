@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { BacktestTrade, LiveTrade, TradingSystem, LiveTradeStatus } from '../types';
 import { useQuickTags } from '../hooks/useQuickTags';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import { saveSetting } from '../storage';
+import { readNumber, readRecord, saveSetting } from '../storage';
 import { Plus, Play, TrendingUp, TrendingDown, Clock, HelpCircle, Archive, Trash2, Camera, ChevronDown, FileText, Calendar, ChevronLeft, ChevronRight, Sliders, ShieldAlert, X, Download } from 'lucide-react';
 import { computeOutcomeAndR } from '../outcome';
 import { ModalPortal } from './ModalPortal';
@@ -200,62 +200,20 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   const [currentCalendarMonth, setCurrentCalendarMonth] = useState<Date>(() => new Date());
 
   // Daily Balance & Drawdown Monitor States
-  const [dailyBalances, setDailyBalances] = useState<Record<string, number | ''>>(() => {
-    try {
-      const saved = localStorage.getItem('live_daily_balances');
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [dailyBalances, setDailyBalances] = useState<Record<string, number | ''>>(() => readRecord('live_daily_balances'));
 
-  const [dailyDrawdowns, setDailyDrawdowns] = useState<Record<string, number | ''>>(() => {
-    try {
-      const saved = localStorage.getItem('live_daily_drawdowns');
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [dailyDrawdowns, setDailyDrawdowns] = useState<Record<string, number | ''>>(() => readRecord('live_daily_drawdowns'));
 
-  const [dailyDrawdownLimits] = useState<Record<string, number>>(() => {
-    try {
-      const saved = localStorage.getItem('live_daily_drawdown_limits');
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [dailyDrawdownLimits] = useState<Record<string, number>>(() => readRecord('live_daily_drawdown_limits'));
 
   const [showBalanceEditor, setShowBalanceEditor] = useState(false);
 
   // Custom warning thresholds and risk ratio values
-  const [localYellowLimit, setLocalYellowLimit] = useState<number | ''>(() => {
-    try {
-      const saved = localStorage.getItem('live_yellow_limit');
-      return saved ? parseFloat(saved) : 2.0;
-    } catch {
-      return 2.0;
-    }
-  });
+  const [localYellowLimit, setLocalYellowLimit] = useState<number | ''>(() => readNumber('live_yellow_limit', 2.0));
 
-  const [localRedLimit, setLocalRedLimit] = useState<number | ''>(() => {
-    try {
-      const saved = localStorage.getItem('live_red_limit');
-      return saved ? parseFloat(saved) : 5.0;
-    } catch {
-      return 5.0;
-    }
-  });
+  const [localRedLimit, setLocalRedLimit] = useState<number | ''>(() => readNumber('live_red_limit', 5.0));
 
-  const [localRiskPerTrade, setLocalRiskPerTrade] = useState<number | ''>(() => {
-    try {
-      const saved = localStorage.getItem('live_risk_per_trade');
-      return saved ? parseFloat(saved) : 1.0;
-    } catch {
-      return 1.0;
-    }
-  });
+  const [localRiskPerTrade, setLocalRiskPerTrade] = useState<number | ''>(() => readNumber('live_risk_per_trade', 1.0));
 
   const yellowLimit = propYellowLimit !== undefined ? propYellowLimit : localYellowLimit;
   const setYellowLimit = propSetYellowLimit !== undefined ? propSetYellowLimit : setLocalYellowLimit;

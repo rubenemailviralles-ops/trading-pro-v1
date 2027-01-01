@@ -1,4 +1,4 @@
-import { saveSetting } from './storage';
+import { readRecord, saveSetting } from './storage';
 
 export interface WrittenText {
   headline: string;
@@ -21,14 +21,7 @@ export const REVIEWS_KEY = 'weekly_reviews';
 const AI_ON_KEY = 'ai_review_on';
 const API_KEY = 'anthropic_api_key';
 
-export const loadReviews = (): Record<string, WrittenReview> => {
-  try {
-    return JSON.parse(localStorage.getItem(REVIEWS_KEY) ?? '{}');
-  } catch (e) {
-    console.error('Could not read saved reviews', e);
-    return {};
-  }
-};
+export const loadReviews = () => readRecord<WrittenReview>(REVIEWS_KEY);
 
 export const saveReview = (weekStart: string, review: WrittenReview): Record<string, WrittenReview> => {
   const all = { ...loadReviews(), [weekStart]: review };

@@ -381,8 +381,7 @@ export const SystemComparisonSelector: React.FC<SystemComparisonSelectorProps> =
                     if (isSelected) {
                       setSelectedSystemIds(prev => prev.filter(id => id !== system.id));
                     } else {
-                      if (selectedSystemIds.length >= 4) return;
-                      setSelectedSystemIds(prev => [...prev, system.id]);
+                      setSelectedSystemIds(prev => prev.length >= SYSTEM_COLORS.length || prev.includes(system.id) ? prev : [...prev, system.id]);
                     }
                   }}
                   className={`p-3.5 rounded-xl border transition-all duration-200 cursor-pointer select-none flex flex-col justify-between h-[95px] ${

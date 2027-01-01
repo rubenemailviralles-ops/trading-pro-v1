@@ -274,6 +274,22 @@ async function drain(): Promise<void> {
   }
 }
 
+/** A saved setting that is a list of values by name. Empty when there is none or it is damaged. */
+export function readRecord<T>(key: string): Record<string, T> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '{}');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved as Record<string, T> : {};
+  } catch {
+    return {};
+  }
+}
+
+/** A saved number, or the usual one when there is none or it is damaged. */
+export function readNumber(key: string, usual: number): number {
+  const number = parseFloat(localStorage.getItem(key) ?? '');
+  return Number.isFinite(number) ? number : usual;
+}
+
 /** Saves a small setting to localStorage without ever throwing. */
 export function saveSetting(key: string, value: string): void {
   try {

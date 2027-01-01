@@ -49,7 +49,7 @@ import { SystemResults } from './components/SystemResults';
 import { useLossLimit } from './lossLimit';
 import { useBrokerTrading } from './useBrokerTrading';
 import { REVIEWS_KEY } from './reviewStore';
-import { flush, onOtherTab, readData, saveData, saveSetting } from './storage';
+import { flush, onOtherTab, readData, readNumber, saveData, saveSetting } from './storage';
 import { mergeChanges } from './merge';
 import { checkJournals, checkLiveTrades, checkSystems } from './checkData';
 import { CrashGuard } from './components/CrashGuard';
@@ -381,7 +381,7 @@ export default function App() {
         if (parsed && Array.isArray(parsed) && parsed.length > 0) {
           // Merge saved with DEFAULT_BLOCKS to support seamless upgrades
           // Remove legacy blocks if they exist to prevent confusion
-          let merged = parsed.filter((p: any) => p.id !== 'equity' && p.id !== 'heatmap' && p.id !== 'live-summary-cards' && p.id !== 'live-equity');
+          let merged = parsed.filter((p: any) => typeof p?.id === 'string' && p.id !== 'equity' && p.id !== 'heatmap' && p.id !== 'live-summary-cards' && p.id !== 'live-equity');
           let updated = parsed.length !== merged.length;
 
           // Force update metrics name if it is legacy "System Details"
@@ -574,30 +574,9 @@ export default function App() {
   const [winColor, setWinColor] = useState<string>(() => localStorage.getItem('setting_winColor') || '#10b981');
   const [lossColor, setLossColor] = useState<string>(() => localStorage.getItem('setting_lossColor') || '#f43f5e');
   const [accentColor, setAccentColor] = useState<string>(() => localStorage.getItem('setting_accentColor') || ACCENTS[0].color);
-  const [yellowLimit, setYellowLimit] = useState<number | ''>(() => {
-    try {
-      const saved = localStorage.getItem('live_yellow_limit');
-      return saved ? parseFloat(saved) : 2.0;
-    } catch {
-      return 2.0;
-    }
-  });
-  const [redLimit, setRedLimit] = useState<number | ''>(() => {
-    try {
-      const saved = localStorage.getItem('live_red_limit');
-      return saved ? parseFloat(saved) : 5.0;
-    } catch {
-      return 5.0;
-    }
-  });
-  const [riskPerTrade, setRiskPerTrade] = useState<number | ''>(() => {
-    try {
-      const saved = localStorage.getItem('live_risk_per_trade');
-      return saved ? parseFloat(saved) : 1.0;
-    } catch {
-      return 1.0;
-    }
-  });
+  const [yellowLimit, setYellowLimit] = useState<number | ''>(() => readNumber('live_yellow_limit', 2.0));
+  const [redLimit, setRedLimit] = useState<number | ''>(() => readNumber('live_red_limit', 5.0));
+  const [riskPerTrade, setRiskPerTrade] = useState<number | ''>(() => readNumber('live_risk_per_trade', 1.0));
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [langSearch, setLangSearch] = useState<string>('');
 
@@ -882,6 +861,7 @@ export default function App() {
     }
     const remaining = systems.filter(s => s.id !== id);
     setSystems(remaining);
+    setSelectedSystemIds(ids => ids.filter(selected => selected !== id)); // or it keeps one of the four places in Compare
     setSelectedSystemId(remaining[0] ? remaining[0].id : '');
     setDeletingSystemId(null);
   };
