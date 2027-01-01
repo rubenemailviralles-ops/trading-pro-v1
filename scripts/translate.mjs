@@ -13,7 +13,7 @@ import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import zlib from 'node:zlib';
 import { extract } from './extract-texts.mjs';
-import { plainer, TRADE_WORD } from './plainer.mjs';
+import { hasOwnSentence, inTradersWords, plainer, TRADE_WORD } from './plainer.mjs';
 
 const HERE = import.meta.dirname;
 const LANGS = path.join(HERE, '../src/i18n/langs');
@@ -79,7 +79,7 @@ const amount = (text, code) => {
 };
 
 /** Everyday words that the translator gets right without a sentence around them. */
-const PLAIN = new Set(`Filters|Intensity|Legend|Range|Adjust|Samples|Weekday|Compare|Notification|Passphrase|Funding|Connecting|Reconnecting|Checking|Timeframe|Statistics|Distance|Angle|Labels|Preview|Thickness|Comment|Icon|Icons|Currencies|Copper|Platinum|Wheat|Corn|Soybeans|Median|Metric|Curve|Ellipse|Flag|Cycles|Double|Triple|Local|Opening|Closing|Testing|Comparing|Loading|Focus|Yesterday|Tomorrow|Welcome|Continue|Skip|Next|Back|Finish|Question|Answer|Level|Goal`.split('|').map(w => w.toLowerCase()));
+const PLAIN = new Set(`Filters|Intensity|Legend|Range|Adjust|Samples|Weekday|Compare|Notification|Passphrase|Funding|Connecting|Reconnecting|Checking|Timeframe|Statistics|Distance|Angle|Labels|Preview|Thickness|Comment|Icon|Icons|Currencies|Copper|Platinum|Wheat|Corn|Soybeans|Median|Metric|Curve|Ellipse|Flag|Cycles|Double|Triple|Local|Opening|Closing|Testing|Comparing|Loading|Focus|Yesterday|Tomorrow|Welcome|Continue|Skip|Next|Back|Finish|Question|Answer|Level|Goal|London|Tokyo|Sydney|Chicago|Toronto|Moscow|Dubai|Mumbai|Auckland|Johannesburg|Nairobi|Karachi|Lagos|Rapid|Normal|Prolonged|Moderate|Momentum|Midnight|Neon|Violet|Butterfly|Crab|Bat|Highlighter|Eurozone|Minimum`.split('|').map(w => w.toLowerCase()));
 
 // ---- The translator ----
 
@@ -198,9 +198,9 @@ const tidy = (translated, text, code) => {
   if (isShouted(text)) result = result.toLocaleUpperCase(code);
   return result.trim();
 };
-const isSound = (translated, text) => {
+const isSound = (translated, text, longest) => {
   if (!translated || /\uFFFD|(.{3,})\1\1/u.test(translated)) return false;
-  return translated.length <= Math.max(24, text.length * 3.2) && translated.length >= text.length * 0.12;
+  return translated.length <= Math.max(24, text.length * 3.2, longest * 2) && translated.length >= text.length * 0.12;
 };
 
 const translateAll = async (code, texts) => {
@@ -217,7 +217,7 @@ const translateAll = async (code, texts) => {
     } else if (names.has(text)) result.set(text, names.get(text));
     else if (amount(text, code)?.includes(/\d+|\{0\}/.exec(text)[0])) result.set(text, amount(text, code));
     // A single word without a sentence around it is a guess, so it stays in English unless it is in the lists
-    else if (/^[\p{L}’'-]+$/u.test(core) && !PLAIN.has(core.toLowerCase())) continue;
+    else if (/^[\p{L}’'-]+$/u.test(core) && !hasOwnSentence(text) && !PLAIN.has(core.toLowerCase())) continue;
     // "{0} trades" and the like, where the word is known
     else if (/^\{0\} [A-Za-z ]+$/.test(text) && own.has(text.slice(4).toLowerCase()) && !/ (?:and|or|to|open|closed|won|lost|close|buy|sell|added|clear|save|edit)$/.test(text)) {
       const known = own.get(text.slice(4).toLowerCase());
@@ -227,14 +227,16 @@ const translateAll = async (code, texts) => {
   }
   if (!modelsFor(code).length) return result;
   const translator = await openTranslator(code);
-  const source = new Map(open.map(text => [text, calmed(text, code)]));
+  // A picture or bullet before a text confuses the translator, so it goes back in front afterwards
+  const symbols = text => /^[^\p{L}\p{N}{}()"“+%$-]+/u.exec(text)?.[0] ?? '';
+  const source = new Map(open.map(text => [text, calmed(text.slice(symbols(text).length), code)]));
   let left = open;
   for (let way = 0; way < fillings.length && left.length; way++) {
     const done = await translator.translate(left.map(text => fill(source.get(text), way)));
     left = left.filter((text, i) => {
       const whole = reopen(latin(done[i]), source.get(text), way);
-      const ready = whole === null ? null : tidy(whole, text, code);
-      if (ready === null || !isSound(ready, text)) return true;
+      const ready = whole === null ? null : symbols(text) + tidy(inTradersWords(whole, code), text.slice(symbols(text).length), code);
+      if (ready === null || !isSound(ready, text, source.get(text).length)) return true;
       result.set(text, ready);
       return false;
     }).filter((text, i, all) => way < 3 && (/\{/.test(text) || all.length < 0));

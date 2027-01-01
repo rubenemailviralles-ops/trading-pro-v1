@@ -1,6 +1,6 @@
 import { Fragment, type ElementType, type Key, type ReactNode } from 'react';
 import { jsx } from 'react/jsx-runtime';
-import { isTranslated, PART, tr } from './translate';
+import { isKnown, isTranslated, PART, tr } from './translate';
 
 /** Attributes that a person reads or hears. */
 const SHOWN = ['title', 'placeholder', 'aria-label', 'alt', 'aria-valuetext', 'aria-description'];
@@ -30,7 +30,7 @@ const translateList = (children: ReactNode[]): ReactNode[] => {
   if (parts.length === 0) return [tr(sentence)];
   // An icon at the start or the end is not part of the sentence
   const [, before, middle, after] = /^([\uE000-\uE0FF\s]*)([\s\S]*?)([\uE000-\uE0FF\s]*)$/.exec(sentence)!;
-  let translated = tr(sentence);
+  let translated = isKnown(middle) ? before + tr(middle) + after : tr(sentence);
   if (translated === sentence) {
     const own = tr(middle);
     // Elements that stand between separate texts

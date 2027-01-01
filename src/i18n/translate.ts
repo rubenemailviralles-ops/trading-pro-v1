@@ -17,6 +17,8 @@ const MANY_WORDS = 5;
 let dictionary: Dictionary | null = null;
 let language = 'en';
 let isRightToLeft = false;
+/** Whether these very words have a translation. */
+export const isKnown = (text: string) => dictionary !== null && dictionary.exact.has(text);
 export const isTranslated = () => dictionary !== null;
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
