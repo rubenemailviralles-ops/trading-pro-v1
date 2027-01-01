@@ -45,6 +45,7 @@ import { keepSnapshots, readSnapshotSwitch, saveSnapshotSwitch } from './snapsho
 import { useSnapshots } from './useSnapshots';
 import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } from './bybitSync';
 import { replaceTrade, tradesOfSystem, useLiveSystem } from './liveSystems';
+import { asLiveTrade } from './tradeAgain';
 import { SystemResults } from './components/SystemResults';
 import { useLossLimit } from './lossLimit';
 import { useBrokerTrading } from './useBrokerTrading';
@@ -89,6 +90,7 @@ const ImportSpreadsheetModal = lazy(() => import('./components/ImportSpreadsheet
 const notesCenter = () => import('./components/TradingNotesCenter');
 const TradingNotesCenter = lazy(() => notesCenter().then(m => ({ default: m.TradingNotesCenter })));
 const liveChart = () => import('./components/replay/LiveChart');
+const WhatIf = lazy(() => import('./components/WhatIf').then(m => ({ default: m.WhatIf })));
 const LiveChart = lazy(() => liveChart().then(m => ({ default: m.LiveChart })));
 const ChartLookDialog = lazy(() => import('./components/replay/ChartLookDialog').then(m => ({ default: m.ChartLookDialog })));
 const SnapshotCamera = lazy(() => import('./components/replay/SnapshotCamera').then(m => ({ default: m.SnapshotCamera })));
@@ -128,6 +130,7 @@ const DEFAULT_BLOCKS: BlockLayoutItem[] = [
   { id: 'pie', name: 'Wins and losses', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 8, tab: 'backtesting', zone: 'side' },
   { id: 'equity-overlay', name: 'Balance and risk', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 9, tab: 'backtesting', zone: 'main' },
   { id: 'cumulative-progression', name: 'Equity curve', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 10, tab: 'backtesting', zone: 'main' },
+  { id: 'what-if', name: 'What if', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 10.5, tab: 'backtesting', zone: 'main' },
   { id: 'hourly-heatmap', name: 'Results by hour', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 11, tab: 'backtesting', zone: 'main' },
   { id: 'operational-edges', name: 'Best and worst hours', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 12, tab: 'backtesting', zone: 'lower' },
   { id: 'monthly-calendar', name: 'Monthly calendar', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 13, tab: 'backtesting', zone: 'main' },
@@ -145,6 +148,7 @@ const DEFAULT_BLOCKS: BlockLayoutItem[] = [
   { id: 'active-positions', name: 'Open trades', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 3, tab: 'live', zone: 'main' },
   { id: 'fwd-journal', name: 'Closed trades', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 4, tab: 'live', zone: 'wide' },
   { id: 'live-breakdown', name: 'Results by Pair, Session and Mistake', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5, tab: 'live', zone: 'main' },
+  { id: 'live-what-if', name: 'What if', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5.5, tab: 'live', zone: 'main' },
   { id: 'live-streak', name: 'Win and loss streaks', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 6, tab: 'live', zone: 'side' },
   { id: 'live-system-details', name: 'System Details', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 7, tab: 'live', zone: 'top' },
   { id: 'live-metrics', name: 'Filters', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 8, tab: 'live', zone: 'side' },
@@ -222,7 +226,7 @@ const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', j
 // Phones show one group of panels at a time, because all of them make a very long page
 const PHONE_GROUPS = [
   { id: 'trades', label: 'Trades', blocks: ['systems-sidebar', 'trade-log', 'journal-live-journal', 'live-chart', 'active-positions', 'fwd-journal'] },
-  { id: 'results', label: 'Results', blocks: ['streak', 'metrics', 'system-details', 'pie', 'equity-overlay', 'cumulative-progression', 'live-equity-curve', 'live-breakdown', 'live-streak', 'live-system-details', 'live-metrics', 'live-pie'] },
+  { id: 'results', label: 'Results', blocks: ['streak', 'metrics', 'system-details', 'pie', 'equity-overlay', 'cumulative-progression', 'what-if', 'live-equity-curve', 'live-breakdown', 'live-what-if', 'live-streak', 'live-system-details', 'live-metrics', 'live-pie'] },
   { id: 'timing', label: 'Timing', blocks: ['trade-maturation', 'session-pace', 'hourly-heatmap', 'operational-edges', 'monthly-calendar', 'live-heatmap', 'live-calendar', 'monthly-calendar-live'] },
 ];
 const LIVE_CHART_GROUP = 'trades';
@@ -233,6 +237,11 @@ const COMPARISON_BLOCKS = ['comp-ledger', 'comp-matrix', 'comp-equity', 'comp-mc
 
 // These panels are edited by hand, so they must show each keystroke at once.
 // The rest are analytics and may lag a moment behind while the user types.
+const BacktestWhatIf: React.FC<{ trades: BacktestTrade[] }> = ({ trades }) => {
+  const asLive = useMemo(() => trades.map(t => asLiveTrade(t)), [trades]);
+  return <WhatIf trades={asLive} isOldestFirst />;
+};
+
 const EDITABLE_LIVE_BLOCKS = ['journal-live-journal', 'active-positions', 'fwd-journal'];
 
 // The highlight colour of buttons, tabs and gauges. Wins and losses have their own colours.
@@ -413,7 +422,7 @@ export default function App() {
     } catch (e) {
       console.error(e);
     }
-    return DEFAULT_BLOCKS;
+    return numberBlocks(DEFAULT_BLOCKS);
   });
 
   const isDesktop = useMediaQuery('(min-width: 1024px)');
@@ -554,7 +563,7 @@ export default function App() {
   };
 
   const resetBlockConfigs = () => {
-    setBlockConfigs(DEFAULT_BLOCKS);
+    setBlockConfigs(numberBlocks(DEFAULT_BLOCKS));
   };
 
   const getBlockStyle = (block: BlockLayoutItem): React.CSSProperties => ({
@@ -1398,6 +1407,8 @@ export default function App() {
       );
     }
 
+    if (blockId === 'what-if') return <BacktestWhatIf key={activeSystem.id} trades={trades} />;
+
     // 11. hourly-heatmap
     if (blockId === 'hourly-heatmap') {
       return (
@@ -1466,6 +1477,7 @@ export default function App() {
       // The new trade window has the same chart. Two at once would save over each other's drawings and trades.
       return <>{showNewTrade ? <div className="h-96" /> : renderLiveChart()}<div>{renderNotesNeeded()}</div></>;
     }
+    if (blockId === 'live-what-if') return <WhatIf trades={deferredShownLiveTrades} />;
     const isEditable = EDITABLE_LIVE_BLOCKS.includes(blockId);
     return (
       <LiveTradesTracker 

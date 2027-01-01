@@ -74,6 +74,8 @@ interface ReplayChartProps {
   compare?: Comparison;
   /** Shows the moment under the pointer on the other chart too */
   link?: ChartLink;
+  /** Keeps to weekdays and hours, so that nobody can tell when this was */
+  isDateHidden?: boolean;
   /** Asked for when the user nears the oldest candle */
   onNeedOlder?: () => void;
 }
@@ -152,7 +154,7 @@ export const ReplayChart: React.FC<ReplayChartProps> = props => {
 };
 
 const ChartOfKind: React.FC<ReplayChartProps> = ({
-  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, drawings = NO_DRAWINGS, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, onReady, news = NO_NEWS, isLive = false, replay, legend, full, onNeedOlder, compare, link,
+  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, drawings = NO_DRAWINGS, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, onReady, news = NO_NEWS, isLive = false, replay, legend, full, onNeedOlder, compare, link, isDateHidden = false,
 }) => {
   const look = useChartLook();
   const kind = seriesKind(look.type);
@@ -189,7 +191,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
   // The chart itself
   useLayoutEffect(() => {
     const isIntraday = () => secondsRef.current < 86400;
-    const { timeFormatter, tickMarkFormatter } = zonedFormats(look.timezone, isIntraday);
+    const { timeFormatter, tickMarkFormatter } = zonedFormats(look.timezone, isIntraday, isDateHidden);
     // The type of createChartEx leaves out the formatter, which the time scale does use
     const timeScale: DeepPartial<TimeScaleOptions> = { tickMarkFormatter, timeVisible: true, secondsVisible: false, rightOffset: 12, barSpacing: 9, minBarSpacing: 0.4, enableConflation: true };
     const created = createChartEx(host.current!, zonedScale(look.timezone, isIntraday), {

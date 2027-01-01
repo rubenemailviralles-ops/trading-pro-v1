@@ -50,6 +50,7 @@ const repairList = <T extends { id: string }>(value: unknown, repair: (record: F
 const id: Rule = { isValid: value => isText(value) && value !== '', repair: value => toText(value) || newId() };
 const numbered = (index: number): Rule => ({ isValid: isNumber, repair: () => index + 1 });
 const snapshots = optional(isRecord);
+const again = optional(value => isRecord(value) && isNumber(value.at) && (value.r === null || isNumber(value.r)));
 
 const repairBacktest = (record: Fields, index: number) => repairFields<BacktestTrade>(record, {
   id, tradeNumber: numbered(index), notes: text,
@@ -57,7 +58,7 @@ const repairBacktest = (record: Fields, index: number) => repairFields<BacktestT
   outcome: { isValid: isOneOf('win', 'loss', 'breakeven', ''), repair: () => '' },
   rMultiple: { isValid: value => value === '' || isNumber(value), repair: value => toNumber(value) ?? '' },
   entryPrice: numberOrEmpty, stopLoss: numberOrEmpty, exitPrice: numberOrEmpty, duration: numberOrEmpty,
-  tags: optional(isTexts), snapshots,
+  tags: optional(isTexts), snapshots, again,
 });
 
 const repairLiveTrade = (record: Fields, index: number) => repairFields<LiveTrade>(record, {
@@ -68,7 +69,7 @@ const repairLiveTrade = (record: Fields, index: number) => repairFields<LiveTrad
   entryPrice: { isValid: isNumber, repair: value => toNumber(value) ?? 0 },
   stopLoss: optionalNumber, takeProfit: optionalNumber, exitPrice: optionalNumber, rMultiple: optionalNumber, duration: optionalNumber,
   time: optional(isText), image: optional(isText), tags: optional(isTexts), mistakes: optional(isTexts),
-  rulesFollowed: optional(isTexts), rulesBroken: optional(isTexts), snapshots,
+  rulesFollowed: optional(isTexts), rulesBroken: optional(isTexts), snapshots, again,
   chart: optional(value => isRecord(value) && isNumber(value.stop) && isNumber(value.since)),
   broker: optional(value => isRecord(value) && isText(value.key) && isText(value.name)),
 });

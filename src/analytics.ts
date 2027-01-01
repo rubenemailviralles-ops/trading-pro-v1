@@ -32,7 +32,7 @@ export const sortChronologically = (trades: LiveTrade[]): LiveTrade[] => {
   return [...trades].reverse().sort((a, b) => key(a).localeCompare(key(b)));
 };
 
-const labelsFor = (trade: LiveTrade, by: BreakdownKey, systems: TradingSystem[]): string[] => {
+export const labelsFor = (trade: LiveTrade, by: BreakdownKey, systems: TradingSystem[]): string[] => {
   switch (by) {
     case 'pair':
       return [trade.pair || 'No pair'];

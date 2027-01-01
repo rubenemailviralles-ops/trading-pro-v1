@@ -3,6 +3,9 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import React, { useState, useMemo } from 'react';
 import { BacktestTrade } from '../types';
 import { BacktestNote } from './BacktestNote';
+import { AgainButton, LossesButton } from './TradeAgain';
+import { asLiveTrade, isBacktestLoss } from '../tradeAgain';
+import { Again } from '../types';
 import { Pager, usePages } from './Pager';
 import { useQuickTags } from '../hooks/useQuickTags';
 import { 
@@ -72,6 +75,9 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
     return result;
   }, [trades, selectedTags]);
   const pages = usePages<BacktestTrade>(filteredTrades, TRADES_PER_PAGE);
+
+  const losses = useMemo(() => trades.filter(isBacktestLoss).map(t => asLiveTrade(t)), [trades]);
+  const saveAgain = (id: string, again: Again) => onUpdateTrades(trades.map(t => (t.id === id ? { ...t, again } : t)));
 
   const addTagToTrade = (tradeId: string, tagString: string) => {
     const trimmed = tagString.trim();
@@ -298,6 +304,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
 
         {!isLogMinimized && (
           <div className="flex flex-wrap items-center gap-2">
+            <LossesButton losses={losses} onAnswer={saveAgain} />
             {/* Spreadsheet Importer/Exporter Button Toggle */}
             <button
             onClick={() => setShowImportModal(true)}
@@ -608,7 +615,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                           </span>
                         )}
                       </div>
-                      <span className="ml-auto mr-3"><BacktestNote trade={trade} onChange={change => onUpdateTrades(trades.map(t => t.id === trade.id ? { ...t, ...change } : t))} /></span>
+                      <span className="ml-auto mr-3">{isBacktestLoss(trade) && <AgainButton trade={asLiveTrade(trade)} onAnswer={saveAgain} />}<BacktestNote trade={trade} onChange={change => onUpdateTrades(trades.map(t => t.id === trade.id ? { ...t, ...change } : t))} /></span>
                       <button
                         type="button"
                         onClick={() => removeRow(idx)}
@@ -831,7 +838,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
 
           {/* Desktop Table View - Hidden on mobile screens but scrollable where applicable */}
           {showsTable && (<div className="overflow-x-auto rounded-lg border border-zinc-800/80 max-h-[500px] overflow-y-auto w-full">
-            <table className="w-full text-left border-collapse bg-zinc-950/40 min-w-[1160px]">
+            <table className="w-full text-left border-collapse bg-zinc-950/40 min-w-[1100px]">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-zinc-950 border-b border-zinc-800 text-zinc-400 text-[10px] uppercase tracking-wider font-mono">
                   <th className="py-3 px-2 w-12 text-center">Trade #</th>
@@ -1017,13 +1024,13 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                           placeholder="Min"
                           value={trade.duration || ''}
                           onChange={(e) => handleFieldChange(idx, 'duration', e.target.value === '' ? '' : parseInt(e.target.value, 10))}
-                          className="text-xs font-mono text-zinc-300 bg-zinc-900 border border-zinc-850 hover:border-zinc-700 rounded px-1.5 py-1 focus:outline-none focus:border-zinc-500 w-[96px] text-center"
+                          className="text-xs font-mono text-zinc-300 bg-zinc-900 border border-zinc-850 hover:border-zinc-700 rounded px-1.5 py-1 focus:outline-none focus:border-zinc-500 w-[64px] text-center"
                         />
                       </td>
 
                       {/* Delete Item Handle */}
                       <td className="py-1 px-2 text-center whitespace-nowrap">
-                        <BacktestNote trade={trade} onChange={change => onUpdateTrades(trades.map(t => t.id === trade.id ? { ...t, ...change } : t))} />
+                        {isBacktestLoss(trade) && <AgainButton trade={asLiveTrade(trade)} onAnswer={saveAgain} />}<BacktestNote trade={trade} onChange={change => onUpdateTrades(trades.map(t => t.id === trade.id ? { ...t, ...change } : t))} />
                         <button
                           onClick={() => removeRow(idx)}
                           aria-label={`Delete trade ${trade.tradeNumber}`}
