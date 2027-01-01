@@ -49,7 +49,8 @@ import { SystemResults } from './components/SystemResults';
 import { useLossLimit } from './lossLimit';
 import { useBrokerTrading } from './useBrokerTrading';
 import { REVIEWS_KEY } from './reviewStore';
-import { flush, readData, saveData, saveSetting } from './storage';
+import { flush, onOtherTab, readData, saveData, saveSetting } from './storage';
+import { mergeChanges } from './merge';
 import { onOpenMarket, rememberMarket, takeStartMarket } from './alerts/openMarket';
 import { AlertGate } from './components/AlertGate';
 import { addNote, liveNotesNeeded, NotesNeeded, showNote } from './components/NotesNeeded';
@@ -608,6 +609,16 @@ export default function App() {
   useEffect(() => {
     saveData('live_trades_data', liveTrades);
   }, [liveTrades]);
+
+  // The same app can be open in another tab
+  useEffect(() => {
+    const join = <T,>(before: T, after: T) => (current: T) => mergeChanges(before, current, after);
+    const stops = [
+      onOtherTab<TradingSystem[]>('trading_systems_data', (before, after) => setSystems(join(before, after))),
+      onOtherTab<LiveTrade[]>('live_trades_data', (before, after) => setLiveTrades(join(before, after))),
+    ];
+    return () => stops.forEach(stop => stop());
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(downloadTabs, 2500);

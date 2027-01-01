@@ -341,3 +341,33 @@ describe('clearing live trades', () => {
     expect(JSON.parse(localStorage.getItem('broker_deleted_trades')!)).toEqual(['bybit:closed']);
   });
 });
+
+describe('the app open in two tabs', () => {
+  // Loads the storage code a second time, as another tab would
+  const openOtherTab = async () => {
+    vi.resetModules();
+    const storage = await import('./storage');
+    await storage.loadAppData();
+    return storage;
+  };
+
+  it('keeps the trades and journal of both tabs, and shows them in the open one', async () => {
+    saveToBrowser(makeVault('Mine'));
+    await openApp();
+    const other = await openOtherTab();
+    other.saveData('live_trades_data', [{ ...makeLiveTrade('other-live', 'Mine-system'), pair: 'GBP/JPY' }, ...other.readData<LiveTrade[]>('live_trades_data')!]);
+    other.saveData('trading_journals_data', { ...other.readData<object>('trading_journals_data'), ...{ '2026-05-03': { ...makeJournals('From the other tab')['2026-05-02'], date: '2026-05-03' } } });
+    expect(await other.flush()).toBe(true);
+
+    fireEvent.click(screen.getByText('Journal'));
+    fireEvent.change(await screen.findByPlaceholderText(/^Log sleep quality/), { target: { value: 'From this tab' } });
+    await waitFor(async () => {
+      const journals = JSON.stringify(await readSaved('trading_journals_data'));
+      expect(journals).toContain('From the other tab');
+      expect(journals).toContain('From this tab');
+    });
+    expect((await readSaved('live_trades_data') as LiveTrade[]).map(t => t.id)).toEqual(['other-live', 'Mine-live']);
+    fireEvent.click(screen.getByText('Live'));
+    expect((await screen.findAllByText('GBP/JPY')).length).toBeGreaterThan(0);
+  });
+});
