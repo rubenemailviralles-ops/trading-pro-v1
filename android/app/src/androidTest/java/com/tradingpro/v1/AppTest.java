@@ -286,7 +286,18 @@ public class AppTest {
         int[] corner = new int[2];
         app.onActivity(activity -> webView(activity).getLocationOnScreen(corner));
         dismissOtherAppsFreezing();
-        assertTrue(device.click(corner[0] + (int) point.getDouble("x"), corner[1] + (int) point.getDouble("y")));
+        // On a slow emulator a tap can last so long that it counts as a long press, which selects the
+        // text under it instead of clicking. Only then, tap again.
+        js("getSelection().removeAllRanges()");
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertTrue(device.click(corner[0] + (int) point.getDouble("x"), corner[1] + (int) point.getDouble("y")));
+            SystemClock.sleep(500);
+            if (!"true".equals(js("getSelection().toString() !== ''"))) {
+                return;
+            }
+            js("getSelection().removeAllRanges()");
+        }
+        fail("Every tap on " + element + " became a long press");
     }
 
     /**
