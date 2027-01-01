@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { scoreTrades, TradeScore } from './analytics';
+import { nextTradeNumber, scoreTrades, TradeScore } from './analytics';
 import { saveSetting } from './storage';
 import { LiveTrade, TradingSystem } from './types';
 
@@ -31,10 +31,6 @@ export const systemResults = (trades: LiveTrade[], systems: TradingSystem[]): Sy
   const deleted = result(DELETED_SYSTEM, 'Deleted systems');
   return deleted.open + deleted.trades > 0 ? [...rows, deleted] : rows;
 };
-
-/** One more than the highest number in the system, so a deleted trade's number never ends up on two others. */
-export const nextTradeNumber = (trades: LiveTrade[], systemId: string): number =>
-  trades.reduce((highest, t) => t.systemId === systemId ? Math.max(highest, t.tradeNumber) : highest, 0) + 1;
 
 /** Saves a trade's changes. A trade that moves to another system gets the next number there. */
 export const replaceTrade = (trades: LiveTrade[], next: LiveTrade): LiveTrade[] => trades.map(t => {

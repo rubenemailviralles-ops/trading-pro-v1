@@ -4,7 +4,7 @@ import { LiveTrade, TradingSystem } from '../../types';
 import { computeOutcomeAndR } from '../../outcome';
 import { SetupChecklist } from '../SetupChecklist';
 import { NewsWarning } from '../NewsWarning';
-import { nextTradeNumber } from '../../liveSystems';
+import { nextTradeNumber } from '../../analytics';
 import { currenciesOf, eventsFor } from '../../news/news';
 import { useNews } from '../../news/useNews';
 import { averageRange, Candle, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, Position, rMultiple, trailAfterMove, trailWithout } from '../../replay/engine';

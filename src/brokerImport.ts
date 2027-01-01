@@ -1,5 +1,5 @@
 import { LiveTrade, LiveTradeStatus } from './types';
-import { nextTradeNumber } from './liveSystems';
+import { nextTradeNumber } from './analytics';
 
 /** A finished trade as the broker reports it. Times are the broker's own clock, held as if they were UTC. */
 export interface BrokerTrade {
