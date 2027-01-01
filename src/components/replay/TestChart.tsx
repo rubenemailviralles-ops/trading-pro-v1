@@ -3,9 +3,9 @@ import { AreaSeries, BarSeries, CandlestickSeries, ColorType, createChartEx, Cro
 import { IndicatorRenderer } from 'lightweight-charts-indicators/render';
 import type { Bar, IndicatorResult } from 'oakscriptjs';
 import { DrawingManager } from 'lightweight-charts-drawing';
-import { heikinAshi, resolveLook, useChartLook } from '../../replay/chartLook';
+import { formingHeikin, heikinAshi, resolveLook, useChartLook } from '../../replay/chartLook';
 import { Candle } from '../../replay/engine';
-import { countOn, formingAt, formingHeikin, Frame, isWhole, placeOn, startOf } from '../../replay/frames';
+import { countOn, formingAt, Frame, isWhole, placeOn, startOf } from '../../replay/frames';
 import { Teller } from '../../replay/story';
 import { drawsOnPrice, Recipe, RecipeDrawing } from '../../replay/recipe';
 import { zonedFormats, zonedScale, zoneOf } from '../../replay/timezone';

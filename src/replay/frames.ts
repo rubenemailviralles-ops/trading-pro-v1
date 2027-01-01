@@ -1,7 +1,6 @@
 import { Candle, groupCandles } from './engine';
 import { Timeframe, TIMEFRAMES } from './markets';
 import { drawRecipe, isOnPrice, outputsOf, partOf, Recipe, RecipeDrawing, Ref, Rule, sizeOfExtra } from './recipe';
-import { heikinAshi } from './chartLook';
 
 export const MOST_FRAMES = 4;
 
@@ -56,14 +55,6 @@ export const formingAt = (frame: Frame, base: Candle[], count: number): Candle =
 /** Whether all of the newest candle of this size has been played. */
 export const isWhole = (frame: Frame, base: Candle[], baseSeconds: number, count: number): boolean =>
   !frame.within || base[count - 1].time + baseSeconds >= frame.candles[frame.within[count - 1]].time + frame.seconds;
-
-/** A Heikin Ashi candle that is still forming, from the finished one before it. */
-export const formingHeikin = (before: Candle | undefined, candle: Candle): Candle => {
-  if (!before) return heikinAshi([candle])[0];
-  const open = (before.open + before.close) / 2;
-  const close = (candle.open + candle.high + candle.low + candle.close) / 4;
-  return { ...candle, open, close, high: Math.max(candle.high, open, close), low: Math.min(candle.low, open, close) };
-};
 
 /**
  * A line that was worked out on these longer candles, with one value for each of them. In the test each tested candle
