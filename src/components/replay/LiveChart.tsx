@@ -16,6 +16,7 @@ import { checkNow, readOpenTrades, useTradeProgress } from '../../alerts/trades'
 import { useChartAlerts } from '../../alerts/useChartAlerts';
 import { useChartLook } from '../../replay/chartLook';
 import { offsetText, zonedText } from '../../replay/timezone';
+import { useCompareChoice } from '../../replay/compare';
 import { useDrawings } from '../../replay/useDrawings';
 import { useLivePrices } from '../../replay/useLivePrices';
 import { BrokerError, money, OrderPlan, TradeAccount } from '../../brokers/broker';
@@ -27,6 +28,7 @@ import { signedR, toneOf } from '../shell/Today';
 import { AlertButton, AlertsDialog } from './AlertsDialog';
 import { BrokerOrderDetails, useBrokerOrder } from './BrokerOrder';
 import { ChartFooter, TradePanelButton } from './ChartFooter';
+import { CompareButton, LiveComparison } from './CompareTools';
 import { useFullScreen } from '../../hooks/useFullScreen';
 import { DrawButton, DrawingBar, DrawingLayer, DrawnTrade, useDrawingKeys } from './DrawingLayer';
 import { IndicatorButtons, IndicatorChips, IndicatorDialogs, useIndicatorTools } from './IndicatorTools';
@@ -108,6 +110,9 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   const [isPanelOpen, setIsPanelOpen] = useState(false);
 
   const { digits } = market;
+  const { market: compared, choose: compareWith } = useCompareChoice('live', market.id);
+  const [comparedCandles, setComparedCandles] = useState<Candle[]>([]);
+  const [compareError, setCompareError] = useState<string | null>(null);
   const { timezone, hasNews } = useChartLook();
   const newsDates = useNews();
   const news = useMemo(() => (hasNews ? eventsFor(newsDates, currenciesOf(market.pair)) : []), [hasNews, newsDates, market.pair]);
@@ -523,6 +528,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
               <DrawButton drawings={drawings} />
               <AlertButton alerts={alerts} />
               <IndicatorButtons tools={tools} />
+              <CompareButton market={market} compared={compared} onPick={compareWith} />
               {isFocused && <TradePanelButton isOpen={isPanelOpen} onToggle={() => setIsPanelOpen(!isPanelOpen)} />}
               <button type="button" onClick={full.toggle} className="replay-icon is-full" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
                 {isFocused ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -538,6 +544,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
                 indicators={tools.shown} recipes={tools.recipes} isLight={isLight} winColor={winColor} lossColor={lossColor} news={news} isLive={last !== undefined}
                 onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={tools.markFailed}
                 legend={which => <IndicatorChips tools={tools} {...which} />} full={full} onNeedOlder={loadOlder}
+                compare={compared ? { pair: compared.pair, candles: comparedCandles, onRemove: () => compareWith(null) } : undefined}
               />
               <DrawingLayer drawings={drawings} digits={digits} onTrade={newTradeSystem ? takeDrawnTrade : undefined} onRecord={newTradeSystem ? recordDrawnTrade : undefined} alerts={alerts} />
               </div>
@@ -575,6 +582,8 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
           ))}
           {last && <ChartFooter drawings={drawings} pair={market.pair} />}
           {last && error && <p role="alert" className="px-3 py-2 text-xs text-rose-400">{error.message}</p>}
+          {compareError && <p role="alert" className="px-3 py-2 text-xs text-rose-400">{compareError}</p>}
+          {compared && drawn.length > 0 && <LiveComparison key={compared.id} market={compared} timeframe={timeframe} from={drawn[0].time} onCandles={setComparedCandles} onError={setCompareError} />}
         </div>
 
         <aside className="live-side" aria-label="Trade">

@@ -20,6 +20,8 @@ export interface ActiveIndicator {
 export const shownIndicators = (indicators: ActiveIndicator[]) => indicators.filter(i => !i.isHidden);
 
 export const INDICATORS_SETTING = 'replay_indicators';
+/** For the charts beside the first one of a replay, which start with the same ones as that has */
+export const indicatorsSettingOf = (slot: number) => (slot === 0 ? INDICATORS_SETTING : `${INDICATORS_SETTING}_${slot + 1}`);
 export const RECIPES_SETTING = 'replay_own_indicators';
 
 const byId = new Map(INDICATORS.map(i => [i.id, i]));
@@ -62,9 +64,9 @@ export const saveFavourites = (ids: string[]) => saveSetting(FAVOURITES_SETTING,
 
 export const findRecipe = (id: string, recipes: Recipe[]) => (id === MICHAELS_BANDS.recipe.id ? MICHAELS_BANDS.recipe : recipes.find(r => r.id === id));
 
-export const readIndicators = (recipes: Recipe[]): ActiveIndicator[] => {
+export const readIndicators = (recipes: Recipe[], setting = INDICATORS_SETTING): ActiveIndicator[] => {
   try {
-    const saved = JSON.parse(localStorage.getItem(INDICATORS_SETTING) ?? 'null');
+    const saved = JSON.parse(localStorage.getItem(setting) ?? localStorage.getItem(INDICATORS_SETTING) ?? 'null');
     if (Array.isArray(saved)) return saved.filter(i => byId.has(i?.id) || findRecipe(i?.id, recipes)).map(i => ({ ...i, inputs: i.inputs ?? {}, plots: i.plots ?? {} }));
   } catch (e) {
     console.error('Could not read saved indicators', e);
@@ -72,7 +74,7 @@ export const readIndicators = (recipes: Recipe[]): ActiveIndicator[] => {
   return STARTERS;
 };
 
-export const saveIndicators = (indicators: ActiveIndicator[]) => saveSetting(INDICATORS_SETTING, JSON.stringify(indicators));
+export const saveIndicators = (indicators: ActiveIndicator[], setting = INDICATORS_SETTING) => saveSetting(setting, JSON.stringify(indicators));
 
 /** The first few numbers that tell two copies apart, such as "14, 3". */
 export const inputSummary = (entry: IndicatorEntry, inputs: Record<string, unknown>) =>

@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Eye, EyeOff, Palette, Settings, Sigma, Wand2, X } from 'lucide-react';
 import { Candle } from '../../replay/engine';
-import { ActiveIndicator, findIndicator, findRecipe, inputSummary, newIndicator, readIndicators, readRecipes, saveIndicators, saveRecipes, shownIndicators } from '../../replay/indicators';
+import { ActiveIndicator, findIndicator, findRecipe, indicatorsSettingOf, inputSummary, newIndicator, readIndicators, readRecipes, saveIndicators, saveRecipes, shownIndicators } from '../../replay/indicators';
 import { saveSetting } from '../../storage';
 import { copyRecipe, MICHAELS_BANDS, partName, Recipe } from '../../replay/recipe';
 import { ChartLookDialog } from './ChartLookDialog';
@@ -11,10 +11,16 @@ import { IndicatorSettings } from './IndicatorSettings';
 
 const FOLDED_SETTING = 'chart_names_folded';
 
-/** The indicators on the chart and the user's own ones. The replay and the live chart share them. */
-export const useIndicatorTools = (onOpenMaker?: () => void) => {
-  const [recipes, setRecipes] = useState<Recipe[]>(readRecipes);
-  const [indicators, setIndicators] = useState<ActiveIndicator[]>(() => readIndicators(recipes));
+/**
+ * The indicators on the chart and the user's own ones. The replay and the live chart share them. A chart beside
+ * another one has its own list, and shares the user's own indicators with `main`.
+ */
+export const useIndicatorTools = (onOpenMaker?: () => void, main?: Pick<Tools, 'recipes' | 'setRecipes' | 'isFolded' | 'setIsFolded'>, slot = 0): Tools => {
+  const ownRecipes = useState<Recipe[]>(readRecipes);
+  const [recipes, setRecipes] = main ? [main.recipes, main.setRecipes] as const : ownRecipes;
+  const setting = indicatorsSettingOf(slot);
+  const [indicators, setIndicators] = useState<ActiveIndicator[]>(() => readIndicators(recipes, setting));
+  const unchanged = useRef(indicators);
   /** Those that are drawn. The chart draws again for a new list, so it stays the same between changes. */
   const shown = useMemo(() => shownIndicators(indicators), [indicators]);
   const [failed, setFailed] = useState<string[]>([]);
@@ -25,10 +31,12 @@ export const useIndicatorTools = (onOpenMaker?: () => void) => {
 
   const [isStyling, setIsStyling] = useState(false);
   /** The names on the chart are folded away */
-  const [isFolded, setIsFolded] = useState(() => localStorage.getItem(FOLDED_SETTING) === '1');
+  const ownFolded = useState(() => localStorage.getItem(FOLDED_SETTING) === '1');
+  const [isFolded, setIsFolded] = main ? [main.isFolded, main.setIsFolded] as const : ownFolded;
   useEffect(() => saveSetting(FOLDED_SETTING, isFolded ? '1' : '0'), [isFolded]);
 
-  useEffect(() => saveIndicators(indicators), [indicators]);
+  // The chart beside another one follows that one's list until it gets its own
+  useEffect(() => { if (!main || indicators !== unchanged.current) saveIndicators(indicators, setting); }, [indicators]);
   useEffect(() => saveRecipes(recipes), [recipes]);
 
   const openMaker = (recipe: Recipe | null) => { onOpenMaker?.(); setIsPicking(false); setMaking(recipe); };
@@ -46,12 +54,37 @@ export const useIndicatorTools = (onOpenMaker?: () => void) => {
   }, []);
 
   return {
-    recipes, indicators, shown, setIndicators, failed, markFailed, isPicking, setIsPicking, editedKey, setEditedKey, making, setMaking,
+    recipes, setRecipes, indicators, shown, setIndicators, failed, markFailed, isPicking, setIsPicking, editedKey, setEditedKey, making, setMaking,
+    reload: () => { unchanged.current = readIndicators(recipes, setting); setIndicators(unchanged.current); },
     openMaker, saveRecipe, deleteRecipe, isFolded, setIsFolded, isStyling, setIsStyling, isDialogOpen: isStyling || isPicking || editedKey !== null || making !== undefined,
   };
 };
 
-type Tools = ReturnType<typeof useIndicatorTools>;
+export interface Tools {
+  recipes: Recipe[];
+  setRecipes: React.Dispatch<React.SetStateAction<Recipe[]>>;
+  indicators: ActiveIndicator[];
+  shown: ActiveIndicator[];
+  setIndicators: React.Dispatch<React.SetStateAction<ActiveIndicator[]>>;
+  failed: string[];
+  markFailed: (key: string, hasFailed: boolean) => void;
+  isPicking: boolean;
+  setIsPicking: (isPicking: boolean) => void;
+  editedKey: string | null;
+  setEditedKey: (key: string | null) => void;
+  making: Recipe | null | undefined;
+  setMaking: (recipe: Recipe | null | undefined) => void;
+  /** Reads the saved list again, for a chart that comes back */
+  reload: () => void;
+  openMaker: (recipe: Recipe | null) => void;
+  saveRecipe: (recipe: Recipe) => void;
+  deleteRecipe: (id: string) => void;
+  isFolded: boolean;
+  setIsFolded: (isFolded: boolean) => void;
+  isStyling: boolean;
+  setIsStyling: (isStyling: boolean) => void;
+  isDialogOpen: boolean;
+}
 
 export const IndicatorButtons: React.FC<{ tools: Tools }> = ({ tools }) => (
   <>

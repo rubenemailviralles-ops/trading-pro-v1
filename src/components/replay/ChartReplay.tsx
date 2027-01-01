@@ -1,35 +1,32 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Dices, Maximize2, Minimize2, Pause, Play, SkipForward, Trash2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Columns2, Dices, Maximize2, Minimize2, Pause, Play, SkipForward, Trash2, X } from 'lucide-react';
 import { hasLargeStorage } from '../../storage';
 import { readSnapshotSwitch } from '../../snapshots';
-import { BacktestTrade, LiveTrade, TradingSystem } from '../../types';
-import { averageRange, checkLevels, DEFAULT_PLAN, Direction, Exit, ExitPlan, groupCandles, Position, rMultiple, toBacktestTrade, trailAfterMove, trailWithout } from '../../replay/engine';
-import { Example, EXAMPLES_NEEDED, linesAt } from '../../replay/examples';
+import { BacktestTrade, TradingSystem } from '../../types';
+import { DEFAULT_PLAN, ExitPlan, rMultiple, toBacktestTrade } from '../../replay/engine';
+import { Example, EXAMPLES_NEEDED } from '../../replay/examples';
 import { findMarket, findTimeframe, Market, Timeframe, TIMEFRAMES } from '../../replay/markets';
 import { randomStart } from '../../replay/prices';
 import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
 import { useChartLook } from '../../replay/chartLook';
 import { offsetText, zonedText } from '../../replay/timezone';
-import { useDrawings } from '../../replay/useDrawings';
-import { useReplay } from '../../replay/useReplay';
+import type { OnTradeClosed } from '../../replay/useReplay';
+import { Slot, SLOTS, useReplays } from '../../replay/useReplays';
 import { closeToast } from '../../toasts';
 import { addNote, NotesNeeded, replayNotesNeeded } from '../NotesNeeded';
 import { signedR, toneOf } from '../shell/Today';
-import { draftLevels, positionLevels } from './levels';
-import { ChartFooter } from './ChartFooter';
-import { DrawButton, DrawingBar, DrawingLayer, DrawnTrade, useDrawingKeys } from './DrawingLayer';
-import { IndicatorButtons, IndicatorChips, IndicatorDialogs, useIndicatorTools } from './IndicatorTools';
-import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
+import { createLink } from './chartLink';
+import { ChartFooter, TradePanelButton } from './ChartFooter';
+import { CompareButton } from './CompareTools';
+import { DrawButton, DrawingBar } from './DrawingLayer';
+import { IndicatorButtons, IndicatorDialogs, useIndicatorTools } from './IndicatorTools';
+import { Opening, PaneCamera, PaneChart, PaneHeader, Picture, useReplayPane } from './ReplayPane';
 import { ReplayStart } from './ReplayStart';
 import { SpeedSlider } from './SpeedSlider';
 import { useFullScreen } from '../../hooks/useFullScreen';
-import { TradePanelButton } from './ChartFooter';
-import { Draft, TradeTicket } from './TradeTicket';
-
-const ReplayCamera = lazy(() => import('./SnapshotCamera').then(m => ({ default: m.ReplayCamera })));
+import { TradeTicket } from './TradeTicket';
 
 const [SLOWEST, FASTEST] = [0.5, 100]; // candles a second
-const PICTURE_CANDLES = 1500; // enough for the indicators
 
 interface ChartReplayProps {
   systems: TradingSystem[];
@@ -53,70 +50,55 @@ export interface Lesson {
   onClose: () => void;
 }
 
-/** A practice trade as the camera reads it. */
-const asLiveTrade = ({ trade, stop, target }: { trade: BacktestTrade; stop: number; target: number | null }): LiveTrade => ({
-  id: trade.id, systemId: '', tradeNumber: 0, pair: trade.pair!, direction: trade.direction!, entryPrice: Number(trade.entryPrice), stopLoss: Number(trade.stopLoss), takeProfit: target ?? undefined,
-  exitPrice: Number(trade.exitPrice), status: trade.outcome === 'win' ? 'won' : trade.outcome === 'loss' ? 'lost' : 'breakeven', rMultiple: Number(trade.rMultiple), notes: '',
-  date: trade.date!, time: trade.time, chart: { stop, since: 0 },
-});
-
 const formatMoment = (seconds: number, zone: string) => zonedText(seconds, zone, {
   weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
 });
 
 export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemId, isLight, winColor, lossColor, onLogTrade, onUpdateTrade, onRemoveTrade, lesson }) => {
-  // Finished trades that still need a picture, one at a time
-  const [toPicture, setToPicture] = useState<{ systemId: string; trade: BacktestTrade; exit: Exit; stop: number; target: number | null }[]>([]);
-  /** What was on the chart when the open trade was placed, and where its stop was put since */
-  const opening = useRef<Pick<Example, 'indicators' | 'lines' | 'moves'> | null>(null);
-  const replay = useReplay((systemId, trade, position, exit) => {
+  /** Finished trades that still need a picture, for each chart */
+  const [toPicture, setToPicture] = useState<(Picture & { slot: Slot })[]>([]);
+  const opening = useRef<Opening | null>(null); // a lesson has one chart
+  const closedOn = (slot: Slot): OnTradeClosed => (systemId, trade, position, exit) => {
     if (lesson) {
-      const { indicators: on, lines, moves } = opening.current ?? { ...onChart(position.openedAt), moves: [] };
+      const { indicators: on, lines, moves } = opening.current ?? { ...panes[slot].onChart(position.openedAt), moves: [] };
       lesson.onExample({ id: trade.id, marketId: lesson.market.id, timeframeId: lesson.timeframe.id, position, exit, indicators: on, lines, moves });
       opening.current = null;
       return;
     }
     onLogTrade(systemId, trade);
-    if (readSnapshotSwitch() && hasLargeStorage()) setToPicture(list => [...list, { systemId, trade, exit, stop: position.stop, target: position.target }]);
-  }, lesson ? 'replay_lesson' : undefined);
-  const { session, isPlaying, setIsPlaying, speed, setSpeed, step, error, loadMore } = replay;
-  const [draft, setDraft] = useState<Draft | null>(null);
+    if (readSnapshotSwitch() && hasLargeStorage()) setToPicture(list => [...list, { slot, systemId, trade, exit, stop: position.stop, target: position.target }]);
+  };
+  const replays = useReplays(SLOTS.map(closedOn), lesson ? 'replay_lesson' : undefined);
+  const { charts, others, isPlaying, setIsPlaying, speed, setSpeed, step, isLoading, isFinished, clock } = replays;
+  const { session } = charts[0];
+  /** The places that have a chart */
+  const visible = SLOTS.filter(slot => slot === 0 || others[slot - 1] !== null);
+  const isSplit = visible.length > 1;
+  /** The chart that the trade form, the tools and the keys belong to */
+  const [chosen, setChosen] = useState<Slot>(0);
+  const selected: Slot = visible.includes(chosen) ? chosen : 0;
+  const [notice, setNotice] = useState<string | null>(null);
+
   const frame = useRef<HTMLDivElement>(null);
   const full = useFullScreen(frame, session !== null);
   const { isFull: isFocused } = full;
   const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const [link] = useState(createLink);
 
-  const tools = useIndicatorTools(() => setIsPlaying(false));
-  const { shown: indicators, recipes, isDialogOpen, markFailed } = tools;
-
-  const market = session?.market;
-  const seconds = session?.timeframe.seconds ?? 0;
-  const view = session?.view.timeframe.seconds ?? 0;
+  const pause = () => setIsPlaying(false);
+  const firstTools = useIndicatorTools(pause);
+  const toolsOf = [firstTools, useIndicatorTools(pause, firstTools, 1), useIndicatorTools(pause, firstTools, 2), useIndicatorTools(pause, firstTools, 3)];
+  const isDialogOpen = toolsOf.some(t => t.isDialogOpen);
   const { timezone } = useChartLook();
-  const playing = useMemo(() => ({ isPlaying }), [isPlaying]);
-  const candles = useMemo(() => {
-    const shown = session?.candles.slice(0, session.shown) ?? [];
-    if (!session || view <= seconds) return shown;
-    return [...session.view.older, ...groupCandles(shown.filter(c => c.time >= session.view.from), view)];
-  }, [session?.candles, session?.shown, session?.view, view, seconds]);
-
-  const drawings = useDrawings({ place: 'replay', marketId: market?.id ?? '', pair: market?.pair ?? '', candles, timezone, isIntraday: view < 86400 });
-  useDrawingKeys(drawings, isDialogOpen);
-
-  const onChart = (time: number) => ({ indicators: indicators.map(({ id, inputs }) => ({ id, inputs })), lines: linesAt(drawings.all(), time) });
-  const anotherDay = () => { setDraft(null); if (lesson) void replay.begin({ market: lesson.market, timeframe: lesson.timeframe, systemId: 'lesson', time: randomStart(lesson.market, lesson.timeframe) }); };
-  useEffect(anotherDay, []);
 
   const trades = useMemo(() => {
+    const ids = charts.flatMap(c => c.session?.tradeIds ?? []);
     if (!session) return [];
-    if (lesson) return lesson.examples.filter(e => session.tradeIds.includes(e.id)).map(e => ({ ...toBacktestTrade(e.position, e.exit, '', '', session.market.digits), id: e.id }));
-    const log = systems.find(s => s.id === session.systemId)?.backtests ?? [];
-    return session.tradeIds.flatMap(id => log.find(t => t.id === id) ?? []);
-  }, [systems, session?.systemId, session?.tradeIds, lesson?.examples]);
-
-  const price = session ? session.candles[session.shown - 1].close : 0;
-  const digits = market?.digits ?? 2;
-  const position = session?.position ?? null;
+    if (lesson) return lesson.examples.filter(e => ids.includes(e.id)).map(e => ({ ...toBacktestTrade(e.position, e.exit, session.market.pair, '', session.market.digits), id: e.id }));
+    const log = new Map<string, BacktestTrade>((systems.find(s => s.id === session.systemId)?.backtests ?? []).map(t => [t.id, t]));
+    const list = ids.flatMap(id => log.get(id) ?? []);
+    return isSplit ? list.sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)) : list;
+  }, [systems, session?.systemId, ...charts.map(c => c.session?.tradeIds), lesson?.examples, isSplit]);
 
   const [plans, setPlans] = useState(readExitPlans);
   const plan = plans[session?.systemId ?? ''] ?? DEFAULT_PLAN;
@@ -127,71 +109,54 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
     saveExitPlans(all);
   };
 
-  const pick = useCallback((direction: Direction) => {
-    if (!session || session.position) return;
-    setIsPlaying(false);
-    const revealed = session.candles.slice(0, session.shown);
-    const entry = revealed[revealed.length - 1].close;
-    const side = direction === 'long' ? 1 : -1;
-    const risk = Math.max(averageRange(revealed) * 1.5, 2 / 10 ** digits);
-    setDraft({ direction, stop: (entry - side * risk).toFixed(digits), target: plan.targetR === null ? '' : (entry + side * risk * plan.targetR).toFixed(digits), trailR: plan.targetR === null ? trailWithout(null, plan) : plan.trailR });
-  }, [session, digits, plan, setIsPlaying]);
+  const paneOf = (slot: Slot) => ({ slot, tools: toolsOf[slot], isSelected: selected === slot, replays, timezone, plan, trades, opening, isLesson: Boolean(lesson) });
+  const panes = [useReplayPane(paneOf(0)), useReplayPane(paneOf(1)), useReplayPane(paneOf(2)), useReplayPane(paneOf(3))] as const;
+  const active = panes[selected];
+  const { drawings, tools, pick } = active;
 
-  /** A long or short position drawn on the chart becomes the trade. It is entered at the current price. */
-  const takeDrawnTrade = ({ direction, stop, target }: DrawnTrade) => {
-    setIsPlaying(false);
-    setDraft({ direction, stop: stop.toFixed(digits), target: target.toFixed(digits), trailR: null });
-    drawings.setTool(null);
+  const select = (slot: Slot) => {
+    if (!isSplit || slot === selected) return;
+    // A tool that was picked draws on the chart that is touched next
+    const { tool } = drawings;
+    if (tool) { drawings.setTool(null); panes[slot].drawings.setTool(tool); }
+    setChosen(slot);
   };
 
-  const place = () => {
-    if (!draft || !session) return;
-    if (lesson) opening.current = { ...onChart(session.candles[session.shown - 1].time), moves: [] };
-    replay.openTrade(draft.direction, parseFloat(draft.stop), draft.target.trim() === '' ? null : parseFloat(draft.target), draft.trailR);
-    setDraft(null);
+  /** Says why not, as long as a trade is open there. */
+  const isFree = (slot: Slot) => {
+    const isOpen = panes[slot].position !== null;
+    setNotice(isOpen ? `Close your trade on ${isSplit ? `chart ${visible.indexOf(slot) + 1}` : 'the chart'} first.` : null);
+    return !isOpen;
   };
-
-  const levels = useMemo((): Level[] => {
-    if (position) return positionLevels(position);
-    return draft ? draftLevels(draft, price) : [];
-  }, [position, draft, price]);
-
-  const moveLevels = (next: Partial<Pick<Position, 'stop' | 'target' | 'trailR'>>) => {
-    // A drag passes many prices on the way to the one that counts
-    if (opening.current && next.stop !== undefined) opening.current.moves = [...opening.current.moves.filter(m => m.price !== price), { stop: next.stop, price }];
-    replay.moveLevels(next);
+  const addChart = () => {
+    setNotice(null);
+    const slot = replays.add();
+    if (slot === null) return;
+    toolsOf[slot].reload();
+    setChosen(slot);
   };
-  const moveLevel = (name: LevelName, value: number) => {
-    if (position) {
-      const next = { stop: position.stop, target: position.target, [name]: value };
-      if (checkLevels(position.direction, price, next.stop, next.target) === null) {
-        moveLevels({ [name]: value, ...(name === 'stop' ? { trailR: trailAfterMove(position, price, value) } : {}) });
-      }
-    } else {
-      setDraft(current => current && { ...current, [name]: value.toFixed(digits) });
-    }
+  const closeChart = (slot: Slot) => {
+    if (!isFree(slot)) return;
+    panes[slot].setDraft(null);
+    replays.close(slot);
   };
-
-  const removeLevel = (name: LevelName) => {
-    if (name !== 'target') return;
-    if (position) replay.moveLevels({ target: null, trailR: trailWithout(position.trailR, plan) });
-    else setDraft(current => current && { ...current, target: '', trailR: trailWithout(current.trailR, plan) });
+  const changeMarket = (slot: Slot, id: string) => {
+    if (!isFree(slot)) return;
+    panes[slot].setDraft(null);
+    void replays.changeMarket(slot, findMarket(id));
   };
+  const changeTimeframe = (slot: Slot, timeframe: Timeframe) => { setNotice(null); void replays.changeTimeframe(slot, timeframe); };
 
-  const markers = useMemo((): ChartMarker[] => {
-    // Trades happen as a candle closes, so they belong to the candle before that moment
-    const candleOf = (moment: number) => Math.floor((moment - seconds) / view) * view;
-    const list = trades.flatMap((t): ChartMarker[] => {
-      if (!t.date || !t.time || !t.direction) return [];
-      const opened = Date.parse(`${t.date}T${t.time}:00Z`) / 1000;
-      return [
-        { time: candleOf(opened), direction: t.direction, text: '' },
-        { time: candleOf(opened + Number(t.duration || 0) * 60), direction: t.direction, text: signedR(Number(t.rMultiple)), isExit: true },
-      ];
-    });
-    if (position) list.push({ time: candleOf(position.openedAt), direction: position.direction, text: '' });
-    return list;
-  }, [trades, position?.openedAt, position?.direction, seconds, view]);
+  const anotherDay = () => { panes[0].setDraft(null); if (lesson) void replays.begin({ market: lesson.market, timeframe: lesson.timeframe, systemId: 'lesson', time: randomStart(lesson.market, lesson.timeframe) }); };
+  useEffect(anotherDay, []);
+
+  const leave = () => {
+    panes.forEach(p => p.setDraft(null));
+    setNotice(null);
+    setChosen(0);
+    full.leave();
+    if (lesson) lesson.onClose(); else replays.leave();
+  };
 
   useEffect(() => {
     if (!session || isDialogOpen) return;
@@ -227,7 +192,8 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
     );
   };
 
-  if (lesson && (!session || !market)) {
+  const { error } = charts[0];
+  if (lesson && !session) {
     return (
       <section className="panel lesson-wait"><div>
         {error ? <p role="alert" className="text-[13px] text-rose-400">{error.message}</p> : <p className="text-[13px] text-zinc-400">Loading prices…</p>}
@@ -238,64 +204,99 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
       </div></section>
     );
   }
-  if (!session || !market) return <><ReplayStart replay={replay} systems={systems} activeSystemId={activeSystemId} />{notesFor(activeSystemId)}</>;
+  if (!session) return <><ReplayStart replays={replays} systems={systems} activeSystemId={activeSystemId} />{notesFor(activeSystemId)}</>;
 
-  const picture = toPicture[0];
-  const lastCandle = session.candles[session.shown - 1];
-  const isFinished = session.isAtEnd && session.shown >= session.candles.length;
   const totalR = trades.reduce((sum, t) => sum + Number(t.rMultiple || 0), 0);
   const wins = trades.filter(t => t.outcome === 'win').length;
   const system = systems.find(s => s.id === session.systemId);
+  const shownOn = (slot: Slot) => ({ market: panes[slot].market ?? others[slot - 1]?.market ?? session.market, view: panes[slot].session?.view.timeframe ?? others[slot - 1]?.view ?? session.view.timeframe });
+  const markets = visible.map(slot => shownOn(slot).market);
+  const sources = new Set(markets.map(m => m.source));
+  const isReady = visible.every(slot => charts[slot].session !== null);
+  const failed = charts.find(c => c.error && c.session);
+  const comparisonError = panes.find(p => p.compared.error)?.compared.error;
+  const app = { isLight, winColor, lossColor };
 
   return (
-    <div ref={frame} className={`replay-session ${isFocused ? 'is-focused fixed inset-0 z-50' : ''} ${isPanelOpen ? 'has-panel' : ''}`}>
+    <div ref={frame} className={`replay-session ${isFocused ? 'is-focused fixed inset-0 z-50' : ''} ${isPanelOpen ? 'has-panel' : ''} ${isSplit ? `is-split has-${visible.length}` : ''}`}>
       <section className="panel replay-main" aria-label="Replay chart">
         <div className="replay-layout">
           <header className="replay-toolbar">
-            <button type="button" onClick={() => { setDraft(null); full.leave(); if (lesson) lesson.onClose(); else replay.leave(); }} className="replay-icon" title={lesson ? 'Back to the test' : 'Choose another market or day'} aria-label={lesson ? 'Back to the test' : 'Choose another market or day'}><X className="w-4 h-4" /></button>
+            <button type="button" onClick={leave} className="replay-icon" title={lesson ? 'Back to the test' : 'Choose another market or day'} aria-label={lesson ? 'Back to the test' : 'Choose another market or day'}><X className="w-4 h-4" /></button>
             <div className="mr-auto min-w-0 flex-1">
-              <h2 className="text-[15px] font-semibold leading-tight text-zinc-100">{market.pair}</h2>
-              <p className="text-xs tabular-nums text-zinc-500 sm:truncate">{lesson && <span className="text-zinc-400">{lesson.examples.length < EXAMPLES_NEEDED ? `Trade ${lesson.examples.length + 1} of ${EXAMPLES_NEEDED}` : `${lesson.examples.length} trades shown`}, </span>}{formatMoment(lastCandle.time + seconds, timezone)} {offsetText(timezone, lastCandle.time)}</p>
+              <h2 className="text-[15px] font-semibold leading-tight text-zinc-100">{[...new Set(markets.map(m => m.pair))].join(', ')}</h2>
+              <p className="text-xs tabular-nums text-zinc-500 sm:truncate">{lesson && <span className="text-zinc-400">{lesson.examples.length < EXAMPLES_NEEDED ? `Trade ${lesson.examples.length + 1} of ${EXAMPLES_NEEDED}` : `${lesson.examples.length} trades shown`}, </span>}{formatMoment(clock, timezone)} {offsetText(timezone, clock)}</p>
             </div>
             {lesson
-              ? <button type="button" onClick={anotherDay} disabled={replay.isLoading || position !== null} className="replay-button lesson-day" title={position ? 'Close your trade first' : undefined}><Dices className="w-4 h-4" /> Another day</button>
-              : (
+              ? <button type="button" onClick={anotherDay} disabled={isLoading || active.position !== null} className="replay-button lesson-day" title={active.position ? 'Close your trade first' : undefined}><Dices className="w-4 h-4" /> Another day</button>
+              : !isSplit && (
                 <div className="replay-segment is-compact replay-views" role="group" aria-label="Candle size">
-                  {TIMEFRAMES.map(t => <button key={t.id} type="button" disabled={replay.isLoading} aria-pressed={view === t.seconds} onClick={() => void replay.changeTimeframe(t)}>{t.label}</button>)}
+                  {TIMEFRAMES.map(t => <button key={t.id} type="button" disabled={isLoading} aria-pressed={session.view.timeframe.id === t.id} onClick={() => changeTimeframe(0, t)}>{t.label}</button>)}
                 </div>
               )}
+            {!lesson && visible.length < SLOTS.length && (
+              <button type="button" disabled={isLoading} onClick={addChart} className="replay-button is-tool" aria-label="Add a chart" title="Show another chart beside this one, up to four">
+                <Columns2 className="w-4 h-4" /><span className="hidden sm:inline">Add chart</span>
+              </button>
+            )}
             <DrawButton drawings={drawings} />
             <IndicatorButtons tools={tools} />
+            {!lesson && active.market && <CompareButton market={active.market} compared={active.compare.market} onPick={active.compare.choose} />}
             {isFocused && <TradePanelButton isOpen={isPanelOpen} onToggle={() => setIsPanelOpen(!isPanelOpen)} />}
             <button type="button" onClick={full.toggle} className="replay-icon is-full" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
               {isFocused ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
           </header>
 
-          <div className={`replay-canvas ${replay.isLoading ? 'is-loading' : ''}`}>
+          <div className="replay-canvas">
             {drawings.prefs.isBarShown && <DrawingBar drawings={drawings} />}
-            <div className="replay-stage">
-            <ReplayChart
-              viewKey={`${market.id}-${view}-${session.run}`} onReady={drawings.attach}
-              candles={candles} digits={digits} seconds={view} pair={market.pair} levels={levels} markers={markers} indicators={indicators} recipes={recipes}
-              isLight={isLight} winColor={winColor} lossColor={lossColor} onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={markFailed}
-              replay={playing} legend={which => <IndicatorChips tools={tools} {...which} />} full={full}
-            />
-            <DrawingLayer drawings={drawings} digits={digits} onTrade={position ? undefined : takeDrawnTrade} />
+            <div className="replay-panes">
+              {visible.map((slot, i) => {
+                const pane = panes[slot];
+                const { market, view } = shownOn(slot);
+                const problem = charts[slot].error;
+                return (
+                  <section
+                    key={slot} aria-label={isSplit ? `Chart ${i + 1}, ${market.pair} ${view.label}` : undefined} className={`replay-pane ${isSplit && selected === slot ? 'is-selected' : ''} ${charts[slot].isLoading && pane.session ? 'is-loading' : ''}`}
+                    onPointerDownCapture={() => select(slot)} onFocusCapture={() => select(slot)}
+                  >
+                    {isSplit && <PaneHeader pane={pane} market={market} viewId={view.id} number={i + 1} isLoading={isLoading} onMarket={id => changeMarket(slot, id)} onTimeframe={id => changeTimeframe(slot, findTimeframe(id))} onClose={slot === 0 ? undefined : () => closeChart(slot)} />}
+                    <PaneChart pane={pane} isPlaying={isPlaying} full={slot === 0 ? full : undefined} link={link} {...app}>
+                      {problem && !charts[slot].isLoading ? (
+                        <div className="space-y-3">
+                          <p role="alert" className="text-[13px] text-zinc-300">{market.pair}: {problem.message}</p>
+                          <p className="text-xs text-zinc-500">Pick another market or candle size above{problem.needsKey ? ', or add your key on the start page' : ''}.</p>
+                          <button type="button" onClick={() => changeMarket(slot, market.id)} className="replay-button">Try again</button>
+                        </div>
+                      ) : <p className="text-[13px] text-zinc-500">Loading prices…</p>}
+                    </PaneChart>
+                  </section>
+                );
+              })}
             </div>
           </div>
-          <ChartFooter drawings={drawings} pair={market.pair} />
+          <ChartFooter drawings={drawings} pair={shownOn(selected).market.pair} />
 
           <div className="replay-transport">
-            <button type="button" onClick={() => setIsPlaying(!isPlaying)} disabled={isFinished} className="replay-play" aria-label={isPlaying ? 'Pause' : 'Play'} title={`${isPlaying ? 'Pause' : 'Play'} (Space)`}>
+            <button type="button" onClick={() => setIsPlaying(!isPlaying)} disabled={isFinished || !isReady} className="replay-play" aria-label={isPlaying ? 'Pause' : 'Play'} title={`${isPlaying ? 'Pause' : 'Play'} (Space)`}>
               {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 translate-x-px" />}
             </button>
-            <button type="button" onClick={() => { setIsPlaying(false); step(); }} disabled={isFinished} className="replay-button" title="Next candle (right arrow)"><SkipForward className="w-4 h-4" /> Next<span className="hidden sm:inline -ml-1">candle</span></button>
+            <button type="button" onClick={() => { setIsPlaying(false); step(); }} disabled={isFinished || !isReady} className="replay-button" title="Next candle (right arrow)"><SkipForward className="w-4 h-4" /> Next<span className="hidden sm:inline -ml-1">candle</span></button>
+            {replays.sizes.length > 1 && (
+              <label className="replay-pace" title="One step is one of these candles. The other charts follow.">
+                <span>Play</span>
+                <select aria-label="Candle size to play" value={replays.pace.id} onChange={e => replays.setPace(e.target.value)} className="pane-size">
+                  {replays.sizes.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+                </select>
+              </label>
+            )}
             <SpeedSlider speed={speed} min={SLOWEST} max={FASTEST} onChange={setSpeed} />
           </div>
-          {(error || isFinished) && (
+          {(notice || failed || comparisonError || isFinished) && (
             <p role="alert" className="px-4 pb-3 text-xs text-rose-400">
-              {error ? <>{error.message} <button type="button" onClick={() => void loadMore()} className="underline cursor-pointer">Try again</button></> : 'You have reached today. There are no more candles to replay.'}
+              {notice ?? (failed
+                ? <>{isSplit && `${failed.session!.market.pair}: `}{failed.error!.message} <button type="button" onClick={() => void failed.loadMore()} className="underline cursor-pointer">Try again</button></>
+                : comparisonError ?? 'You have reached today. There are no more candles to replay.')}
             </p>
           )}
         </div>
@@ -304,10 +305,25 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
       <aside className="replay-side">
         {lesson ? <LessonPanel lesson={lesson} /> : notesFor(session.systemId)}
         <section className="panel" aria-label="Trade">
-          <TradeTicket
-            price={price} digits={digits} draft={draft} position={position} plan={plan} systemName={system?.name} onSavePlan={savePlan}
-            onDraft={setDraft} onPick={pick} onPlace={place} onMoveLevels={moveLevels} onClose={replay.closeTrade}
-          />
+          <div className="space-y-4">
+            {isSplit && (
+              <div className="replay-segment pane-choice" role="group" aria-label="Chart to trade on">
+                {visible.map(slot => {
+                  const { market, view } = shownOn(slot);
+                  const { position, price } = panes[slot];
+                  const r = position && rMultiple(position, price);
+                  return <button key={slot} type="button" aria-pressed={selected === slot} onClick={() => select(slot)}><span className="truncate">{market.pair} {view.label}</span>{r !== null && <b className={toneOf(r)}>{signedR(r)}</b>}</button>;
+                })}
+              </div>
+            )}
+            {active.session
+              ? (
+                <TradeTicket
+                  key={selected} price={active.price} digits={active.digits} draft={active.draft} position={active.position} plan={plan} systemName={system?.name} onSavePlan={savePlan}
+                  onDraft={active.setDraft} onPick={pick} onPlace={active.place} onMoveLevels={active.moveLevels} onClose={active.replay.closeTrade}
+                />
+              ) : <p className="text-xs text-zinc-500">You can trade here once the prices have loaded.</p>}
+          </div>
         </section>
 
         {!lesson && <section className="panel" aria-label="This session">
@@ -322,7 +338,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
                 {[...trades].reverse().map(t => (
                   <li key={t.id} className="group flex items-center gap-3 px-2 py-1.5 rounded-lg text-xs tabular-nums">
                     <span className={t.direction === 'long' ? 'text-emerald-400' : 'text-rose-400'}>{t.direction === 'long' ? 'Buy' : 'Sell'}</span>
-                    <span className="mr-auto text-zinc-400">{t.date} {t.time}</span>
+                    <span className="mr-auto min-w-0 truncate text-zinc-400">{isSplit && <b className="font-medium text-zinc-200">{t.pair} </b>}{t.date} {t.time}</span>
                     <span className={`font-semibold ${toneOf(Number(t.rMultiple))}`}>{signedR(Number(t.rMultiple))}</span>
                     <button type="button" aria-label="Delete this practice trade" title="Delete from the log" onClick={() => onRemoveTrade(session.systemId, t.id)} className="replay-delete"><Trash2 className="w-3.5 h-3.5" /></button>
                   </li>
@@ -334,26 +350,28 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
         </section>}
 
         <p className="replay-credit">
-          Prices: {market.source === 'binance'
-            ? <a href="https://data.binance.vision" target="_blank" rel="noreferrer">Binance Vision (CC BY-NC-SA 4.0)</a>
-            : <a href="https://twelvedata.com" target="_blank" rel="noreferrer">Data provided by Twelve Data</a>}.
-          If a candle touches both your stop and target, the stop counts.
+          Prices: {[
+            sources.has('binance') && <a key="binance" href="https://data.binance.vision" target="_blank" rel="noreferrer">Binance Vision (CC BY-NC-SA 4.0)</a>,
+            sources.size > 1 && ' and ',
+            sources.has('twelvedata') && <a key="twelvedata" href="https://twelvedata.com" target="_blank" rel="noreferrer">Data provided by Twelve Data</a>,
+          ]}.
+          If a candle touches both your stop and target, the stop counts.{isSplit && ' All charts always stand at the same moment.'}
         </p>
       </aside>
 
-      {picture && (
-        <Suspense fallback={null}>
-          <ReplayCamera
-            key={picture.trade.id} trade={asLiveTrade(picture)} at={picture.exit.time} market={market} timeframe={session.view.timeframe} step={seconds}
-            candles={candles.slice(-PICTURE_CANDLES)} isLight={isLight} winColor={winColor} lossColor={lossColor}
+      {SLOTS.map(slot => {
+        const picture = toPicture.find(p => p.slot === slot);
+        return picture && (
+          <PaneCamera
+            key={slot} pane={panes[slot]} picture={picture} {...app}
             onPicture={image => {
               if (image) onUpdateTrade(picture.systemId, picture.trade.id, t => ({ ...t, snapshots: { close: { image, at: picture.exit.time } } }));
               setToPicture(list => list.filter(p => p !== picture));
             }}
           />
-        </Suspense>
-      )}
-      <IndicatorDialogs tools={tools} candles={candles} digits={digits} seconds={view} pair={market.pair} isLight={isLight} winColor={winColor} lossColor={lossColor} />
+        );
+      })}
+      {active.market && <IndicatorDialogs tools={tools} candles={active.candles} digits={active.digits} seconds={active.view} pair={active.market.pair} {...app} />}
     </div>
   );
 };

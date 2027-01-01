@@ -3,20 +3,21 @@ import { ArrowRight, Dices, Play } from 'lucide-react';
 import { TradingSystem } from '../../types';
 import { findMarket, findTimeframe, MARKETS, TIMEFRAMES } from '../../replay/markets';
 import { randomStart, readPriceKey, savePriceKey } from '../../replay/prices';
-import { CategoryTabs, KeyBadge } from './MarketPicker';
+import { CategoryTabs, KeyBadge, MarketPicker } from './MarketPicker';
 import { PriceKeyField } from './PriceKeyField';
-import type { useReplay } from '../../replay/useReplay';
+import { nextView, readLayout, Shown, SLOTS, useReplays } from '../../replay/useReplays';
 
 const chip = (isSelected: boolean) => `replay-chip ${isSelected ? 'is-selected' : ''}`;
 
 interface ReplayStartProps {
-  replay: ReturnType<typeof useReplay>;
+  replays: ReturnType<typeof useReplays>;
   systems: TradingSystem[];
   activeSystemId: string;
 }
 
-export const ReplayStart: React.FC<ReplayStartProps> = ({ replay, systems, activeSystemId }) => {
-  const { saved, begin, resume, isLoading, error } = replay;
+export const ReplayStart: React.FC<ReplayStartProps> = ({ replays, systems, activeSystemId }) => {
+  const { savedOthers, begin, resume, isLoading } = replays;
+  const { saved, error } = replays.charts[0];
   const [marketId, setMarketId] = useState(saved?.marketId ?? MARKETS[0].id);
   const [category, setCategory] = useState(() => findMarket(marketId).category);
   const [timeframeId, setTimeframeId] = useState(saved?.viewId ?? saved?.timeframeId ?? '15m');
@@ -26,27 +27,41 @@ export const ReplayStart: React.FC<ReplayStartProps> = ({ replay, systems, activ
   const [key, setKey] = useState(readPriceKey);
   const [hasKey, setHasKey] = useState(() => readPriceKey() !== '');
 
+  const [last] = useState(readLayout);
+  const lastOthers = last.others.flatMap(o => o ?? []);
+  const [count, setCount] = useState(last.isSplit ? lastOthers.length + 1 : 1);
+  /** What the user picked for the other charts. Until then each is the same market in longer candles. */
+  const [picked, setPicked] = useState<Partial<Shown>[]>(last.isSplit ? lastOthers : []);
+
   const market = findMarket(marketId);
   const timeframe = findTimeframe(timeframeId);
-  const needsKey = market.source === 'twelvedata' && (!hasKey || Boolean(error?.needsKey));
+  const others = Array.from({ length: count - 1 }).reduce<Shown[]>((list, _, i) => [
+    ...list, { market: picked[i]?.market ?? market, view: picked[i]?.view ?? nextView([timeframe, ...list.map(o => o.view)]) },
+  ], []);
+  const change = (i: number, next: Partial<Shown>) => setPicked(SLOTS.map((_, k) => (k === i ? { ...picked[k], ...next } : picked[k] ?? {})));
+  const all = [{ market, view: timeframe }, ...others];
+  const usesKey = all.some(c => c.market.source === 'twelvedata');
+  /** The day from which all of them have prices */
+  const since = all.reduce((latest, c) => (c.market.since > latest ? c.market.since : latest), market.since);
+  const needsKey = usesKey && (!hasKey || Boolean(error?.needsKey));
   const latestDate = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 
   const start = () => {
-    if (market.source === 'twelvedata') {
+    if (usesKey) {
       savePriceKey(key.trim());
       setHasKey(key.trim() !== '');
     }
-    const time = usesDate && date ? Date.parse(`${date}T00:00:00Z`) / 1000 : randomStart(market, timeframe);
-    void begin({ market, timeframe, systemId, time });
+    const time = usesDate && date ? Date.parse(`${date}T00:00:00Z`) / 1000 : randomStart({ ...market, since }, all.reduce((a, b) => (b.view.seconds > a.view.seconds ? b : a)).view);
+    void begin({ market, timeframe, systemId, time }, others);
   };
 
   return (
     <div className="replay-start mx-auto w-full max-w-4xl space-y-4 text-left">
       {saved && (
-        <button type="button" onClick={resume} disabled={isLoading} className="panel replay-resume flex items-center gap-4 text-left cursor-pointer">
+        <button type="button" onClick={() => void resume()} disabled={isLoading} className="panel replay-resume flex items-center gap-4 text-left cursor-pointer">
           <span className="grid place-items-center w-10 h-10 shrink-0 rounded-full bg-zinc-800"><Play className="w-4 h-4 text-emerald-400" /></span>
           <span className="min-w-0 mr-auto">
-            <span className="block text-sm font-semibold text-zinc-100">Continue {findMarket(saved.marketId).pair}, {findTimeframe(saved.viewId ?? saved.timeframeId).label}</span>
+            <span className="block text-sm font-semibold text-zinc-100">Continue {findMarket(saved.marketId).pair}, {findTimeframe(saved.viewId ?? saved.timeframeId).label}{savedOthers.map(o => o && `, ${o.market.id === saved.marketId ? '' : `${o.market.pair} `}${o.view.label}`)}</span>
             <span className="block text-xs text-zinc-500">
               Stopped at {new Date(saved.time * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
               {saved.position ? ', with a trade open' : ''}
@@ -100,12 +115,28 @@ export const ReplayStart: React.FC<ReplayStartProps> = ({ replay, systems, activ
                 </div>
                 {usesDate && (
                   <input
-                    type="date" aria-label="Start day" value={date} min={market.since} max={latestDate} onChange={e => setDate(e.target.value)}
+                    type="date" aria-label="Start day" value={date} min={since} max={latestDate} onChange={e => setDate(e.target.value)}
                     className="w-36 h-9 px-2 rounded-lg border border-zinc-800 bg-zinc-950 text-xs text-zinc-100"
                   />
                 )}
               </div>
             </div>
+          </div>
+
+          <div>
+            <h4 className="mb-2 text-xs text-zinc-500">Charts</h4>
+            <div className="replay-segment" role="group" aria-label="Number of charts">
+              {SLOTS.map(slot => <button key={slot} type="button" aria-pressed={count === slot + 1} onClick={() => setCount(slot + 1)}>{slot + 1}</button>)}
+            </div>
+            {others.map((other, i) => (
+              <div key={i} className="mt-3 grid gap-2 md:grid-cols-2" role="group" aria-label={`Chart ${i + 2}`}>
+                <MarketPicker market={other.market} onPick={id => change(i, { market: findMarket(id) })} isWide />
+                <div className="replay-segment" role="group" aria-label={`Candle size of chart ${i + 2}`}>
+                  {TIMEFRAMES.map(t => <button key={t.id} type="button" aria-pressed={other.view.id === t.id} onClick={() => change(i, { view: t })}>{t.label}</button>)}
+                </div>
+              </div>
+            ))}
+            <p className="mt-2 text-xs text-zinc-500">{count === 1 ? 'Add charts to watch several candle sizes or markets at once.' : 'All charts stand at the same moment, and you can trade on each. Use the same market to see it in several candle sizes.'}</p>
           </div>
 
           <div>

@@ -3,6 +3,7 @@ import {
   AreaSeries, AutoscaleInfo, BarSeries, CandlestickSeries, ColorType, createChartEx, DeepPartial, TimeScaleOptions, createSeriesMarkers, CrosshairMode, HistogramSeries, IChartApi, ISeriesApi,
   ISeriesMarkersPluginApi, LineSeries, LineStyle, MismatchDirection, PriceScaleMode, SeriesMarker, UTCTimestamp,
 } from 'lightweight-charts';
+import { X } from 'lucide-react';
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { IndicatorRenderer } from 'lightweight-charts-indicators/render';
 import type { Bar } from 'oakscriptjs';
@@ -16,6 +17,8 @@ import { calculateRecipe, drawsOnPrice, Recipe, RecipeDrawing } from '../../repl
 import { NewsMark, NewsMarks, placeNews } from './newsMarks';
 import { FullScreen } from '../../hooks/useFullScreen';
 import { ChartControls } from './ChartControls';
+import { ChartLink, LinkedPoint } from './chartLink';
+import { closesBeside, lastUpTo } from '../../replay/compare';
 import { ChartMoves, freeMoves, samePlace, START_PLACE } from './chartMoves';
 
 export type LevelName = 'stop' | 'target';
@@ -65,9 +68,18 @@ interface ReplayChartProps {
   /** Names of indicators, laid over the part of the chart that they are drawn in: one with its own part, or all others */
   legend?: (which: { only: string } | { except: string[] }) => React.ReactNode;
   full?: FullScreen;
+  /** Another market drawn as a line, from the same price on at the left edge so that the two can be compared */
+  compare?: Comparison;
+  /** Shows the moment under the pointer on the other chart too */
+  link?: ChartLink;
   /** Asked for when the user nears the oldest candle */
   onNeedOlder?: () => void;
 }
+
+export interface Comparison { pair: string; candles: Candle[]; onRemove: () => void }
+
+const COMPARE_COLOR = '#e879f9';
+const asPercent = (share: number) => `${share >= 0 ? '+' : ''}${(share * 100).toFixed(2)}%`;
 
 const NO_NEWS: NewsEvent[] = [];
 const OLDER_WITHIN = 40; // candles from the oldest one
@@ -137,7 +149,7 @@ export const ReplayChart: React.FC<ReplayChartProps> = props => {
 };
 
 const ChartOfKind: React.FC<ReplayChartProps> = ({
-  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, onReady, news = NO_NEWS, isLive = false, replay, legend, full, onNeedOlder,
+  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, onReady, news = NO_NEWS, isLive = false, replay, legend, full, onNeedOlder, compare, link,
 }) => {
   const look = useChartLook();
   const kind = seriesKind(look.type);
@@ -165,6 +177,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
   legendRef.current = legend;
   const paneLegends = useRef(new Map<number, HTMLDivElement>());
   const frame = useRef<HTMLDivElement>(null);
+  const comparison = useRef<{ line: ISeriesApi<'Line'>; closes: (number | null)[]; from: number } | null>(null);
   const newsLayer = useRef<NewsMarks | null>(null);
   const [pointed, setPointed] = useState<NewsMark | null>(null);
 
@@ -224,10 +237,31 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
     created.subscribeCrosshairMove(param => {
       hover.current?.(typeof param.time === 'number' ? param.time : null);
       showValues(typeof param.time === 'number' && param.logical !== undefined ? param.logical : null);
+      showCompared(param.logical ?? null);
+      if (param.sourceEvent) tellLink(typeof param.time === 'number' ? param.time : null, param.point?.y);
       if (param.sourceEvent) point(param); // not when prices move under a pointer that rests, or after a finger lifts
     });
     created.subscribeClick(point);
     created.timeScale().subscribeVisibleLogicalRangeChange(range => { if (range && range.from < OLDER_WITHIN) now.current.onNeedOlder?.(); });
+
+    const tellLink = (time: number | null, y?: number) => link?.tell(showLinked, { time, price: y === undefined ? null : candleSeries.coordinateToPrice(y), pair });
+    const showLinked = ({ time, price, pair: from }: LinkedPoint) => {
+      const at = time === null ? -1 : lastUpTo(now.current.candles, time);
+      if (at < 0) {
+        created.clearCrosshairPosition();
+        hover.current?.(null);
+        showValues(null);
+        showCompared(null);
+        return;
+      }
+      const candle = now.current.candles[at];
+      // A price of another market means nothing here
+      created.setCrosshairPosition(from === pair && price !== null ? price : candle.close, candle.time as UTCTimestamp, candleSeries);
+    };
+    const unlink = link?.join(showLinked);
+    // The chart reports the last move of the pointer a moment after it has left
+    const onLeave = () => requestAnimationFrame(() => { if (!host.current?.matches(':hover')) tellLink(null); });
+    host.current!.addEventListener('pointerleave', onLeave);
 
     // The trade levels are page elements, so they can be dragged. The chart has no event for every
     // change of its price scale, so their position is read on each frame.
@@ -237,6 +271,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
       const axisWidth = candleSeries.priceScale().width();
       const at = moving.place();
       setPlace(old => samePlace(old, at));
+      placeCompared();
       if (paneLegends.current.size > 0) {
         let top = 0;
         created.panes().forEach((pane, i) => {
@@ -261,6 +296,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
 
     return () => {
       cancelAnimationFrame(nextFrame);
+      unlink?.();
       release?.();
       moving.release();
       moves.current = null;
@@ -268,6 +304,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
       drawn.current = { viewKey: '', candles: [] };
       created.remove();
       chart.current = null;
+      comparison.current = null;
     };
   }, []);
 
@@ -329,6 +366,55 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
     if (replay && isContinuation && candles.length > before.candles.length) moves.current?.follow(candles.length, candles[candles.length - 1].close);
     drawn.current = { viewKey, candles };
   }, [viewKey, candles, look, isLightApp, winColor, lossColor]);
+
+  // The other market. Its line only has points where this chart has candles, as others would push those apart.
+  useEffect(() => {
+    if (!compare) return;
+    const line = chart.current!.addSeries(LineSeries, { color: COMPARE_COLOR, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    comparison.current = { line, closes: [], from: -1 };
+    return () => {
+      if (chart.current) chart.current.removeSeries(line);
+      comparison.current = null;
+    };
+  }, [compare?.pair]);
+  useEffect(() => {
+    if (!comparison.current || !compare) return;
+    comparison.current.closes = closesBeside(candles, compare.candles);
+    comparison.current.from = -1;
+    placeCompared();
+  }, [compare?.pair, compare?.candles, candles]);
+
+  /** Lets the line start at the price of the first candle in view, whenever that is another one. */
+  const placeCompared = () => {
+    const shown = comparison.current;
+    const range = shown && chart.current?.timeScale().getVisibleLogicalRange();
+    if (!shown || !range) return;
+    const { candles: own } = now.current;
+    if (shown.closes.length !== own.length) return; // the new candles are on their way
+    let from = Math.max(0, Math.ceil(range.from));
+    while (from < own.length && shown.closes[from] === null) from++;
+    if (from === shown.from) return;
+    shown.from = from;
+    const factor = from < own.length ? own[from].close / shown.closes[from]! : 1;
+    shown.line.setData(shown.closes.flatMap((close, i) => (close === null ? [] : { time: own[i].time as UTCTimestamp, value: close * factor })));
+    showCompared(null);
+  };
+
+  /** Writes how far both markets moved since the left edge, up to a candle or the newest one. */
+  const showCompared = (at: number | null) => {
+    const shown = comparison.current;
+    const element = frame.current?.querySelector('[data-compared]');
+    if (!shown || !element) return;
+    const { candles: own } = now.current;
+    let i = Math.min(at ?? own.length - 1, own.length - 1);
+    while (i > shown.from && typeof shown.closes[i] !== 'number') i--;
+    const start = shown.closes[shown.from];
+    const end = shown.closes[i];
+    const [mine, other] = element.querySelectorAll('b');
+    const isKnown = typeof start === 'number' && typeof end === 'number' && i >= shown.from;
+    mine.textContent = isKnown ? asPercent(own[i].close / own[shown.from].close - 1) : '';
+    other.textContent = isKnown ? asPercent(end / start - 1) : '';
+  };
 
   // Playing starts with the price in the middle of things
   const isPlaying = Boolean(replay?.isPlaying);
@@ -507,6 +593,15 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
         {look.hasPrices && <Prices candles={candles} digits={digits} up={colors.up} down={colors.down} listen={hover} />}
         {isLive && look.hasCountdown && <Countdown until={candles[candles.length - 1].time + seconds} />}
       </div>
+        {compare && (
+          <ul className="replay-active" aria-label="Compared with">
+            <li data-compared title="Change since the left edge of the chart">
+              <span className="is-compared">{pair} <b /></span>
+              <span className="is-compared"><i style={{ background: COMPARE_COLOR }} />{compare.pair} <b style={{ color: COMPARE_COLOR }} /></span>
+              <button type="button" onClick={compare.onRemove} aria-label={`Stop comparing with ${compare.pair}`} title={`Stop comparing with ${compare.pair}`}><X className="w-3.5 h-3.5" /></button>
+            </li>
+          </ul>
+        )}
         {legend?.({ except: inPanes.map(i => i.key) })}
       </div>
       {legend && inPanes.map(({ key }, i) => (

@@ -89,13 +89,15 @@ interface StudioProps extends Omit<SnapshotCameraProps, 'job' | 'onDone'> {
   /** In a replay, trades happen as a candle of this many seconds ends */
   step?: number;
   place?: Place;
+  /** Whose indicators are in the picture */
+  indicatorsSetting?: string;
   onPicture: (image: string | null) => void;
 }
 
-const Studio: React.FC<StudioProps> = ({ trade, kind, at, market, timeframe, candles, step = 0, place = 'live' as Place, onPicture, isLight, winColor, lossColor }) => {
+const Studio: React.FC<StudioProps> = ({ trade, kind, at, market, timeframe, candles, step = 0, place = 'live' as Place, indicatorsSetting, onPicture, isLight, winColor, lossColor }) => {
   const look = useChartLook();
   const [recipes] = useState(readRecipes);
-  const [indicators] = useState(() => shownIndicators(readIndicators(recipes)));
+  const [indicators] = useState(() => shownIndicators(readIndicators(recipes, indicatorsSetting)));
   const colors = resolveLook(look, { isLight, winColor, lossColor });
   const chart = useRef<IChartApi | null>(null);
   const waiting = useRef(new Set(indicators.map(i => i.key)));
