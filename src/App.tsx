@@ -29,6 +29,7 @@ import { ChartCandlestick,
   Search,
   Sun,
   Moon,
+  Sunrise,
   Database,
   Rewind,
   Download,
@@ -41,6 +42,8 @@ import { ChartCandlestick,
 } from 'lucide-react';
 import { LANGUAGES, getTranslation } from './translations';
 import { ChartNewsSetting } from './components/ChartNewsSetting';
+import { MorningSetting } from './components/MorningSetting';
+import { FOCUS_SETTING, MORNING_SETTING, opensFirst, readFocus, readMorningSwitch, rememberSeen, saveMorningSwitch } from './morning/settings';
 import { keepSnapshots, readSnapshotSwitch, saveSnapshotSwitch } from './snapshots';
 import { useSnapshots } from './useSnapshots';
 import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } from './bybitSync';
@@ -97,6 +100,7 @@ const ChartReplay = lazy(() => import('./components/replay/ChartReplay').then(m 
 const journal = () => import('./components/TradingJournal');
 const TradingJournal = lazy(() => journal().then(m => ({ default: m.TradingJournal })));
 const weeklyReview = () => import('./components/WeeklyReview');
+const MorningPage = lazy(() => import('./components/MorningPage').then(m => ({ default: m.MorningPage })));
 const WeeklyReview = lazy(() => weeklyReview().then(m => ({ default: m.WeeklyReview })));
 
 /** Downloads the other tabs while the app is idle, so they open at once. Skipped when the user saves data. */
@@ -272,7 +276,9 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'drawing_prefs',
   'price_alerts',
   'drawing_styles',
-  REVIEWS_KEY
+  REVIEWS_KEY,
+  FOCUS_SETTING,
+  MORNING_SETTING
 ];
 
 // The sample systems use fixed losses, which older saves may not have. Sample trades have no prices,
@@ -306,13 +312,21 @@ const loadSystems = (): TradingSystem[] => {
 
 export default function App() {
   const { quickTags, addQuickTag, removeQuickTag, resetToDefault } = useQuickTags();
-  const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review'>('backtesting');
   const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison' | 'replay' | 'strategy'>('individual');
   
   // App state
   const [systems, setSystems] = useState<TradingSystem[]>(loadSystems);
   const [selectedSystemId, setSelectedSystemId] = useState<string>(() => systems[0].id);
   const [liveTrades, setLiveTrades] = useState<LiveTrade[]>(() => checkLiveTrades(readData('live_trades_data')));
+  const [hasMorning, setHasMorning] = useState(readMorningSwitch);
+  const [activeTab, setActiveTab] = useState<'morning' | 'backtesting' | 'live' | 'notes' | 'journal' | 'review'>(() =>
+    opensFirst(liveTrades.length > 0 || (localStorage.getItem('price_alerts') ?? '[]') !== '[]' || Object.keys(readFocus()).length > 0) ? 'morning' : 'backtesting');
+  useEffect(() => { if (activeTab === 'morning') rememberSeen(); }, [activeTab]);
+  const switchMorning = (isOn: boolean) => {
+    setHasMorning(isOn);
+    saveMorningSwitch(isOn);
+    if (!isOn) setActiveTab(tab => (tab === 'morning' ? 'live' : tab));
+  };
   
   // Modals / Editors state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -986,13 +1000,16 @@ export default function App() {
   const openNewTradeRef = useRef(openNewTrade);
   openNewTradeRef.current = openNewTrade;
 
-  // Shortcuts: 1-5 switch section, N logs a live trade
+  const hasMorningRef = useRef(hasMorning);
+  hasMorningRef.current = hasMorning;
+
+  // Shortcuts: 1-5 switch section, 0 opens the morning page, N logs a live trade
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const isTyping = target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
       if (isTyping || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('#application-container .fixed.inset-0')) return;
-      const tab = (['backtesting', 'live', 'notes', 'journal', 'review'] as const)[Number(e.key) - 1];
+      const tab = e.key === '0' ? (hasMorningRef.current ? 'morning' as const : undefined) : (['backtesting', 'live', 'notes', 'journal', 'review'] as const)[Number(e.key) - 1];
       if (tab) {
         setActiveTab(tab);
         window.scrollTo(0, 0);
@@ -1620,6 +1637,15 @@ export default function App() {
     { tab: 'review' as const, label: 'Weekly review', icon: <CalendarCheck className="w-4 h-4 shrink-0" /> },
   ].map(item => lang === 'en' || item.tab === 'review' ? item : { ...item, label: getTranslation(lang, item.tab === 'backtesting' ? 'backtestShort' : `${item.tab}Short`) });
 
+  const openTab = (tab: typeof activeTab) => {
+    setActiveTab(tab);
+    window.scrollTo(0, 0);
+  };
+  const sidebarItems = [
+    ...(hasMorning ? [{ tab: 'morning' as const, label: 'Morning', icon: <Sunrise className="w-4 h-4 shrink-0" />, shortcut: 0 }] : []),
+    ...navItems.map((item, i) => ({ ...item, shortcut: i + 1 })),
+  ];
+
   return (
     <div 
       id="application-container" 
@@ -1629,7 +1655,7 @@ export default function App() {
         <DesktopSidebar
           title={getTranslation(lang, 'title')}
           subtitle={getTranslation(lang, 'sub')}
-          items={navItems}
+          items={sidebarItems}
           activeTab={activeTab}
           onSelectTab={(tab) => {
             setActiveTab(tab);
@@ -1648,16 +1674,30 @@ export default function App() {
           today={today}
           openCount={openCount}
           onOpenSettings={() => setShowSettingsModal(true)}
+          onOpenMorning={hasMorning ? () => openTab('morning') : undefined}
+          isMorning={activeTab === 'morning'}
         />
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
-      {isDesktop && <TopBar title={navItems.find(item => item.tab === activeTab)?.label ?? ''} />}
+      {isDesktop && <TopBar title={sidebarItems.find(item => item.tab === activeTab)?.label ?? ''} />}
       {/* 3. Main Dashboard Window Area */}
       <main className="flex-grow p-4 md:p-6 lg:p-5 max-w-[2200px] w-full mx-auto min-h-[75vh]">
         {(activeTab === 'backtesting' || activeTab === 'live') && renderDashboard()}
 
         <CrashGuard name="This page" resetKey={`${activeTab} ${backtestSubTab}`}><Suspense fallback={<p className="p-8 text-center text-sm text-zinc-500">Loading…</p>}>
+        {activeTab === 'morning' && (
+          <MorningPage
+            trades={liveTrades}
+            systems={systems}
+            today={today}
+            limit={Number(redLimit) || 0}
+            riskPerTrade={Number(riskPerTrade) || 1}
+            onStart={() => openTab('live')}
+            onOpenSettings={() => setShowSettingsModal(true)}
+          />
+        )}
+
         {activeTab === 'notes' && (
           <TradingNotesCenter 
             systems={systems} 
@@ -2126,6 +2166,8 @@ export default function App() {
                   <button type="button" role="switch" aria-label="Save chart pictures" aria-checked={takesSnapshots} onClick={() => switchSnapshots(!takesSnapshots)} className="replay-switch shrink-0"><span /></button>
                 </div>
               </div>
+
+              <MorningSetting isOn={hasMorning} onChange={switchMorning} />
 
               <ChartNewsSetting />
 

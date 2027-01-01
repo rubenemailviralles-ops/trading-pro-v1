@@ -10,6 +10,7 @@ import { nextTradeNumber, sortChronologically } from '../analytics';
 import { PerformanceBreakdown } from './PerformanceBreakdown';
 import { PositionSizer } from './PositionSizer';
 import { NewsWarning } from './NewsWarning';
+import { SimilarTradesCheck } from './SimilarTradesCheck';
 import { SetupChecklist } from './SetupChecklist';
 import { SystemSelect } from './SystemSelect';
 import { TradeReview } from './TradeReview';
@@ -797,6 +798,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
 
                     <PositionSizer pair={pair} entryPrice={entryPrice} stopLoss={stopLoss} takeProfit={takeProfit} riskPerTrade={riskPerTrade} />
                     <NewsWarning pair={pair} className="md:col-span-3" />
+                    <SimilarTradesCheck trades={liveTrades} pair={pair} direction={direction} time={tradeTime} className="md:col-span-3" />
 
                     {formSystem && onUpdateSystemRules && (
                       <SetupChecklist

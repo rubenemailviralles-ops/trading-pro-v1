@@ -4,6 +4,7 @@ import { LiveTrade, TradingSystem } from '../../types';
 import { computeOutcomeAndR } from '../../outcome';
 import { SetupChecklist } from '../SetupChecklist';
 import { NewsWarning } from '../NewsWarning';
+import { SimilarTradesCheck } from '../SimilarTradesCheck';
 import { nextTradeNumber } from '../../analytics';
 import { currenciesOf, eventsFor } from '../../news/news';
 import { useNews } from '../../news/useNews';
@@ -673,6 +674,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
           )}
 
           {last && newTradeSystem && <NewsWarning pair={market.pair} />}
+          {last && newTradeSystem && !selected && <SimilarTradesCheck trades={liveTrades} pair={market.pair} direction={draft?.direction ?? null} />}
 
           {orderProblem && <p role="alert" className="p-3 rounded-lg border border-rose-500 text-xs leading-relaxed text-rose-400">{orderProblem}</p>}
 
