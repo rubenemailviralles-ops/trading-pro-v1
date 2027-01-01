@@ -152,6 +152,7 @@ export const IndicatorChips: React.FC<{ tools: Tools; only?: string; except?: st
 
 interface IndicatorDialogsProps {
   tools: Tools;
+  drawings?: unknown[];
   candles: Candle[];
   digits: number;
   seconds: number;

@@ -4,8 +4,8 @@ import type { Drawing } from 'lightweight-charts-drawing';
 import { type Candle, type Exit, groupCandles, type Position } from '../replay/engine';
 import { findTimeframe, type Market, type Timeframe } from '../replay/markets';
 import { PriceError } from '../replay/prices';
-import type { Recipe } from '../replay/recipe';
-import type { Hit, PriceAlert, ProgressMap } from './alerts';
+import { emptyRecipe, type Recipe } from '../replay/recipe';
+import { brokenReason, type Hit, neededSince, type PriceAlert, type ProgressMap } from './alerts';
 import { createChecker, isForexClosed, isFundClosed } from './checker';
 import { tracksOf } from './lines';
 import type { TradeProgressMap, Urgent, WatchedTrade } from './trades';
@@ -52,7 +52,7 @@ const setup = (alert: Partial<PriceAlert>, line: Drawing | undefined, first: Can
   const world = {
     now: T0 + 30, candles: first, line, error: null as PriceError | null, loads: 0, hits: [] as (Hit & { count: number })[],
     alerts: [{ id: 'a', marketId: 'btc', timeframeId: '1h', armedAt: (T0 + 30) * 1000, isOn: true, kind: 'line', chartId: 'c', drawingId: 'd', ...alert } as PriceAlert],
-    progress: {} as ProgressMap, signals,
+    progress: {} as ProgressMap, signals, since: undefined as number | undefined,
     trades: [] as WatchedTrade[], tradeProgress: {} as TradeProgressMap, urgent: null as Urgent | null, exits: [] as Exit[],
   };
   const checker = createChecker({
@@ -63,7 +63,7 @@ const setup = (alert: Partial<PriceAlert>, line: Drawing | undefined, first: Can
       return since === undefined ? world.candles.slice(-1000) : world.candles.filter(c => c.time >= since).slice(0, 1000);
     },
     readAlerts: () => world.alerts, readProgress: () => world.progress, saveProgress: p => { world.progress = p; },
-    drawingOf: () => world.line, recipeOf: () => ({ id: 'r' }) as Recipe, isBroken: a => a.kind === 'line' && !world.line, isLog: () => false,
+    drawingOf: () => world.line, recipeOf: () => ({ id: 'r' }) as Recipe, isBroken: a => a.kind === 'line' && !world.line, isLog: () => false, neededSince: () => world.since,
     signalsOf: async (_recipe, candles) => ({ buy: candles.flatMap((c, i) => (world.signals.includes(c.time) ? [i] : [])), sell: [] }),
     onHit: (_alert, hit, count) => world.hits.push({ ...hit, count }),
     readTrades: () => world.trades, readTradeProgress: () => world.tradeProgress, saveTradeProgress: p => { world.tradeProgress = p; },
@@ -207,6 +207,39 @@ describe('signal alerts', () => {
   });
 });
 
+describe('signals from drawings', () => {
+  it('needs the drawings of the live chart, and says so when they are gone', () => {
+    const recipe = { ...emptyRecipe('Fork'), id: 'fork', signals: { buy: [{ left: 'drawn-bounce-up.fork', test: 'appears', right: 0 }], sell: [{ left: 'drawn-break-down.any', test: 'appears', right: 0 }] } };
+    const chart = (id: string, drawings: unknown[]) => ({ id, name: id, marketId: 'btc', drawings, updatedAt: id === 'old' ? 1 : 2 });
+    const level = { id: 'l', kind: 'horizontal-line', points: [{ time: T0, price: 100 }] };
+    const fork = { id: 'f', kind: 'pitchfork', points: [T0 - 7200, T0 - 3600, T0].map(time => ({ time, price: 100 })) };
+    const alert = (side: 'buy' | 'sell' | 'both') => ({ id: 'a', kind: 'signal', marketId: 'btc', timeframeId: '1h', recipeId: 'fork', side, armedAt: 0, isOn: true }) as PriceAlert;
+    localStorage.setItem('replay_own_indicators', JSON.stringify([recipe]));
+    localStorage.setItem('saved_charts', JSON.stringify({ charts: [chart('old', [fork]), chart('new', [level])], open: { 'live:btc': 'old' } }));
+    expect(brokenReason(alert('buy'))).toBeNull();
+    expect(neededSince(recipe as Recipe, 'btc')).toBe(T0 - 7200);
+    localStorage.setItem('saved_charts', JSON.stringify({ charts: [chart('new', [level])], open: {} }));
+    expect(brokenReason(alert('buy'))).toBe('It needs one of your pitchforks on BTC/USD');
+    expect(brokenReason(alert('both'))).toBeNull();
+    localStorage.clear();
+    expect(brokenReason(alert('sell'))).toBe('The indicator was deleted');
+  });
+
+  it('reads prices back to the first drawing, once', async () => {
+    const hour = 3600;
+    const long = Array.from({ length: 2500 }, (_, i) => candle(T0 + (i - 2499) * hour, 100));
+    const { world, check } = setup({ kind: 'signal', recipeId: 'r', side: 'buy' }, undefined, long, [T0]);
+    world.since = long[400].time;
+    await check();
+    expect(world.loads).toBe(3);
+    world.now = T0 + hour + 5;
+    world.candles = [...long, candle(T0 + hour, 100)];
+    await check();
+    expect(world.loads).toBe(4);
+    expect(world.hits).toHaveLength(1);
+  });
+});
+
 describe('open trades', () => {
   const open = (change: Partial<Position> = {}, trade: Partial<WatchedTrade> = {}): WatchedTrade => {
     const position: Position = { direction: 'long', entry: 100, stop: 90, initialStop: 90, target: 120, trailR: null, openedAt: T0, ...change };
@@ -265,7 +298,7 @@ describe('open trades', () => {
         loads++;
         return groupCandles(minute, timeframe.seconds).filter(c => c.time >= since).slice(0, 1000);
       },
-      readAlerts: () => [], readProgress: () => ({}), saveProgress: () => {}, drawingOf: () => undefined, recipeOf: () => undefined, isBroken: () => false, isLog: () => false,
+      readAlerts: () => [], readProgress: () => ({}), saveProgress: () => {}, drawingOf: () => undefined, recipeOf: () => undefined, isBroken: () => false, isLog: () => false, neededSince: () => undefined,
       signalsOf: async () => ({ buy: [], sell: [] }), onHit: () => {},
       readTrades: () => world.trades, readTradeProgress: () => world.tradeProgress, saveTradeProgress: p => { world.tradeProgress = p; }, readUrgent: () => null,
       onExit: (_trade, _position, exit) => world.exits.push(exit),

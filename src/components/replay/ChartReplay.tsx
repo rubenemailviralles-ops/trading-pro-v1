@@ -371,7 +371,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
           />
         );
       })}
-      {active.market && <IndicatorDialogs tools={tools} candles={active.candles} digits={active.digits} seconds={active.view} pair={active.market.pair} {...app} />}
+      {active.market && <IndicatorDialogs tools={tools} drawings={active.drawings.chart?.drawings} candles={active.candles} digits={active.digits} seconds={active.view} pair={active.market.pair} {...app} />}
     </div>
   );
 };

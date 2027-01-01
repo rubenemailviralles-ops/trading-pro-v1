@@ -621,7 +621,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
                       <div className="replay-stage">
                         <ReplayChart onReady={pane.drawings.attach}
                           viewKey={live.key} candles={live.drawn} digits={own!.digits} seconds={size.seconds} pair={own!.pair} levels={levelsOn(slot)} markers={markersOf.get(slot) ?? NO_MARKERS}
-                          indicators={pane.tools.shown} recipes={pane.tools.recipes} isLight={isLight} winColor={winColor} lossColor={lossColor} news={newsOf.get(slot)} isLive={live.candles.length > 0}
+                          indicators={pane.tools.shown} recipes={pane.tools.recipes} drawings={pane.drawings.chart?.drawings} isLight={isLight} winColor={winColor} lossColor={lossColor} news={newsOf.get(slot)} isLive={live.candles.length > 0}
                           onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={pane.tools.markFailed} link={link}
                           legend={which => <IndicatorChips tools={pane.tools} {...which} />} full={slot === 0 ? full : undefined} onNeedOlder={live.loadOlder}
                           compare={pane.compared ? { pair: pane.compared.pair, candles: pane.comparedCandles, onRemove: () => pane.compareWith(null) } : undefined}
@@ -812,7 +812,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       </div>
 
       {alerts.isOpen && <AlertsDialog alerts={alerts} recipes={tools.recipes} onMake={() => tools.openMaker(null)} />}
-      {last && <IndicatorDialogs tools={tools} candles={candles} digits={digits} seconds={timeframe.seconds} pair={market.pair} isLight={isLight} winColor={winColor} lossColor={lossColor} />}
+      {last && <IndicatorDialogs tools={tools} drawings={drawings.chart?.drawings} candles={candles} digits={digits} seconds={timeframe.seconds} pair={market.pair} isLight={isLight} winColor={winColor} lossColor={lossColor} />}
     </div>
   );
 };

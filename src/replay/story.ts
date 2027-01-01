@@ -122,7 +122,7 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values,
     const lines = met.map(rule => {
       const back = at - metAt(rule, at)!;
       const size = TIMEFRAMES.find(t => t.seconds === sizeOfRule(recipe, rule));
-      const names = isDrawn(rule.left) ? [...new Set(piecesAt(rule.left, drawn, candles, metAt(rule, at)!).map(p => p.name.replace(/^(Trend line|Ray|Extended line|Line|Trend angle|Arrow|Channel|Level|Box)$/, n => n.toLowerCase())))] : [];
+      const names = isDrawn(rule.left) ? [...new Set(piecesAt(rule.left, drawn, candles, metAt(rule, at)!).map(p => p.said))] : [];
       const rough = ruleText(recipe, { ...rule, within: undefined });
       const text = names.length > 0 ? rough.replace(drawnNoun(rule.left), `your ${names.join(' and your ')}`) : rough;
       return `${text}${size && !text.includes(size.label) ? ` on the ${size.label}` : ''}${back > 0 ? `, ${back} ${back === 1 ? 'candle' : 'candles'} earlier` : ''}`;

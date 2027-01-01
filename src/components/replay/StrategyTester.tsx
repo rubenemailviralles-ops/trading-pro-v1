@@ -16,7 +16,7 @@ import {
 } from '../../replay/strategy';
 import { EquityChart } from '../EquityChart';
 import { signedR, toneOf } from '../shell/Today';
-import { IndicatorMaker, Signals } from './IndicatorMaker';
+import { drawnMenu, IndicatorMaker, Signals } from './IndicatorMaker';
 import { ChartReplay } from './ChartReplay';
 import { ExampleCheck } from './ExampleCheck';
 import { NumberField, Toggle } from './IndicatorSettings';
@@ -117,7 +117,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
   const drawnOn = drawnChart(store, market.id, setup.chartId);
   const kinds = drawnOn ? drawnKinds(drawnOn.drawings) : [];
   const drawnRefs = drawnIn(fitted, recipe);
-  const ruleKinds = kinds.length > 0 ? ['any', ...(kinds.length > 1 ? kinds : [])] : [];
+  const ruleKinds = drawnMenu(drawnOn?.drawings);
   const stopLines = useMemo(() => refsOf(recipe).filter(r => isOnPrice(recipe, r) && !['open', 'high', 'low', 'close'].includes(r)), [recipe]);
   const isOutdated = run !== null && (run.setup !== setup || run.recipe !== recipe);
 
@@ -322,7 +322,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
             <h3 className="text-sm font-semibold text-zinc-100">Your drawings</h3>
             {drawnOn && kinds.length > 0 ? (
               <>
-                <p className="text-xs text-zinc-500">{drawnRefs.length > 0 ? `This strategy trades on your drawings on ${market.pair}.` : `The test can trade on the lines, levels, boxes and Fib levels that you drew on ${market.pair}.`}</p>
+                <p className="text-xs text-zinc-500">{drawnRefs.length > 0 ? `This strategy trades on your drawings on ${market.pair}.` : `The test can trade on what you drew on ${market.pair}.`}</p>
                 <div className="maker-option">
                   <span className="mr-auto">Drawn on</span>
                   <select aria-label="Chart with your drawings" value={drawnOn.id} onChange={e => change({ chartId: e.target.value })} className="maker-select strategy-unit">{drawnCharts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
@@ -336,7 +336,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
                 {setup.isDrawnAlways && <p className="text-xs text-amber-400">The test then knows your levels before price made them, so the result looks better than it would have been.</p>}
                 {drawnRefs.length === 0 && <button type="button" onClick={tradeDrawings} className="replay-button"><Pencil className="w-4 h-4" /> Trade my drawings</button>}
               </>
-            ) : <p className="text-xs text-zinc-500">Draw trend lines, levels, boxes or Fib levels on {market.pair} in Chart replay or on the live chart, and the test can trade on them.</p>}
+            ) : <p className="text-xs text-zinc-500">Draw lines, levels, boxes, Fib levels, pitchforks, chart patterns or freehand on {market.pair} in Chart replay or on the live chart, and the test can trade on them.</p>}
           </div>
 
           <div className="space-y-3">
@@ -448,7 +448,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
 
       {making && (
         <IndicatorMaker
-          initial={null} active={NO_INDICATORS} candles={making} digits={market.digits} seconds={timeframe.seconds} pair={market.pair} isLight={isLight} winColor={winColor} lossColor={lossColor}
+          initial={null} active={NO_INDICATORS} drawings={drawnOn?.drawings} candles={making} digits={market.digits} seconds={timeframe.seconds} pair={market.pair} isLight={isLight} winColor={winColor} lossColor={lossColor}
           onSave={made => { addRecipe(made); setMaking(null); }} onClose={() => setMaking(null)}
         />
       )}

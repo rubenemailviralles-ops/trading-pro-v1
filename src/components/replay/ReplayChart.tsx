@@ -13,7 +13,7 @@ import { offsetText, zonedFormats, zonedScale, zonedText } from '../../replay/ti
 import { ActiveIndicator, findIndicator, findRecipe } from '../../replay/indicators';
 import { NewsEvent } from '../../news/types';
 import { nameOf } from '../../news/news';
-import { calculateRecipe, drawsOnPrice, Recipe, RecipeDrawing } from '../../replay/recipe';
+import { calculateRecipe, drawnForRecipe, drawsOnPrice, Recipe, RecipeDrawing } from '../../replay/recipe';
 import { NewsMark, NewsMarks, placeNews } from './newsMarks';
 import { FullScreen } from '../../hooks/useFullScreen';
 import { ChartControls } from './ChartControls';
@@ -50,6 +50,8 @@ interface ReplayChartProps {
   indicators: ActiveIndicator[];
   /** The user's own indicators, which "indicators" can name */
   recipes: Recipe[];
+  /** The saved drawings on this chart, which signals can use */
+  drawings?: unknown[];
   isLight: boolean;
   winColor: string;
   lossColor: string;
@@ -82,6 +84,7 @@ const COMPARE_COLOR = '#e879f9';
 const asPercent = (share: number) => `${share >= 0 ? '+' : ''}${(share * 100).toFixed(2)}%`;
 
 const NO_NEWS: NewsEvent[] = [];
+const NO_DRAWINGS: unknown[] = [];
 const OLDER_WITHIN = 40; // candles from the oldest one
 const VALUES_SHOWN = 4;
 const asBar = (c: Candle): Bar => ({ ...c, time: c.time as Bar['time'] });
@@ -149,7 +152,7 @@ export const ReplayChart: React.FC<ReplayChartProps> = props => {
 };
 
 const ChartOfKind: React.FC<ReplayChartProps> = ({
-  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, onReady, news = NO_NEWS, isLive = false, replay, legend, full, onNeedOlder, compare, link,
+  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, drawings = NO_DRAWINGS, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, onReady, news = NO_NEWS, isLive = false, replay, legend, full, onNeedOlder, compare, link,
 }) => {
   const look = useChartLook();
   const kind = seriesKind(look.type);
@@ -495,7 +498,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
       if ((!entry && !recipe) || !layer) return;
       try {
         if (recipe) {
-          const drawing = await calculateRecipe(recipe, candles, seconds, context, loadIndicator);
+          const drawing = await calculateRecipe(recipe, candles, seconds, context, loadIndicator, drawnForRecipe(recipe, drawings, candles, seconds));
           if (isStale) return;
           const isNewPane = !drawing.entry.overlay && layer.renderer.series().length === 0;
           layer.renderer.render(drawing.entry, drawing.result, bars, { reuseSeries: true, lastValueVisible: !drawing.entry.overlay, autoscale: false });
@@ -524,7 +527,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
       }
     }));
     return () => { isStale = true; };
-  }, [layout, indicators, recipes, candles, seconds, pair, digits, isLight, colors.background, onIndicatorFailed, onRecipeDrawn]);
+  }, [layout, indicators, recipes, drawings, candles, seconds, pair, digits, isLight, colors.background, onIndicatorFailed, onRecipeDrawn]);
 
   /** Writes the values of the indicators beside their names: at a candle, or the newest ones. */
   const showValues = (at: number | null) => {

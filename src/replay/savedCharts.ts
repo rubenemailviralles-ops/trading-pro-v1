@@ -41,9 +41,9 @@ export const openChart = (store: ChartStore, place: Place, marketId: string): Sa
   store.charts.find(c => c.id === store.open[slot(place, marketId)] && c.marketId === marketId);
 
 /** The chart whose drawings a test uses: the one that was picked, or else the one that is open, or the newest. */
-export const drawnChart = (store: ChartStore, marketId: string, picked: string | null): SavedChart | null => {
+export const drawnChart = (store: ChartStore, marketId: string, picked: string | null, first: Place = 'replay'): SavedChart | null => {
   const charts = chartsOf(store, marketId).filter(c => c.drawings.length > 0);
-  const open = [openChart(store, 'replay', marketId)?.id, openChart(store, 'live', marketId)?.id];
+  const open = [first, first === 'live' ? 'replay' as const : 'live' as const].map(place => openChart(store, place, marketId)?.id);
   return [picked, ...open].flatMap(id => charts.find(c => c.id === id) ?? [])[0] ?? charts[0] ?? null;
 };
 

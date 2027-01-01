@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, Eye, EyeOff, Layers, Plus, Trash2, Wand2, X } from 'lucide-react';
 import { describeToRecipe } from '../../replay/describe';
-import { DRAWN_ACTIONS, isDrawn } from '../../replay/drawn';
+import { DRAWN_ACTIONS, drawnKinds, isDrawn } from '../../replay/drawn';
 import { ModalPortal } from '../ModalPortal';
 import { Candle } from '../../replay/engine';
 import { ActiveIndicator } from '../../replay/indicators';
 import { TIMEFRAMES } from '../../replay/markets';
 import {
   addMix, addPart, EXTRAS, isEvent, isExtra, keepRules, clashingParts, copyRecipe, DOWN, emptyRecipe, isHiddenInput, isOnPrice, isPattern, Mix, MIXES, MixKind, needsRight, outputsOf, Part, PART_INDICATORS, partEntry,
-  partName, partOf, PRICES, Recipe, RecipeDrawing, Ref, refName, refsOf, removePiece, Rule, Side, TEMPLATES, Test, TESTS, UP,
+  partName, partOf, PRICES, Recipe, RecipeDrawing, Ref, refName, refsOf, removePiece, Rule, Side, TEMPLATES, Test, TESTS, UP, drawnRefs,
 } from '../../replay/recipe';
 import { IndicatorPicker } from './IndicatorPicker';
 import { ColorField, InputField, NumberField, Toggle } from './IndicatorSettings';
@@ -23,6 +23,8 @@ interface IndicatorMakerProps {
   /** The indicator to change, or null to make a new one */
   initial: Recipe | null;
   active: ActiveIndicator[];
+  /** The drawings on its chart, which signals can use */
+  drawings?: unknown[];
   candles: Candle[];
   digits: number;
   seconds: number;
@@ -35,7 +37,7 @@ interface IndicatorMakerProps {
 }
 
 /** Makes an indicator out of others, with the result drawn on the replay's own candles while it is being changed. */
-export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active, candles, digits, seconds, pair, isLight, winColor, lossColor, onSave, onClose }) => {
+export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active, drawings, candles, digits, seconds, pair, isLight, winColor, lossColor, onSave, onClose }) => {
   const [recipe, setRecipe] = useState<Recipe | null>(initial);
   const [sentence, setSentence] = useState('');
   const [skipped, setSkipped] = useState<string[]>([]);
@@ -45,7 +47,7 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
   const [drawing, setDrawing] = useState<RecipeDrawing | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
 
-  const isChanged = recipe !== null && recipe !== initial && recipe.parts.length + recipe.mixes.length > 0;
+  const isChanged = recipe !== null && recipe !== initial && (recipe.parts.length + recipe.mixes.length > 0 || drawnRefs(recipe).length > 0);
   const leave = useCallback(() => { if (isChanged) setIsLeaving(true); else onClose(); }, [isChanged, onClose]);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape' && !isAdding) leave(); };
@@ -66,7 +68,7 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
   const previewRecipes = useMemo(() => (recipe ? [recipe] : []), [recipe]);
   const onFailed = useCallback((_: string, failed: boolean) => setHasFailed(failed), []);
 
-  const isEmpty = !recipe || recipe.parts.length + recipe.mixes.length === 0;
+  const isEmpty = !recipe || (recipe.parts.length + recipe.mixes.length === 0 && drawnRefs(recipe).length === 0);
   const name = recipe?.name.trim() ?? '';
   const count = drawing && { buys: drawing.buys.length, sells: drawing.sells.length };
   const noValues = !drawing || !recipe ? [] : recipe.parts.filter(p => !isPattern(p)
@@ -137,7 +139,7 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
             <section className="maker-preview" aria-label="Preview">
               <div className="maker-canvas">
                 <ReplayChart
-                  viewKey={`maker-${recipe.id}`} candles={candles} digits={digits} seconds={seconds} pair={pair} levels={NONE} markers={NONE} indicators={preview} recipes={previewRecipes}
+                  viewKey={`maker-${recipe.id}`} candles={candles} digits={digits} seconds={seconds} pair={pair} levels={NONE} markers={NONE} indicators={preview} recipes={previewRecipes} drawings={drawings}
                   isLight={isLight} winColor={winColor} lossColor={lossColor} onMoveLevel={ignore} onIndicatorFailed={onFailed} onRecipeDrawn={setDrawing}
                 />
               </div>
@@ -162,7 +164,7 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
               )}
               <Lines recipe={recipe} seconds={seconds} drawing={drawing} openKey={openKey} setOpenKey={setOpenKey} onChange={setRecipe} onAdd={() => setIsAdding(true)} />
               <Bands recipe={recipe} onChange={setRecipe} />
-              <Signals recipe={recipe} onChange={setRecipe} />
+              <Signals recipe={recipe} onChange={setRecipe} drawn={drawnMenu(drawings)} />
             </div>
           </div>
         )}
@@ -364,9 +366,12 @@ const Bands: React.FC<StepProps> = ({ recipe, onChange }) => {
 
 const SIGNAL_HEADINGS = { buy: 'Buy when', sell: 'Sell when' };
 
+/** The kinds of drawings to choose from in rules */
+export const drawnMenu = (drawings: unknown[] = []): string[] => { const kinds = drawnKinds(drawings); return kinds.length > 0 ? ['any', ...(kinds.length > 1 ? kinds : [])] : []; };
+
 export const Signals: React.FC<StepProps & { title?: string; hint?: string; headings?: typeof SIGNAL_HEADINGS; drawn?: string[] }> = ({ recipe, onChange, headings, drawn = [], title = 'Buy and sell signals', hint = 'An arrow appears on the candle where all of the rules come true.' }) => {
   // Price alone is enough for a strategy, but not for an indicator
-  if (recipe.parts.length === 0 && !headings) return null;
+  if (recipe.parts.length === 0 && !headings && drawn.length + drawnRefs(recipe).length === 0) return null;
   const used = [...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]).filter((r): r is Ref => typeof r === 'string' && isExtra(r));
   const refs = [...new Set([...refsOf(recipe), ...EXTRAS, ...drawn.flatMap(kind => DRAWN_ACTIONS.map(action => `drawn-${action}.${kind}`)), ...used])];
   const isHappening = (ref: Ref) => { const part = partOf(recipe, ref); return isEvent(ref) || Boolean(part && isPattern(part)); };

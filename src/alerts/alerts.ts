@@ -3,9 +3,10 @@ import { parseDrawings, type Drawing } from 'lightweight-charts-drawing';
 import type { Candle } from '../replay/engine';
 import { TOOL_NAMES } from '../replay/drawingTools';
 import { findRecipe, RECIPES_SETTING } from '../replay/indicators';
-import { cleanRecipes, type Recipe, type Side } from '../replay/recipe';
+import { cleanRecipes, drawnRefs, type Recipe, type Side } from '../replay/recipe';
 import { findMarket, findTimeframe, MARKETS } from '../replay/markets';
-import { CHARTS_SETTING, parseCharts } from '../replay/savedCharts';
+import { drawnKinds, drawnNoun, drawnSince, hasDrawn } from '../replay/drawn';
+import { CHARTS_SETTING, drawnChart, parseCharts } from '../replay/savedCharts';
 import { saveSetting } from '../storage';
 
 export const ALERTS_SETTING = 'price_alerts';
@@ -93,13 +94,27 @@ export const drawingOf = (alert: LineAlert): Drawing | undefined =>
 
 export const recipeOf = (alert: SignalAlert): Recipe | undefined => findRecipe(alert.recipeId, cleanRecipes(readJson(RECIPES_SETTING)));
 
+/** The drawings that signals in a market use: those on its live chart. */
+export const drawingsFor = (marketId: string): unknown[] => drawnChart(parseCharts(localStorage.getItem(CHARTS_SETTING)), marketId, null, 'live')?.drawings ?? [];
+/** From when on prices are needed for the signals of an indicator, if it uses drawings */
+export const neededSince = (recipe: Recipe, marketId: string): number | undefined => {
+  const since = drawnRefs(recipe).length > 0 ? drawnSince(drawingsFor(marketId)) : Infinity;
+  return Number.isFinite(since) ? since : undefined;
+};
+
 /** Why an alert cannot go off, although it is on. */
 export const brokenReason = (alert: PriceAlert): string | null => {
   if (alert.kind === 'line') return drawingOf(alert) ? null : 'The drawing was deleted';
   const recipe = recipeOf(alert);
   if (!recipe) return 'The indicator was deleted';
   const sides: Side[] = alert.side === 'both' ? ['buy', 'sell'] : [alert.side];
-  return sides.some(side => recipe.signals[side].length > 0) ? null : 'The indicator has no such signal any more';
+  if (!sides.some(side => recipe.signals[side].length > 0)) return 'The indicator has no such signal any more';
+  if (drawnRefs(recipe).length === 0) return null;
+  const kinds = drawnKinds(drawingsFor(alert.marketId));
+  const missing = sides.map(side => drawnRefs({ ...recipe, signals: { buy: [], sell: [], [side]: recipe.signals[side] } }).find(ref => !hasDrawn(ref, kinds)));
+  const first = missing.find(Boolean);
+  // One side that can still come is enough
+  return first && sides.every((side, i) => recipe.signals[side].length === 0 || missing[i]) ? `It needs ${drawnNoun(first)} on ${findMarket(alert.marketId).pair}` : null;
 };
 
 export const alertTitle = (alert: PriceAlert): string => {

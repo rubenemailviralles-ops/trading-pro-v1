@@ -1,6 +1,6 @@
 import type { Bar, IndicatorResult, PlotConfig } from 'oakscriptjs';
 import type { RenderableIndicator } from 'lightweight-charts-indicators/render';
-import { drawnName, drawnValues, isDrawn, Piece } from './drawn';
+import { drawnName, drawnValues, isDrawn, Piece, piecesOf, usesDrawn } from './drawn';
 import { Candle, groupCandles } from './engine';
 import { INDICATORS, IndicatorEntry } from './catalogue';
 import { TIMEFRAMES } from './markets';
@@ -369,6 +369,10 @@ const findSet = (rules: Rule[], values: Record<Ref, number[]>, count: number): n
 };
 
 /** Works out all lines, colours and signals from the candles given, and nothing after them. */
+/** What the signals of an indicator use of the drawings on its chart */
+export const drawnRefs = (recipe: Recipe): string[] => usesDrawn([...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]));
+export const drawnForRecipe = (recipe: Recipe, drawings: unknown[], candles: Candle[], seconds: number): Piece[] => (drawnRefs(recipe).length > 0 ? piecesOf(drawings, candles, seconds) : []);
+
 export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds: number, context: Record<string, unknown>, load: Load, drawn: Piece[] = []): Promise<RecipeDrawing> => {
   const values: Record<Ref, number[]> = {
     close: candles.map(c => c.close), open: candles.map(c => c.open), high: candles.map(c => c.high), low: candles.map(c => c.low), volume: candles.map(c => c.volume),

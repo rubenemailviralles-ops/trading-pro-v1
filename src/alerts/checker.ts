@@ -20,6 +20,7 @@ const RETRY = 30;
 const SCALE_AGE = 12 * 3600;
 const PAGES = 12; // of 1000 candles, to catch up after a long time without a connection
 const PAGE = 1000;
+const DRAWN_BACK = 4900; // candles, which Twelve Data sends at once
 /** After this long without checks, longer candles first show where to look */
 const LONG_AGO = 2 * 86_400;
 const SAME_MOMENT = 5;
@@ -36,6 +37,8 @@ export interface CheckerDeps {
   recipeOf: (alert: SignalAlert) => Recipe | undefined;
   /** The candles at which the indicator gave a signal */
   signalsOf: (recipe: Recipe, candles: Candle[], market: Market, timeframe: Timeframe) => Promise<Record<Side, number[]>>;
+  /** From when on its signals need prices, if they use drawings */
+  neededSince: (recipe: Recipe, market: Market) => number | undefined;
   /** Its drawing or indicator is gone */
   isBroken: (alert: PriceAlert) => boolean;
   isLog: () => boolean;
@@ -76,6 +79,8 @@ export const createChecker = (deps: CheckerDeps) => {
   const nextAt = new Map<string, number>();
   const scales = new Map<string, { from: number; at: number; candles: Candle[] }>();
   const histories = new Map<string, Candle[]>();
+  /** How far back those were asked for, for signals from drawings */
+  const reached = new Map<string, number>();
   const failures = new Map<Source, string>();
   const minutes = new Map<string, { from: number; at: number; candles: Candle[] }>();
   let twelveAt = 0;
@@ -159,7 +164,13 @@ export const createChecker = (deps: CheckerDeps) => {
   const checkSignals = async (market: Market, timeframe: Timeframe, alerts: SignalAlert[]) => {
     const key = `${market.id}-${timeframe.id}`;
     const known = histories.get(key);
-    const candles = mergeCandles(known ?? [], await deps.load(market, timeframe, known?.at(-1)?.time)).slice(-3 * PAGE);
+    // Drawings are placed by counting candles, so those since the first drawing are needed
+    const needs = alerts.flatMap(alert => { const recipe = deps.recipeOf(alert); return (recipe && deps.neededSince(recipe, market)) ?? []; });
+    const since = needs.length > 0 ? Math.max(Math.min(...needs) - 20 * timeframe.seconds, deps.now() - DRAWN_BACK * timeframe.seconds) : undefined;
+    const isShort = since !== undefined && since < (reached.get(key) ?? known?.[0]?.time ?? Infinity);
+    const older = isShort ? await loadPages(from => deps.load(market, timeframe, from), since) : [];
+    if (isShort) reached.set(key, since);
+    const candles = mergeCandles(mergeCandles(known ?? [], older), older.length > 0 ? [] : await deps.load(market, timeframe, known?.at(-1)?.time)).slice(-(since === undefined ? 3 : 5) * PAGE);
     histories.set(key, candles);
     const isFinished = (c: Candle, i: number) => i < candles.length - 1 || c.time + timeframe.seconds + CLOCK_SLACK <= deps.now();
     const finished = candles.filter(isFinished);

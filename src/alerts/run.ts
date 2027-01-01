@@ -2,11 +2,11 @@ import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { readLook } from '../replay/chartLook';
 import { findMarket } from '../replay/markets';
 import { loadLatest } from '../replay/prices';
-import { calculateRecipe } from '../replay/recipe';
+import { calculateRecipe, drawnForRecipe } from '../replay/recipe';
 import { zonedText } from '../replay/timezone';
 import { saveSetting } from '../storage';
 import {
-  alertPlace, brokenReason, drawingOf, HEALTH_SETTING, type Hit, notifyAlerts, type PriceAlert, PROGRESS_SETTING, readAlerts, readHealth, readProgress, recipeOf,
+  alertPlace, brokenReason, drawingOf, drawingsFor, HEALTH_SETTING, type Hit, neededSince, notifyAlerts, type PriceAlert, PROGRESS_SETTING, readAlerts, readHealth, readProgress, recipeOf,
 } from './alerts';
 import { createChecker } from './checker';
 import { exitMessage, readOpenTrades, readTradeProgress, readUrgent, saveTradeProgress } from './trades';
@@ -41,11 +41,12 @@ export const startChecker = (onAlert: (message: AlertMessage) => void, onExit: (
     saveProgress: progress => { saveSetting(PROGRESS_SETTING, JSON.stringify(progress)); notifyAlerts(); },
     isBroken: alert => brokenReason(alert) !== null,
     isLog: () => readLook().isLog,
+    neededSince: (recipe, market) => neededSince(recipe, market.id),
     signalsOf: async (recipe, candles, market, { seconds }) => {
       const { buys, sells } = await calculateRecipe(recipe, candles, seconds, {
         timeframe: seconds >= 86400 ? '1D' : String(seconds / 60), timezone: 'Etc/UTC', session: '24x7', tickerid: market.pair, currency: market.pair.split('/')[1] ?? 'USD',
         mintick: 1 / 10 ** market.digits, symbolType: 'forex', lastBarConfirmed: true, now: (candles[candles.length - 1].time + seconds) * 1000,
-      }, loadIndicator);
+      }, loadIndicator, drawnForRecipe(recipe, drawingsFor(market.id), candles, seconds));
       return { buy: buys, sell: sells };
     },
     onHit: (alert, hit, count) => onAlert(messageFor(alert, hit, count)),

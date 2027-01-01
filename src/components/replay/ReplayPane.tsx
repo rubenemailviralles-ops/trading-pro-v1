@@ -170,7 +170,7 @@ export const PaneChart: React.FC<PaneChartProps> = ({ pane, isPlaying, isLight, 
     <div className="replay-stage">
       <ReplayChart
         viewKey={`${market.id}-${view}-${session.run}`} onReady={drawings.attach}
-        candles={candles} digits={digits} seconds={view} pair={market.pair} levels={levels} markers={markers} indicators={tools.shown} recipes={tools.recipes}
+        candles={candles} digits={digits} seconds={view} pair={market.pair} levels={levels} markers={markers} indicators={tools.shown} recipes={tools.recipes} drawings={drawings.chart?.drawings}
         isLight={isLight} winColor={winColor} lossColor={lossColor} onMoveLevel={pane.moveLevel} onRemoveLevel={pane.removeLevel} onIndicatorFailed={tools.markFailed}
         replay={playing} legend={which => <IndicatorChips tools={tools} {...which} />} full={full} link={link}
         compare={compare.market ? { pair: compare.market.pair, candles: compared.candles, onRemove: () => compare.choose(null) } : undefined}

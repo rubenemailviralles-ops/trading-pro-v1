@@ -188,6 +188,7 @@ const Studio: React.FC<StudioProps> = ({ trade, kind, at, market, timeframe, can
     return () => clearTimeout(limit);
   }, []);
 
+  const [drawn] = useState(() => openChart(readCharts(), place, market.id)?.drawings);
   const onIndicatorDrawn = useCallback((key: string) => {
     waiting.current.delete(key);
     if (waiting.current.size === 0) requestAnimationFrame(() => requestAnimationFrame(take));
@@ -197,7 +198,7 @@ const Studio: React.FC<StudioProps> = ({ trade, kind, at, market, timeframe, can
     <div aria-hidden="true" inert className="fixed top-0 pointer-events-none" style={{ left: -WIDTH * 2, width: WIDTH, height: HEIGHT - HEADER }}>
       <ReplayChart
         viewKey="snapshot" candles={candles} digits={market.digits} seconds={timeframe.seconds} pair={market.pair} levels={levels} markers={markers}
-        indicators={indicators} recipes={recipes} isLight={isLight} winColor={winColor} lossColor={lossColor}
+        indicators={indicators} recipes={recipes} drawings={drawn} isLight={isLight} winColor={winColor} lossColor={lossColor}
         onReady={attach} onMoveLevel={NO_OP} onIndicatorFailed={onIndicatorDrawn}
       />
     </div>
