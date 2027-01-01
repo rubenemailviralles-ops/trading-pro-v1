@@ -783,13 +783,13 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
                 key={selected?.id ?? 'new'}
                 price={price} digits={digits} draft={selected || !draft ? null : goesToBroker || isAtClose ? { ...draft, entry: '' } : draft} position={selected ? position : null} plan={plan} systemName={ticketSystem?.name} onSavePlan={savePlan}
                 onDraft={next => { setDraft(next); if (!next) setPicked(null); }} onPick={pick} onPlace={place} onMoveLevels={levels => moveLevels(fixedStopAt ? { ...levels, trailR: null } : levels)}
-                fixedStopAt={fixedStopAt} onClose={() => setClosing({ id: selected!.id, price: price.toFixed(digits) })}
+                isAtClose={isAtClose} fixedStopAt={fixedStopAt} onClose={() => setClosing({ id: selected!.id, price: price.toFixed(digits) })}
                 order={orderPlan ? {
-                  label: lockedBy ? 'Locked until tomorrow' : trading!.isBusy ? `Sending to ${chosen!.name}…` : isAtClose && waiting ? 'Another trade is waiting' : `${sideName(orderPlan.direction)} ${isAtClose ? 'at candle close ' : ''}${isDemo ? `on ${chosen!.name} demo` : 'with real money'}${brokerOrder.order ? `, risk ${money(brokerOrder.order.loss, brokerOrder.quote?.currency)}` : ''}`,
+                  label: lockedBy ? 'Locked until tomorrow' : trading!.isBusy ? `Sending to ${chosen!.name}…` : isAtClose && waiting ? 'Another trade is waiting' : isAtClose ? `${sideName(orderPlan.direction)} at close ${isDemo ? `on ${chosen!.name} demo` : 'with real money'}` : `${sideName(orderPlan.direction)} ${isDemo ? `on ${chosen!.name} demo` : 'with real money'}${brokerOrder.order ? `, risk ${money(brokerOrder.order.loss, brokerOrder.quote?.currency)}` : ''}`,
                   isManual: isRealOrder,
                   isReady: brokerOrder.order !== null && !trading!.isBusy && !lockedBy && !(isAtClose && waiting),
                   details: <BrokerOrderDetails broker={chosen!} state={brokerOrder} risk={risk} onRisk={setRisk} />,
-                } : isAtClose && draft ? { label: waiting ? 'Another trade is waiting' : `Add ${sideName(draft.direction).toLowerCase()} trade at candle close`, isManual: false, isReady: !waiting, details: null } : undefined}
+                } : isAtClose && draft ? { label: waiting ? 'Another trade is waiting' : `Add ${sideName(draft.direction).toLowerCase()} trade at close`, isManual: false, isReady: !waiting, details: null } : undefined}
               >
                 {newTradeFields}
               </TradeTicket>
