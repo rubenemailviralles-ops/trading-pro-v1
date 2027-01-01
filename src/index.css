@@ -4996,3 +4996,33 @@ li:has(> .replay-row) {
     background-color: var(--app-bg);
   }
 }
+
+/* Picking the candle to go back to: what comes after it is dimmed */
+.rewind-cut {
+  position: absolute;
+  top: 0;
+  z-index: 12;
+  border-left: 2px solid #38bdf8;
+  background-color: color-mix(in srgb, var(--behind) 62%, transparent);
+  pointer-events: none;
+}
+
+.rewind-bar p {
+  display: grid;
+  margin-right: auto;
+  min-width: 0;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-zinc-400);
+}
+
+.rewind-bar p b {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-zinc-100);
+}
+
+.replay-transport.rewind-bar {
+  flex-wrap: nowrap;
+  min-height: 4rem;
+}
