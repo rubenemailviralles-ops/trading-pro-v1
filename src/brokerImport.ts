@@ -28,6 +28,8 @@ export interface BrokerFile {
   format: string;
   trades: BrokerTrade[];
   currency?: string;
+  /** The connection it came from, when it was not a file. */
+  source?: string;
   /** Rows that look like trades but could not be read. */
   unreadable: number;
   /** Dates such as 03/04/2026 that could be read either way round. */
@@ -395,7 +397,7 @@ export function planImport(file: BrokerFile, journal: LiveTrade[], settings: Imp
     const details = {
       exitPrice: source.exitPrice,
       duration: Math.round((closed - opened) / 60_000),
-      broker: { key: source.key, name: file.format, volume: source.volume, profit: source.profit, fees: source.fees, currency: file.currency },
+      broker: { key: source.key, name: file.format, volume: source.volume, profit: source.profit, fees: source.fees, currency: file.currency, ...(file.source && { source: file.source }) },
     };
 
     // The closest entry price wins when several logged trades could be this one

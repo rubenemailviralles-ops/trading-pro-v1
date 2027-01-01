@@ -97,7 +97,7 @@ describe.each([
     broker.closed.at(-1)!.openedAt = Date.now();
     await syncNow(app, `${id}:demo`);
     expect(app.current.journal).toHaveLength(1);
-    expect(app.current.journal[0]).toMatchObject({ systemId: 's', broker: { name: `${name} demo` } });
+    expect(app.current.journal[0]).toMatchObject({ systemId: 's', broker: { name: `${name} demo`, source: `${id}:demo` } });
     await syncNow(app, `${id}:demo`, 30);
     expect(app.current.journal).toHaveLength(2);
   });

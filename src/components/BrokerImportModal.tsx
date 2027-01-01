@@ -54,10 +54,12 @@ interface BrokerImportModalProps {
   trading: BrokerTrading;
   /** Off hides every connection, and leaves only importing a file. */
   hasConnections: boolean;
+  /** Opened to place trades, so that comes first. */
+  isForTrading?: boolean;
 }
 
 /** Adds finished trades from a broker's history file to the live journal, after a review. */
-export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, liveTrades, onChange, onClose, sync, trading, hasConnections }) => {
+export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, liveTrades, onChange, onClose, sync, trading, hasConnections, isForTrading = false }) => {
   const [saved] = useState(loadSettings);
   const [source, setSource] = useState<{ name: string; text: string } | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
@@ -208,8 +210,9 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
               {error && <p role="alert" className="p-3 border border-rose-500 text-rose-400 rounded-lg text-xs leading-relaxed">{error}</p>}
               {hasConnections && (
                 <>
+                  {isForTrading && <BrokerTradePanel trading={trading} />}
                   <AutoImportPanel systems={systems} sync={sync} />
-                  <BrokerTradePanel trading={trading} />
+                  {!isForTrading && <BrokerTradePanel trading={trading} />}
                   <h3 className="text-xs font-semibold text-zinc-200">Or import a file</h3>
                 </>
               )}

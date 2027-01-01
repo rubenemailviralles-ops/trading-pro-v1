@@ -5,7 +5,7 @@ export const field = 'w-full bg-zinc-950 border border-zinc-800 text-zinc-200 te
 export const primary = 'sidebar-primary h-10 px-5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
 
 export const Labelled: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-  <label className="space-y-1.5">
+  <label className="block space-y-1.5">
     <span className="block text-xs text-zinc-400">{label}</span>
     {children}
   </label>

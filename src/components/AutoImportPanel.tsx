@@ -62,7 +62,7 @@ const SourceRow: React.FC<{ source: SourceView; systems: TradingSystem[]; sync: 
           <p className="text-xs text-zinc-500 leading-relaxed">Changes count for trades that are still to come in. R uses the stop loss set with your entry, or your risk per trade if there was none.</p>
           {account === 'import'
             ? <button type="button" onClick={() => void sync.disconnect(id)} className={quiet}>Disconnect</button>
-            : <p className="text-xs text-zinc-500">Uses the account you connected for trading below. Disconnect it there.</p>}
+            : <p className="text-xs text-zinc-500">Uses the account you connected for trading. Disconnect it under Place trades with your broker.</p>}
         </div>
       )}
     </li>

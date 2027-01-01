@@ -439,7 +439,7 @@ export default function App() {
     tradesBefore.current = liveTrades.length;
     setShowNewTrade(true);
   };
-  const [showBrokerImport, setShowBrokerImport] = useState(false);
+  const [showBrokerImport, setShowBrokerImport] = useState<false | 'import' | 'trade'>(false);
   // Only the grip starts a drag, so text inside panels can still be selected
   const [grabbedBlockId, setGrabbedBlockId] = useState<string | null>(null);
 
@@ -979,7 +979,8 @@ export default function App() {
     setSystems(prev => prev.map(s => s.id === systemId ? { ...s, rules } : s));
   }, []);
 
-  const openBrokerImport = useCallback(() => setShowBrokerImport(true), []);
+  const openBrokerImport = useCallback(() => setShowBrokerImport('import'), []);
+  const openBrokerTrading = useCallback(() => setShowBrokerImport('trade'), []);
 
   // Charts and statistics follow the trades a moment later, so typing stays responsive
   const deferredLiveTrades = useDeferredValue(liveTrades);
@@ -1460,7 +1461,7 @@ export default function App() {
         trading={hasBrokers ? trading : null}
         lockedBy={lockedBy}
         riskPerTrade={riskPerTrade === '' ? 1 : riskPerTrade}
-        onOpenBrokers={openBrokerImport}
+        onOpenBrokers={openBrokerTrading}
         onMarketChange={setChartPair}
         systemId={liveSystem.tradeSystemId}
         onSystemChange={liveSystem.setTradeSystemId}
@@ -1774,6 +1775,7 @@ export default function App() {
             sync={brokerSync}
             trading={trading}
             hasConnections={hasBrokers}
+            isForTrading={showBrokerImport === 'trade'}
             onClose={() => setShowBrokerImport(false)}
           />
         </Suspense></CrashGuard>

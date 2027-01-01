@@ -104,7 +104,7 @@ export function mergeHistory(journal: LiveTrade[], { trades, currency }: History
     return [mine ? { ...trade, key: mine.broker!.key } : trade];
   });
   const { rows } = planImport(
-    { format: `${brokerOf(id).name}${account === 'demo' ? ' demo' : ''}`, trades: fresh, currency, unreadable: 0, dateOrderUnclear: false }, journal, { clock: '0', riskAmount: settings.risk });
+    { format: `${brokerOf(id).name}${account === 'demo' ? ' demo' : ''}`, trades: fresh, currency, source, unreadable: 0, dateOrderUnclear: false }, journal, { clock: '0', riskAmount: settings.risk });
   const chosen = rows.filter(row => row.kind !== 'logged');
   return { journal: chosen.length > 0 ? applyImport(journal, chosen, settings.systemId) : journal, count: chosen.length };
 }
