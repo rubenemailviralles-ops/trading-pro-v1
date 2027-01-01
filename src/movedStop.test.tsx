@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from '@testing-library/react';
-import { useState } from 'react';
+import { type ReactElement, useState } from 'react';
 import { afterEach, expect, it } from 'vitest';
 import { TradeLogTable } from './components/TradeLogTable';
 import { BacktestTrade } from './types';
@@ -12,7 +12,8 @@ let latest: BacktestTrade[] = [];
 const Table = ({ first }: { first: BacktestTrade }) => {
   const [trades, setTrades] = useState([first]);
   latest = trades;
-  return <TradeLogTable {...({ trades, onUpdateTrades: setTrades } as unknown as Parameters<typeof TradeLogTable>[0])} />;
+  const Log = TradeLogTable as unknown as (props: object) => ReactElement;
+  return <Log trades={trades} onUpdateTrades={setTrades} />;
 };
 const type = (from: string, to: string) => fireEvent.change(document.querySelector(`input[type="number"][value="${from}"]`)!, { target: { value: to } });
 
