@@ -143,14 +143,16 @@ const Setups: React.FC<{ setups: Setup[]; written?: WrittenReview }> = ({ setups
   );
 };
 
-const Switch: React.FC<{ on: boolean; onChange: (on: boolean) => void }> = ({ on, onChange }) => (
-  <button type="button" role="switch" aria-checked={on} aria-label="AI review" onClick={() => onChange(!on)} className="flex items-center gap-2 text-xs text-zinc-400 cursor-pointer">
+export const Switch: React.FC<{ on: boolean; label?: string; onChange: (on: boolean) => void }> = ({ on, label = 'AI review', onChange }) => (
+  <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className="flex items-center gap-2 text-xs text-zinc-400 cursor-pointer">
     {on ? 'On' : 'Off'}
     <span className={`review-switch ${on ? 'review-switch-on' : ''}`} />
   </button>
 );
 
-const KeyForm: React.FC<{ onSaved: (key: string) => void }> = ({ onSaved }) => {
+export const KeyForm: React.FC<{ purpose?: string; onSaved: (key: string) => void }> = ({
+  purpose = 'To write reviews, the app needs your own Anthropic key. Anthropic sells credit from $5, and a typical review uses 5 to 10 cents.', onSaved,
+}) => {
   const [draft, setDraft] = useState('');
   const [isChecking, setIsChecking] = useState(false);
   const [error, setError] = useState('');
@@ -175,7 +177,7 @@ const KeyForm: React.FC<{ onSaved: (key: string) => void }> = ({ onSaved }) => {
   return (
     <form onSubmit={save} className="space-y-3">
       <p className="text-[13px] leading-relaxed text-zinc-300">
-        To write reviews, the app needs your own Anthropic key. Anthropic sells credit from $5, and a typical review uses 5 to 10 cents.
+        {purpose}
       </p>
       <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-zinc-200 underline underline-offset-4">
         Create a key in the Claude Console <ExternalLink className="w-3 h-3" />
