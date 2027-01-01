@@ -1,3 +1,4 @@
+import { pricePerCandle } from './drawnMoments';
 import type { Candle } from './engine';
 import type { DrawnKind, Saved } from './drawn';
 
@@ -20,7 +21,7 @@ const PATTERNS: Record<string, string> = {
   'three-drives-pattern': 'Three drives pattern', 'elliott-impulse': 'Impulse wave', 'elliott-correction': 'Correction wave', 'elliott-double-combo': 'Double combo', 'elliott-triple-combo': 'Triple combo',
 };
 const STROKES: Record<string, string> = { brush: 'Brush stroke', highlighter: 'Highlighter', path: 'Path', polyline: 'Polyline', curve: 'Curve', 'double-curve': 'Double curve', arc: 'Arc' };
-const ZONES: Record<string, string> = { circle: 'Circle', ellipse: 'Ellipse', triangle: 'Triangle shape', 'rotated-rectangle': 'Rotated box', 'gann-box': 'Gann box', 'gann-square': 'Gann square' };
+const ZONES: Record<string, string> = { circle: 'Circle', ellipse: 'Ellipse', triangle: 'Triangle shape', 'rotated-rectangle': 'Rotated box', 'gann-box': 'Gann box', 'gann-square': 'Gann square', 'gann-square-fixed': 'Gann square', 'price-range': 'Price range', 'date-and-price-range': 'Date and price range' };
 const LINES: Record<string, string> = { 'regression-trend': 'Regression trend', 'flat-top-bottom': 'Flat channel', 'disjoint-channel': 'Disjoint channel', 'gann-fan': 'Gann fan', 'anchored-vwap': 'Anchored VWAP' };
 const FIBS: Record<string, string> = { 'trend-based-fib-extension': 'Fib extension', 'fib-channel': 'Fib channel' };
 const NEEDS: Record<string, number> = {
@@ -114,9 +115,7 @@ export const formsOf = (d: Saved, points: Spot[], candles: Candle[]): Form[] => 
     const name = ZONES[kind];
     if (kind === 'circle') {
       // Round on screen, so how high it is in prices depends on the zoom. This takes the usual one
-      const end = Math.min(candles.length, Math.max(1, Math.floor(a.index) + 1));
-      const seen = candles.slice(Math.max(0, end - 100), end);
-      const perCandle = (Math.max(...seen.map(k => k.high)) - Math.min(...seen.map(k => k.low))) / Math.max(20, seen.length / 2);
+      const perCandle = pricePerCandle(candles, a.index);
       const radius = Math.hypot(b.index - a.index, perCandle > 0 ? (b.price - a.price) / perCandle : 0);
       return zone(name, a.price, radius * perCandle, a.index - radius, a.index + radius);
     }

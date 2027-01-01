@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Bookmark, CandlestickChart, FlaskConical, FolderPlu
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { TradingSystem } from '../../types';
 import { readStrategy } from '../../replay/describe';
-import { drawnKinds, drawnNoun, Piece, piecesFor, piecesOf } from '../../replay/drawn';
+import { drawnKinds, drawnNoun, hasDrawn, Piece, piecesFor, piecesOf } from '../../replay/drawn';
 import { Candle } from '../../replay/engine';
 import { Example, EXAMPLES_NEEDED, readExamples, saveExamples } from '../../replay/examples';
 import { ActiveIndicator, readRecipes, saveRecipes } from '../../replay/indicators';
@@ -207,6 +207,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     const used = piecesFor(drawnRefs, drawn);
     if (drawnRefs.length > 0) {
       const missing = drawnRefs.find(ref => piecesFor([ref], drawn).length === 0);
+      if (missing && hasDrawn(missing, kinds)) throw new PriceError(`Price never came to ${drawnNoun(missing)} in this period, or there are no prices from when you drew it. Try a longer period.`);
       if (missing) throw new PriceError(`These rules need ${drawnNoun(missing)}, and ${drawnOn ? `“${drawnOn.name}” has none` : `you have no saved drawings on ${market.pair}`}. Draw it in Chart replay or on the live chart first.`);
     }
     const countsFrom = candles[Math.min(candles.length - 1, Math.min(...used.map(p => p.from)))]?.time;
@@ -219,7 +220,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     runs.current++;
     setRun({
       drawn, chartId: drawnOn?.id ?? null, note: isLate ? `Your drawings only count from ${day(countsFrom)}, when the first of them could have been drawn. To use them before that too, choose “The whole test” under Your drawings.` : null,
-      setup, drawing: calculated, recipe, market, timeframe, candles, result: runStrategy(fitted, candles, signalsFor(fitted, candles, calculated, drawn), from, timeframe, market.digits),
+      setup, drawing: calculated, recipe, market, timeframe, candles, result: runStrategy(fitted, candles, signalsFor(fitted, candles, calculated, drawn, recipe.signals), from, timeframe, market.digits),
       leftOut: reading?.recipeId === recipe.id ? [...reading.untestable, ...reading.skipped.map(s => `“${s}”`)] : [],
     });
   });
@@ -334,9 +335,10 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
                   </select>
                 </div>
                 {setup.isDrawnAlways && <p className="text-xs text-amber-400">The test then knows your levels before price made them, so the result looks better than it would have been.</p>}
+                {kinds.includes('trade') && <p className="text-xs text-zinc-500">A long or short position that you drew is traded with its own stop and target. A forecast is traded with its end as the target.</p>}
                 {drawnRefs.length === 0 && <button type="button" onClick={tradeDrawings} className="replay-button"><Pencil className="w-4 h-4" /> Trade my drawings</button>}
               </>
-            ) : <p className="text-xs text-zinc-500">Draw lines, levels, boxes, Fib levels, pitchforks, chart patterns or freehand on {market.pair} in Chart replay or on the live chart, and the test can trade on them.</p>}
+            ) : <p className="text-xs text-zinc-500">Draw lines, levels, boxes, Fib levels, pitchforks, chart patterns, trades or anything else on {market.pair} in Chart replay or on the live chart, and the test can trade on them.</p>}
           </div>
 
           <div className="space-y-3">

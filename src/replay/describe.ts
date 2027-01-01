@@ -114,7 +114,7 @@ const KNOWN_MARKETS = new Set(MARKETS.map(m => m.id));
 const MARKET = new RegExp(String.raw`(?<![\w#@/])(${Object.keys(MARKET_NAMES).filter(n => KNOWN_MARKETS.has(MARKET_NAMES[n])).sort(byLength).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\w#@/])`, 'g');
 
 /** Words the spelling check may correct to, besides its own */
-const DRAWING_WORDS = ['head and shoulders neckline', 'pitchfork pitchforks pitchfan schiff median', 'triangle triangles pattern patterns xabcd abcd cypher gartley harmonic elliott elliot wave waves three drives', 'freehand brush stroke highlighter scribble polyline curve path', 'circle ellipse shape shapes gann regression anchored'];
+const DRAWING_WORDS = ['head and shoulders neckline', 'pitchfork pitchforks pitchfan schiff median', 'triangle triangles pattern patterns xabcd abcd cypher gartley harmonic elliott elliot wave waves three drives', 'freehand brush stroke highlighter scribble polyline curve path', 'circle ellipse shape shapes gann regression anchored', 'forecast forecasts ghost feed position positions drawn note notes label labels arrow arrows callout comment signpost flag icon', 'vertical cyclic cycle cycles sine spiral arcs wedge extension fan profile point control value area poc vah val'];
 const NAME_WORDS = new Set([...NAMES.keys(), ...Object.keys(MOVING_AVERAGES), ...Object.keys(MARKET_NAMES), ...DRAWING_WORDS].flatMap(n => n.split(/[^a-z]+/)).filter(w => w.length > 1));
 
 // Ideas that need an eye on the chart, or something the test does not have
@@ -251,11 +251,15 @@ export const mirrorRule = (recipe: Recipe, rule: Rule, addPattern: (id: string, 
 };
 
 const DRAWN_WORDS: [string, DrawnKind | 'any', boolean?][] = [
+  ['(?:fib(?:onacci)? )?time (?:lines?|zones?|cycles?)|cyclic lines?|date ranges?', 'time', true], ['vertical lines?', 'time'], ['sine (?:lines?|waves?)', 'line', true],
+  ['(?:the )?(?:volume profiles?(?: levels?)?|points? of control|poc|value areas?(?: highs?| lows?)?|vah|val)', 'profile'],
+  ['forecasts?|ghost feeds?|bar patterns?|drawn (?:long |short )?(?:trades?|positions?)', 'trade', true], ['(?:long |short )?(?:trades?|positions?) (?:that |which )?i(?:\'ve| have)? (?:drew|drawn|made|marked|put)', 'trade'],
+  ['(?:text |price )?(?:notes?|labels?)|(?:up |down )?arrows?|callouts?|comments?|signposts?|flags?|pins?|icons?', 'note', true],
   [String.raw`(?:(?:modified )?schiff |inside )?pitch ?(?:fork|fan)s?(?: (?:middle|median|upper|lower|outer) lines?| lines?)?`, 'fork'],
   [String.raw`(?:inverted |inverse |inversed )?head (?:and|&|n) shoulders?(?: patterns?)?(?:(?:'?s)? neck ?lines?)?|neck ?lines?|(?:ascending |descending |symmetrical )?triangles?(?: patterns?| sides?)?|(?:xabcd|abcd|cypher|gartley|harmonic|three drives|chart) patterns?|elliott?(?: waves?)?(?: patterns?)?`, 'pattern'], ['patterns?|waves?', 'pattern', true],
   [String.raw`free ?hand(?: (?:lines?|drawings?|strokes?))?|brush(?: ?(?:strokes?|lines?))?|highlighter(?: (?:lines?|strokes?))?|scribbles?|poly ?lines?`, 'freehand'], ['strokes?|curves?|arcs?|paths?', 'freehand', true],
   ['regression (?:trends?|lines?|channels?)|gann fans?|anchored vwaps?', 'line'], ['circles?|ellipses?|shapes?|gann (?:box(?:es)?|squares?)', 'box', true],
-  [String.raw`(?:(?:0?\.\d+|\d+(?:\.\d+)?\s*%)\s+)?fib(?:onacci|s|o)?(?: retracements?| levels?| zones?)?(?:\s+(?:0?\.\d+|\d+(?:\.\d+)?\s*%))?|golden (?:zone|pocket)`, 'fib'],
+  [String.raw`(?:(?:0?\.\d+|\d+(?:\.\d+)?\s*%)\s+)?fib(?:onacci|s|o)?(?: (?:(?:speed )?(?:resistance )?(?:fans?|arcs?)|circles?|spirals?|wedges?|channels?|extensions?))?(?: retracements?| levels?| zones?)?(?:\s+(?:0?\.\d+|\d+(?:\.\d+)?\s*%))?|golden (?:zone|pocket)`, 'fib'],
   ['(?:bullish |bearish |up |down )?trend ?lines?|(?:price )?channels?', 'line'],
   [String.raw`(?:(?:supply|demand)(?: (?:and|or|&) (?:supply|demand))?(?: zones?| areas?)?|(?:bullish |bearish )?order ?blocks?)`, 'box'], ['(?<!draw (?:a |the )?)(?:box(?:es)?|rectangles?)', 'box'], ['zones?|areas?', 'box', true],
   ['horizontal (?:lines?|levels?)', 'level'], ['(?:key |support |resistance |support (?:and|or|&) resistance )*(?:levels?|support|resistance)', 'level', true], ['lines?|drawings?', 'any', true],
@@ -326,7 +330,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
       });
     });
     // "The zone" is the one that was named before, and "break and retest" is the retest of something broken
-    ([['box', 'zones?|areas?|box(?:es)?'], ['level', 'levels?'], ['line', '(?:trend ?)?lines?'], ['fork', 'pitch ?forks?|lines?'], ['pattern', 'patterns?|neck ?lines?|lines?|triangles?'], ['freehand', 'strokes?|lines?|drawings?']] as const).forEach(([kind, noun]) => {
+    ([['box', 'zones?|areas?|box(?:es)?'], ['level', 'levels?'], ['line', '(?:trend ?)?lines?'], ['fork', 'pitch ?forks?|lines?'], ['pattern', 'patterns?|neck ?lines?|lines?|triangles?'], ['freehand', 'strokes?|lines?|drawings?'], ['time', 'lines?'], ['profile', 'poc|levels?|profiles?'], ['note', 'notes?|arrows?|labels?']] as const).forEach(([kind, noun]) => {
       if (text.includes(`@drawn_${kind}@`)) text = text.replace(new RegExp(String.raw`\b(?:the|that|this|its) (?:${noun})\b`, 'g'), `@drawn_${kind}@`);
     });
     if (text.includes('@drawn_')) text = text.replace(/\b(?:break(?:s|out)?|broke) (?:and|&|then) (?=(?:a )?retest)|\s+after (?:(?:the|a|it|its|price|has|been|is) )*(?:break\w*|broke\w*)\b/g, '');
@@ -881,7 +885,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
   const exitWords: number[] = [];
   /** A piece of the text in the user's words again */
   const say = (piece: string) => piece.replace(/#(\d+)#/g, (_, n) => { const t = terms[Number(n)]; return t.either ? partEntry({ indicator: t.either } as Part).name.replace(/ \(.*/, '') : t.keys.map(k => partEntry(partAt(k)).shortName).join('/'); })
-    .replace(/@highest_(\d+)@/g, 'high of $1 candles').replace(/@lowest_(\d+)@/g, 'low of $1 candles').replace(/@candles?(?:_\d+)?@/g, 'swing').replace(/@drawn_(\w+?)(?:_\d+)?@/g, (_, w) => `your ${({ any: 'drawing', fork: 'pitchfork', pattern: 'chart pattern', freehand: 'freehand drawing' } as Record<string, string>)[w] ?? w}`).replace(/@(\w+)@/g, (_, w) => w.replace('_', ' ')).replace(/~/g, ' and ').replace(/rangex/g, 'ATR').replace(/\s+/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '');
+    .replace(/@highest_(\d+)@/g, 'high of $1 candles').replace(/@lowest_(\d+)@/g, 'low of $1 candles').replace(/@candles?(?:_\d+)?@/g, 'swing').replace(/@drawn_(\w+?)(?:_\d+)?@/g, (_, w) => `your ${({ any: 'drawing', fork: 'pitchfork', pattern: 'chart pattern', freehand: 'freehand drawing', note: 'note', time: 'time line', profile: 'volume profile', trade: 'drawn trade' } as Record<string, string>)[w] ?? w}`).replace(/@(\w+)@/g, (_, w) => w.replace('_', ' ')).replace(/~/g, ' and ').replace(/rangex/g, 'ATR').replace(/\s+/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '');
 
   // --- Reading the sentences ---
   const entries: Record<Side, Rule[][]> = { buy: [], sell: [] };

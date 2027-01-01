@@ -67,7 +67,7 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values,
       if (typeof ref !== 'string') return;
       if (isDrawn(ref)) {
         piecesAt(ref, drawn, candles, at).forEach(piece => {
-          const from = Math.min(piece.start, at);
+          const from = Math.max(0, Math.min(piece.startAt?.(at) ?? piece.start, at));
           const mark = { seconds: Infinity, from, to: signal, label: piece.name, tone: 'plain' as const };
           const [low, high] = [piece.low(at), piece.high(at)];
           marks.push(high > low ? { ...mark, kind: 'box', low, high } : { ...mark, kind: 'line', price: piece.low(from), endPrice: piece.low(signal) });
@@ -122,9 +122,11 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values,
     const lines = met.map(rule => {
       const back = at - metAt(rule, at)!;
       const size = TIMEFRAMES.find(t => t.seconds === sizeOfRule(recipe, rule));
-      const names = isDrawn(rule.left) ? [...new Set(piecesAt(rule.left, drawn, candles, metAt(rule, at)!).map(p => p.said))] : [];
+      const met = isDrawn(rule.left) ? piecesAt(rule.left, drawn, candles, metAt(rule, at)!) : [];
+      const sayings = met.flatMap(p => p.events?.find(e => e.at === metAt(rule, at))?.said ?? []);
+      const names = [...new Set(met.filter(p => !p.events?.some(e => e.at === metAt(rule, at) && e.said)).map(p => p.said))];
       const rough = ruleText(recipe, { ...rule, within: undefined });
-      const text = names.length > 0 ? rough.replace(drawnNoun(rule.left), `your ${names.join(' and your ')}`) : rough;
+      const text = names.length === 0 && sayings.length > 0 ? [...new Set(sayings)].join(' and ') : names.length > 0 ? rough.replace(drawnNoun(rule.left), `your ${names.join(' and your ')}`) : rough;
       return `${text}${size && !text.includes(size.label) ? ` on the ${size.label}` : ''}${back > 0 ? `, ${back} ${back === 1 ? 'candle' : 'candles'} earlier` : ''}`;
     });
     return { marks, lines };
@@ -145,7 +147,7 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values,
       : setup.stopKind === 'line' && setup.stopRef ? `on ${lowerFirst(label(setup.stopRef))}`
         : setup.stopKind === 'range' ? `${setup.stopSize} average candles away` : `${setup.stopSize}${setup.stopKind === 'percent' ? '%' : setup.stopSize === 1 ? ' pip' : ' pips'} away`;
     const marks = [...met.marks];
-    if (setup.stopKind === 'swing') {
+    if (setup.stopKind === 'swing' && !trade.asDrawn?.stop) {
       let from = signal;
       while (from > opened - count && from > 0 && candles[from][edge] !== position.initialStop) from--;
       marks.push({ seconds: timeframe.seconds, kind: 'line', from, to: opened, price: position.initialStop, label: '', tone: 'down' });
@@ -159,8 +161,8 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values,
     };
     const story: Story = {
       signal, marks, setup: met.lines,
-      stop: `${price(position.initialStop)}, ${stopWhy}`,
-      target: position.target === null ? null : `${price(position.target)}, ${setup.targetKind === 'R' ? `${setup.targetR} times the risk` : `${setup.targetR}${setup.targetKind === 'percent' ? '%' : ' pips'} away`}`,
+      stop: `${price(position.initialStop)}, ${trade.asDrawn?.stop ? 'where you drew it' : stopWhy}`,
+      target: position.target === null ? null : `${price(position.target)}, ${trade.asDrawn?.target ? 'where you drew it' : setup.targetKind === 'R' ? `${setup.targetR} times the risk` : `${setup.targetR}${setup.targetKind === 'percent' ? '%' : ' pips'} away`}`,
       exitMarks: ruled?.marks ?? [], exit: `${why[reason]} at ${price(exit.price)}${trade.costR >= 0.05 ? `. Fees and spread took ${trade.costR.toFixed(2)}R` : ''}`,
     };
     told.set(trade, story);

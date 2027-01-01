@@ -373,7 +373,7 @@ export const Signals: React.FC<StepProps & { title?: string; hint?: string; head
   // Price alone is enough for a strategy, but not for an indicator
   if (recipe.parts.length === 0 && !headings && drawn.length + drawnRefs(recipe).length === 0) return null;
   const used = [...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]).filter((r): r is Ref => typeof r === 'string' && isExtra(r));
-  const refs = [...new Set([...refsOf(recipe), ...EXTRAS, ...drawn.flatMap(kind => DRAWN_ACTIONS.map(action => `drawn-${action}.${kind}`)), ...used])];
+  const refs = [...new Set([...refsOf(recipe), ...EXTRAS, ...drawn.flatMap(kind => (kind === 'trade' ? DRAWN_ACTIONS.slice(0, 2) : DRAWN_ACTIONS).map(action => `drawn-${action}.${kind}`)), ...used])];
   const isHappening = (ref: Ref) => { const part = partOf(recipe, ref); return isEvent(ref) || Boolean(part && isPattern(part)); };
   const suggest = (side: Side): Rule => {
     const used = recipe.signals[side].map(r => r.left);
