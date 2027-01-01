@@ -71,13 +71,32 @@ const UNUSABLE = [
 /** Moving an indicator sideways would let it see later candles. */
 export const isHiddenInput = (id: string) => /offset/i.test(id);
 
-export interface Output { id: string; title: string; color: string; style?: PlotConfig['style'] }
+export interface Output {
+  id: string;
+  title: string;
+  color: string;
+  style?: PlotConfig['style'];
+  /** Happens on a candle, such as a signal, instead of having a value on each */
+  isEvent?: boolean;
+  /** Not drawn unless asked to */
+  isHidden?: boolean;
+  mirror?: string;
+}
 
 const listOutputs = (entry: IndicatorEntry): Output[] => {
   if (entry.id === 'all-patterns') return [];
-  if (entry.group === 'candlestick') return [{ id: 'pattern', title: entry.name, color: UP }];
+  if (entry.group === 'candlestick') return [{ id: 'pattern', title: entry.name, color: UP, isEvent: true }];
   // Drawn as two lines that take turns
   if (entry.id === 'supertrend') return [{ id: 'line', title: 'Supertrend', color: LINE_COLORS[0] }];
+  if (entry.events || entry.group === 'custom') {
+    return [
+      ...entry.plotConfig.filter(p => !UNUSABLE.includes(`${entry.id}:${p.id}`)).map((p): Output => ({ id: p.id, title: p.title, color: p.color, style: p.style, isHidden: p.display === 'none', mirror: (p as { mirror?: string }).mirror })),
+      ...(entry.events ?? []).map(({ id, title }): Output => {
+        const other = /-up$/.test(id) ? id.replace(/up$/, 'down') : id.replace(/down$/, 'up');
+        return { id, title, color: /-down$/.test(id) ? DOWN : UP, isEvent: true, mirror: other !== id && entry.events!.some(e => e.id === other) ? other : undefined };
+      }),
+    ];
+  }
   return entry.plotConfig
     .filter(p => p.title && p.display !== 'none' && p.color !== 'transparent' && typeof p.visible !== 'string' && !UNUSABLE.includes(`${entry.id}:${p.id}`))
     .map(p => ({ id: p.id, title: p.title, color: p.color, style: p.style }));
@@ -86,10 +105,16 @@ const listOutputs = (entry: IndicatorEntry): Output[] => {
 const outputsById = new Map(INDICATORS.map(i => [i.id, listOutputs(i)]));
 const entries = new Map(INDICATORS.map(i => [i.id, i]));
 export const outputsOf = (indicator: string): Output[] => outputsById.get(indicator) ?? [];
+/** Those with a value on each candle */
+export const linesOf = (indicator: string): Output[] => outputsOf(indicator).filter(o => !o.isEvent);
+export const eventsOf = (indicator: string): Output[] => outputsOf(indicator).filter(o => o.isEvent);
 /** The indicators that can be used as a part. */
 export const PART_INDICATORS = INDICATORS.filter(i => outputsOf(i.id).length > 0);
 export const partEntry = (part: Part) => entries.get(part.indicator)!;
-export const isPattern = (part: Part) => partEntry(part).group === 'candlestick';
+/** Whether a line of a part is left out of the drawing */
+export const isHiddenLine = (part: Part, output: Output): boolean => part.styles[output.id]?.isHidden ?? output.isHidden ?? false;
+/** Only says when something happens, and has no line to draw */
+export const isPattern = (part: Part) => linesOf(part.indicator).length === 0;
 
 const freeKey = (recipe: Pick<Recipe, 'parts' | 'mixes'>) => {
   const used = new Set([...recipe.parts, ...recipe.mixes].map(p => p.key));
@@ -107,12 +132,12 @@ export const addPart = (recipe: Recipe, indicator: string, change: Partial<Part>
   const outputs = outputsOf(indicator);
   if (outputs.length === 0) return recipe;
   const key = freeKey(recipe);
-  const isMovingAverage = outputs.length === 1 && entries.get(indicator)!.overlay;
+  const isMovingAverage = linesOf(indicator).length === 1 && outputs.length === 1 && entries.get(indicator)!.overlay;
   const styles = isMovingAverage ? { [outputs[0].id]: { color: LINE_COLORS[recipe.parts.length % LINE_COLORS.length] } } : {};
   const part: Part = { key, indicator, inputs: {}, timeframe: 0, smooth: 0, isFitted: false, styles, ...change };
   const upper = outputs.find(o => o.title === 'Upper');
   const lower = outputs.find(o => o.title === 'Lower');
-  const fill = upper && lower ? [{ left: `${key}:${upper.id}`, right: `${key}:${lower.id}`, up: LINE_COLORS[0], down: LINE_COLORS[0] }] : [];
+  const fill = upper && lower && !entries.get(indicator)!.events ? [{ left: `${key}:${upper.id}`, right: `${key}:${lower.id}`, up: LINE_COLORS[0], down: LINE_COLORS[0] }] : [];
   return { ...recipe, parts: [...recipe.parts, part], bands: [...recipe.bands, ...fill] };
 };
 
@@ -258,6 +283,13 @@ const MIRRORED_LINES: Record<string, RegExp> = { Upper: /^lower$/i, Lower: /^upp
 const splitRef = (ref: Ref) => ref.split(':') as [string, string | undefined];
 export const partOf = (recipe: Recipe, ref: Ref) => recipe.parts.find(p => p.key === splitRef(ref)[0]);
 
+/** Something that happens, rather than a value: a pattern, a signal of an indicator or a shape in the candles */
+export const isSignal = (recipe: Recipe, ref: Ref): boolean => {
+  if (isExtra(ref) || ref in PRICES) return isEvent(ref);
+  const part = partOf(recipe, ref);
+  return Boolean(part && eventsOf(part.indicator).some(o => o.id === splitRef(ref)[1]));
+};
+
 export const isOnPrice = (recipe: Recipe, ref: Ref): boolean => {
   const inner = innerOf(ref);
   if (inner !== null && !isFoundPrice(ref)) return isOnPrice(recipe, inner);
@@ -277,6 +309,7 @@ export const mirrorRef = (recipe: Recipe, ref: Ref): Ref => {
   if (/^(highest|lowest)@/.test(ref)) return ref.replace(/highest|lowest/, m => (m === 'highest' ? 'lowest' : 'highest'));
   const outputs = outputsOf(recipe.parts.find(p => ref.startsWith(`${p.key}:`))?.indicator ?? '');
   const line = outputs.find(o => ref.endsWith(`:${o.id}`));
+  if (line?.mirror) return ref.replace(/:.*/, `:${line.mirror}`);
   const facing = line && MIRRORED_LINES[line.title] && outputs.find(o => MIRRORED_LINES[line.title].test(o.title));
   return facing ? ref.replace(/:.*/, `:${facing.id}`) : ref;
 };
@@ -440,12 +473,16 @@ export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds
       const [up, down] = [read('plot0'), read('plot1')];
       return up.map((v, i) => (Number.isFinite(v) ? v : down[i]));
     });
-    if (part.smooth > 1 && !isPattern(part)) lines = lines.map(line => average(line, part.smooth));
-    if (part.isFitted && !isPattern(part)) lines = fit(lines);
+    const changeLines = (change: (lines: number[][]) => number[][]) => {
+      const changed = change(lines.filter((_, k) => !outputs[k].isEvent));
+      lines = lines.map((line, k) => (outputs[k].isEvent ? line : changed.shift()!));
+    };
+    if (part.smooth > 1) changeLines(all => all.map(line => average(line, part.smooth)));
+    if (part.isFitted) changeLines(fit);
     if (isLonger) {
       const closed = lastClosed(candles, seconds, longer, part.timeframe);
       const isNew = closed.map((j, i) => i === 0 || j !== closed[i - 1]);
-      lines = lines.map(line => closed.map((j, i) => (j < 0 ? NaN : isPattern(part) && !isNew[i] ? 0 : line[j])));
+      lines = lines.map((line, k) => closed.map((j, i) => (j < 0 ? NaN : outputs[k].isEvent && !isNew[i] ? 0 : line[j])));
     }
     outputs.forEach(({ id }, i) => { values[`${part.key}:${id}`] = lines[i]; if (isLonger) values[beforeRef(`${part.key}:${id}`)] = heldBefore(lines[i]); });
   }));
@@ -471,8 +508,8 @@ export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds
 /** How a recipe looks on a chart, from values that are there for each of its candles. */
 export const drawRecipe = (recipe: Recipe, candles: Candle[], values: Record<Ref, number[]>): RecipeDrawing => {
   const lines = [
-    ...recipe.parts.filter(p => !isPattern(p)).flatMap(part => outputsOf(part.indicator).map(o => ({
-      ref: `${part.key}:${o.id}`, color: part.styles[o.id]?.color ?? o.color, isHidden: part.styles[o.id]?.isHidden ?? false,
+    ...recipe.parts.filter(p => !isPattern(p)).flatMap(part => linesOf(part.indicator).map(o => ({
+      ref: `${part.key}:${o.id}`, color: part.styles[o.id]?.color ?? o.color, isHidden: isHiddenLine(part, o),
       style: part.isFitted || part.smooth > 1 ? undefined : o.style,
     }))),
     ...recipe.mixes.map(m => ({ ref: `${m.key}:mix`, color: m.color, isHidden: m.isHidden ?? false, style: undefined })),
@@ -519,14 +556,14 @@ export const drawRecipe = (recipe: Recipe, candles: Candle[], values: Record<Ref
 
 /** Whether everything that is drawn belongs on the price chart. Hidden lines need no pane of their own. */
 export const drawsOnPrice = (recipe: Recipe): boolean => [
-  ...recipe.parts.filter(p => !isPattern(p)).flatMap(p => outputsOf(p.indicator).filter(o => !p.styles[o.id]?.isHidden).map(o => `${p.key}:${o.id}`)),
+  ...recipe.parts.filter(p => !isPattern(p)).flatMap(p => linesOf(p.indicator).filter(o => !isHiddenLine(p, o)).map(o => `${p.key}:${o.id}`)),
   ...recipe.mixes.filter(m => !m.isHidden).map(m => `${m.key}:mix`),
 ].every(ref => isOnPrice(recipe, ref));
 
 /** The parts below the price whose scales have little in common, so one would flatten the other. */
 export const clashingParts = (recipe: Recipe, values: Record<Ref, number[]>): Part[] => {
   const sized = recipe.parts.filter(p => !isPattern(p) && !partEntry(p).overlay && !p.isFitted).flatMap(part => {
-    const seen = outputsOf(part.indicator).filter(o => !part.styles[o.id]?.isHidden).flatMap(o => values[`${part.key}:${o.id}`] ?? []).filter(Number.isFinite);
+    const seen = linesOf(part.indicator).filter(o => !isHiddenLine(part, o)).flatMap(o => values[`${part.key}:${o.id}`] ?? []).filter(Number.isFinite);
     return seen.length === 0 ? [] : [{ part, low: Math.min(...seen), high: Math.max(...seen) }];
   });
   if (sized.length < 2) return [];

@@ -8,7 +8,7 @@ import { ActiveIndicator } from '../../replay/indicators';
 import { TIMEFRAMES } from '../../replay/markets';
 import { isHappening as isFoundEvent, MENU_SHAPES } from '../../replay/found';
 import {
-  addMix, addPart, EXTRAS, isEvent, isExtra, keepRules, clashingParts, copyRecipe, DOWN, emptyRecipe, isHiddenInput, isOnPrice, isPattern, Mix, MIXES, MixKind, needsRight, outputsOf, Part, PART_INDICATORS, partEntry,
+  addMix, addPart, EXTRAS, eventsOf, isExtra, isHiddenLine, isSignal, linesOf, keepRules, clashingParts, copyRecipe, DOWN, emptyRecipe, isHiddenInput, isOnPrice, isPattern, Mix, MIXES, MixKind, needsRight, outputsOf, Part, PART_INDICATORS, partEntry,
   partName, partOf, PRICES, Recipe, RecipeDrawing, Ref, refName, refsOf, removePiece, Rule, Side, TEMPLATES, Test, TESTS, UP, drawnRefs,
 } from '../../replay/recipe';
 import { IndicatorPicker } from './IndicatorPicker';
@@ -73,7 +73,7 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
   const name = recipe?.name.trim() ?? '';
   const count = drawing && { buys: drawing.buys.length, sells: drawing.sells.length };
   const noValues = !drawing || !recipe ? [] : recipe.parts.filter(p => !isPattern(p)
-    && outputsOf(p.indicator).every(o => { const v = drawing.values[`${p.key}:${o.id}`]; return v && !v.some(Number.isFinite); }));
+    && linesOf(p.indicator).every(o => { const v = drawing.values[`${p.key}:${o.id}`]; return v && !v.some(Number.isFinite); }));
 
   return (
     <ModalPortal><div className="replay-dialog fixed inset-0 z-[60] flex items-center justify-center bg-black/60 sm:p-4">
@@ -225,7 +225,7 @@ const RefSelect: React.FC<{ recipe: Recipe; refs: Ref[]; value: Ref; label: stri
   </select>
 );
 
-const lineRefs = (recipe: Recipe) => refsOf(recipe).filter(ref => { const part = partOf(recipe, ref); return !part || !isPattern(part); });
+const lineRefs = (recipe: Recipe) => refsOf(recipe).filter(ref => !isSignal(recipe, ref));
 
 const Lines: React.FC<StepProps & { seconds: number; drawing: RecipeDrawing | null; openKey: string | null; setOpenKey: (key: string | null) => void; onAdd: () => void }> = ({
   recipe, seconds, drawing, openKey, setOpenKey, onChange, onAdd,
@@ -240,7 +240,7 @@ const Lines: React.FC<StepProps & { seconds: number; drawing: RecipeDrawing | nu
     <Step title="What it’s made of" hint={recipe.parts.length === 0 ? 'Add one or more indicators or candle patterns.' : undefined}>
       {recipe.parts.map(part => {
         const entry = partEntry(part);
-        const outputs = outputsOf(part.indicator);
+        const outputs = linesOf(part.indicator);
         const isOpen = openKey === part.key;
         const values: Record<string, unknown> = { ...entry.defaultInputs, ...part.inputs };
         const inputs = entry.inputConfig.filter(i => !isHiddenInput(i.id) && i.type !== 'timeframe' && i.type !== 'color' && i.display !== 'none');
@@ -249,7 +249,7 @@ const Lines: React.FC<StepProps & { seconds: number; drawing: RecipeDrawing | nu
         const setStyle = (id: string, change: object) => setPart({ ...part, styles: { ...part.styles, [id]: { ...part.styles[id], ...change } } });
         // A line in a two-colour band is drawn in the band’s colours
         const isBanded = outputs.length === 1 && recipe.bands.find(b => b.up !== b.down && [b.left, b.right].includes(`${part.key}:${outputs[0].id}`));
-        const isAllHidden = outputs.every(o => part.styles[o.id]?.isHidden);
+        const isAllHidden = outputs.every(o => isHiddenLine(part, o));
         return (
           <article key={part.key} className="maker-card">
             <div className="flex items-center gap-2">
@@ -289,7 +289,7 @@ const Lines: React.FC<StepProps & { seconds: number; drawing: RecipeDrawing | nu
                       <div key={o.id} className="maker-option">
                         <span className="mr-auto">{o.title}</span>
                         <ColorField label={`${o.title} colour`} value={part.styles[o.id]?.color ?? o.color} onChange={color => setStyle(o.id, { color })} />
-                        <Toggle label={`Show ${o.title}`} checked={!part.styles[o.id]?.isHidden} onChange={isShown => setStyle(o.id, { isHidden: !isShown })} />
+                        <Toggle label={`Show ${o.title}`} checked={!isHiddenLine(part, o)} onChange={isShown => setStyle(o.id, { isHidden: !isShown })} />
                       </div>
                     ))}
                   </>
@@ -376,13 +376,15 @@ export const Signals: React.FC<StepProps & { title?: string; hint?: string; head
   if (recipe.parts.length === 0 && !headings && drawn.length + drawnRefs(recipe).length === 0) return null;
   const used = [...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]).filter((r): r is Ref => typeof r === 'string' && isExtra(r));
   const refs = [...new Set([...refsOf(recipe), ...EXTRAS, ...drawn.flatMap(kind => (kind === 'trade' ? DRAWN_ACTIONS.slice(0, 2) : DRAWN_ACTIONS).map(action => `drawn-${action}.${kind}`)), ...used])];
-  const isHappening = (ref: Ref) => { const part = partOf(recipe, ref); return isEvent(ref) || Boolean(part && isPattern(part)); };
+  const isHappening = (ref: Ref) => isSignal(recipe, ref);
   const suggest = (side: Side): Rule => {
     const used = recipe.signals[side].map(r => r.left);
     const part = recipe.parts.find(p => !outputsOf(p.indicator).some(o => used.includes(`${p.key}:${o.id}`))) ?? recipe.parts[0];
     if (!part) return side === 'buy' ? { left: 'close', test: 'crosses-above', right: 'highest@20' } : { left: 'close', test: 'crosses-below', right: 'lowest@20' };
-    const ref = `${part.key}:${outputsOf(part.indicator)[0].id}`;
-    if (isPattern(part)) return { left: ref, test: 'appears', right: 0 };
+    const events = eventsOf(part.indicator);
+    const event = events.find(o => /-down$/.test(o.id) === (side === 'sell')) ?? events[0];
+    if (event) return { left: `${part.key}:${event.id}`, test: 'appears', right: 0 };
+    const ref = `${part.key}:${linesOf(part.indicator)[0].id}`;
     if (isOnPrice(recipe, ref)) return { left: 'close', test: side === 'buy' ? 'crosses-above' : 'crosses-below', right: ref };
     return { left: ref, test: side === 'buy' ? 'rising' : 'falling', right: 0 };
   };

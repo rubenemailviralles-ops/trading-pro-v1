@@ -5,7 +5,7 @@ import { dealAt, isDrawn, Piece, usesDrawn } from './drawn';
 import { averageRange, Candle, checkExit, Direction, Exit, ExitReason, followPrice, Position, rMultiple, toBacktestTrade } from './engine';
 import { innerOf, isFound, needsCandles } from './found';
 import { findMarket, Market, Timeframe, TIMEFRAMES } from './markets';
-import { mirrorRef, refName, rulesText, addExtras, findSignals, isExtra, isOnPrice, needsRight, refsOf, setsOf, isPattern, outputsOf, partEntry, Recipe, Ref, Rule, Side, sizeOfExtra, TEMPLATES, tidy } from './recipe';
+import { mirrorRef, refName, rulesText, addExtras, findSignals, isExtra, isOnPrice, needsRight, refsOf, setsOf, eventsOf, isPattern, linesOf, partEntry, Recipe, Ref, Rule, Side, sizeOfExtra, TEMPLATES, tidy } from './recipe';
 
 /** Everything that decides how a test turns out, apart from the prices. */
 export interface StrategySetup {
@@ -169,6 +169,13 @@ export const suggestSignals = (recipe: Recipe): Recipe['signals'] => {
   });
   const ribbon = recipe.bands.find(b => b.up !== b.down);
   if (ribbon) return crossing(ribbon.left, ribbon.right);
+  // An indicator that gives signals itself is traded on those
+  const signalled = recipe.parts.find(p => partEntry(p).group !== 'candlestick' && eventsOf(p.indicator).length > 0);
+  if (signalled) {
+    const events = eventsOf(signalled.indicator);
+    const first = (isSell: boolean): Rule[] => events.filter(o => /-down$/.test(o.id) === isSell).slice(0, 1).map(o => ({ left: `${signalled.key}:${o.id}`, test: 'appears', right: 0 }));
+    return { buy: first(false), sell: first(true) };
+  }
   const patterns = recipe.parts.filter(isPattern);
   if (patterns.length > 0) {
     const appears = (isBearish: boolean): Rule[] => patterns.filter(p => /bearish/.test(p.indicator) === isBearish).slice(0, 1).map(p => ({ left: `${p.key}:pattern`, test: 'appears', right: 0 }));
@@ -179,7 +186,7 @@ export const suggestSignals = (recipe: Recipe): Recipe['signals'] => {
   const ref = (id: string) => `${part.key}:${id}`;
   if (part.indicator === 'rsi') return crossing(ref('plot0'), 30, 70);
   if (part.indicator === 'macd') return crossing(ref('plot1'), ref('plot2'));
-  const lines = recipe.parts.map(p => `${p.key}:${outputsOf(p.indicator)[0].id}`);
+  const lines = recipe.parts.map(p => `${p.key}:${linesOf(p.indicator)[0].id}`);
   const onPrice = lines.filter(line => isOnPrice(recipe, line));
   if (onPrice.length > 1) return crossing(onPrice[0], onPrice[1]);
   if (onPrice.length === 1) return crossing('close', onPrice[0]);
