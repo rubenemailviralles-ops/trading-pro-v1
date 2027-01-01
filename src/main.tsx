@@ -5,6 +5,10 @@ import {CrashGuard} from './components/CrashGuard';
 import {loadAppData, readData} from './storage';
 import './index.css';
 import './polish.css';
+import './iphone.css';
+import {prepareIphone} from './iphone';
+
+prepareIphone();
 
 /** A backup that Settings can restore, for when the app itself no longer opens. */
 const downloadData = () => {

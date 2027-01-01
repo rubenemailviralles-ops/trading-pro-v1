@@ -215,8 +215,14 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
   }, [chart, load]);
 
   useEffect(() => {
+    // Phones can end an app that is out of view without saying so
+    const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
     window.addEventListener('pagehide', flush);
-    return () => window.removeEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onHide);
+    };
   }, [flush]);
 
   useEffect(() => {
