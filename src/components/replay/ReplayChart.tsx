@@ -572,6 +572,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
   };
 
   const drag = (name: LevelName) => (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     const handle = e.currentTarget;
     handle.setPointerCapture(e.pointerId);
@@ -643,6 +644,10 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
           key={name}
           ref={element => { if (element) lineElements.current.set(name, element); else lineElements.current.delete(name); }}
           className={`replay-level replay-level-${name}`}
+          onContextMenu={canRemove ? e => {
+            e.preventDefault(); // a long press is the start of a drag, and fingers have the button beside it
+            if ((e.nativeEvent as PointerEvent).pointerType !== 'touch') onRemoveLevel?.(name as LevelName);
+          } : undefined}
         >
           <button
             type="button"
@@ -659,7 +664,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
           >
             {label}
           </button>
-          {canRemove && <button type="button" onClick={() => onRemoveLevel?.(name as LevelName)} aria-label={`Remove the ${name}`} title={`Remove the ${name}`} className="is-remove">×</button>}
+          {canRemove && <button type="button" onClick={() => onRemoveLevel?.(name as LevelName)} aria-label={`Remove the ${name}`} title={`Remove the ${name}, or right-click it`} className="is-remove">×</button>}
         </div>
       ))}
     </div>

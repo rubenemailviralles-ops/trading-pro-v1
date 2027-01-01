@@ -1,6 +1,7 @@
 import { LiveTrade } from '../types';
-import { Candle, checkExit, Exit, followPrice, Position } from './engine';
+import { Candle, checkExit, Exit, followPrice, Position, raiseStop } from './engine';
 import { Market, MARKETS } from './markets';
+import { movesOf, StopStep } from './trails';
 
 const plain = (pair: string) => pair.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^XBT/, 'BTC').replace(/^GOLD/, 'XAUUSD');
 
@@ -27,7 +28,7 @@ export const toPosition = (trade: LiveTrade): Position | null => {
     stop: trade.chart?.stop ?? trade.stopLoss,
     initialStop: trade.stopLoss,
     target: trade.takeProfit ?? null,
-    trailR: trade.chart?.trailR ?? null,
+    ...movesOf(trade.chart ?? {}),
     openedAt: openedAt(trade),
   };
 };
@@ -37,10 +38,15 @@ export interface Progress {
   hit: Exit | null;
 }
 
-/** Runs prices past an open trade: its stop trails, until one of its levels is reached. */
-export const advance = (position: Position, prices: Candle[], digits: number): Progress => {
+/**
+ * Runs prices past an open trade: its stop trails, until one of its levels is reached. `steps` says where a stop that
+ * follows whole candles belongs from each moment on.
+ */
+export const advance = (position: Position, prices: Candle[], digits: number, steps: StopStep[] = []): Progress => {
   let current = position;
+  let next = 0;
   for (const price of prices) {
+    for (; steps[next]?.time <= price.time; next++) current = raiseStop(current, steps[next].stop);
     const hit = checkExit(current, price, 0);
     if (hit) return { position: current, hit };
     current = followPrice(current, price, digits);

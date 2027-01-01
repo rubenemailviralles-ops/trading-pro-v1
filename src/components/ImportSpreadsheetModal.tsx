@@ -407,7 +407,7 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
       }
 
       const dirRaw = columnMappings.direction !== -1 && row[columnMappings.direction] ? row[columnMappings.direction] : '';
-      const dirVal = parseDirection(dirRaw);
+      let dirVal = parseDirection(dirRaw);
 
       let entryPriceVal: number | '' = '';
       if (columnMappings.entryPrice !== -1 && row[columnMappings.entryPrice]) {
@@ -452,6 +452,15 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
       const exitNum = typeof exitPriceVal === 'number' ? exitPriceVal : NaN;
       const stopNum = typeof stopLossVal === 'number' ? stopLossVal : NaN;
 
+      // A file without directions tells them by the result, or else by the side of the stop
+      if (!dirVal && !isNaN(entryNum)) {
+        const known = outcomeVal || (rMultipleVal === '' ? '' : rMultipleVal > 0 ? 'win' : rMultipleVal < 0 ? 'loss' : '');
+        if (!isNaN(exitNum) && exitNum !== entryNum && (known === 'win' || known === 'loss')) dirVal = (exitNum > entryNum) === (known === 'win') ? 'long' : 'short';
+        else if (!isNaN(stopNum) && stopNum !== entryNum) dirVal = stopNum < entryNum ? 'long' : 'short';
+      }
+      // A stop that was moved into profit no longer says what was risked
+      const isStopMoved = !isNaN(entryNum) && !isNaN(stopNum) && (dirVal === 'long' ? stopNum > entryNum : stopNum < entryNum);
+
       if (!isNaN(entryNum) && !isNaN(exitNum)) {
         if (!outcomeVal) {
           if (exitNum === entryNum) {
@@ -484,7 +493,7 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
         }
       }
 
-      if (rMultipleVal === '' && outcomeVal) {
+      if (rMultipleVal === '' && outcomeVal && !(isStopMoved && !isNaN(exitNum))) {
         if (outcomeVal === 'win') rMultipleVal = 2.0;
         else if (outcomeVal === 'loss') rMultipleVal = -1.0;
         else if (outcomeVal === 'breakeven') rMultipleVal = 0.0;

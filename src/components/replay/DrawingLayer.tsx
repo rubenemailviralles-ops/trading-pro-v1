@@ -2,11 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { Drawing, DrawingKind, DrawingStyle, LevelDef } from 'lightweight-charts-drawing';
 import {
   ArrowDownToLine, ArrowRightCircle, ArrowUpToLine, Baseline, BellPlus, BellRing, Brush, CandlestickChart, Check, ChevronRight, Copy, Eraser, Eye, EyeOff, GitFork, Lock, LockOpen, Magnet,
-  MousePointer2, PenLine, Redo2, Settings2, Shapes, Trash2, TrendingUp, Type, Undo2, X,
+  MousePointer2, PenLine, Redo2, Settings2, Shapes, Target, Trash2, TrendingUp, Type, Undo2, X,
 } from 'lucide-react';
 import { ICONS, TOOL_GROUPS, TOOL_KEYS, TOOL_NAMES } from '../../replay/drawingTools';
 import type { ChartAlerts } from '../../alerts/useChartAlerts';
-import { Drawings, tradeOf } from '../../replay/useDrawings';
+import { Drawings, tradeOf, withTarget } from '../../replay/useDrawings';
 import { ReplayDialog } from './IndicatorPicker';
 import { ColorField, NumberField, Toggle } from './IndicatorSettings';
 
@@ -169,7 +169,10 @@ const SelectedBar: React.FC<{ drawings: Drawings; onOpenSettings: () => void; on
   return (
     <div className="draw-selected" role="toolbar" aria-label="Selected drawing">
       {trade && onRecord && <button type="button" className={`is-record ${trade.direction === 'long' ? 'is-buy' : 'is-sell'}`} onClick={() => onRecord(trade)} title="Save this as a live trade in your journal"><Check /> Save {trade.direction === 'long' ? 'buy' : 'sell'}</button>}
-      {trade && onTrade && <button type="button" className={onRecord ? 'is-form' : 'is-trade'} onClick={() => onTrade(trade)} title="Fill in the trade form with these prices"><ArrowRightCircle /> {onRecord ? 'Fill in form' : 'Use for trade'}</button>}
+      {trade && onTrade && <button type="button" className={onRecord ? 'is-form' : 'is-trade'} onClick={() => onTrade(trade)} title="Fill in the trade form with these prices"><ArrowRightCircle /> {onRecord ? <><span className="sm:hidden">Form</span><span className="hidden sm:inline">Fill in form</span></> : 'Use for trade'}</button>}
+      {trade && (
+        <button type="button" aria-pressed={trade.target !== null} disabled={isLocked} onClick={() => change(withTarget(d, trade.target === null))} title={trade.target === null ? 'Add a take profit' : 'Remove the take profit. You can also right-click it, or hold it on a phone.'} aria-label="Take profit"><Target /></button>
+      )}
       {hasAlert && (
         <button type="button" className="is-alert" aria-pressed={isAlertOn} onClick={() => alerts.toggleFor(d)} title={isAlertOn ? 'Remove the alert' : 'Alert me when price touches this'} aria-label={isAlertOn ? 'Remove the alert' : 'Alert me when price touches this'}>
           {isAlertOn ? <BellRing /> : <BellPlus />}
@@ -253,7 +256,10 @@ const DrawingSettings: React.FC<{ drawing: Drawing; digits: number; drawings: Dr
           <>
             <Heading>Prices</Heading>
             <Row label="Entry"><NumberField label="Entry" className={FIELD} value={Number(trade.entry.toFixed(digits))} min={step} step={step} isWhole={false} onChange={setEntry} /></Row>
-            <Row label="Take profit"><NumberField label="Take profit" className={FIELD} value={Number(trade.target.toFixed(digits))} min={step} step={step} isWhole={false} onChange={price => { const level = (price - trade.entry) * (trade.direction === 'long' ? 1 : -1); if (level > 0) set({ profitLevel: level }); }} /></Row>
+            <Row label="Take profit">
+              {trade.target !== null && <NumberField label="Take profit" className={FIELD} value={Number(trade.target.toFixed(digits))} min={step} step={step} isWhole={false} onChange={price => { const level = (price - trade.entry) * (trade.direction === 'long' ? 1 : -1); if (level > 0) set({ profitLevel: level }); }} />}
+              <Toggle label="Use a take profit" checked={trade.target !== null} onChange={isOn => { setIsKept(false); drawings.change(withTarget(d, isOn)); }} />
+            </Row>
             <Row label="Stop"><NumberField label="Stop" className={FIELD} value={Number(trade.stop.toFixed(digits))} min={step} step={step} isWhole={false} onChange={price => { const level = (trade.entry - price) * (trade.direction === 'long' ? 1 : -1); if (level > 0) set({ stopLevel: level }); }} /></Row>
           </>
         )}

@@ -59,7 +59,7 @@ import { AlertGate } from './components/AlertGate';
 import { addNote, liveNotesNeeded, NotesNeeded, showNote } from './components/NotesNeeded';
 import { Toasts } from './components/Toasts';
 import { signedR } from './components/shell/Today';
-import { LEVEL_NAMES } from './replay/engine';
+import { levelName } from './replay/engine';
 import { closeToast, notifySystem, showToast } from './toasts';
 import { ExitNotice, keepExit, reopen, useTradeExits } from './useTradeExits';
 import { ClearLiveTrades, isOpenAtBroker } from './components/ClearLiveTrades';
@@ -884,7 +884,7 @@ export default function App() {
       : s));
     if (!trade.closedBy) return;
     showToast({
-      id: `trade-${trade.id}`, title: `${trade.pair} hit your ${LEVEL_NAMES[trade.closedBy]}`, text: `Closed at ${trade.exitPrice}, ${signedR(Number(trade.rMultiple))}. Add a note about this trade.`,
+      id: `trade-${trade.id}`, title: `${trade.pair} hit your ${levelName(trade.closedBy, Number(trade.rMultiple))}`, text: `Closed at ${trade.exitPrice}, ${signedR(Number(trade.rMultiple))}. Add a note about this trade.`,
       button: 'Add note', onPress: () => showNote(trade.id),
     });
   }, []);

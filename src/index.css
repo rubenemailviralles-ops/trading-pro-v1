@@ -2812,6 +2812,21 @@ button.chart-open {
   inset: -0.6rem -0.5rem;
 }
 
+.trail-way {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  color: var(--color-zinc-400);
+}
+
+.trail-way .maker-select {
+  flex: 1 0 100%;
+}
+
 .replay-plan {
   display: block;
   width: 100%;

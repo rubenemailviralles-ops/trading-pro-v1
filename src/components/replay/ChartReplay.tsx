@@ -319,7 +319,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
             {active.session
               ? (
                 <TradeTicket
-                  key={selected} price={active.price} digits={active.digits} draft={active.draft} position={active.position} plan={plan} systemName={system?.name} onSavePlan={savePlan}
+                  key={selected} price={active.price} digits={active.digits} draft={active.draft} position={active.position} plan={plan} seconds={active.view} systemName={system?.name} onSavePlan={savePlan}
                   onDraft={active.setDraft} onPick={pick} onPlace={active.place} onMoveLevels={active.moveLevels} onClose={active.replay.closeTrade}
                 />
               ) : <p className="text-xs text-zinc-500">You can trade here once the prices have loaded.</p>}
