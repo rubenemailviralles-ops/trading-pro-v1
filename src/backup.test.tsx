@@ -371,3 +371,21 @@ describe('the app open in two tabs', () => {
     expect((await screen.findAllByText(/GBP\/JPY/)).length).toBeGreaterThan(0);
   });
 });
+
+describe('files that are not a good backup', () => {
+  it('changes nothing for a file of something else, and repairs damaged records of a real one', async () => {
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    const mine = makeVault('Mine');
+    saveToBrowser(mine);
+    await openApp();
+    uploadBackup('{"hello": 1}');
+    await waitFor(() => expect(alert).toHaveBeenCalledWith(expect.stringContaining('not a backup')));
+    expect(await readSaved('live_trades_data')).toEqual(mine.liveTrades);
+
+    fireEvent.change(screen.getByLabelText(/Restore JSON/), { target: { files: [new File([JSON.stringify({ systems: [null, { ...mine.systems[0], backtests: null }], liveTrades: [null, { id: 'x', pair: null }] })], 'b.json')] } });
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('Backup restored successfully!'));
+    expect(await readSaved('trading_systems_data')).toEqual([{ ...mine.systems[0], backtests: [] }]);
+    await openApp(); // used to leave an empty page
+    expect(screen.getAllByText(/Mine system/).length).toBeGreaterThan(0);
+  });
+});

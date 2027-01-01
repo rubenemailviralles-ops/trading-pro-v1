@@ -100,7 +100,7 @@ export const EquityProgressionOverlay: React.FC<EquityProgressionOverlayProps> =
                   }
                 }}
                 onBlur={() => {
-                  const numVal = startingBalance === '' ? 10005 : parseFloat(startingBalance as any);
+                  const numVal = startingBalance === '' ? 10000 : parseFloat(startingBalance as any);
                   if (isNaN(numVal)) {
                     setStartingBalance(10000);
                   } else {

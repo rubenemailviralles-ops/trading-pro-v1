@@ -4,7 +4,7 @@ import { Target, Award, Zap, Clock, HelpCircle, Download, Printer, ChevronDown }
 import { ModalPortal } from './ModalPortal';
 import { Gauge } from './Gauge';
 import { ResultBars, ResultBar } from './ResultBars';
-import { maxDrawdownR } from '../analytics';
+import { factorText, maxDrawdownR, profitFactorOf } from '../analytics';
 import { getSessionForTime } from '../sessions';
 
 const DurationChart = React.lazy(() => import('./DurationChart').then(m => ({ default: m.DurationChart })));
@@ -185,7 +185,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
     const total = filledTrades.length;
     const winRate = (wins / total) * 100;
     const avgR = sumR / total;
-    const profitFactor = lossRSum === 0 ? winRSum : winRSum / lossRSum;
+    const profitFactor = profitFactorOf(winRSum, lossRSum);
 
     return {
       total,
@@ -250,15 +250,10 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
         if (t.duration !== undefined && t.duration !== null && !isNaN(t.duration)) {
           totalDurationSum += t.duration;
           loggedCount++;
-        } else {
-          if (t.session === 'London') totalDurationSum += 75;
-          else if (t.session === 'New York') totalDurationSum += 45;
-          else if (t.session === 'Asian') totalDurationSum += 180;
-          else totalDurationSum += 120;
         }
       });
 
-      const avg = filled.length > 0 ? Math.round(totalDurationSum / filled.length) : 0;
+      const avg = loggedCount > 0 ? Math.round(totalDurationSum / loggedCount) : 0;
 
       let paceLabel = 'Moderate';
       let colorClass = 'text-amber-400';
@@ -304,7 +299,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
     csvRows.push(['Win Rate', `${stats.winRate.toFixed(1)}%`]);
     csvRows.push(['Total Accrued R', `${stats.totalR.toFixed(2)} R`]);
     csvRows.push(['Average R per Trade', `${stats.avgR.toFixed(2)} R`]);
-    csvRows.push(['Profit Factor', stats.total === 0 ? '0.00' : stats.profitFactor.toFixed(2)]);
+    csvRows.push(['Profit Factor', factorText(stats.profitFactor)]);
     csvRows.push(['Consecutive Wins Streak', stats.consecWins]);
     csvRows.push(['Consecutive Losses Streak', stats.consecLosses]);
     csvRows.push([]);
@@ -444,7 +439,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
     }
 
     doc.setTextColor(240, 240, 240);
-    doc.text(stats.total === 0 ? '0.00' : stats.profitFactor.toFixed(2), 155, y + 17);
+    doc.text(factorText(stats.profitFactor), 155, y + 17);
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
@@ -918,7 +913,7 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
     const total = filledTrades.length;
     const winRate = (wins / total) * 100;
     const avgR = sumR / total;
-    const profitFactor = lossRSum === 0 ? winRSum : winRSum / lossRSum;
+    const profitFactor = profitFactorOf(winRSum, lossRSum);
 
     return {
       total,
@@ -984,7 +979,7 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
               <span>Trades: <strong className="text-zinc-200">{stats.total}</strong></span>
               <span>Win Rate: <strong className="text-emerald-400">{stats.winRate.toFixed(1)}%</strong></span>
               <span>Total R: <strong className={stats.totalR >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{stats.totalR >= 0 ? '+' : ''}{stats.totalR.toFixed(1)}R</strong></span>
-              <span>PF: <strong className="text-zinc-200">{stats.total === 0 ? '0.00' : stats.profitFactor.toFixed(2)}</strong></span>
+              <span>PF: <strong className="text-zinc-200">{factorText(stats.profitFactor)}</strong></span>
             </div>
           ) : null}
         </div>
@@ -1018,7 +1013,7 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
             />
             <Gauge
               label="Profit factor"
-              value={stats.profitFactor.toFixed(2)}
+              value={factorText(stats.profitFactor)}
               fill={stats.profitFactor / 4}
               mark={1 / 4}
               caption="Above 1 makes money"
@@ -1123,15 +1118,10 @@ export const SessionPaceInfo: React.FC<SessionPaceInfoProps> = ({
         if (t.duration !== undefined && t.duration !== null && !isNaN(t.duration)) {
           totalDurationSum += t.duration;
           loggedCount++;
-        } else {
-          if (t.session === 'London') totalDurationSum += 75;
-          else if (t.session === 'New York') totalDurationSum += 45;
-          else if (t.session === 'Asian') totalDurationSum += 180;
-          else totalDurationSum += 120;
         }
       });
 
-      const avg = filled.length > 0 ? Math.round(totalDurationSum / filled.length) : 0;
+      const avg = loggedCount > 0 ? Math.round(totalDurationSum / loggedCount) : 0;
 
       let paceLabel = 'Moderate';
       let colorClass = 'text-amber-400';
@@ -1204,7 +1194,7 @@ export const SessionPaceInfo: React.FC<SessionPaceInfoProps> = ({
                 </strong>
                 <span className="text-zinc-750 font-sans">•</span>
                 <span className="text-purple-400/90 text-[10px] font-mono">
-                  ({currentPace.loggedCount} custom inputs / {currentPace.total - currentPace.loggedCount} fallback estimates)
+                  (from {currentPace.loggedCount} of {currentPace.total} trades with a duration)
                 </span>
               </div>
             )}
