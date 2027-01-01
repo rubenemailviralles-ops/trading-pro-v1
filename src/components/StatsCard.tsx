@@ -967,7 +967,7 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
             </h4>
           </div>
         </div>
-        <div className="flex items-center gap-2 self-start @xl:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start @xl:self-auto">
           {selectedSession !== 'all' && (
             <span className="text-[9.5px] font-mono text-purple-450 bg-purple-950/40 px-2 py-0.5 rounded border border-purple-900/30 font-bold uppercase">
               {selectedSession}
@@ -980,7 +980,7 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
           )}
           
           {isCollapsed ? (
-            <div className="flex items-center gap-3 text-[10.5px] font-mono text-zinc-400">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] font-mono text-zinc-400">
               <span>Trades: <strong className="text-zinc-200">{stats.total}</strong></span>
               <span>Win Rate: <strong className="text-emerald-400">{stats.winRate.toFixed(1)}%</strong></span>
               <span>Total R: <strong className={stats.totalR >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{stats.totalR >= 0 ? '+' : ''}{stats.totalR.toFixed(1)}R</strong></span>
