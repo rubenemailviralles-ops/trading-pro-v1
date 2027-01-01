@@ -4852,3 +4852,154 @@ li:has(> .replay-row) {
 .theme-light .is-split .replay-panes {
   background-color: #e2e8f0;
 }
+
+/* A strategy test on several candle sizes */
+.test-stages {
+  display: grid;
+}
+
+.test-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.test-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.5rem 0 1rem;
+  border-top: 1px solid var(--color-zinc-850);
+  font-size: 0.8125rem;
+}
+
+.test-pane-head h4 {
+  font-weight: 600;
+  color: var(--color-zinc-100);
+}
+
+.test-pane-head p {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-zinc-500);
+}
+
+.test-stages:not(.has-1) .test-stage {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.test-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--color-zinc-850);
+  font-size: 0.8125rem;
+  color: var(--color-zinc-400);
+}
+
+.test-options > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.test-options select {
+  max-width: 12rem;
+}
+
+.test-story {
+  display: grid;
+  gap: 0.75rem 1.25rem;
+  align-content: start;
+  min-height: 15rem;
+  padding: 0.875rem 1rem 1rem;
+  border-top: 1px solid var(--color-zinc-850);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--color-zinc-300);
+  font-variant-numeric: tabular-nums;
+}
+
+.test-story h4 {
+  margin-bottom: 0.125rem;
+  font-size: 0.75rem;
+  color: var(--color-zinc-500);
+}
+
+.test-player.is-focused :is(.test-story, .test-options) {
+  display: none;
+}
+
+.test-player.is-focused .test-stages {
+  flex: 1;
+  min-height: 0;
+}
+
+@media (min-width: 640px) {
+  .test-stages:not(.has-1) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    height: clamp(22rem, 52vh, 34rem);
+  }
+
+  .test-stages:is(.has-3, .has-4) {
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    height: clamp(34rem, 72vh, 50rem);
+  }
+
+  .test-stages.has-3 .test-pane:first-child {
+    grid-row: span 2;
+  }
+
+  .test-stages .test-pane + .test-pane {
+    border-left: 1px solid var(--color-zinc-850);
+  }
+
+  .test-player.is-focused .test-stages {
+    height: auto;
+  }
+
+  .test-story {
+    grid-template-columns: 1.4fr 1fr 1.2fr 1.2fr;
+    min-height: 8rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .test-stages:not(.has-1) .test-pane {
+    height: 15.5rem;
+  }
+
+  .test-player.is-focused .test-stages:not(.has-1) .test-pane {
+    height: auto;
+  }
+}
+
+.theme-light :is(.test-pane, .test-pane-head, .test-options, .test-story) {
+  border-color: #e2e8f0 !important;
+}
+
+/* On phones several charts are taller than the screen, so the play button stays within reach */
+@media (max-width: 639px) {
+  /* Hidden overflow would keep it from sticking */
+  :is(.test-player:has(.test-stages:not(.has-1)), .is-split):not(.is-focused),
+  .is-split:not(.is-focused) .replay-main {
+    overflow: clip;
+  }
+
+  :is(.test-player:has(.test-stages:not(.has-1)), .is-split):not(.is-focused) .replay-transport {
+    position: sticky;
+    bottom: calc(4rem + env(safe-area-inset-bottom));
+    z-index: 20;
+    border-top: 1px solid var(--color-zinc-850);
+    background-color: var(--app-bg);
+  }
+}

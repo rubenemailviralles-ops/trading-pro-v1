@@ -416,7 +416,7 @@ export const Signals: React.FC<StepProps & { title?: string; hint?: string; head
                   )}
                   {rule.within !== undefined && (
                     <span className="maker-within">
-                      in the last <NumberField label={`${side} rule ${i + 1}: candles back`} className="maker-number" value={rule.within} min={1} max={200} isWhole onChange={within => setRule(i, { ...rule, within })} /> candles
+                      in the last <NumberField label={`${side} rule ${i + 1}: candles back`} className="maker-number" value={rule.within} min={1} max={500} isWhole onChange={within => setRule(i, { ...rule, within })} /> candles
                       <button type="button" className="underline" onClick={() => setRule(i, { ...rule, within: undefined })}>only now</button>
                     </span>
                   )}

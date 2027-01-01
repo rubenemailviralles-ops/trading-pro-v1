@@ -2,7 +2,7 @@ import { saveSetting } from '../storage';
 import type { BacktestTrade } from '../types';
 import { averageRange, Candle, checkExit, Direction, Exit, ExitReason, followPrice, Position, rMultiple, toBacktestTrade } from './engine';
 import { findMarket, Market, Timeframe, TIMEFRAMES } from './markets';
-import { refName, rulesText, addExtras, findSignals, isExtra, isOnPrice, needsRight, refsOf, isPattern, outputsOf, partEntry, Recipe, Ref, Rule, Side, TEMPLATES, tidy } from './recipe';
+import { refName, rulesText, addExtras, findSignals, isExtra, isOnPrice, needsRight, refsOf, isPattern, outputsOf, partEntry, Recipe, Ref, Rule, Side, sizeOfExtra, TEMPLATES, tidy } from './recipe';
 
 /** Everything that decides how a test turns out, apart from the prices. */
 export interface StrategySetup {
@@ -149,7 +149,9 @@ export const warmUpCandles = (recipe: Recipe, market: Market, timeframe: Timefra
     const candles = Math.max(50, ...lengths) * 3 + part.smooth + (part.isFitted ? 100 : 0);
     return candles * Math.max(1, part.timeframe / timeframe.seconds);
   });
-  return Math.min(Math.ceil(Math.max(300, ...needs)), market.source === 'binance' ? 20_000 : 6_000);
+  // Highs, gaps and moves on longer candles
+  const own = [...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, String(r.right)]).map(ref => (sizeOfExtra(ref) / timeframe.seconds) * (Number(/@(\d+)/.exec(ref)?.[1] ?? 20) + 2));
+  return Math.min(Math.ceil(Math.max(300, ...needs, ...own)), market.source === 'binance' ? 20_000 : 6_000);
 };
 
 /** Rules for an indicator that has none: trade its colour change, or price crossing its line. */

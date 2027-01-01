@@ -1,19 +1,25 @@
 import React, { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
+import { Pause, Play, RotateCcw, SkipForward, X } from 'lucide-react';
 import { useChartLook } from '../../replay/chartLook';
 import { Candle } from '../../replay/engine';
-import { Market, Timeframe } from '../../replay/markets';
-import { Recipe, RecipeDrawing } from '../../replay/recipe';
-import { reasonText, StrategyResult } from '../../replay/strategy';
+import { MOST_FRAMES, sizesOf, viewsOf } from '../../replay/frames';
+import { Market, Timeframe, TIMEFRAMES } from '../../replay/markets';
+import { partName, Recipe, RecipeDrawing } from '../../replay/recipe';
+import { chartsOf, openChart, useChartStore } from '../../replay/savedCharts';
+import { storyTeller, Teller } from '../../replay/story';
+import { fitSetup, reasonText, StrategyResult, StrategySetup } from '../../replay/strategy';
 import { offsetText, zonedText } from '../../replay/timezone';
 import { saveSetting } from '../../storage';
 import { signedR, toneOf } from '../shell/Today';
 import { useFullScreen } from '../../hooks/useFullScreen';
 import { SpeedSlider } from './SpeedSlider';
 import { TestChart, TestChartHandle } from './TestChart';
-import { closedBy, indexAt, PlacedTrade, placeTrades } from './tradeZones';
+import { Toggle } from './IndicatorSettings';
+import { closedBy, indexAt, newestTrade, PlacedTrade, placeTrades } from './tradeZones';
 
 const SPEED_SETTING = 'strategy_speed';
+const PAUSES_SETTING = 'strategy_pauses';
+const STORY_MS = 500; // long enough to read a line of it
 const [SLOWEST, FASTEST, USUAL] = [0.5, 50_000, 100]; // candles a second
 const NUMBERS_MS = 250; // the numbers and the list may trail behind the chart, which must never wait for them
 const LIST_STEP = 25;
@@ -24,7 +30,7 @@ const readSpeed = () => {
 };
 
 interface TestPlayerProps {
-  run: { recipe: Recipe; market: Market; timeframe: Timeframe; candles: Candle[]; result: StrategyResult; drawing: RecipeDrawing };
+  run: { setup: StrategySetup; recipe: Recipe; market: Market; timeframe: Timeframe; candles: Candle[]; result: StrategyResult; drawing: RecipeDrawing };
   isLight: boolean;
   winColor: string;
   lossColor: string;
@@ -33,11 +39,26 @@ interface TestPlayerProps {
 
 /** Plays a test on the chart, candle by candle, at the speed that the user sets. */
 export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, lossColor, onFinish }) => {
-  const { recipe, market, timeframe, candles, result, drawing } = run;
+  const { setup, recipe, market, timeframe, candles, result, drawing } = run;
   const { timezone } = useChartLook();
   const placed = useMemo(() => placeTrades(result.trades, candles, timeframe.seconds), [result, candles, timeframe]);
   const first = useMemo(() => Math.max(1, indexAt(candles, result.from)), [candles, result.from]);
-  const chart = useRef<TestChartHandle>(null);
+  const fitted = useMemo(() => fitSetup(setup, recipe), [setup, recipe]);
+  const tell = useMemo(() => storyTeller({ setup: fitted, recipe, market, timeframe, candles, values: drawing.values }), [fitted, recipe, market, timeframe, candles, drawing]);
+  /** Every candle size that the strategy looks at, at the same moment */
+  const [sizes, setSizes] = useState<Timeframe[]>(() => sizesOf(recipe, [...recipe.signals.buy, ...recipe.signals.sell, ...fitted.exits.buy, ...fitted.exits.sell], timeframe));
+  const views = useMemo(() => viewsOf(recipe, drawing, candles, sizes), [recipe, drawing, candles, sizes]);
+  const addable = TIMEFRAMES.filter(t => t.seconds > timeframe.seconds && !sizes.some(s => s.id === t.id) && candles.length * timeframe.seconds > t.seconds * 10);
+  const store = useChartStore();
+  const saved = chartsOf(store, market.id).filter(c => c.drawings.length > 0);
+  const [sketchId, setSketchId] = useState(() => (openChart(store, 'replay', market.id) ?? openChart(store, 'live', market.id))?.id ?? '');
+  const sketches = saved.find(c => c.id === sketchId)?.drawings ?? null;
+  const charts = useRef<(TestChartHandle | null)[]>([]);
+  const drawAll = useCallback((known: number, playing: boolean) => charts.current.forEach(c => c?.draw(known, playing)), []);
+  const [pauses, setPauses] = useState(() => localStorage.getItem(PAUSES_SETTING) === '1');
+  const pausesNow = useRef(pauses);
+  /** How many candles are known when a trade gets its signal, and when it has closed */
+  const moments = useMemo(() => [...new Set<number>(placed.flatMap(t => [t.opened, t.closed + 1]))].sort((a, b) => a - b), [placed]);
   const clock = useRef<HTMLParagraphElement>(null);
   const panel = useRef<HTMLElement>(null);
   const full = useFullScreen(panel);
@@ -50,7 +71,7 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
   const [isFinished, setIsFinished] = useState(false);
   const [chosen, setChosen] = useState<PlacedTrade | null>(null);
 
-  const tell = useCallback(() => {
+  const showTime = useCallback(() => {
     const time = candles[count.current - 1].time;
     if (clock.current) clock.current.textContent = `${zonedText(time, timezone, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} ${offsetText(timezone, time)}`;
     if (bar.current) bar.current.style.transform = `scaleX(${(count.current - first) / Math.max(1, candles.length - first)})`;
@@ -58,18 +79,18 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
 
   const finish = useCallback(() => {
     count.current = candles.length;
-    chart.current?.draw(candles.length, false);
-    tell();
+    drawAll(candles.length, false);
+    showTime();
     setChosen(null);
     setIsPlaying(false);
     setIsFinished(true);
     onFinish();
-  }, [candles, tell, onFinish]);
+  }, [candles, showTime, onFinish, drawAll]);
 
   useEffect(() => {
-    tell();
+    showTime();
     if (!isPlaying) return;
-    chart.current?.draw(count.current, true);
+    drawAll(count.current, true);
     let frame = 0;
     let before = performance.now();
     let toldAt = 0;
@@ -81,16 +102,27 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
       const by = Math.floor(owed);
       if (by > 0) {
         owed -= by;
-        count.current = Math.min(candles.length, count.current + by);
+        const stop = pausesNow.current ? moments.find(m => m > count.current) ?? Infinity : Infinity;
+        count.current = Math.min(candles.length, count.current + by, stop);
         if (count.current === candles.length) { finish(); return; }
-        chart.current?.draw(count.current, true);
-        if (now - toldAt > 100) { toldAt = now; tell(); }
+        drawAll(count.current, true);
+        if (count.current === stop) { drawAll(count.current, true); showTime(); setIsPlaying(false); return; }
+        if (now - toldAt > 100) { toldAt = now; showTime(); }
       }
       frame = requestAnimationFrame(next);
     };
     frame = requestAnimationFrame(next);
     return () => cancelAnimationFrame(frame);
-  }, [isPlaying, candles, finish, tell]);
+  }, [isPlaying, candles, finish, showTime, moments, drawAll]);
+
+  // Another chart starts at the moment of the others
+  const chosenNow = useRef(chosen);
+  chosenNow.current = chosen;
+  useEffect(() => {
+    charts.current.length = views.length;
+    if (chosenNow.current) charts.current.forEach(c => c?.focus(chosenNow.current!, count.current));
+    else drawAll(count.current, false);
+  }, [views, drawAll]);
 
   const { isFull, leave } = full;
   useEffect(() => {
@@ -108,13 +140,13 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
   const toggle = () => {
     setChosen(null);
     if (isFinished) { count.current = first; setIsFinished(false); }
-    if (isPlaying) chart.current?.draw(count.current, false);
+    if (isPlaying) drawAll(count.current, false);
     setIsPlaying(!isPlaying);
   };
   const choose = useCallback((item: PlacedTrade) => {
     setIsPlaying(false);
     setChosen(item);
-    chart.current?.focus(item, count.current);
+    charts.current.forEach(c => c?.focus(item, count.current));
     // The list can be far below the chart
     if ((panel.current?.getBoundingClientRect().top ?? 0) < 0) panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
@@ -131,8 +163,24 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
             </div>
             {chosen && <p className="text-xs text-zinc-400"><span className={chosen.trade.position.direction === 'long' ? 'text-emerald-400' : 'text-rose-400'}>{chosen.trade.position.direction === 'long' ? 'Buy' : 'Sell'}</span> at <span className="figure">{chosen.trade.position.entry.toFixed(market.digits)}</span>, closed at <span className="figure">{chosen.trade.exit.price.toFixed(market.digits)}</span></p>}
           </header>
-          <div className="test-stage">
-            <TestChart ref={chart} candles={candles} drawing={drawing} recipe={recipe} placed={placed} digits={market.digits} seconds={timeframe.seconds} isLight={isLight} winColor={winColor} lossColor={lossColor} full={full} />
+          <div className={`test-stages has-${views.length}`}>
+            {views.map(({ timeframe: size, frame, recipe: own, drawing: lines }, i) => (
+              <section key={size.id} className="test-pane" aria-label={`${market.pair} ${size.label}`}>
+                {views.length > 1 && (
+                  <div className="test-pane-head">
+                    <h4>{size.label}</h4>
+                    <p>{i === 0 ? 'Trades on this one' : own.parts.length > 0 ? own.parts.map(partName).join(', ') : ''}</p>
+                    {i > 0 && <button type="button" onClick={() => setSizes(sizes.filter(s => s.id !== size.id))} className="replay-icon" aria-label={`Close the ${size.label} chart`} title="Close this chart"><X className="w-4 h-4" /></button>}
+                  </div>
+                )}
+                <div className="test-stage">
+                  <TestChart
+                    ref={handle => { charts.current[i] = handle; }} base={candles} baseSeconds={timeframe.seconds} frame={frame} drawing={lines} recipe={own} placed={placed} tell={tell} sketches={sketches}
+                    digits={market.digits} isLight={isLight} winColor={winColor} lossColor={lossColor} full={i === 0 ? full : undefined}
+                  />
+                </div>
+              </section>
+            ))}
           </div>
           <div className="test-progress" aria-hidden="true"><div ref={bar} /></div>
           <div className="replay-transport test-transport">
@@ -142,12 +190,65 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
             <SpeedSlider speed={speed} min={SLOWEST} max={FASTEST} onChange={changeSpeed} />
             <button type="button" onClick={finish} disabled={isFinished} className="replay-button"><SkipForward className="w-4 h-4" /> Skip to the end</button>
           </div>
+          <div className="test-options">
+            <span><span>Pause at each trade</span><Toggle label="Pause at each trade" checked={pauses} onChange={isOn => { pausesNow.current = isOn; setPauses(isOn); saveSetting(PAUSES_SETTING, isOn ? '1' : ''); }} /></span>
+            {sizes.length < MOST_FRAMES && addable.length > 0 && (
+              <select aria-label="Add a chart" value="" onChange={e => setSizes([...sizes, TIMEFRAMES.find(t => t.id === e.target.value)!])} className="pane-size">
+                <option value="">Add a chart</option>{addable.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+            )}
+            {saved.length > 0 && (
+              <select aria-label="Drawings to show" value={sketches ? sketchId : ''} onChange={e => setSketchId(e.target.value)} className="pane-size">
+                <option value="">Without my drawings</option>{saved.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            )}
+          </div>
+          <TradeStory placed={placed} count={count} isPlaying={isPlaying} chosen={chosen} tell={tell} digits={market.digits} />
         </div>
       </section>
       <Numbers placed={placed} count={count} isPlaying={isPlaying} chosen={chosen} onChoose={choose} />
     </>
   );
 };
+
+/** Why the trade on the chart was opened, where it can end and what closed it. It says no more than what has been played. */
+const TradeStory: React.FC<{ placed: PlacedTrade[]; count: React.RefObject<number>; isPlaying: boolean; chosen: PlacedTrade | null; tell: Teller; digits: number }> = memo(({ placed, count, isPlaying, chosen, tell, digits }) => {
+  const [known, setKnown] = useState(count.current);
+  useEffect(() => {
+    const look = () => startTransition(() => setKnown(count.current));
+    look();
+    if (!isPlaying) return;
+    const timer = setInterval(look, STORY_MS);
+    return () => clearInterval(timer);
+  }, [count, isPlaying]);
+  const item = chosen ?? newestTrade(placed, known);
+  if (!item) return <section className="test-story" aria-label="About this trade"><p className="text-[13px] text-zinc-500">Waiting for the first signal.</p></section>;
+  const { trade, opened, closed } = item;
+  const story = tell(trade, opened, closed);
+  const isLong = trade.position.direction === 'long';
+  const isOpen = opened < known;
+  const isClosed = closed < known;
+  return (
+    <section className="test-story" aria-label="About this trade">
+      <div>
+        <h4>Setup</h4>
+        {story.setup.length > 0 ? <ul>{story.setup.map(line => <li key={line}>{line}</li>)}</ul> : <p>The rules for a {isLong ? 'buy' : 'sell'} were met</p>}
+      </div>
+      <div>
+        <h4>Entry</h4>
+        {isOpen ? <p><strong className={isLong ? 'text-emerald-400' : 'text-rose-400'}>{isLong ? 'Buy' : 'Sell'}</strong> at {trade.position.entry.toFixed(digits)}, when the next candle opened</p> : <p>{isLong ? 'Buys' : 'Sells'} when the next candle opens</p>}
+      </div>
+      <div>
+        <h4>Stop and target</h4>
+        {isOpen && <><p>Stop {story.stop}</p>{story.target && <p>Target {story.target}</p>}</>}
+      </div>
+      <div>
+        <h4>Close</h4>
+        {isClosed ? <p><strong className={toneOf(trade.r)}>{signedR(trade.r)}</strong> {story.exit}</p> : isOpen && <p>Still open</p>}
+      </div>
+    </section>
+  );
+});
 
 interface NumbersProps {
   placed: PlacedTrade[];

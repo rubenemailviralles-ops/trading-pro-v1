@@ -2,10 +2,13 @@ import React, { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef
 import { AreaSeries, BarSeries, CandlestickSeries, ColorType, createChartEx, CrosshairMode, HistogramSeries, IChartApi, ISeriesApi, LineSeries, LineStyle, PriceScaleMode, UTCTimestamp } from 'lightweight-charts';
 import { IndicatorRenderer } from 'lightweight-charts-indicators/render';
 import type { Bar, IndicatorResult } from 'oakscriptjs';
+import { DrawingManager } from 'lightweight-charts-drawing';
 import { heikinAshi, resolveLook, useChartLook } from '../../replay/chartLook';
 import { Candle } from '../../replay/engine';
+import { countOn, formingAt, formingHeikin, Frame, isWhole, placeOn, startOf } from '../../replay/frames';
+import { Teller } from '../../replay/story';
 import { drawsOnPrice, Recipe, RecipeDrawing } from '../../replay/recipe';
-import { zonedFormats, zonedScale } from '../../replay/timezone';
+import { zonedFormats, zonedScale, zoneOf } from '../../replay/timezone';
 import { FullScreen } from '../../hooks/useFullScreen';
 import { ChartControls } from './ChartControls';
 import { ChartMoves, freeMoves, samePlace, START_PLACE } from './chartMoves';
@@ -23,12 +26,19 @@ export interface TestChartHandle {
 }
 
 interface TestChartProps {
-  candles: Candle[];
+  /** The candles that are tested */
+  base: Candle[];
+  baseSeconds: number;
+  /** Those of the size that this chart shows */
+  frame: Frame;
+  /** What is drawn with them, with one value for each of those */
   drawing: RecipeDrawing;
   recipe: Recipe;
   placed: PlacedTrade[];
+  tell: Teller;
+  /** The user's own drawings, as they were saved */
+  sketches: unknown[] | null;
   digits: number;
-  seconds: number;
   isLight: boolean;
   winColor: string;
   lossColor: string;
@@ -43,11 +53,18 @@ const cut = (result: IndicatorResult, from: number, to: number): IndicatorResult
   fills: result.fills?.map(f => ({ ...f, colors: f.colors?.slice(from, to) })),
 } as IndicatorResult);
 
+/** When price reached the last point of a drawing. */
+const drawnAt = (drawing: unknown): number => {
+  const times = ((drawing as { points?: { time: number }[] }).points ?? []).map(p => Number(p.time)).filter(Number.isFinite);
+  return times.length === 0 ? 0 : Math.max(...times);
+};
+
 /**
  * The chart on which a test is played. It is drawn directly instead of through React, and only ever holds a few hundred
  * candles, so each frame takes the same short time at any speed.
  */
-export const TestChart: React.FC<TestChartProps> = ({ candles, drawing, recipe, placed, digits, seconds, isLight, winColor, lossColor, full, ref }) => {
+export const TestChart: React.FC<TestChartProps> = ({ base, baseSeconds, frame: size, drawing, recipe, placed, tell, sketches, digits, isLight, winColor, lossColor, full, ref }) => {
+  const { candles, seconds } = size;
   const look = useChartLook();
   const host = useRef<HTMLDivElement>(null);
   const live = useRef<{ draw: (from: number, count: number, range?: { from: number; to: number }) => void; chart: IChartApi; zones: TradeZones } | null>(null);
@@ -63,10 +80,14 @@ export const TestChart: React.FC<TestChartProps> = ({ candles, drawing, recipe, 
   const ready = useMemo(() => {
     const colors = resolveLook(look, { isLight, winColor, lossColor });
     const isBars = kind === 'candles' || kind === 'bars';
+    const heikin = look.type === 'heikin' ? heikinAshi(candles) : null;
+    const point = (c: Candle) => (isBars
+      ? { time: c.time as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close } : { time: c.time as UTCTimestamp, value: c.close });
     return {
       colors,
-      points: (look.type === 'heikin' ? heikinAshi(candles) : candles).map(c => (isBars
-        ? { time: c.time as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close } : { time: c.time as UTCTimestamp, value: c.close })),
+      point,
+      heikin,
+      points: (heikin ?? candles).map(point),
       volumes: look.hasVolume && candles.some(c => c.volume > 0)
         ? candles.map(c => ({ time: c.time as UTCTimestamp, value: c.volume, color: `${c.close >= c.open ? colors.up : colors.down}40` })) : null,
       bars: candles.map((c): Bar => ({ ...c, time: c.time as Bar['time'] })),
@@ -74,7 +95,7 @@ export const TestChart: React.FC<TestChartProps> = ({ candles, drawing, recipe, 
   }, [candles, look, kind, isLight, winColor, lossColor]);
 
   useLayoutEffect(() => {
-    const { colors, points, volumes, bars } = ready;
+    const { colors, points, volumes, bars, point, heikin } = ready;
     const isIntraday = () => seconds < 86400;
     const { timeFormatter, tickMarkFormatter } = zonedFormats(look.timezone, isIntraday);
     const chart = createChartEx(host.current!, zonedScale(look.timezone, isIntraday), {
@@ -100,25 +121,63 @@ export const TestChart: React.FC<TestChartProps> = ({ candles, drawing, recipe, 
           })) as ISeriesApi<any>;
     const volume = volumes && chart.addSeries(HistogramSeries, { priceScaleId: '', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
     volume?.priceScale().applyOptions({ scaleMargins: { top: 0.86, bottom: 0 } });
-    const zones = new TradeZones(placed);
+    const zones = new TradeZones(placed, size, tell);
     zones.set({ up: colors.up, down: colors.down, text: colors.text, background: colors.background });
     series.attachPrimitive(zones);
     const hasPane = !drawsOnPrice(recipe);
     const indicator = drawing.entry.plotConfig.length > 0 ? new IndicatorRenderer(chart, { paneIndex: 1, mainSeries: series, preserveEmptyPane: true }) : null;
     let isSized = !hasPane;
 
+    // The user's own drawings, each from the moment that price reached where it was drawn
+    const pen = sketches && sketches.length > 0 ? new DrawingManager(chart, series, {
+      interactive: false, keyboard: false, bars: () => bars.slice(last.current.from, last.current.count) as never,
+      timeInfo: () => ({ timeZone: isIntraday() ? zoneOf(look.timezone) : 'UTC', intraday: isIntraday() }),
+    }) : null;
+    let sketched = -1;
+    const sketch = (until: number) => {
+      if (!pen) return;
+      const known = sketches!.filter(d => drawnAt(d) <= until);
+      if (known.length === sketched) return;
+      sketched = known.length;
+      pen.importJSON(JSON.stringify(known));
+    };
+
+    let shown = { from: -1, count: -1 };
+    let settling = 0; // frames until the chart has moved to where it was sent, and tells so
+
+    /** From and count are candles of this chart. The newest one shows no more than what has been played of it. */
     const draw = (from: number, count: number, range?: { from: number; to: number }) => {
-      zones.set({ from, count });
-      series.setData(points.slice(from, count));
-      volume?.setData(volumes!.slice(from, count));
-      indicator?.render(drawing.entry, cut(drawing.result, from, count), bars.slice(from, count), { reuseSeries: true, lastValueVisible: hasPane, autoscale: false });
+      const isNewest = count >= countOn(size, played.current.count);
+      const known = isNewest ? played.current.count : startOf(size, count);
+      const isForming = isNewest && !isWhole(size, base, baseSeconds, known);
+      zones.set({ from, count: known });
+      last.current = { from, count, range };
+      const forming = isForming ? formingAt(size, base, known) : null;
+      const newest = forming ? point(heikin ? formingHeikin(heikin[count - 2], forming) : forming) : points[count - 1];
+      const volumeNow = volumes && (forming ? { ...volumes[count - 1], value: forming.volume, color: `${forming.close >= forming.open ? colors.up : colors.down}40` } : volumes[count - 1]);
+      // While a longer candle forms, only that candle changes
+      const isSame = shown.from === from && shown.count === count && forming !== null;
+      if (isSame) {
+        series.update(newest);
+        if (volumeNow) volume?.update(volumeNow);
+      } else {
+        series.setData([...points.slice(from, count - 1), newest]);
+        volume?.setData([...volumes!.slice(from, count - 1), volumeNow!]);
+        // A line on longer candles has no value until the candle closes
+        const closed = forming ? count - 1 : count;
+        indicator?.render(drawing.entry, cut(drawing.result, from, closed), bars.slice(from, closed), { reuseSeries: true, lastValueVisible: hasPane, autoscale: false });
+      }
+      shown = { from, count };
       if (!isSized && chart.panes().length > 1) {
         isSized = true;
         chart.panes()[0].setStretchFactor(3);
         chart.panes()[1].setStretchFactor(1);
       }
-      if (range) chart.timeScale().setVisibleLogicalRange({ from: range.from - from, to: range.to - from });
-      last.current = { from, count, range };
+      if (range) {
+        chart.timeScale().setVisibleLogicalRange({ from: range.from - from, to: range.to - from });
+        settling = 2;
+      }
+      sketch(base[known - 1]?.time + baseSeconds);
     };
     live.current = { draw, chart, zones };
 
@@ -126,7 +185,7 @@ export const TestChart: React.FC<TestChartProps> = ({ candles, drawing, recipe, 
     moves.current = {
       ...moving,
       toLatest: () => {
-        const { count } = played.current;
+        const count = countOn(size, played.current.count);
         const visible = chart.timeScale().getVisibleLogicalRange();
         const width = visible ? visible.to - visible.from : 150;
         const room = Math.max(2, width * 0.1);
@@ -136,7 +195,8 @@ export const TestChart: React.FC<TestChartProps> = ({ candles, drawing, recipe, 
     };
     // Standing still, the whole test can be scrolled through, a part at a time
     const more = () => {
-      const { count, isPlaying } = played.current;
+      const { isPlaying } = played.current;
+      const count = countOn(size, played.current.count);
       const visible = chart.timeScale().getVisibleLogicalRange();
       if (isPlaying || !visible || last.current.count === 0) return;
       const { from, count: end } = last.current;
@@ -147,7 +207,7 @@ export const TestChart: React.FC<TestChartProps> = ({ candles, drawing, recipe, 
     };
     let frame = 0;
     const watch = () => {
-      more();
+      if (settling > 0) settling--; else more();
       const at = moving.place();
       setPlace(old => samePlace(old, at));
       frame = requestAnimationFrame(watch);
@@ -160,17 +220,19 @@ export const TestChart: React.FC<TestChartProps> = ({ candles, drawing, recipe, 
       if (visible && last.current.count > 0) last.current.range = { from: visible.from + last.current.from, to: visible.to + last.current.from };
       cancelAnimationFrame(frame);
       moving.release();
+      pen?.destroy();
       moves.current = null;
       live.current = null;
       chart.remove();
     };
-  }, [ready, drawing, recipe, placed, digits, seconds]);
+  }, [ready, drawing, recipe, placed, tell, sketches, size, base, baseSeconds, digits]);
 
   useImperativeHandle(ref, () => {
     const isNarrow = () => (host.current?.clientWidth ?? 0) < 640;
     return {
-      draw: (count, isPlaying) => {
+      draw: (known, isPlaying) => {
         if (!live.current) return;
+        const count = countOn(size, known);
         const { chart, draw, zones } = live.current;
         zones.set({ chosen: null });
         // Keeps the zoom that the user chose
@@ -179,22 +241,24 @@ export const TestChart: React.FC<TestChartProps> = ({ candles, drawing, recipe, 
         const room = Math.max(2, width * 0.1);
         // Pressing play fits the prices, and from then on a stretch by the user is kept
         if (isPlaying && !played.current.isPlaying) moves.current?.fitPrice();
-        played.current = { count, isPlaying };
+        played.current = { count: known, isPlaying };
         draw(Math.max(0, count - (isPlaying ? PLAYING_CANDLES + 20 : STILL_CANDLES)), count, { from: count - width + room, to: count + room });
-        if (isPlaying) moves.current?.follow(last.current.count - last.current.from, candles[count - 1].close);
+        if (isPlaying) moves.current?.follow(last.current.count - last.current.from, base[known - 1].close);
       },
-      focus: (item, count) => {
+      focus: (item, known) => {
         if (!live.current) return;
-        const width = Math.max(isNarrow() ? 50 : 110, (item.closed - item.opened) * 1.5);
-        const to = item.closed + width * 0.25;
+        const [count, opened, closed] = [countOn(size, known), placeOn(size, item.opened), placeOn(size, item.closed)];
+        const width = Math.max(isNarrow() ? 50 : 110, (closed - opened) * 1.8);
+        // With what led to it on the left
+        const to = closed + width * 0.15;
         const until = Math.min(count, Math.ceil(to) + 300);
-        played.current = { count, isPlaying: false };
+        played.current = { count: known, isPlaying: false };
         moves.current?.fitPrice();
         live.current.zones.set({ chosen: item });
-        live.current.draw(Math.max(0, item.opened - STILL_CANDLES), until, { from: to - width, to });
+        live.current.draw(Math.max(0, opened - STILL_CANDLES), until, { from: to - width, to });
       },
     };
-  }, [candles]);
+  }, [size, base]);
 
   useEffect(() => { if (host.current) host.current.style.background = look.backgroundEnd ? `linear-gradient(${ready.colors.background}, ${look.backgroundEnd})` : look.background || ''; }, [look, ready]);
 
