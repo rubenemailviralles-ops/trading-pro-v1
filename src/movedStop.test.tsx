@@ -12,7 +12,7 @@ let latest: BacktestTrade[] = [];
 const Table = ({ first }: { first: BacktestTrade }) => {
   const [trades, setTrades] = useState([first]);
   latest = trades;
-  return <TradeLogTable {...({ trades, onUpdateTrades: setTrades } as unknown as React.ComponentProps<typeof TradeLogTable>)} />;
+  return <TradeLogTable {...({ trades, onUpdateTrades: setTrades } as unknown as Parameters<typeof TradeLogTable>[0])} />;
 };
 const type = (from: string, to: string) => fireEvent.change(document.querySelector(`input[type="number"][value="${from}"]`)!, { target: { value: to } });
 
