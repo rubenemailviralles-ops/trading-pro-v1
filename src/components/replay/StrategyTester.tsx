@@ -10,13 +10,15 @@ import { ActiveIndicator, readRecipes, saveRecipes } from '../../replay/indicato
 import { findMarket, findTimeframe, Market, Timeframe, TIMEFRAMES } from '../../replay/markets';
 import { loadBefore, loadRange, PriceError, readPriceKey, savePriceKey } from '../../replay/prices';
 import { chartsOf, drawnChart, useChartStore } from '../../replay/savedCharts';
-import { calculateRecipe, emptyRecipe, isOnPrice, Recipe, RecipeDrawing, refName, refsOf, rulesText, Side, TEMPLATES } from '../../replay/recipe';
+import { calculateRecipe, emptyRecipe, isOnPrice, partName, Recipe, RecipeDrawing, refName, refsOf, rulesText, Side, TEMPLATES } from '../../replay/recipe';
 import {
   defaultCost, describedSetup, drawnIn, fitSetup, hoursText, judge, KeptTest, nearestPeriod, periodsFor, readStrategies, runStrategy, saveStrategies, SESSIONS, setupLines, signalsFor, StrategyResult, StrategySetup, toBacktests, TradingHours, warmUpCandles, withSignals,
 } from '../../replay/strategy';
+import { indicatorContext } from '../../replay/tune';
 import { EquityChart } from '../EquityChart';
 import { signedR, toneOf } from '../shell/Today';
 import { drawnMenu, IndicatorMaker, Signals } from './IndicatorMaker';
+import { BestSettings } from './BestSettings';
 import { ChartReplay } from './ChartReplay';
 import { ExampleCheck } from './ExampleCheck';
 import { NumberField, Toggle } from './IndicatorSettings';
@@ -216,10 +218,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     }
     const countsFrom = candles[Math.min(candles.length - 1, Math.min(...used.map(p => p.from)))]?.time;
     const isLate = used.length > 0 && countsFrom > from + (now - from) * 0.1;
-    const calculated = await calculateRecipe(recipe, candles, timeframe.seconds, {
-      timeframe: timeframe.seconds >= 86400 ? '1D' : String(timeframe.seconds / 60), timezone: 'Etc/UTC', session: '24x7', tickerid: market.pair, currency: market.pair.split('/')[1] ?? 'USD',
-      mintick: 1 / 10 ** market.digits, symbolType: 'forex', lastBarConfirmed: true, now: (candles[candles.length - 1].time + timeframe.seconds) * 1000, foregroundColor: '#eceff3', backgroundColor: '#0b0d12',
-    }, loadIndicator, drawn);
+    const calculated = await calculateRecipe(recipe, candles, timeframe.seconds, indicatorContext(market, timeframe, candles), loadIndicator, drawn);
     setIsWatched(false);
     runs.current++;
     setRun({
@@ -235,6 +234,21 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     const { top } = results.current.getBoundingClientRect();
     if (top < 0 || top > window.innerHeight * 0.4) results.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [run]);
+
+  /** Fills in the settings that a search found. Other lengths go in a copy, so the user's own indicator stays as it is. */
+  const takeBest = ({ recipe: tuned, setup: best }: { recipe: Recipe; setup: StrategySetup }) => {
+    const base = recipe.id.replace(/-best\w*$/, '');
+    // A kept test needs its own copy as it was
+    const id = kept.some(k => k.setup.recipeId === `${base}-best`) ? `${base}-best${Date.now().toString(36)}` : `${base}-best`;
+    // "EMA 9 + EMA 21" is no longer right once the lengths are others
+    const name = recipe.parts.reduce((text, part, i) => text.replace(partName(part), () => partName(tuned.parts[i])), recipe.name);
+    const own = { ...tuned, id, name: name.endsWith(', best settings') ? name : `${name}, best settings` };
+    const list = [...recipes.filter(r => r.id !== id), own];
+    setRecipes(list);
+    saveRecipes(list);
+    setReading(null);
+    change({ ...best, recipeId: id, signals: null });
+  };
 
   const keepTest = () => {
     if (!run) return;
@@ -448,6 +462,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
               {run.note && <p className="strategy-reading" role="status">{run.note}</p>}
               {run.result.trades.length > 0 && <TestPlayer run={run} isLight={isLight} winColor={winColor} lossColor={lossColor} onFinish={showFigures} />}
               {(isWatched || run.result.trades.length === 0) && <Results run={run} isOutdated={isOutdated} onKeep={keepTest} onSaveAsSystem={saveAsSystem} />}
+              {(isWatched || run.result.trades.length === 0) && <BestSettings run={run} drawings={run.chartId ? drawnCharts.find(c => c.id === run.chartId)?.drawings : undefined} isOutdated={isOutdated} onUse={takeBest} />}
             </div>
           )
           : (

@@ -17,6 +17,8 @@ export const MOST_KNOBS = 3;
 /** Settings with fewer trades than this say too little to win */
 export const FEWEST_TRADES = 20;
 const FEWEST_UNSEEN = 10;
+/** A strategy without any edge gets this far above zero about 1 time in 6 */
+const SURE_ENOUGH = 1;
 
 export interface Strategy { recipe: Recipe; setup: StrategySetup }
 
@@ -108,9 +110,9 @@ export const knobsOf = (strategy: Strategy): Knob[] => {
   }));
 
   if (setup.stopKind !== 'line') {
-    const unit = { percent: '%', pips: ' pips', range: '× average candle', swing: ' candles back' }[setup.stopKind];
+    const unit = { percent: '%', pips: ' pips', range: '×', swing: ' candles back' }[setup.stopKind];
     const isWhole = setup.stopKind === 'swing';
-    knobs.push({ id: 'stop', name: 'Stop loss', text: n => `${n}${unit}`, own: setup.stopSize, values: around(setup.stopSize, WIDE, { isWhole, min: isWhole ? 1 : 0.05 }), apply: (s, stopSize) => ({ ...s, setup: { ...s.setup, stopSize } }) });
+    knobs.push({ id: 'stop', name: setup.stopKind === 'range' ? 'Stop loss, in average candles' : 'Stop loss', text: n => `${n}${unit}`, own: setup.stopSize, values: around(setup.stopSize, WIDE, { isWhole, min: isWhole ? 1 : 0.05 }), apply: (s, stopSize) => ({ ...s, setup: { ...s.setup, stopSize } }) });
   }
   if (setup.targetR !== null) {
     const unit = { R: 'R', percent: '%', pips: ' pips' }[setup.targetKind];
@@ -137,7 +139,7 @@ export const keepsOrder = (before: Recipe, after: Recipe): boolean => {
   return a.every((x, i) => a.every((y, j) => x.group !== y.group || !(x.value < y.value) || b[i].value < b[j].value));
 };
 
-export interface Score { trades: number; totalR: number; averageR: number; winRate: number; drawdownPct: number }
+export interface Score { trades: number; totalR: number; averageR: number; winRate: number; drawdownPct: number; sure: number }
 export interface Found {
   /** Each setting that was varied, with its own and its best value */
   changes: { knob: Knob; value: number }[];
@@ -157,8 +159,6 @@ export interface Found {
   to: number;
 }
 
-const scoreOf = ({ trades, averageR, winRate, drawdownPct }: StrategyResult): Score => ({ trades: trades.length, averageR, totalR: averageR * trades.length, winRate, drawdownPct });
-
 /** How sure it is that a result is above zero: the average against how much trades differ, counting more trades for more. */
 export const sureness = (rs: number[]): number => {
   if (rs.length < 2) return 0;
@@ -167,6 +167,7 @@ export const sureness = (rs: number[]): number => {
   // Results that are all the same would divide by zero
   return (mean / Math.max(spread, 0.1)) * Math.sqrt(rs.length);
 };
+const scoreOf = ({ trades, averageR, winRate, drawdownPct }: StrategyResult): Score => ({ trades: trades.length, averageR, totalR: averageR * trades.length, winRate, drawdownPct, sure: sureness(trades.map(t => t.r)) });
 
 export interface Prices { candles: Candle[]; market: Market; timeframe: Timeframe; from: number; to: number; drawings?: unknown[] }
 type Load = Parameters<typeof calculateRecipe>[4];
@@ -211,12 +212,11 @@ export const findBest = async (own: Strategy, knobs: Knob[], prices: Prices, loa
   const build = (place: number[]) => place.reduce((s, v, i) => knobs[i].apply(s, knobs[i].values[v]), own);
   const tries = places.map(place => ({ place, strategy: build(place) })).filter(t => keepsOrder(own.recipe, t.strategy.recipe));
 
-  const results = new Map<string, { place: number[]; strategy: Strategy; score: Score; sure: number }>();
+  const results = new Map<string, { place: number[]; strategy: Strategy; score: Score }>();
   let since = performance.now();
   for (let i = 0; i < tries.length; i++) {
     const { place, strategy } = tries[i];
-    const result = await test(strategy);
-    results.set(place.join(), { place, strategy, score: scoreOf(result), sure: sureness(result.trades.map(t => t.r)) });
+    results.set(place.join(), { place, strategy, score: scoreOf(await test(strategy)) });
     if (performance.now() - since > 40) {
       onProgress((i + 1) / tries.length);
       await pause();
@@ -228,7 +228,7 @@ export const findBest = async (own: Strategy, knobs: Knob[], prices: Prices, loa
   const isCounted = (key: string) => (results.get(key)?.score.trades ?? 0) >= FEWEST_TRADES;
   const withNeighbours = (place: number[]): number => {
     const near = place.flatMap((v, i) => [v - 1, v + 1].filter(n => n >= 0 && n < knobs[i].values.length).map(n => place.map((p, j) => (j === i ? n : p)).join()));
-    const sures = [place.join(), ...near].filter(key => results.has(key)).map(key => (isCounted(key) ? results.get(key)!.sure : 0));
+    const sures = [place.join(), ...near].filter(key => results.has(key)).map(key => (isCounted(key) ? results.get(key)!.score.sure : 0));
     return sures.reduce((sum, n) => sum + n, 0) / sures.length;
   };
   const counted = [...results.values()].filter(r => isCounted(r.place.join()));
@@ -271,6 +271,9 @@ export const judgeFound = ({ unseen, searched, counted, tried }: Found): FoundVe
   if (best.trades < FEWEST_UNSEEN) return { tone: 'mixed', title: 'Better, but not checked', text: `They made only ${best.trades} ${best.trades === 1 ? 'trade' : 'trades'} on the unseen prices, which is too few to tell. Test a longer period.`, isAdvised: false };
   if (best.totalR <= 0) return { tone: 'bad', title: 'That was luck', text: 'The best settings made money on the prices I searched and lost on the ones I kept apart. Don’t trade them.', isAdvised: false };
   if (best.totalR <= own.totalR) return { tone: 'mixed', title: 'Keep your own settings', text: 'The best settings made money on the unseen prices too, but your own did at least as well there.', isAdvised: false };
+  if (best.sure < SURE_ENOUGH) {
+    return { tone: 'mixed', title: 'Better, but it could be luck', text: `They beat your own settings on the unseen prices, but +${best.totalR.toFixed(1)}R over ${best.trades} trades is too little to rely on.`, isAdvised: false };
+  }
   return {
     tone: best.trades < 30 ? 'mixed' : 'good', title: best.trades < 30 ? 'Better so far, on few trades' : 'They held up', isAdvised: true,
     text: `They also beat your own settings on prices that the search never saw, over ${best.trades} trades. Practise them on demo before you risk money.`,

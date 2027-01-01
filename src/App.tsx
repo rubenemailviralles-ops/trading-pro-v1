@@ -92,6 +92,7 @@ const liveChart = () => import('./components/replay/LiveChart');
 const LiveChart = lazy(() => liveChart().then(m => ({ default: m.LiveChart })));
 const ChartLookDialog = lazy(() => import('./components/replay/ChartLookDialog').then(m => ({ default: m.ChartLookDialog })));
 const SnapshotCamera = lazy(() => import('./components/replay/SnapshotCamera').then(m => ({ default: m.SnapshotCamera })));
+const LiveAgainstTest = lazy(() => import('./components/LiveAgainstTest').then(m => ({ default: m.LiveAgainstTest })));
 const StrategyTester = lazy(() => import('./components/replay/StrategyTester').then(m => ({ default: m.StrategyTester })));
 const ChartReplay = lazy(() => import('./components/replay/ChartReplay').then(m => ({ default: m.ChartReplay })));
 const journal = () => import('./components/TradingJournal');
@@ -142,6 +143,7 @@ const DEFAULT_BLOCKS: BlockLayoutItem[] = [
   { id: 'live-chart', name: 'Live Chart', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 0, tab: 'live', zone: 'top', placement: 2 },
   { id: 'journal-live-journal', name: 'Live Journal', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 1, tab: 'live', zone: 'side' },
   { id: 'live-equity-curve', name: 'Live equity curve', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2, tab: 'live', zone: 'main' },
+  { id: 'live-against-test', name: 'Live against test', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2.5, tab: 'live', zone: 'main' },
   { id: 'active-positions', name: 'Open trades', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 3, tab: 'live', zone: 'main' },
   { id: 'fwd-journal', name: 'Closed trades', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 4, tab: 'live', zone: 'wide' },
   { id: 'live-breakdown', name: 'Results by Pair, Session and Mistake', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5, tab: 'live', zone: 'main' },
@@ -222,7 +224,7 @@ const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', j
 // Phones show one group of panels at a time, because all of them make a very long page
 const PHONE_GROUPS = [
   { id: 'trades', label: 'Trades', blocks: ['systems-sidebar', 'trade-log', 'journal-live-journal', 'live-chart', 'active-positions', 'fwd-journal'] },
-  { id: 'results', label: 'Results', blocks: ['streak', 'metrics', 'system-details', 'pie', 'equity-overlay', 'cumulative-progression', 'live-equity-curve', 'live-breakdown', 'live-streak', 'live-system-details', 'live-metrics', 'live-pie'] },
+  { id: 'results', label: 'Results', blocks: ['streak', 'metrics', 'system-details', 'pie', 'equity-overlay', 'cumulative-progression', 'live-equity-curve', 'live-against-test', 'live-breakdown', 'live-streak', 'live-system-details', 'live-metrics', 'live-pie'] },
   { id: 'timing', label: 'Timing', blocks: ['trade-maturation', 'session-pace', 'hourly-heatmap', 'operational-edges', 'monthly-calendar', 'live-heatmap', 'live-calendar', 'monthly-calendar-live'] },
 ];
 const LIVE_CHART_GROUP = 'trades';
@@ -1466,6 +1468,7 @@ export default function App() {
       // The new trade window has the same chart. Two at once would save over each other's drawings and trades.
       return <>{showNewTrade ? <div className="h-96" /> : renderLiveChart()}<div>{renderNotesNeeded()}</div></>;
     }
+    if (blockId === 'live-against-test') return <LiveAgainstTest systems={deferredSystems} trades={deferredLiveTrades} view={liveSystem.view} onView={liveSystem.setView} />;
     const isEditable = EDITABLE_LIVE_BLOCKS.includes(blockId);
     return (
       <LiveTradesTracker 

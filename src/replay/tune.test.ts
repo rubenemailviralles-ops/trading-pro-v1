@@ -29,7 +29,7 @@ const search = (s: Strategy, ids: string[], candles: Candle[]) => findBest(s, kn
 describe('what can be varied', () => {
   it('finds the lengths, the stop and the target', () => {
     const knobs = knobsOf(strategy(CROSS));
-    expect(knobs.map(k => [k.name, k.own])).toEqual([['EMA 9 length', 9], ['EMA 21 length', 21], ['Stop loss', 2], ['Take profit', 2]]);
+    expect(knobs.map(k => [k.name, k.own])).toEqual([['EMA 9 length', 9], ['EMA 21 length', 21], ['Stop loss, in average candles', 2], ['Take profit', 2]]);
     expect(knobs[0].values).toEqual([5, 7, 9, 14, 18]);
     expect(usualKnobs(knobs)).toHaveLength(3);
   });
@@ -101,11 +101,12 @@ it('trusts many small wins more than a few that differ a lot', () => {
 });
 
 describe('the verdict', () => {
-  const score = (trades: number, totalR: number) => ({ trades, totalR, averageR: totalR / trades, winRate: 50, drawdownPct: 5 });
+  const score = (trades: number, totalR: number, sure = 2) => ({ sure, trades, totalR, averageR: totalR / trades, winRate: 50, drawdownPct: 5 });
   const found = (unseen: Found['unseen'], more: Partial<Found> = {}) => ({ unseen, searched: { own: score(50, 2), best: score(50, 20) }, counted: 100, tried: 100, ...more }) as Found;
   it.each([
     ['They held up', true, found({ own: score(40, 1), best: score(40, 9) })],
     ['Better so far, on few trades', true, found({ own: score(20, 1), best: score(20, 9) })],
+    ['Better, but it could be luck', false, found({ own: score(40, -9), best: score(40, 1, 0.2) })],
     ['Keep your own settings', false, found({ own: score(40, 9), best: score(40, 2) })],
     ['That was luck', false, found({ own: score(40, -9), best: score(40, -2) })],
     ['Better, but not checked', false, found({ own: score(4, 1), best: score(4, 9) })],
