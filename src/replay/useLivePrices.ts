@@ -31,14 +31,15 @@ interface LiveState {
   error: PriceError | null;
 }
 
-/** Candles that keep up with the market while the page is in view. */
-export const useLivePrices = (market: Market, timeframe: Timeframe) => {
-  const key = `${market.id}-${timeframe.id}`;
+/** Candles that keep up with the market while the page is in view. None without a market. */
+export const useLivePrices = (market: Market | null, timeframe: Timeframe) => {
+  const key = market ? `${market.id}-${timeframe.id}` : '';
   const [state, setState] = useState<LiveState>({ key, candles: [], error: null });
   const [attempt, setAttempt] = useState(0);
   const older = useRef<() => void>(() => {});
 
   useEffect(() => {
+    if (!market) return;
     let isStopped = false;
     let isRunning = false;
     let timer: ReturnType<typeof setTimeout> | undefined;

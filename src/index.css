@@ -4809,7 +4809,7 @@ li:has(> .replay-row) {
   }
 
   .is-split:is(.has-3, .has-4):not(.is-focused) .replay-canvas {
-    height: max(600px, calc(100vh - 17rem));
+    height: clamp(600px, calc(100vh - 17rem), 900px);
   }
 }
 

@@ -15,10 +15,10 @@ const FOLDED_SETTING = 'chart_names_folded';
  * The indicators on the chart and the user's own ones. The replay and the live chart share them. A chart beside
  * another one has its own list, and shares the user's own indicators with `main`.
  */
-export const useIndicatorTools = (onOpenMaker?: () => void, main?: Pick<Tools, 'recipes' | 'setRecipes' | 'isFolded' | 'setIsFolded'>, slot = 0): Tools => {
+export const useIndicatorTools = (onOpenMaker?: () => void, main?: Pick<Tools, 'recipes' | 'setRecipes' | 'isFolded' | 'setIsFolded'>, slot = 0, place = ''): Tools => {
   const ownRecipes = useState<Recipe[]>(readRecipes);
   const [recipes, setRecipes] = main ? [main.recipes, main.setRecipes] as const : ownRecipes;
-  const setting = indicatorsSettingOf(slot);
+  const setting = indicatorsSettingOf(slot, place);
   const [indicators, setIndicators] = useState<ActiveIndicator[]>(() => readIndicators(recipes, setting));
   const unchanged = useRef(indicators);
   /** Those that are drawn. The chart draws again for a new list, so it stays the same between changes. */

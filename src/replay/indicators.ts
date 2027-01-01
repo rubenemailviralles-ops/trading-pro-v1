@@ -20,8 +20,8 @@ export interface ActiveIndicator {
 export const shownIndicators = (indicators: ActiveIndicator[]) => indicators.filter(i => !i.isHidden);
 
 export const INDICATORS_SETTING = 'replay_indicators';
-/** For the charts beside the first one of a replay, which start with the same ones as that has */
-export const indicatorsSettingOf = (slot: number) => (slot === 0 ? INDICATORS_SETTING : `${INDICATORS_SETTING}_${slot + 1}`);
+/** For the charts beside the first one, which start with the same ones as that has */
+export const indicatorsSettingOf = (slot: number, place = '') => (slot === 0 ? INDICATORS_SETTING : `${place || 'replay'}_indicators_${slot + 1}`);
 export const RECIPES_SETTING = 'replay_own_indicators';
 
 const byId = new Map(INDICATORS.map(i => [i.id, i]));
