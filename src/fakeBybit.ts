@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import type { LedgerEntry } from './brokers/broker';
 
 // A small stand-in for Bybit's demo account, for tests only. It checks signatures the way Bybit documents them.
 
@@ -9,6 +10,9 @@ export class FakeBybit {
   bid = 99_990;
   ask = 100_000;
   equity = 10_000;
+  openProfit = 0;
+  /** Changes to the balance, oldest first. */
+  ledger: LedgerEntry[] = [];
   leverage = '10';
   /** Bybit's order ids are unique, so a second account in one test needs its own. */
   idPrefix = 'order';
@@ -52,7 +56,17 @@ export class FakeBybit {
         symbol: body.symbol, status: 'Trading', priceFilter: { tickSize: '0.10' }, lotSizeFilter: { qtyStep: '0.001', minOrderQty: '0.001', maxOrderQty: '1190.000', minNotionalValue: '5' },
       }] });
       case '/v5/market/tickers': return this.ok({ list: [{ bid1Price: String(this.bid), ask1Price: String(this.ask) }] });
-      case '/v5/account/wallet-balance': return this.ok({ list: [{ totalEquity: String(this.equity), totalAvailableBalance: String(this.equity), coin: [] }] });
+      case '/v5/account/wallet-balance': return this.ok({ list: [{ totalEquity: String(this.equity), totalAvailableBalance: String(this.equity), totalPerpUPL: String(this.openProfit), coin: [] }] });
+      case '/v5/account/transaction-log': {
+        if (Number(body.endTime) - Number(body.startTime) > 7 * 86_400_000) return { retCode: 10001, retMsg: 'The time range is too long', result: {} };
+        const rows = this.ledger.filter(e => e.at >= Number(body.startTime) && e.at <= Number(body.endTime)).map(e => ({
+          type: e.kind === 'transfer' ? 'TRANSFER_IN' : e.kind === 'funding' ? 'SETTLEMENT' : 'TRADE', category: 'linear', currency: 'USDT', transactionTime: String(e.at), change: String(e.amount),
+          cashFlow: e.kind === 'trade' || e.kind === 'transfer' ? String(e.amount) : '0', fee: e.kind === 'fee' ? String(-e.amount) : '0', funding: e.kind === 'funding' ? String(e.amount) : '',
+        }));
+        const from = Number(body.cursor ?? 0);
+        const to = from + Number(body.limit);
+        return this.ok({ list: rows.slice(from, to), nextPageCursor: to < rows.length ? String(to) : '' });
+      }
       case '/v5/position/list': {
         const open = this.position && { ...this.position, symbol: 'BTCUSDT', size: String(this.position.size), avgPrice: String(this.position.avgPrice), positionIdx: 0, leverage: this.leverage };
         const empty = { symbol: body.symbol, side: '', size: '0', avgPrice: '0', positionIdx: 0, leverage: this.leverage, stopLoss: '', takeProfit: '', trailingStop: '0' };

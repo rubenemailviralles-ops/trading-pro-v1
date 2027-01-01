@@ -42,7 +42,7 @@ const dayOf = (now: number) => {
 };
 
 /** When a trade ended, or when it was opened if its duration is not known. */
-const closedAt = (trade: LiveTrade): number =>
+export const closedAt = (trade: LiveTrade): number =>
   (trade.time ? openedAt(trade) * 1000 + (Number(trade.duration) || 0) * 60_000 : Date.parse(`${trade.date}T12:00`));
 
 /** What a closed trade did to the account, in percent. Trades without a stop have no known risk, so they count as 0. */

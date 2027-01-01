@@ -1,5 +1,5 @@
 import { buildTrades, BYBIT_REGIONS, BybitError, BybitRegion, openClient, readHistory } from '../bybit';
-import { Broker, BrokerSession, Exits, number, OpenPosition, TradeKey } from './broker';
+import { Broker, BrokerSession, entriesOf, Exits, isDollar, number, OpenPosition, TradeKey } from './broker';
 
 // Places and follows futures trades on Bybit. The requests themselves are in ../bybit.ts, which the import uses too.
 
@@ -27,6 +27,10 @@ interface RawOrder {
   cumFeeDetail?: Record<string, string>;
   createdTime: string;
 }
+
+interface LogRow { type: string; category: string; currency: string; transactionTime: string; cashFlow: string; fee: string; funding: string; change: string }
+/** The longest period that Bybit answers for in one request. */
+const WINDOW = 7 * 86_400_000;
 
 const FINISHED = /^(Filled|Cancelled|PartiallyFilledCanceled|Rejected|Deactivated)$/;
 
@@ -158,6 +162,41 @@ async function open({ account, region, apiKey, key }: TradeKey): Promise<BrokerS
     },
 
     readHistory: async (since, until, onProgress) => ({ ...buildTrades(await readHistory(client.get, since, until, onProgress)), currency: 'USD' }),
+
+    readAccount: async () => {
+      const { list: [wealth] } = await client.get<{ list: { totalEquity: string; totalAvailableBalance: string; totalPerpUPL: string; coin: { coin: string; equity: string; unrealisedPnl: string }[] }[] }>(
+        '/v5/account/wallet-balance', { accountType: 'UNIFIED' });
+      const usdt = wealth?.coin.find(c => c.coin === 'USDT');
+      return {
+        currency: 'USD', equity: number(wealth?.totalEquity) || number(usdt?.equity), openProfit: number(wealth?.totalPerpUPL) || number(usdt?.unrealisedPnl),
+        available: wealth?.totalAvailableBalance ? Number(wealth.totalAvailableBalance) : null,
+      };
+    },
+
+    readLedger: async since => {
+      const now = Date.now();
+      const starts = Array.from({ length: Math.ceil((now - since) / WINDOW) }, (_, i) => since + i * WINDOW);
+      const rows: LogRow[] = [];
+      const readWindows = async () => {
+        for (let start = starts.shift(); start !== undefined; start = starts.shift()) {
+          let cursor: string | undefined;
+          do {
+            const page = await client.get<{ list: LogRow[]; nextPageCursor?: string }>('/v5/account/transaction-log', {
+              accountType: 'UNIFIED', startTime: String(start), endTime: String(Math.min(now, start + WINDOW - 1)), limit: '50', ...(cursor && { cursor }),
+            });
+            rows.push(...page.list);
+            cursor = (page.list.length > 0 && page.nextPageCursor) || undefined;
+          } while (cursor);
+        }
+      };
+      await Promise.all([1, 2, 3, 4].map(readWindows));
+      // Swapping one coin for another makes the account neither larger nor smaller
+      return rows.filter(r => isDollar(r.currency) && r.category !== 'spot' && !/^CURRENCY/.test(r.type)).flatMap(({ type, transactionTime, cashFlow, fee, funding, change }) => {
+        const at = Number(transactionTime);
+        if (/^(TRADE|SETTLEMENT|DELIVERY|LIQUIDATION|ADL)$/.test(type)) return entriesOf(at, { trade: number(cashFlow), fee: -number(fee), funding: number(funding) });
+        return entriesOf(at, { [/INTEREST|FEE/.test(type) ? 'fee' : 'transfer']: number(change) });
+      });
+    },
   };
 }
 

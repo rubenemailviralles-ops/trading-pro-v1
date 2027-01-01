@@ -37,7 +37,8 @@ import { ChartCandlestick,
   Eye,
   EyeOff,
   ChevronUp,
-  GripVertical
+  GripVertical,
+  Wallet
 } from 'lucide-react';
 import { LANGUAGES, getTranslation } from './translations';
 import { ChartNewsSetting } from './components/ChartNewsSetting';
@@ -98,6 +99,7 @@ const journal = () => import('./components/TradingJournal');
 const TradingJournal = lazy(() => journal().then(m => ({ default: m.TradingJournal })));
 const weeklyReview = () => import('./components/WeeklyReview');
 const WeeklyReview = lazy(() => weeklyReview().then(m => ({ default: m.WeeklyReview })));
+const AccountPage = lazy(() => import('./components/AccountPage').then(m => ({ default: m.AccountPage })));
 
 /** Downloads the other tabs while the app is idle, so they open at once. Skipped when the user saves data. */
 const downloadTabs = async () => {
@@ -217,7 +219,7 @@ const ZONES: { zone: BlockZone; label: string; className: string }[] = [
   { zone: 'lower', label: 'Lower pair', className: 'zone-lower' },
 ];
 
-const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal', review: 'Review' };
+const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal', review: 'Review', account: 'Account' };
 
 // Phones show one group of panels at a time, because all of them make a very long page
 const PHONE_GROUPS = [
@@ -306,7 +308,8 @@ const loadSystems = (): TradingSystem[] => {
 
 export default function App() {
   const { quickTags, addQuickTag, removeQuickTag, resetToDefault } = useQuickTags();
-  const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review'>('backtesting');
+  const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review' | 'account'>('backtesting');
+  const hasAccountRef = useRef(false);
   const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison' | 'replay' | 'strategy'>('individual');
   
   // App state
@@ -917,6 +920,10 @@ export default function App() {
   }, [importedNote]);
   const tellImported = (count: number, source: string) => setImportedNote(`${count} ${count === 1 ? 'trade' : 'trades'} imported from ${source}.`);
   const brokerSync = useBrokerSync({ liveTrades, onChange: setLiveTrades, systems, isOn: hasBrokers, tradeKeys: trading.keys, onImported: tellImported });
+  // The account page is there while a broker is connected
+  const hasAccount = hasBrokers && Object.keys(brokerSync.keys).length > 0;
+  hasAccountRef.current = hasAccount;
+  useEffect(() => { if (!hasAccount) setActiveTab(tab => (tab === 'account' ? 'live' : tab)); }, [hasAccount]);
 
   const [takesSnapshots, setTakesSnapshots] = useState(readSnapshotSwitch);
   const switchSnapshots = (isOn: boolean) => {
@@ -1000,7 +1007,7 @@ export default function App() {
       const target = e.target as HTMLElement;
       const isTyping = target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
       if (isTyping || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('#application-container .fixed.inset-0')) return;
-      const tab = (['backtesting', 'live', 'notes', 'journal', 'review'] as const)[Number(e.key) - 1];
+      const tab = (['backtesting', 'live', 'notes', 'journal', 'review', ...(hasAccountRef.current ? ['account' as const] : [])] as const)[Number(e.key) - 1];
       if (tab) {
         setActiveTab(tab);
         window.scrollTo(0, 0);
@@ -1626,7 +1633,8 @@ export default function App() {
     { tab: 'notes' as const, label: 'Trade notes', icon: <Notebook className="w-4 h-4 shrink-0" /> },
     { tab: 'journal' as const, label: 'Daily journal', icon: <BookOpen className="w-4 h-4 shrink-0" /> },
     { tab: 'review' as const, label: 'Weekly review', icon: <CalendarCheck className="w-4 h-4 shrink-0" /> },
-  ].map(item => lang === 'en' || item.tab === 'review' ? item : { ...item, label: getTranslation(lang, item.tab === 'backtesting' ? 'backtestShort' : `${item.tab}Short`) });
+    ...(hasAccount ? [{ tab: 'account' as const, label: 'Account', icon: <Wallet className="w-4 h-4 shrink-0" /> }] : []),
+  ].map(item => lang === 'en' || item.tab === 'review' || item.tab === 'account' ? item : { ...item, label: getTranslation(lang, item.tab === 'backtesting' ? 'backtestShort' : `${item.tab}Short`) });
 
   return (
     <div 
@@ -1689,6 +1697,8 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'account' && <AccountPage keys={brokerSync.keys} trades={deferredLiveTrades} />}
+
         </Suspense></CrashGuard>
       </main>
 
@@ -1701,7 +1711,7 @@ export default function App() {
 
       {!isDesktop && (
         <MobileNav
-          items={navItems.map(item => ({ ...item, label: lang === 'en' || item.tab === 'review' ? MOBILE_LABELS[item.tab] : item.label }))}
+          items={navItems.map(item => ({ ...item, label: lang === 'en' || item.tab === 'review' || item.tab === 'account' ? MOBILE_LABELS[item.tab] : item.label }))}
           activeTab={activeTab}
           onSelectTab={(tab) => {
             setActiveTab(tab);
