@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { brokerOf, checkCredentials } from './brokers';
 import {
-  AccountRules, Broker, BrokerError, BrokerId, BrokerSession, Credentials, money, OpenPosition, OrderPlan, OrderResult, Quote, sizeOrder, SizedOrder, toStep, TradeAccount, TradeKey,
+  AccountRules, Broker, BrokerError, BrokerId, BrokerSession, Credentials, money, NotOpened, OpenPosition, OrderCap, OrderPlan, OrderResult, Quote, sizeOrder, SizedOrder, toStep, TradeAccount, TradeKey,
 } from './brokers/broker';
 import { Connection, connectionOf, forgetTradeKey, partsOf, readTradeKeys, saveTradeKey, TradeKeys } from './brokers/keys';
 import { computeOutcomeAndR } from './outcome';
@@ -49,7 +49,8 @@ export interface BrokerTrading {
   connect: (broker: BrokerId, account: TradeAccount, credentials: Credentials) => Promise<void>;
   disconnect: (connection: Connection) => Promise<void>;
   quote: (connection: Connection, symbol: string) => Promise<Quote>;
-  place: (connection: Connection, symbol: string, plan: OrderPlan, trade: LiveTrade) => Promise<LiveTrade>;
+  /** Fails with `NotOpened` when the broker is known to have opened nothing. A cap comes with the price it was checked at. */
+  place: (connection: Connection, symbol: string, plan: OrderPlan, trade: LiveTrade, capped?: { quote: Quote; cap: OrderCap }) => Promise<LiveTrade>;
   setLevels: (trade: LiveTrade, change: ExitChange) => Promise<void>;
   close: (trade: LiveTrade) => Promise<void>;
 }
@@ -212,7 +213,7 @@ export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (tr
     }
     if (!(result.size > 0)) {
       localStorage.removeItem(savedAs);
-      throw new BrokerError(`The price moved before ${name} could fill the trade, so nothing was opened. Try again.`, 'not-filled');
+      throw new NotOpened(`The price moved before ${name} could fill the trade, so nothing was opened. Try again.`, 'not-filled');
     }
     const trade = toFilledTrade(pending, result);
     onChange(trades => (trades.some(t => t.id === trade.id || t.broker?.key === trade.broker!.key) ? trades : [trade, ...trades]));
@@ -246,16 +247,16 @@ export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (tr
     }
   }, []);
 
-  const place = useCallback((connection: Connection, symbol: string, plan: OrderPlan, trade: LiveTrade) => sendOnce(async () => {
+  const place = useCallback((connection: Connection, symbol: string, plan: OrderPlan, trade: LiveTrade, capped?: { quote: Quote; cap: OrderCap }) => sendOnce(async () => {
     if (lock.current) throw new BrokerError(lock.current, 'loss-limit');
     const [id, account] = partsOf(connection);
     const { name, canTrail } = brokerOf(id);
     if (readPending(connection)) throw new BrokerError('The app is still checking what happened to your last order. Try again in a minute.', 'busy');
     if (trade.chart?.trailR && !canTrail) throw new BrokerError(`The app cannot trail a stop on ${name}. Turn trailing off for this trade.`, 'no-trailing');
     setNotice(null);
-    const { client } = await getSession(connection);
-    const fresh = await quote(connection, symbol); // the size follows the price of this very moment
-    const order: SizedOrder | string = sizeOrder(fresh, plan, name);
+    const { client } = await getSession(connection).catch(e => { throw e instanceof BrokerError && e.isUnsure ? new NotOpened(e.message, 'offline') : e; });
+    const fresh = capped?.quote ?? await quote(connection, symbol); // the size follows the price of this very moment
+    const order: SizedOrder | string = sizeOrder(fresh, plan, name, capped?.cap);
     if (typeof order === 'string') throw new BrokerError(order, 'no-size');
 
     const pending: Pending = {
@@ -272,7 +273,7 @@ export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (tr
     } catch (e) {
       if (e instanceof BrokerError && !e.isUnsure) {
         localStorage.removeItem(pendingKey(connection));
-        throw e;
+        throw new NotOpened(e.message, e.code);
       }
       // It may have arrived even so. It is looked up below, and never sent twice.
     }
