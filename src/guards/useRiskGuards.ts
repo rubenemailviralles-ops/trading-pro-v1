@@ -18,7 +18,7 @@ export interface TradeLock {
 }
 
 export type OrderTarget = 'journal' | 'demo' | 'real';
-export interface PlannedOrder { systemId: string | undefined; to: OrderTarget; riskPercent: number; /** What the broker account holds, when known. */ equity?: number | null }
+export interface PlannedOrder { systemId: string | undefined; to: OrderTarget; riskPercent: number; /** What the broker account holds, when known. */ equity?: number | null; /** The account it was made for, when that is settled already. */ accountId?: string | null }
 
 export interface RiskGuards {
   /** Holds for every new trade, whatever its size. */
@@ -36,8 +36,8 @@ export interface RiskGuards {
   check: (order: PlannedOrder) => TradeLock | null;
   /** The risk of the trader's recent trades. */
   usual: number;
-  /** Notes what a new trade counts for, where that is not known yet. */
-  stamp: (trade: LiveTrade, goesToBroker?: boolean) => LiveTrade;
+  /** Notes the account and the risk of a new trade, where they are not known yet. */
+  stamp: (trade: LiveTrade, risk?: number) => LiveTrade;
 }
 
 const MAX_TIMEOUT = 2 ** 31 - 1;
@@ -97,19 +97,22 @@ export function useRiskGuards(trades: LiveTrade[], systems: TradingSystem[], tod
       return earnedBy && earnedBy.level !== 'full' && to !== 'demo' ? smallRisk : base;
     };
 
-    const check = ({ systemId, to, riskPercent, equity = null }: PlannedOrder): TradeLock | null => {
+    const check = ({ systemId, to, riskPercent, equity = null, accountId }: PlannedOrder): TradeLock | null => {
       const wrong = (label: string, reason: string) => ({ label, reason, journal: reason });
       const earnedBy = levelOf(systemId);
       const name = systems.find(s => s.id === systemId)?.name ?? 'This system';
       if (earnedBy?.level === 'demo' && to === 'real') {
         return wrong('Only on demo for now', `${name} has not earned real money yet. It has ${earnedBy.count} of ${earned.trades} demo trades.`);
       }
+      const counted = accountId === undefined ? active : accounts.find(a => a.account.id === accountId) ?? null;
+      const countedStop = counted && propStop(counted.account, counted.state);
+      if (countedStop) return counted === active ? null : wrong('Locked for this account', countedStop); // the lock tells it for the active one
       if (!(riskPercent > 0)) return null; // the order itself says what is missing
       if (earnedBy?.level === 'small' && to !== 'demo' && riskPercent > smallRisk * 1.001) {
         return wrong('Too big for now', `${name} is at small size, so it may risk up to ${smallRisk}%.`);
       }
-      if (active && !stop && active.state.safeRoom !== null) {
-        const { account, state } = active;
+      if (counted && counted.state.safeRoom !== null) {
+        const { account, state } = counted;
         const loss = scaledRisk(riskPercent, equity, account.size);
         if (loss > state.safeRoom! + 0.01) {
           const show = (amount: number) => wholeMoney(amount, account.currency);
@@ -119,12 +122,12 @@ export function useRiskGuards(trades: LiveTrade[], systems: TradingSystem[], tod
       return null;
     };
 
-    const stamp = (trade: LiveTrade, goesToBroker = Boolean(trade.broker)): LiveTrade => {
+    const stamp = (trade: LiveTrade, risk?: number): LiveTrade => {
       if (!active && !levels) return trade;
       return {
         ...trade,
         ...(active && trade.propAccount === undefined ? { propAccount: active.account.id } : {}),
-        ...(!goesToBroker && trade.riskPercent === undefined ? { riskPercent: riskFor(trade.systemId, 'journal') } : {}),
+        ...(trade.riskPercent === undefined ? { riskPercent: risk !== undefined && risk > 0 ? risk : riskFor(trade.systemId, 'journal') } : {}),
       };
     };
     return { lock, active, accounts, levelOf, riskFor, smallRisk, check, usual, stamp };

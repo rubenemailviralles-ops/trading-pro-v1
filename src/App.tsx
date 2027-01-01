@@ -53,6 +53,7 @@ import { useHurryNotice } from './guards/useHurryNotice';
 import { GuardSettings, GuardTab } from './components/guards/GuardSettings';
 import { PropRoom } from './components/guards/PropRoom';
 import { useBrokerTrading } from './useBrokerTrading';
+import { useCloseOrders } from './useCloseOrders';
 import { REVIEWS_KEY } from './reviewStore';
 import { flush, onOtherTab, readData, readNumber, saveData, saveSetting } from './storage';
 import { mergeChanges } from './merge';
@@ -917,7 +918,8 @@ export default function App() {
   const guards = useRiskGuards(liveTrades, systems, today, Number(riskPerTrade) || 1);
   const [guardTab, setGuardTab] = useState<GuardTab | null>(null);
   const openCount = liveTrades.filter(t => t.status === 'active').length;
-  const trading = useBrokerTrading(liveTrades, setLiveTrades, hasBrokers, guards.lock?.reason ?? null);
+  const trading = useBrokerTrading(liveTrades, setLiveTrades, hasBrokers, guards.lock?.reason ?? null, ({ trade, account, riskPercent, equity }) =>
+    guards.check({ systemId: trade.systemId, to: account, riskPercent, equity, accountId: trade.propAccount ?? null })?.reason ?? null);
   useHurryNotice(liveTrades);
 
   const [takesSnapshots, setTakesSnapshots] = useState(readSnapshotSwitch);
@@ -933,6 +935,8 @@ export default function App() {
   const handleAddLiveTrade = useCallback((newTrade: LiveTrade) => {
     setLiveTrades(prev => [guardsRef.current.stamp(newTrade), ...prev]);
   }, []);
+
+  const closeOrders = useCloseOrders(hasBrokers ? trading : null, liveTrades, handleAddLiveTrade);
 
   const handleUpdateLiveTrade = useCallback((updatedTrade: LiveTrade) => {
     setLiveTrades(prev => {
@@ -1462,6 +1466,7 @@ export default function App() {
         onDeleteLiveTrade={handleDeleteLiveTrade}
         onUpdateSystemRules={handleUpdateSystemRules}
         trading={hasBrokers ? trading : null}
+        closeOrders={closeOrders}
         guards={guards}
         onOpenBrokers={openBrokerImport}
         onMarketChange={setChartPair}
@@ -1758,7 +1763,14 @@ export default function App() {
         </p>
       )}
 
-      {hasBrokers && trading.notice && (
+      {closeOrders.notice && (
+        <div role={closeOrders.notice.isProblem ? 'alert' : 'status'} className={`fixed inset-x-4 bottom-20 lg:bottom-6 z-50 mx-auto flex w-fit max-w-md items-start gap-3 px-4 py-3 rounded-lg border bg-zinc-900 text-xs leading-relaxed text-zinc-100 shadow-2xl ${closeOrders.notice.isProblem ? 'border-rose-500' : 'border-zinc-700'}`}>
+          <span>{closeOrders.notice.text}</span>
+          <button type="button" onClick={closeOrders.clearNotice} className="shrink-0 underline underline-offset-4 cursor-pointer">OK</button>
+        </div>
+      )}
+
+      {hasBrokers && trading.notice && !closeOrders.notice && (
         <div role={trading.notice.isProblem ? 'alert' : 'status'} className={`fixed inset-x-4 bottom-20 lg:bottom-6 z-50 mx-auto flex w-fit max-w-md items-start gap-3 px-4 py-3 rounded-lg border bg-zinc-900 text-xs leading-relaxed text-zinc-100 shadow-2xl ${trading.notice.isProblem ? 'border-rose-500' : 'border-zinc-700'}`}>
           <span>{trading.notice.text}</span>
           <button type="button" onClick={trading.clearNotice} className="shrink-0 underline underline-offset-4 cursor-pointer">OK</button>

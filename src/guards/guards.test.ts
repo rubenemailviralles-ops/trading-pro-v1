@@ -203,6 +203,16 @@ describe('the guards together', () => {
     expect(guards.current.check({ systemId: 's', to: 'real', riskPercent: 1, equity: 120_000 })).not.toBeNull();
   });
 
+  it('judges a waiting trade by the account it was made for', () => {
+    act(() => saveGuard('prop', { isOn: true, accounts: [account(), account({ id: 'b', name: 'Topstep' })], activeId: 'b' }));
+    const order = { systemId: 's', to: 'demo' as const, riskPercent: 1.5 };
+    const guards = open([trade(-3)]);
+    expect(guards.current.check({ ...order, accountId: 'a' })?.reason).toContain('FTMO has $1,000 left');
+    expect(guards.current.check({ ...order, accountId: 'b' })).toBeNull();
+    expect(guards.current.check({ ...order, accountId: null })).toBeNull();
+    expect(open([trade(-4)]).current.check({ ...order, riskPercent: 0.1, accountId: 'a' })?.reason).toContain('stop at 80%');
+  });
+
   it('keeps a system on demo, then at small size', () => {
     act(() => saveGuard('earned', { isOn: true, trades: 5 }));
     expect(open([]).current.check({ systemId: 's', to: 'real', riskPercent: 0.1 })?.label).toBe('Only on demo for now');
@@ -230,7 +240,7 @@ describe('the guards together', () => {
     const plain = trade(1, '29 12:00', { propAccount: undefined, riskPercent: undefined });
     expect(stamp(plain)).toMatchObject({ propAccount: 'a', riskPercent: 0.5 });
     expect(stamp({ ...plain, propAccount: 'b', riskPercent: 2 })).toMatchObject({ propAccount: 'b', riskPercent: 2 });
-    expect(stamp(plain, true).riskPercent).toBeUndefined();
+    expect(stamp(plain, 0.8).riskPercent).toBe(0.8);
     expect(checkLiveTrades([stamp(plain)])[0]).toMatchObject({ propAccount: 'a', riskPercent: 0.5 });
     // The daily loss limit counts the risk that was really taken
     expect(measureDay([trade(-4, '29 12:00', { riskPercent: 0.5 })], 2, 1, NOW).day.isLocked).toBe(true);
