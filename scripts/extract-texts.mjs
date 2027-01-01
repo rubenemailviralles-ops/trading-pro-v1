@@ -89,7 +89,8 @@ export const extract = () => {
       if (ts.isJsxAttribute(node) && node.initializer) {
         const value = ts.isStringLiteral(node.initializer) ? node.initializer : node.initializer.expression;
         if (SHOWN.has(node.name.getText()) && value) variants(value).forEach(t => add(t, name, 'attr'));
-        else if (ts.isStringLiteral(node.initializer) || /className|^(id|key|d|type|viewBox|style|href)$/.test(node.name.getText())) return;
+        else if (value && !/className|^(id|key|d|type|viewBox|style|href|htmlFor|role|fill|stroke|src)$/.test(node.name.getText())) variants(value).forEach(t => add(t, name, 'code'));
+        if (ts.isStringLiteral(node.initializer) || /className|^(id|key|d|type|viewBox|style|href)$/.test(node.name.getText())) return;
       }
       if (ts.isImportDeclaration(node) || ts.isTypeNode(node) || ts.isExportDeclaration(node)) return;
       if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
@@ -101,6 +102,7 @@ export const extract = () => {
     };
     visit(source);
   }
+  for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) for (const t of [`${day}s`, day.slice(0, 3)]) add(t, 'src/components/RMultipleHeatmap.tsx', 'jsx');
   return found;
 };
 

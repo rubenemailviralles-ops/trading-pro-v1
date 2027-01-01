@@ -12,6 +12,9 @@ export const TRADE_WORD = {
 
 /** Texts that are hard to translate as they are. */
 const INSTEAD = {
+  'Only trades with notes': 'Only trades that have a note', 'Logged with Notes': 'Trades with a note', 'Close trade': 'Close the trade', 'Needs wins and losses': 'Winning and losing trades are needed', 'Breaks even at {0}%': 'Break-even point: {0}%',
+  'Max drawdown': 'Largest decline', 'Above 1 makes money': 'A value above 1 means profit', 'What makes and loses money': 'What earns money and what costs money', 'Which hours make and lose money.': 'The hours in which you earn or lose money.',
+  'How many minutes your wins and losses stayed open.': 'How many minutes your winning and losing trades were open.', 'Showing the last {0} trades': 'These are the last {0} trades', 'Setup Chart Link': 'Link to the chart',
   'Buy when': 'Buy if', 'Sell when': 'Sell if', 'Close buys when': 'Close purchases if', 'Close sells when': 'Close sales if',
   'Clear Filters': 'Remove the filters', 'Clear all': 'Remove all', 'Clear All': 'Remove all', 'Clear live trades': 'Delete the live trades', 'Confirm Clear?': 'Do you want to delete everything?', 'Clear Image': 'Remove the image',
   'Up colour': 'Colour for rising', 'Down colour': 'Colour for falling', 'Up border': 'Border for rising', 'Down border': 'Border for falling', 'Up wick': 'Wick for rising', 'Down wick': 'Wick for falling',
@@ -32,6 +35,9 @@ const INSTEAD = {
 };
 /** Words that mean something else outside trading, and short forms. */
 const WORDS = [
+  [/\b(Log|log) (?=a |an |your |it\b|trade)/g, (found, word) => (word === 'Log' ? 'Record ' : 'record ')], [/\blogged\b/g, 'recorded'], [/\blogging\b/g, 'recording'], [/\bwins and losses\b/g, 'winning and losing trades'],
+  // Two words could be a thing as well as a command
+  [/^(Import|Export|Show|Add|Close|Delete|Select|Choose|Edit|Search|Save|Filter|Sort|Test|Draw|Remove|Rename|Copy|Hide|Compare|Watch|Review|Change|Move|Undo|Lock|Unlock) (?!now|again|less|more|empty|buy|sell|all|past|only|each|every|the\b|a\b|an\b|your\b|my\b|this\b|by\b|in\b|to\b|on\b|from\b|with\b|what\b|up\b)(?=[a-z]+(?: [a-z]+)?$)/, '$1 the '],
   [/\bnecklines?\b/gi, 'base line'], [/^Keys: /, 'Keyboard: '], [/\bbreaks (?:up )?out of\b/g, 'rises out of'], [/\bbreaks down out of\b/g, 'falls out of'], [/\bbreaks out up\b/g, 'rises strongly'], [/\bbreaks out down\b/g, 'falls strongly'],
   [/\b[Hh]it your\b/g, 'reached your'], [/\bPrice (?=\w+s\b|hit|came|reached|never)/g, 'The price '], [/\bprice hit the stop\b/gi, 'price reached the stop loss'],
   [/\bBuy signal\b/g, 'Signal to buy'], [/\bSell signal\b/g, 'Signal to sell'], [/\bbuy trade\b/g, 'purchase'], [/\bsell trade\b/g, 'sale'],
@@ -54,5 +60,5 @@ export const plainer = (text, code) => {
       return (first === 'T' ? word[0].toUpperCase() : word[0]) + word.slice(1) + s;
     });
   }
-  return t;
+  return t.replace(/\b([Aa]) (?=operation)/g, '$1n ');
 };

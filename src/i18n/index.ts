@@ -25,7 +25,7 @@ export const showLanguage = async (code: string): Promise<boolean> => {
     if (code === 'en') setDictionary(null);
     else {
       const [texts, translations] = await Promise.all([import('./texts.json'), load()]);
-      setDictionary(texts.default, translations);
+      setDictionary(texts.default, translations, code, RIGHT_TO_LEFT.has(code));
     }
   } catch (error) {
     console.error('Could not load the language', error);

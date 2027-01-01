@@ -63,6 +63,7 @@ const knownNames = code => {
   const month = (n, locale) => new Date(Date.UTC(2023, n, 15)).toLocaleDateString(locale, { month: 'long', timeZone: 'UTC' });
   for (let n = 0; n < 7; n++) {
     names.set(day('long', n, 'en'), upperFirst(day('long', n, code), code));
+    names.set(`${day('long', n, 'en')}s`, upperFirst(day('long', n, code), code));
     names.set(day('short', n, 'en'), upperFirst(day('short', n, code), code));
     names.set(day('short', n, 'en').slice(0, 2), upperFirst(day('short', n, code), code).replace(/\.$/, '').slice(0, 3));
   }
@@ -76,6 +77,9 @@ const amount = (text, code) => {
   const count = n === '{0}' ? (/s$/.test(text) ? 37 : 1) : Number(n);
   return latin(new Intl.NumberFormat(`${code}-u-nu-latn`, { style: 'unit', unit, unitDisplay: 'long' }).format(count)).replace(n === '{0}' ? String(count) : '', n === '{0}' ? '{0}' : '');
 };
+
+/** Everyday words that the translator gets right without a sentence around them. */
+const PLAIN = new Set(`Filters|Intensity|Legend|Range|Adjust|Samples|Weekday|Compare|Notification|Passphrase|Funding|Connecting|Reconnecting|Checking|Timeframe|Statistics|Distance|Angle|Labels|Preview|Thickness|Comment|Icon|Icons|Currencies|Copper|Platinum|Wheat|Corn|Soybeans|Median|Metric|Curve|Ellipse|Flag|Cycles|Double|Triple|Local|Opening|Closing|Testing|Comparing|Loading|Focus|Yesterday|Tomorrow|Welcome|Continue|Skip|Next|Back|Finish|Question|Answer|Level|Goal`.split('|').map(w => w.toLowerCase()));
 
 // ---- The translator ----
 
@@ -170,7 +174,7 @@ const reopen = (translated, text, way) => {
 };
 
 const isShouted = text => /\p{Lu}{3}/u.test(text) && !/\p{Ll}{2}/u.test(text);
-const ACRONYM = /^(?:[A-Z\d&/+.-]{2,}s?|[A-Z][a-z]+[A-Z]\w*|Bybit|Binance|Google|Excel|Microsoft|Sheets|Anthropic|Claude|Twelve|Data|Heikin|Ashi|Fib|Fibonacci|Gann|Monte|Carlo|Bollinger|London|Asian|York|Tokyo|Sydney|Schiff|Elliott|Windows|Android|English|Console|Management|Demo|Trading|Futures|Testnet|Spot|Perpetual|Pearson’s|I|R|RSI)$/;
+const ACRONYM = /^(?:\(?[≥≤]?-?\d*R(?:\/[td])?\)?|[A-Z\d&/+.-]{2,}s?|[A-Z][a-z]+[A-Z]\w*|Bybit|Binance|Google|Excel|Microsoft|Sheets|Anthropic|Claude|Twelve|Data|Heikin|Ashi|Fib|Fibonacci|Gann|Monte|Carlo|Bollinger|London|Asian|York|Tokyo|Sydney|Schiff|Elliott|Windows|Android|English|Console|Management|Demo|Trading|Futures|Testnet|Spot|Perpetual|Pearson’s|I|R|RSI)$/;
 /** Headings In Capitals are translated word by word, so they are written as a sentence first. */
 const calm = text => {
   const parts = text.split(' ');
@@ -178,7 +182,7 @@ const calm = text => {
   if (isShouted(text)) return upperFirst(text.toLowerCase().replace(/\b(csv|tsv|pdf|json|r|utc)\b/g, w => w.toUpperCase()), 'en');
   if (wordy.length < 2 || wordy.length > 9 || wordy.filter(w => /^\p{Lu}/u.test(w)).length / wordy.length < 0.6) return text;
   const isName = /Twelve Data|Google Sheets|Demo Trading|API Management|Perpetual Futures/.test(text);
-  return isName ? text : parts.map((w, i) => (i === 0 || ACRONYM.test(w) ? w : w.toLowerCase())).join(' ');
+  return isName ? text : parts.map((w, i) => (i === 0 || ACRONYM.test(w) || ACRONYM.test(w.replace(/[^\p{L}\d]/gu, '')) ? w : w.toLowerCase())).join(' ');
 };
 
 /** A heading is looked up as it is written first. */
@@ -213,7 +217,12 @@ const translateAll = async (code, texts) => {
     } else if (names.has(text)) result.set(text, names.get(text));
     else if (amount(text, code)?.includes(/\d+|\{0\}/.exec(text)[0])) result.set(text, amount(text, code));
     // A single word without a sentence around it is a guess, so it stays in English unless it is in the lists
-    else if (/^[\p{L}’'-]+$/u.test(core)) continue;
+    else if (/^[\p{L}’'-]+$/u.test(core) && !PLAIN.has(core.toLowerCase())) continue;
+    // "{0} trades" and the like, where the word is known
+    else if (/^\{0\} [A-Za-z ]+$/.test(text) && own.has(text.slice(4).toLowerCase()) && !/ (?:and|or|to|open|closed|won|lost|close|buy|sell|added|clear|save|edit)$/.test(text)) {
+      const known = own.get(text.slice(4).toLowerCase());
+      result.set(text, `{0} ${code === 'de' ? known : known.charAt(0).toLocaleLowerCase(code) + known.slice(1)}`);
+    }
     else open.push(text);
   }
   if (!modelsFor(code).length) return result;

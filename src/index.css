@@ -5003,3 +5003,9 @@ li:has(> .replay-row) {
     background-color: var(--app-bg);
   }
 }
+
+/* Languages that are written from right to left. Figures and charts keep their own direction. */
+[dir="rtl"] :is(.figure, .tabular-nums, input[type="number"], input[type="date"], input[type="time"]) { direction: ltr; unicode-bidi: isolate; }
+[dir="rtl"] :is(.recharts-wrapper, .tv-lightweight-charts, canvas) { direction: ltr; }
+/* Letters that join must not be spaced apart, and tall scripts need room */
+:lang(ar) *, :lang(fa) *, :lang(ur) *, :lang(ug) *, :lang(hi) *, :lang(bn) *, :lang(mr) *, :lang(pa) *, :lang(gu) *, :lang(ta) *, :lang(te) *, :lang(kn) *, :lang(ml) *, :lang(th) * { letter-spacing: 0 !important; }

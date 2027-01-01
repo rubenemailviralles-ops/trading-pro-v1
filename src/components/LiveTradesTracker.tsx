@@ -1279,7 +1279,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                             <div className="px-5 py-2.5 bg-zinc-950/20">
                               <p className="text-[11px] text-zinc-400 font-mono">
                                 <span className="text-zinc-550 font-semibold uppercase mr-1.5">Notes:</span> 
-                                {trade.notes}
+                                <span translate="no">{trade.notes}</span>
                               </p>
                             </div>
                           )}

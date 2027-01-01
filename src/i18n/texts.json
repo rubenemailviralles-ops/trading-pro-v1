@@ -156,7 +156,6 @@
 "Upload Backup File",
 "Download CSV",
 "Excel Ledger Sheet",
-"Charts: TradingView Lightweight Charts™. Copyright © 2025 TradingView, Inc. {0}",
 "APPLY & CLOSE SETTINGS",
 "The drawing was deleted",
 "The indicator was deleted",
@@ -2913,5 +2912,19 @@
 "{0} has not confirmed the order yet. The app keeps checking and adds the trade if it was filled. Do not place it again.",
 "{0} closed on {1} demo: {2} after {3} in fees. Add a note about it below the live chart.",
 "{0} closed on {1}: {2} after {3} in fees. Add a note about it below the live chart.",
-"This trade is no longer open on {0}."
+"This trade is no longer open on {0}.",
+"sassy,s trading journal",
+"JetBrains Mono",
+"Above 1 makes money",
+"Turn on",
+"Allow",
+"a number",
+"From a high, open trades included",
+"Mondays",
+"Tuesdays",
+"Wednesdays",
+"Thursdays",
+"Fridays",
+"Saturdays",
+"Sundays"
 ]
