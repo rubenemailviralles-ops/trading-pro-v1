@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Bookmark, CandlestickChart, FlaskConical, FolderPlus, Pencil, Play, Trash2, Wand2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bookmark, CandlestickChart, FlaskConical, FolderPlus, Pencil, Play, Plus, Trash2, Wand2 } from 'lucide-react';
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { TradingSystem } from '../../types';
 import { readStrategy } from '../../replay/describe';
@@ -12,7 +12,7 @@ import { loadBefore, loadRange, PriceError, readPriceKey, savePriceKey } from '.
 import { chartsOf, drawnChart, useChartStore } from '../../replay/savedCharts';
 import { calculateRecipe, emptyRecipe, isOnPrice, Recipe, RecipeDrawing, refName, refsOf, rulesText, Side, TEMPLATES } from '../../replay/recipe';
 import {
-  defaultCost, describedSetup, drawnIn, fitSetup, hoursText, judge, KeptTest, nearestPeriod, periodsFor, readStrategies, runStrategy, saveStrategies, SESSIONS, setupLines, signalsFor, StrategyResult, StrategySetup, toBacktests, TradingHours, warmUpCandles, withSignals,
+  defaultCost, describedSetup, drawnIn, fitSetup, hoursText, judge, KeptTest, MOST_PARTS, nearestPeriod, Part, periodsFor, readStrategies, runStrategy, saveStrategies, SESSIONS, setupLines, signalsFor, Sizing, sizingText, StrategyResult, StrategySetup, toBacktests, TradingHours, usesFlow, warmUpCandles, withSignals,
 } from '../../replay/strategy';
 import { EquityChart } from '../EquityChart';
 import { signedR, toneOf } from '../shell/Today';
@@ -199,6 +199,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
 
   const start = () => void attempt(async () => {
     saveKey();
+    if (market.source !== 'binance' && usesFlow(fitted, recipe)) throw new PriceError(`What was bought and sold is not known for ${market.pair}. Pick a crypto market such as BTC/USD to test order flow.`);
     setProgress('Loading prices…');
     const now = Date.now() / 1000;
     const from = Math.max(now - setup.days * 86400, Date.parse(market.since) / 1000);
@@ -396,16 +397,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
               )}
               <Toggle label="Use a take profit" checked={setup.targetR !== null} onChange={isOn => change(isOn ? { targetR: 2, targetKind: 'R' } : { targetR: null })} />
             </div>
-            <div className="maker-option">
-              <span className="mr-auto">Close a part first</span>
-              {setup.partR !== null && (
-                <>
-                  <NumberField label="Part to close in percent" className="maker-number" value={setup.partPct} min={1} max={99} isWhole onChange={partPct => change({ partPct })} /><span className="whitespace-nowrap">% at</span>
-                  <NumberField label="Close the part at, R" className="maker-number" value={setup.partR} min={0.05} max={100} isWhole={false} onChange={partR => change({ partR })} /><span>R</span>
-                </>
-              )}
-              <Toggle label="Close a part first" checked={setup.partR !== null} onChange={isOn => change({ partR: isOn ? 1 : null })} />
-            </div>
+            <Parts parts={fitted.parts} lines={stopLines.filter(r => !r.startsWith('stop-of'))} recipe={recipe} isEvenAfterPart={setup.isEvenAfterPart} onChange={change} />
             <OptionalR label="Move stop to break even at" value={setup.breakEvenR} fallback={1} onChange={breakEvenR => change({ breakEvenR })} />
             <OptionalR label="Trailing stop" value={setup.trailR} fallback={1} onChange={trailR => change({ trailR })} />
             <div className="maker-option"><span>Close on the opposite signal</span><Toggle label="Close on the opposite signal" checked={setup.exitsOnOpposite} onChange={exitsOnOpposite => change({ exitsOnOpposite })} /></div>
@@ -428,6 +420,8 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
             <h3 className="text-sm font-semibold text-zinc-100">Money</h3>
             <div className="maker-option"><span>Starting balance, $</span><NumberField label="Starting balance" className="maker-number strategy-wide" value={setup.balance} min={1} max={1e9} isWhole={false} onChange={balance => change({ balance })} /></div>
             <div className="maker-option"><span>Risk per trade, %</span><NumberField label="Risk per trade in percent" className="maker-number" value={setup.riskPct} min={0.01} max={100} isWhole={false} onChange={riskPct => change({ riskPct })} /></div>
+            <SizeBetweenTrades sizing={setup.sizing} onChange={sizing => change({ sizing })} />
+            <div className="maker-option"><span>Risk the same amount each time</span><Toggle label="Risk the same amount each time" checked={setup.isRiskFixed} onChange={isRiskFixed => change({ isRiskFixed })} /></div>
             <div className="maker-option"><span>Fees and spread each way, %</span><NumberField label="Fees and spread each way in percent" className="maker-number" value={setup.costPct} min={0} max={5} isWhole={false} onChange={costPct => change({ costPct })} /></div>
           </div>
 
@@ -529,6 +523,79 @@ const TimeOfDay: React.FC<{ hours: TradingHours | null; onChange: (hours: Tradin
     </>
   );
 };
+
+const MOST_IN_USE = 100;
+
+/** Closing a trade in parts: how much, and how far from the entry or on which line. */
+const Parts: React.FC<{ parts: Part[]; lines: string[]; recipe: Recipe; isEvenAfterPart: boolean; onChange: (next: Partial<StrategySetup>) => void }> = ({ parts, lines, recipe, isEvenAfterPart, onChange }) => {
+  const total = parts.reduce((sum, p) => sum + p.pct, 0);
+  const put = (i: number, next: Part) => onChange({ parts: parts.map((p, k) => (k === i ? next : p)) });
+  const last = parts[parts.length - 1];
+  const add = () => onChange({ parts: [...parts, { pct: Math.max(1, Math.min(last?.pct ?? 50, MOST_IN_USE - total)), kind: 'R', size: last?.kind === 'R' ? last.size + 1 : 1 }] });
+  return (
+    <>
+      <div className="maker-option">
+        <span className="mr-auto">Close in parts</span>
+        <Toggle label="Close in parts" checked={parts.length > 0} onChange={isOn => (isOn ? add() : onChange({ parts: [], isEvenAfterPart: false }))} />
+      </div>
+      {parts.map((part, i) => {
+        const units = [...(part.kind === 'line' && !lines.includes(part.ref) ? [part.ref] : []), ...lines];
+        return (
+          <div key={i} className="maker-option strategy-part" role="group" aria-label={`Part ${i + 1}`}>
+            <NumberField label={`Part ${i + 1}, percent to close`} className="maker-number" value={Number(part.pct.toFixed(1))} min={1} max={100} isWhole={false} onChange={pct => put(i, { ...part, pct })} /><span className="whitespace-nowrap">% at</span>
+            {part.kind !== 'line' && <NumberField label={`Part ${i + 1}, distance`} className="maker-number" value={part.size} min={0.05} max={100_000} isWhole={false} onChange={size => put(i, { ...part, size })} />}
+            <select
+              aria-label={`Part ${i + 1} measured in`} value={part.kind === 'line' ? part.ref : part.kind} className={`maker-select ${part.kind === 'line' ? 'strategy-line' : 'strategy-short'}`}
+              onChange={e => { const kind = e.target.value; put(i, kind in TARGET_SIZES ? { pct: part.pct, kind: kind as keyof typeof TARGET_SIZES, size: TARGET_SIZES[kind as keyof typeof TARGET_SIZES] / 2 } : { pct: part.pct, kind: 'line', ref: kind }); }}
+            >
+              <option value="R">R</option><option value="percent">%</option><option value="pips">pips</option>
+              {units.length > 0 && <optgroup label="On a line">{units.map(r => <option key={r} value={r}>{refName(recipe, r)}</option>)}</optgroup>}
+            </select>
+            <button type="button" onClick={() => onChange(parts.length === 1 ? { parts: [], isEvenAfterPart: false } : { parts: parts.filter((_, k) => k !== i) })} className="maker-icon ml-auto" aria-label={`Remove part ${i + 1}`}><Trash2 className="w-4 h-4" /></button>
+          </div>
+        );
+      })}
+      {parts.length > 0 && (
+        <>
+          {parts.length < MOST_PARTS && total < MOST_IN_USE && <button type="button" onClick={add} className="maker-link"><Plus className="w-3.5 h-3.5" /> Add a part</button>}
+          <p className={`text-xs ${total > 100.5 ? 'text-amber-400' : 'text-zinc-500'}`}>{total > 100.5 ? `These parts are ${Math.round(total)}% together. The trade is closed once 100% is.` : total > 99 ? 'The last part closes the trade.' : `The other ${Number((100 - total).toFixed(1))}% stays open until your target, stop or closing rules.`}</p>
+          <div className="maker-option"><span>Stop to break even after the first part</span><Toggle label="Stop to break even after the first part" checked={isEvenAfterPart} onChange={isOn => onChange({ isEvenAfterPart: isOn })} /></div>
+        </>
+      )}
+    </>
+  );
+};
+
+/** Another size after losses or wins in a row. */
+const SizeBetweenTrades: React.FC<{ sizing: Sizing | null; onChange: (sizing: Sizing | null) => void }> = ({ sizing, onChange }) => (
+  <>
+    <div className="maker-option">
+      <span className="mr-auto">Change the size</span>
+      <select
+        aria-label="Change the size after" value={sizing ? sizing.after : 'never'} className="maker-select strategy-unit"
+        onChange={e => onChange(e.target.value === 'never' ? null : { ...(sizing ?? { count: 1, kind: 'times', by: 2, steps: 3 }), after: e.target.value as Sizing['after'] })}
+      >
+        <option value="never">Never</option><option value="loss">After losses</option><option value="win">After wins</option>
+      </select>
+    </div>
+    {sizing && (
+      <>
+        <div className="maker-option">
+          <span className="mr-auto">{sizing.after === 'loss' ? 'Losses' : 'Wins'} in a row</span>
+          <NumberField label="How many in a row" className="maker-number" value={sizing.count} min={1} max={100} isWhole onChange={count => onChange({ ...sizing, count })} />
+        </div>
+        <div className="maker-option">
+          <span className="mr-auto">{sizing.kind === 'times' ? 'Multiply the risk by' : 'Add to the risk, %'}</span>
+          <NumberField label="Change of the risk" className="maker-number" value={sizing.by} min={sizing.kind === 'times' ? 0.05 : -100} max={100} isWhole={false} onChange={by => onChange({ ...sizing, by })} />
+          <select aria-label="How the risk changes" value={sizing.kind} onChange={e => onChange({ ...sizing, kind: e.target.value as Sizing['kind'], by: e.target.value === 'times' ? 2 : 1 })} className="maker-select strategy-short"><option value="times">×</option><option value="add">+ %</option></select>
+        </div>
+        <OptionalR label="Most steps" unit="" isWhole value={sizing.steps} fallback={3} onChange={steps => onChange({ ...sizing, steps })} />
+        <p className="text-xs text-zinc-500">{sizingText(sizing)}.</p>
+        {sizing.after === 'loss' && (sizing.kind === 'times' ? sizing.by > 1 : sizing.by > 0) && <p className="text-xs text-amber-400">Risking more after losses can empty an account in one bad row, even with rules that win often.</p>}
+      </>
+    )}
+  </>
+);
 
 /** A setting with a number that can be switched off. */
 const OptionalR: React.FC<{ label: string; value: number | null; fallback: number; unit?: string; isWhole?: boolean; onChange: (value: number | null) => void }> = ({ label, value, fallback, unit = 'R', isWhole = false, onChange }) => (

@@ -9,6 +9,8 @@ export interface Candle {
   low: number;
   close: number;
   volume: number;
+  /** The part of the volume that buyers took at the asking price. Only Binance tells. */
+  bought?: number;
 }
 
 export type Direction = 'long' | 'short';
@@ -119,6 +121,7 @@ export const groupCandles = (candles: Candle[], seconds: number): Candle[] => {
       last.low = Math.min(last.low, candle.low);
       last.close = candle.close;
       last.volume += candle.volume;
+      if (last.bought !== undefined) last.bought = candle.bought === undefined ? undefined : last.bought + candle.bought;
     } else {
       grouped.push({ ...candle, time });
     }

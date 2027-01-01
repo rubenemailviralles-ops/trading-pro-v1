@@ -3507,6 +3507,16 @@ li:has(> .replay-row) {
   flex: 0 0 4.75rem;
 }
 
+.maker-select.strategy-line {
+  flex: 1 1 6rem;
+  min-width: 0;
+}
+
+.strategy-part {
+  gap: 0.5rem;
+  justify-content: flex-start;
+}
+
 .maker-select.strategy-time {
   flex: 0 0 7rem;
 }

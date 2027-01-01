@@ -299,3 +299,71 @@ it('saves tested trades without asking for a note on each', () => {
   expect(saved.closedBy).toBe('stop');
   expect(saved.needsNote).toBeUndefined();
 });
+
+describe('closing in parts', () => {
+  const part = (pct: number, size: number) => ({ pct, kind: 'R' as const, size });
+
+  it('closes each part at its own distance and the rest at the target', () => {
+    const [trade] = run(chart([100, 103, 99.5, 102], [102, 105, 101, 104], [104, 109, 103, 108]), { buys: [13] }, { parts: [part(50, 1), part(25, 2)], targetR: 4 }).trades;
+    expect(trade.parts?.map(p => [p.price, p.share])).toEqual([[102, 0.5], [104, 0.25]]);
+    expect(trade).toMatchObject({ reason: 'target', exit: { price: 108 } });
+    expect(trade.r).toBeCloseTo(0.5 * 1 + 0.25 * 2 + 0.25 * 4);
+  });
+
+  it('ends the trade when the parts add up to all of it', () => {
+    const { trades } = run(chart([100, 103, 99.5, 102], [102, 105, 101, 104]), { buys: [13] }, { parts: [part(50, 1), part(50, 2)], targetR: null });
+    expect(trades[0]).toMatchObject({ reason: 'target', exit: { price: 104 } });
+    expect(trades[0].r).toBeCloseTo(1.5);
+  });
+
+  it('moves the stop to the entry after the first part, and counts a gap past it as a loss', () => {
+    const own = { parts: [part(50, 1)], isEvenAfterPart: true, targetR: 5 };
+    expect(run(chart([100, 103, 99.5, 102], [102, 102, 99, 100]), { buys: [13] }, own).trades[0]).toMatchObject({ reason: 'even', r: 0.5 });
+    const [gapped] = run(chart([100, 103, 99.5, 102], [99, 99.5, 98.5, 99]), { buys: [13] }, own).trades;
+    expect(gapped).toMatchObject({ reason: 'stop', exit: { price: 99 } });
+    expect(gapped.r).toBeCloseTo(0.25);
+  });
+
+  it('closes a part on a line, and never where the line is on the losing side', () => {
+    const own = { parts: [{ pct: 50, kind: 'line' as const, ref: 'x' }], targetR: null };
+    const candles = chart([100, 103, 99.5, 102], [102, 105, 101, 104]);
+    const at = (price: number) => runStrategy(setup(own), candles, { buys: [13], sells: [], partLines: [{ long: candles.map(() => price) }] }, 0, HOUR, 2).trades[0];
+    expect(at(104).parts).toMatchObject([{ price: 104 }]);
+    expect(at(99.8).parts).toBeUndefined();
+  });
+
+  it('keeps what was saved when there could only be one part', () => {
+    expect(cleanSetup({ partR: 1.5, partPct: 40 } as never).parts).toEqual([{ kind: 'R', size: 1.5, pct: 40 }]);
+    expect(cleanSetup({ partR: null, partPct: 50 } as never).parts).toEqual([]);
+    expect(cleanSetup({ parts: [{ pct: -5 }, null, { pct: 50, kind: 'line', ref: 'vwap' }] } as never).parts).toEqual([{ pct: 50, kind: 'line', ref: 'vwap' }]);
+  });
+});
+
+describe('the size of the next trade', () => {
+  const loss = [100, 100.5, 97, 98];
+  const win = [100, 105, 99, 104];
+  const risks = (own: Partial<StrategySetup>, ...rows: number[][]) => {
+    const candles = chart(...rows);
+    return run(candles, { buys: rows.map((_, i) => 13 + i) }, { stopKind: 'percent', stopSize: 2, ...own }).trades.map(t => Number(t.riskPct.toFixed(2)));
+  };
+  const sizing = { after: 'loss' as const, count: 1, kind: 'times' as const, by: 2, steps: null };
+
+  it('doubles after each loss, from the balance before the first, and goes back after a win', () => {
+    const [a, b, c, d] = run(chart(loss, loss, win, win), { buys: [13, 14, 15, 16] }, { stopKind: 'percent', stopSize: 2, sizing }).trades;
+    expect([a.money, b.money, c.money]).toEqual([-100, -200, 800].map(n => expect.closeTo(n, 6)));
+    expect(d.riskPct).toBeCloseTo(1);
+  });
+
+  it('stops growing at the most steps, and waits for as many losses as were said', () => {
+    expect(risks({ sizing: { ...sizing, kind: 'add', by: 1, steps: 2 } }, loss, loss, loss, loss)).toEqual([1, 2, 3, 3]);
+    expect(risks({ sizing: { ...sizing, by: 0.5, count: 2 } }, loss, loss, loss, win, loss)).toEqual([1, 1, 0.5, 0.5, 1]);
+  });
+
+  it('risks the same money each time when asked to, and never more than there is', () => {
+    const { trades } = run(chart(loss, loss, loss), { buys: [13, 14, 15] }, { stopKind: 'percent', stopSize: 2, isRiskFixed: true });
+    expect(trades.map(t => t.money)).toEqual([-100, -100, -100].map(n => expect.closeTo(n, 6)));
+    const ruined = run(chart(...Array.from({ length: 8 }, () => loss)), { buys: [13, 14, 15, 16, 17, 18, 19, 20] }, { stopKind: 'percent', stopSize: 2, riskPct: 10, sizing });
+    expect(ruined.endBalance).toBe(0);
+    expect(ruined.trades).toHaveLength(4);
+  });
+});
