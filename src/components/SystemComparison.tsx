@@ -8,7 +8,6 @@ import {
   ChevronDown,
   RefreshCw,
   ShieldAlert,
-  HelpCircle,
   BarChart2
 } from 'lucide-react';
 import {

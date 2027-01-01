@@ -1,6 +1,6 @@
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { readLook } from '../replay/chartLook';
-import { findMarket, findTimeframe } from '../replay/markets';
+import { findMarket } from '../replay/markets';
 import { loadLatest } from '../replay/prices';
 import { calculateRecipe } from '../replay/recipe';
 import { zonedText } from '../replay/timezone';
