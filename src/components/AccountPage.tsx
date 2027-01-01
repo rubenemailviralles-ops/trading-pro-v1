@@ -89,7 +89,7 @@ const ResultCurve: React.FC<{ curve: CurvePoint[]; inPercent: boolean; show: Mon
               <div className="chart-tip">
                 <p>{new Date(point.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</p>
                 <strong className="figure">{format(point.value)}</strong>
-                {point.high - point.value >= 0.005 && <p>{inPercent ? `${(point.high - point.value).toFixed(2)} points` : show.plain(point.high - point.value)} below the high</p>}
+                {point.high - point.value >= 0.005 && <p>{inPercent ? `${((1 - (100 + point.value) / (100 + point.high)) * 100).toFixed(2)}%` : show.plain(point.high - point.value)} below the high</p>}
               </div>
             );
           }}
