@@ -118,7 +118,11 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
   const kinds = drawnOn ? drawnKinds(drawnOn.drawings) : [];
   const drawnRefs = drawnIn(fitted, recipe);
   const ruleKinds = drawnMenu(drawnOn?.drawings);
-  const stopLines = useMemo(() => refsOf(recipe).filter(r => isOnPrice(recipe, r) && !['open', 'high', 'low', 'close'].includes(r)), [recipe]);
+  const stopLines = useMemo(() => {
+    const lines = refsOf(recipe).filter(r => isOnPrice(recipe, r) && !['open', 'high', 'low', 'close'].includes(r));
+    // A stop that was described can be on a level that is no line of the indicator
+    return setup.stopRef && !setup.stopRef.startsWith('drawn-') && !lines.includes(setup.stopRef) ? [...lines, setup.stopRef] : lines;
+  }, [recipe, setup.stopRef]);
   const isOutdated = run !== null && (run.setup !== setup || run.recipe !== recipe);
 
   const change = (next: Partial<StrategySetup>) => {
@@ -198,7 +202,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     setProgress('Loading prices…');
     const now = Date.now() / 1000;
     const from = Math.max(now - setup.days * 86400, Date.parse(market.since) / 1000);
-    const warmUp = warmUpCandles(recipe, market, timeframe) * timeframe.seconds;
+    const warmUp = warmUpCandles(recipe, market, timeframe, fitted) * timeframe.seconds;
     const candles = await loadRange(market, timeframe, Math.floor(from - warmUp), share => setProgress(`Loading prices… ${Math.round(share * 100)}%`));
     if (candles.filter(c => c.time >= from).length < 50) throw new PriceError('There are not enough prices for this test. Pick a longer period.');
     setProgress('Testing…');
@@ -220,7 +224,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     runs.current++;
     setRun({
       drawn, chartId: drawnOn?.id ?? null, note: isLate ? `Your drawings only count from ${day(countsFrom)}, when the first of them could have been drawn. To use them before that too, choose “The whole test” under Your drawings.` : null,
-      setup, drawing: calculated, recipe, market, timeframe, candles, result: runStrategy(fitted, candles, signalsFor(fitted, candles, calculated, drawn, recipe.signals), from, timeframe, market.digits),
+      setup, drawing: calculated, recipe, market, timeframe, candles, result: runStrategy(fitted, candles, signalsFor(fitted, candles, calculated, drawn, recipe), from, timeframe, market.digits),
       leftOut: reading?.recipeId === recipe.id ? [...reading.untestable, ...reading.skipped.map(s => `“${s}”`)] : [],
     });
   });
@@ -377,7 +381,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
               >
                 <option value="range">× average candle</option><option value="percent">% from entry</option><option value="pips">pips or points</option><option value="swing">candles’ low or high</option>
                 {(kinds.length > 0 || fitted.stopRef?.startsWith('drawn-')) && <optgroup label="Your drawings">{[...new Set(['drawn-stop.any', ...(fitted.stopRef?.startsWith('drawn-') ? [fitted.stopRef] : [])])].map(r => <option key={r} value={r}>{r.endsWith('.any') ? 'my drawing' : `my ${r.split('.').slice(1).join('.').replace('fib', 'Fib ').trim()}`}</option>)}</optgroup>}
-                {stopLines.length > 0 && <optgroup label="On a line">{stopLines.map(r => <option key={r} value={r}>{refName(recipe, r)}</option>)}</optgroup>}
+                {stopLines.length > 0 && <optgroup label="On a line">{stopLines.map(r => <option key={r} value={r}>{r.startsWith('stop-of') ? 'past what gave the signal' : refName(recipe, r)}</option>)}</optgroup>}
               </select>
             </div>
             <div className="maker-option">
@@ -391,6 +395,16 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
                 </>
               )}
               <Toggle label="Use a take profit" checked={setup.targetR !== null} onChange={isOn => change(isOn ? { targetR: 2, targetKind: 'R' } : { targetR: null })} />
+            </div>
+            <div className="maker-option">
+              <span className="mr-auto">Close a part first</span>
+              {setup.partR !== null && (
+                <>
+                  <NumberField label="Part to close in percent" className="maker-number" value={setup.partPct} min={1} max={99} isWhole onChange={partPct => change({ partPct })} /><span className="whitespace-nowrap">% at</span>
+                  <NumberField label="Close the part at, R" className="maker-number" value={setup.partR} min={0.05} max={100} isWhole={false} onChange={partR => change({ partR })} /><span>R</span>
+                </>
+              )}
+              <Toggle label="Close a part first" checked={setup.partR !== null} onChange={isOn => change({ partR: isOn ? 1 : null })} />
             </div>
             <OptionalR label="Move stop to break even at" value={setup.breakEvenR} fallback={1} onChange={breakEvenR => change({ breakEvenR })} />
             <OptionalR label="Trailing stop" value={setup.trailR} fallback={1} onChange={trailR => change({ trailR })} />

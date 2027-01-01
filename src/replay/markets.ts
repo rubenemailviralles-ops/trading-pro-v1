@@ -103,6 +103,9 @@ export const TIMEFRAMES: Timeframe[] = [
   { id: '1d', label: '1D', seconds: 86400 },
 ];
 
+/** The name of a candle size. Rules can also look at weekly candles, which no chart is loaded in. */
+export const sizeLabel = (seconds: number): string | undefined => (seconds === 7 * 86400 ? '1W' : TIMEFRAMES.find(t => t.seconds === seconds)?.label);
+
 export const findTimeframe = (id: string) => TIMEFRAMES.find(t => t.id === id) ?? TIMEFRAMES[2];
 
 /**

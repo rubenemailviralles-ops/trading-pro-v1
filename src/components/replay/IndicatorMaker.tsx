@@ -6,6 +6,7 @@ import { ModalPortal } from '../ModalPortal';
 import { Candle } from '../../replay/engine';
 import { ActiveIndicator } from '../../replay/indicators';
 import { TIMEFRAMES } from '../../replay/markets';
+import { isHappening as isFoundEvent, MENU_SHAPES } from '../../replay/found';
 import {
   addMix, addPart, EXTRAS, isEvent, isExtra, keepRules, clashingParts, copyRecipe, DOWN, emptyRecipe, isHiddenInput, isOnPrice, isPattern, Mix, MIXES, MixKind, needsRight, outputsOf, Part, PART_INDICATORS, partEntry,
   partName, partOf, PRICES, Recipe, RecipeDrawing, Ref, refName, refsOf, removePiece, Rule, Side, TEMPLATES, Test, TESTS, UP, drawnRefs,
@@ -216,10 +217,11 @@ const Step: React.FC<{ title: string; hint?: string; children: React.ReactNode }
   </section>
 );
 
-const RefSelect: React.FC<{ recipe: Recipe; refs: Ref[]; value: Ref; label: string; onChange: (ref: Ref) => void; numberOption?: string }> = ({ recipe, refs, value, label, onChange, numberOption }) => (
+const RefSelect: React.FC<{ recipe: Recipe; refs: Ref[]; value: Ref; label: string; onChange: (ref: Ref) => void; numberOption?: string; shapes?: Ref[] }> = ({ recipe, refs, value, label, onChange, numberOption, shapes }) => (
   <select aria-label={label} value={value} onChange={e => onChange(e.target.value)} className="maker-select">
     {numberOption !== undefined && <option value="number">{numberOption}</option>}
     {refs.map(ref => <option key={ref} value={ref}>{refName(recipe, ref)}</option>)}
+    {shapes && <optgroup label="Found in the candles">{shapes.filter(ref => !refs.includes(ref)).map(ref => <option key={ref} value={ref}>{refName(recipe, ref)}</option>)}</optgroup>}
   </select>
 );
 
@@ -403,10 +405,10 @@ export const Signals: React.FC<StepProps & { title?: string; hint?: string; head
                       <button type="button" onClick={() => setRule(i, { ...rule, or: !rule.or })} title="Switch between and, or" aria-label={`Before ${side} rule ${i + 1}: ${rule.or ? 'or' : 'and'}. Press to switch`}>{rule.or ? 'or' : 'and'}</button>
                     </span>
                   )}
-                  <RefSelect recipe={recipe} refs={refs} value={rule.left} label={`${side} rule ${i + 1}: line`} onChange={left => {
+                  <RefSelect recipe={recipe} refs={refs} shapes={MENU_SHAPES} value={rule.left} label={`${side} rule ${i + 1}: line`} onChange={left => {
                     setRule(i, isHappening(left) ? { ...rule, left, test: 'appears', right: 0 } : { ...rule, left, test: rule.test === 'appears' ? 'rising' : rule.test });
                   }} />
-                  {isPatternRule ? !isDrawn(rule.left) && <span className="text-[13px] text-zinc-400">appears</span> : (
+                  {isPatternRule ? !isDrawn(rule.left) && !isFoundEvent(rule.left) && <span className="text-[13px] text-zinc-400">appears</span> : (
                     <select aria-label={`${side} rule ${i + 1}: test`} value={rule.test} onChange={e => setRule(i, { ...rule, test: e.target.value as Test })} className="maker-select">
                       {Object.entries(TESTS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                     </select>

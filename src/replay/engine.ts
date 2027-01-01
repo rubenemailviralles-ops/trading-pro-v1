@@ -1,5 +1,7 @@
 import { BacktestTrade, ClosedBy } from '../types';
 
+export const WEEK = 7 * 86400;
+
 export interface Candle {
   time: number; // when the candle opens, in UTC seconds
   open: number;
@@ -104,11 +106,13 @@ export const averageRange = (candles: Candle[], length = 14): number => {
   return recent.reduce((sum, c) => sum + (c.high - c.low), 0) / recent.length;
 };
 
+const MONDAY = 4 * 86400; // the first one in 1970
+
 /** Combines candles into a longer timeframe. The last one only holds what has been revealed so far. */
 export const groupCandles = (candles: Candle[], seconds: number): Candle[] => {
   const grouped: Candle[] = [];
   for (const candle of candles) {
-    const time = Math.floor(candle.time / seconds) * seconds;
+    const time = seconds === WEEK ? Math.floor((candle.time - MONDAY) / WEEK) * WEEK + MONDAY : Math.floor(candle.time / seconds) * seconds;
     const last = grouped[grouped.length - 1];
     if (last?.time === time) {
       last.high = Math.max(last.high, candle.high);
