@@ -35,7 +35,7 @@ export const PieChartContent: React.FC<PieChartProps> = ({ trades, title = "Trad
     };
   }, [trades]);
 
-  const { wins, losses, breakeven, total, winRate, lossRate, breakevenRate } = stats;
+  const { wins, losses, breakeven, winRate, lossRate, breakevenRate } = stats;
 
   // Calculate dynamic period statistics
   const periodStats = useMemo(() => {

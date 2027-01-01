@@ -3,13 +3,7 @@ import {
   ChevronLeft, 
   ChevronRight, 
   ChevronDown,
-  CalendarDays, 
-  TrendingUp, 
-  TrendingDown, 
-  Layers, 
-  Gauge,
-  Sparkles,
-  Info 
+  CalendarDays
 } from 'lucide-react';
 
 export interface NormalizedCalendarTrade {

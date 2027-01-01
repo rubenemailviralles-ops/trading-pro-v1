@@ -10,7 +10,6 @@ import {
   Lock, 
   Unlock, 
   Save, 
-  CheckCircle, 
   FileText, 
   User, 
   Sunrise, 
@@ -34,9 +33,7 @@ import {
   XAxis,
   YAxis,
   CartesianGrid,
-  Tooltip,
-  Legend
-} from 'recharts';
+  Tooltip} from 'recharts';
 
 interface TradingJournalProps {
   systems: TradingSystem[];
@@ -307,7 +304,6 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
       }
     }
 
-    const highDisciplineWinRate = highDisciplineTrades > 0 ? (highDisciplineWins / highDisciplineTrades) * 105 / 105 * 100 : 0; // standard multiplier
     const finalHighDisciplineWinRate = highDisciplineTrades > 0 ? (highDisciplineWins / highDisciplineTrades) * 100 : 0;
     const finalLowDisciplineWinRate = lowDisciplineTrades > 0 ? (lowDisciplineWins / lowDisciplineTrades) * 100 : 0;
 
@@ -348,38 +344,6 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
     if (!(await flush())) return; // The save banner explains the failure
     setSaveStatus('saved');
     setTimeout(() => setSaveStatus('idle'), 3000);
-  };
-
-  // Copy previous day's thoughts as reference
-  const handleCopyYesterday = () => {
-    if (!isToday(selectedDate)) return;
-    const d = new Date();
-    d.setDate(d.getDate() - 1);
-    const yesterdayStr = formatDateString(d.getFullYear(), d.getMonth(), d.getDate());
-    const yesterdayEntry = journals[yesterdayStr];
-
-    if (yesterdayEntry) {
-      const entryToUpdate = journals[selectedDate] || {
-        date: selectedDate,
-        personalJournal: '',
-        marketOpenThoughts: '',
-        tradeExecutionThoughts: '',
-        endOfDayAnalysis: ''
-      };
-
-      const nextJournals = {
-        ...journals,
-        [selectedDate]: {
-          ...entryToUpdate,
-          personalJournal: entryToUpdate.personalJournal || yesterdayEntry.personalJournal,
-          marketOpenThoughts: entryToUpdate.marketOpenThoughts || yesterdayEntry.marketOpenThoughts,
-          tradeExecutionThoughts: entryToUpdate.tradeExecutionThoughts || yesterdayEntry.tradeExecutionThoughts,
-          endOfDayAnalysis: entryToUpdate.endOfDayAnalysis || yesterdayEntry.endOfDayAnalysis,
-          updatedAt: new Date().toISOString()
-        }
-      };
-      saveJournalsToStorage(nextJournals);
-    }
   };
 
   // Filter live trades executed on the selected date

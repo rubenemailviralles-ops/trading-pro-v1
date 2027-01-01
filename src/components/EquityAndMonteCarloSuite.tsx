@@ -2,10 +2,8 @@ import React, { useMemo } from 'react';
 import { BacktestTrade, LiveTrade } from '../types';
 import { 
   TrendingUp, 
-  Sliders, 
   Info,
-  ChevronDown,
-  Sparkles
+  ChevronDown
 } from 'lucide-react';
 import { EquityChart } from './EquityChart';
 
@@ -210,37 +208,6 @@ export const CumulativeCurveProgression: React.FC<CumulativeCurveProgressionProp
   }, [trades]);
 
   // Empirical performance stats
-  const stats = useMemo(() => {
-    if (completedHistory.length === 0) {
-      return { winRate: 0.5, lossRate: 0.5, breakevenRate: 0, avgWinR: 2.0, avgLossR: 1.0, totalR: 0 };
-    }
-    const wins = completedHistory.filter(t => t.outcome === 'win');
-    const losses = completedHistory.filter(t => t.outcome === 'loss');
-    const total = completedHistory.length;
-
-    const winRate = wins.length / total;
-    const lossRate = losses.length / total;
-    const breakevenRate = 1 - winRate - lossRate;
-
-    const avgWinR = wins.length > 0 
-      ? wins.reduce((sum, t) => sum + t.rMultiple, 0) / wins.length 
-      : 2.0;
-
-    const avgLossR = losses.length > 0 
-      ? losses.reduce((sum, t) => sum + Math.abs(t.rMultiple), 0) / losses.length 
-      : 1.0;
-
-    const totalR = completedHistory.reduce((sum, t) => sum + t.rMultiple, 0);
-
-    return {
-      winRate,
-      lossRate,
-      breakevenRate,
-      avgWinR,
-      avgLossR,
-      totalR
-    };
-  }, [completedHistory]);
 
   // Actual Cumulative Equity Curve Data based on configuration
   const actualEquityData = useMemo(() => {

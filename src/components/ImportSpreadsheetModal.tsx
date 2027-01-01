@@ -1,6 +1,5 @@
 import React, { useState, useMemo } from 'react';
 import { TradingSystem, BacktestTrade } from '../types';
-import { useQuickTags } from '../hooks/useQuickTags';
 import { 
   X, 
   FileSpreadsheet, 

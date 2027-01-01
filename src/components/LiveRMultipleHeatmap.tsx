@@ -3,16 +3,12 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { LiveTrade, LiveTradeStatus } from '../types';
 import { 
   Clock, 
-  TrendingUp, 
   TrendingDown, 
-  Info, 
   Sparkles, 
   X, 
-  Calendar, 
   Layers, 
   ArrowRight,
-  ChevronDown,
-  Workflow
+  ChevronDown
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -115,21 +111,6 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
     return trades.filter(t => getDayOfWeek(t.date) === selectedDayFilter);
   }, [trades, selectedDayFilter]);
 
-  const normalizedTrades = useMemo(() => {
-    return filteredTrades.map(t => {
-      const rVal = t.rMultiple !== undefined ? t.rMultiple : 0;
-      return {
-        id: t.id,
-        tradeNumber: t.tradeNumber,
-        pair: t.pair,
-        direction: t.direction,
-        outcome: t.status === 'won' ? 'win' as const : t.status === 'lost' ? 'loss' as const : t.status === 'breakeven' ? 'breakeven' as const : 'active' as const,
-        rMultiple: rVal,
-        date: t.date || '',
-        time: t.time
-      };
-    }).filter(t => !!t.date);
-  }, [filteredTrades]);
 
   // Lock background scroll when modal is active
   useEffect(() => {
