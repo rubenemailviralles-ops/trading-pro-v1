@@ -48,18 +48,26 @@ def read_screen(timeout=90):
             time.sleep(1)
 
 
-def tap(*labels, timeout=90):
+def find_button(nodes, labels, outside_app=False):
+    """The middle of the first button with one of these labels. With outside_app, only on a screen of Android itself."""
+    for node in nodes:
+        if node.get('text', '').lower() in labels and node.get('clickable') == 'true' and not (outside_app and node.get('package') == PACKAGE):
+            left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+            return (left + right) // 2, (top + bottom) // 2
+    return None
+
+
+def tap(*labels, timeout=90, outside_app=False):
     """Taps the first button with one of these labels, once it appears."""
     seen = []
     deadline = time.time() + timeout
     while time.time() < deadline:
         nodes = read_screen()
         seen = [n.get('text') for n in nodes if n.get('text')]
-        for node in nodes:
-            if node.get('text', '').lower() in labels and node.get('clickable') == 'true':
-                left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
-                adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
-                return
+        spot = find_button(nodes, labels, outside_app)
+        if spot:
+            adb('shell', 'input', 'tap', *map(str, spot))
+            return
         time.sleep(1)
     raise SystemExit(f'No button {labels} appeared. On screen: {seen[:40]}')
 
@@ -103,13 +111,19 @@ def main():
     adb('shell', 'appops', 'set', PACKAGE, 'REQUEST_INSTALL_PACKAGES', 'allow')
     adb('shell', 'am', 'start', '-W', '-n', ACTIVITY)
     tap('update')  # the app's own question
-    tap('update', 'install')  # Android's install screen
+    # Android's install screen. The app's own button says Update too and can still be there, so that one does not count.
+    tap('update', 'install', outside_app=True)
 
     deadline = time.time() + 90
     while installed('versionCode') != str(NEW):
+        nodes = read_screen()
         if time.time() > deadline:
-            raise SystemExit('The new version was never installed')
-        time.sleep(1)
+            raise SystemExit(f"The new version was never installed. On screen: {[n.get('text') for n in nodes if n.get('text')][:40]}")
+        # Android ignores a tap on a screen that is still opening, so the button is tapped again while it is there
+        spot = find_button(nodes, ('update', 'install'), outside_app=True)
+        if spot:
+            adb('shell', 'input', 'tap', *map(str, spot))
+        time.sleep(2)
     assert installed('firstInstallTime') == first_install, 'The app was reinstalled, not updated'
     adb('shell', 'run-as', PACKAGE, 'ls', 'files/kept-by-update')
 
