@@ -2,6 +2,7 @@ import { IChartApi, IPrimitivePaneRenderer, ISeriesPrimitive, Logical, SeriesAtt
 import { Candle } from '../../replay/engine';
 import { nameOf } from '../../news/news';
 import { NewsEvent } from '../../news/types';
+import { tr } from '../../i18n';
 
 /** The events that fall in one candle. */
 export interface NewsMark {
@@ -128,7 +129,7 @@ export class NewsMarks implements ISeriesPrimitive<Time> {
         const more = events.length > 1 ? ` +${events.length - 1}` : '';
         const next = shown[i + 1]?.x ?? Infinity;
         // The full name where there is room, else only the currency, else just the line
-        const label = [nameOf(events[0]) + more, events[0].currency].map(text => {
+        const label = [tr(nameOf(events[0])) + more, events[0].currency].map(text => {
           const half = context.measureText(text).width / 2 + 6;
           return { text, half, middle: Math.max(half + 2, Math.min(x, width - half - 2)) };
         }).find(({ half, middle }, j) => middle - half > takenTo + 2 && (j === 1 || middle + half < next - 20));

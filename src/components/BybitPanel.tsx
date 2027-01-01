@@ -3,6 +3,7 @@ import { ExternalLink, RefreshCw } from 'lucide-react';
 import { BYBIT_REGIONS, BybitRegion } from '../bybit';
 import { BybitConnection, BybitSync, daysAgo } from '../bybitSync';
 import { TradingSystem } from '../types';
+import { localeOr } from '../i18n';
 
 const PERIODS: [number, string][] = [[30, 'Last 30 days'], [90, 'Last 3 months'], [180, 'Last 6 months'], [365, 'Last 12 months']];
 
@@ -45,7 +46,7 @@ export const BybitPanel: React.FC<BybitPanelProps> = ({ systems, bybit }) => {
   const status = isBusy
     ? `Reading your trades, ${percent}%`
     : connection?.lastSync
-      ? `Last checked ${new Date(connection.lastSync).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`
+      ? `Last checked ${new Date(connection.lastSync).toLocaleString(localeOr('') || [], { dateStyle: 'medium', timeStyle: 'short' })}`
       : 'Import your closed trades. New ones then appear on their own.';
 
   return (

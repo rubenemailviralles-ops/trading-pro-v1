@@ -2,6 +2,7 @@ import type { AutoscaleInfo, IChartApi, IPrimitivePaneRenderer, ISeriesApi, ISer
 import { Frame, placeOn, startOf } from '../../replay/frames';
 import { StrategyTrade } from '../../replay/strategy';
 import { Mark, Story, Teller } from '../../replay/story';
+import { tr } from '../../i18n';
 
 /** A tested trade with its place among the candles. */
 export interface PlacedTrade {
@@ -159,14 +160,15 @@ export class TradeZones implements ISeriesPrimitive<Time> {
       c.font = '600 10.5px "Inter Variable", ui-sans-serif, system-ui, sans-serif';
       c.textAlign = 'left';
       c.textBaseline = 'middle';
-      const wide = c.measureText(mark.label).width;
+      const words = tr(mark.label);
+      const wide = c.measureText(words).width;
       const at = Math.max(4, Math.min(width - wide - 84, from));
       c.globalAlpha = 0.85;
       c.fillStyle = background;
       c.fillRect(at - 2, top - 16, wide + 4, 14);
       c.globalAlpha = 1;
       c.fillStyle = colors[mark.tone];
-      c.fillText(mark.label, at, top - 9);
+      c.fillText(words, at, top - 9);
     });
     c.globalAlpha = 1;
   }
@@ -183,7 +185,7 @@ export class TradeZones implements ISeriesPrimitive<Time> {
     c.font = '600 10.5px "Inter Variable", ui-sans-serif, system-ui, sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText('Signal', at, height - 12);
+    c.fillText(tr('Signal'), at, height - 12);
     c.globalAlpha = 1;
   }
 

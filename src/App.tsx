@@ -26,7 +26,6 @@ import { ChartCandlestick,
   FlaskConical,
   Zap,
   CalendarCheck,
-  Search,
   Sun,
   Moon,
   Database,
@@ -39,7 +38,8 @@ import { ChartCandlestick,
   ChevronUp,
   GripVertical
 } from 'lucide-react';
-import { LANGUAGES, getTranslation } from './translations';
+import { LANGUAGES, localeOr, tr, useLanguage } from './i18n';
+import { LanguagePicker } from './components/LanguagePicker';
 import { ChartNewsSetting } from './components/ChartNewsSetting';
 import { keepSnapshots, readSnapshotSwitch, saveSnapshotSwitch } from './snapshots';
 import { useSnapshots } from './useSnapshots';
@@ -570,7 +570,7 @@ export default function App() {
 
   // Settings State matching requirements: language, theme (day/night), win/loss colors
   const [theme, setTheme] = useState<'dark' | 'light'>(() => localStorage.getItem('setting_theme') === 'light' ? 'light' : 'dark');
-  const [lang, setLang] = useState<string>(() => localStorage.getItem('setting_lang') || 'en');
+  const lang = useLanguage();
   const [winColor, setWinColor] = useState<string>(() => localStorage.getItem('setting_winColor') || '#10b981');
   const [lossColor, setLossColor] = useState<string>(() => localStorage.getItem('setting_lossColor') || '#f43f5e');
   const [accentColor, setAccentColor] = useState<string>(() => localStorage.getItem('setting_accentColor') || ACCENTS[0].color);
@@ -578,7 +578,6 @@ export default function App() {
   const [redLimit, setRedLimit] = useState<number | ''>(() => readNumber('live_red_limit', 5.0));
   const [riskPerTrade, setRiskPerTrade] = useState<number | ''>(() => readNumber('live_risk_per_trade', 1.0));
   const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [langSearch, setLangSearch] = useState<string>('');
 
   // Save state changes automatically
   useEffect(() => {
@@ -627,10 +626,6 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    saveSetting('setting_lang', lang);
-  }, [lang]);
-
-  useEffect(() => {
     if (yellowLimit !== '' && !isNaN(yellowLimit)) {
       saveSetting('live_yellow_limit', yellowLimit.toString());
     }
@@ -659,12 +654,6 @@ export default function App() {
 
   // Find active active system
   const activeSystem = systems.find(s => s.id === selectedSystemId) || systems[0];
-
-  const filteredLanguages = LANGUAGES.filter(l => 
-    l.name.toLowerCase().includes(langSearch.toLowerCase()) || 
-    l.nativeName.toLowerCase().includes(langSearch.toLowerCase()) ||
-    l.code.toLowerCase().includes(langSearch.toLowerCase())
-  );
 
   // Export Data as JSON Backup
   const exportToJSON = () => {
@@ -720,7 +709,7 @@ export default function App() {
           journals: checkJournals(data.journals),
         };
         if (restored.systems.length === 0 && !Array.isArray(data.liveTrades) && Object.keys(restored.journals).length === 0) {
-          alert("This is not a backup of this app, so nothing was changed.");
+          alert(tr("This is not a backup of this app, so nothing was changed."));
           return;
         }
         if (restored.systems.length > 0) {
@@ -748,14 +737,14 @@ export default function App() {
           });
         }
       } catch (err) {
-        alert("Failed to restore backup: Invalid JSON backup file.");
+        alert(tr("Failed to restore backup: Invalid JSON backup file."));
         return;
       }
       if (await flush()) {
-        alert("Backup restored successfully!");
+        alert(tr("Backup restored successfully!"));
         window.location.reload();
       } else {
-        alert("The backup is open in this tab, but it could not be saved to this browser. Keep the backup file.");
+        alert(tr("The backup is open in this tab, but it could not be saved to this browser. Keep the backup file."));
       }
     };
     reader.readAsText(file);
@@ -1184,7 +1173,7 @@ export default function App() {
               {activeSystem.name}
             </h3>
           </div>
-          <span className="text-[10px] font-mono text-zinc-505">Added {new Date(activeSystem.createdAt).toLocaleDateString()}</span>
+          <span className="text-[10px] font-mono text-zinc-505">Added {new Date(activeSystem.createdAt).toLocaleDateString(localeOr('') || undefined)}</span>
         </div>
       );
     }
@@ -1618,7 +1607,7 @@ export default function App() {
     { tab: 'notes' as const, label: 'Trade notes', icon: <Notebook className="w-4 h-4 shrink-0" /> },
     { tab: 'journal' as const, label: 'Daily journal', icon: <BookOpen className="w-4 h-4 shrink-0" /> },
     { tab: 'review' as const, label: 'Weekly review', icon: <CalendarCheck className="w-4 h-4 shrink-0" /> },
-  ].map(item => lang === 'en' || item.tab === 'review' ? item : { ...item, label: getTranslation(lang, item.tab === 'backtesting' ? 'backtestShort' : `${item.tab}Short`) });
+  ];
 
   return (
     <div 
@@ -1627,8 +1616,8 @@ export default function App() {
     >
       {isDesktop && (
         <DesktopSidebar
-          title={getTranslation(lang, 'title')}
-          subtitle={getTranslation(lang, 'sub')}
+          title="PRO TRADING JOURNAL"
+          subtitle="sassy,s trading journal"
           items={navItems}
           activeTab={activeTab}
           onSelectTab={(tab) => {
@@ -1644,7 +1633,7 @@ export default function App() {
 
       {!isDesktop && (
         <MobileHeader
-          title={getTranslation(lang, 'title')}
+          title="PRO TRADING JOURNAL"
           today={today}
           openCount={openCount}
           onOpenSettings={() => setShowSettingsModal(true)}
@@ -1693,7 +1682,7 @@ export default function App() {
 
       {!isDesktop && (
         <MobileNav
-          items={navItems.map(item => ({ ...item, label: lang === 'en' || item.tab === 'review' ? MOBILE_LABELS[item.tab] : item.label }))}
+          items={navItems.map(item => ({ ...item, label: MOBILE_LABELS[item.tab] }))}
           activeTab={activeTab}
           onSelectTab={(tab) => {
             setActiveTab(tab);
@@ -2027,7 +2016,6 @@ export default function App() {
               <button 
                 onClick={() => {
                   setShowSettingsModal(false);
-                  setLangSearch('');
                 }} 
                 className="text-zinc-500 hover:text-white font-mono text-sm uppercase px-2 py-1 rounded hover:bg-zinc-800 transition-all cursor-pointer"
               >
@@ -2129,69 +2117,7 @@ export default function App() {
 
               <ChartNewsSetting />
 
-              {/* Language Selector with Search */}
-              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
-                <div className="flex justify-between items-center">
-                  <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Active Language</label>
-                  <span className="text-[10px] font-mono font-bold text-emerald-400 uppercase bg-emerald-500/10 px-2 py-0.5 rounded">
-                    Selected: {LANGUAGES.find(l => l.code === lang)?.name || 'English'}
-                  </span>
-                </div>
-
-                {/* Search field */}
-                <div className="relative">
-                  <Search className="absolute left-3 top-2.5 w-4 h-4 text-zinc-500" />
-                  <input
-                    type="text"
-                    placeholder="Search languages..."
-                    value={langSearch}
-                    onChange={(e) => setLangSearch(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs font-mono text-zinc-200 placeholder-zinc-650 focus:outline-none focus:border-zinc-700"
-                  />
-                  {langSearch && (
-                    <button
-                      onClick={() => setLangSearch('')}
-                      className="absolute right-3 top-2 text-xs text-zinc-500 hover:text-zinc-300 font-mono"
-                    >
-                      CLEAR
-                    </button>
-                  )}
-                </div>
-
-                {/* Scrollable Language Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 border border-zinc-850 bg-zinc-950/50 rounded-xl p-2 max-h-40 overflow-y-auto">
-                  {filteredLanguages.length === 0 ? (
-                    <div className="col-span-2 py-4 text-center text-zinc-500 text-xs font-mono">
-                      No matching languages found
-                    </div>
-                  ) : (
-                    filteredLanguages.map((l) => {
-                      const isActive = l.code === lang;
-                      return (
-                        <button
-                          key={l.code}
-                          onClick={() => setLang(l.code)}
-                          className={`flex items-center justify-between p-2 rounded-lg text-left transition-all cursor-pointer ${
-                            isActive
-                              ? 'bg-zinc-800 text-white font-bold'
-                              : 'hover:bg-zinc-800/20 text-zinc-400 hover:text-zinc-200'
-                          }`}
-                        >
-                          <div className="truncate pr-1">
-                            <span className="text-xs block font-mono font-semibold truncate text-zinc-200">{l.name}</span>
-                            <span className="text-[9px] text-zinc-500 font-sans block truncate">{l.nativeName}</span>
-                          </div>
-                          <span className={`text-[9px] font-mono font-bold px-1 py-0.5 rounded ${
-                            isActive ? 'bg-emerald-500/10 text-emerald-400' : 'bg-zinc-904 text-zinc-600'
-                          }`}>
-                            {l.code.toUpperCase()}
-                          </span>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
+              <LanguagePicker />
 
               <div className="space-y-2.5 border-t border-zinc-800/60 pt-5" role="group" aria-label="Accent color">
                 <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Accent Color</p>
@@ -2629,7 +2555,6 @@ export default function App() {
               <button
                 onClick={() => {
                   setShowSettingsModal(false);
-                  setLangSearch('');
                 }}
                 className="w-full py-2.5 bg-zinc-800 hover:bg-zinc-700 hover:text-white text-zinc-200 text-xs font-mono font-bold uppercase rounded-lg transition-all cursor-pointer"
               >

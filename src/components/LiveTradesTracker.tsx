@@ -21,6 +21,7 @@ import { DataFiltersSection, SystemDetailsSection } from './StatsCard';
 import { getSessionForTime } from '../sessions';
 import { MonthlyCalendar } from './MonthlyCalendar';
 import { CumulativeCurveProgression } from './EquityAndMonteCarloSuite';
+import { localeOr } from '../i18n';
 
 interface LiveTradesTrackerProps {
   systems: TradingSystem[];
@@ -285,7 +286,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
 
   // Quick helper to format date title
   const formatCalendarMonthYear = (date: Date) => {
-    return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }).toUpperCase();
+    return date.toLocaleDateString(localeOr('en-US'), { month: 'long', year: 'numeric' }).toUpperCase();
   };
 
   // Generate calendar cells
@@ -1845,7 +1846,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                     <div className="border-b border-zinc-850 pb-2">
                       <span className="block text-[9px] font-mono font-bold text-zinc-500 uppercase tracking-wider">This day</span>
                       <h5 className="text-[12px] font-mono font-bold text-zinc-150 uppercase tracking-tight mt-0.5 flex items-center justify-between">
-                        <span>{new Date(selectedCalendarDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                        <span>{new Date(selectedCalendarDate + 'T00:00:00').toLocaleDateString(localeOr('en-US'), { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                         {(() => {
                           const cellTrades = liveTrades.filter(t => t.date === selectedCalendarDate);
                           const dayR = cellTrades.reduce((sum, t) => sum + (t.status !== 'active' ? (t.rMultiple || 0) : 0), 0);

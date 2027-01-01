@@ -1,4 +1,5 @@
 import { defaultHorzScaleBehavior, TickMarkType, Time, UTCTimestamp } from 'lightweight-charts';
+import { localeOr } from '../i18n';
 
 export const TIMEZONES: [string, string][] = [
   ['UTC', 'UTC'], ['local', 'My time'], ['America/Los_Angeles', 'Los Angeles'], ['America/Chicago', 'Chicago'], ['America/New_York', 'New York'],
@@ -42,7 +43,7 @@ export const offsetText = (id: string, moment = Date.now() / 1000): string => {
 };
 
 const inZone = (moment: number, id: string, options: Intl.DateTimeFormatOptions) =>
-  new Date((moment + zoneOffset(moment, id)) * 1000).toLocaleString('en-GB', { ...options, timeZone: 'UTC' });
+  new Date((moment + zoneOffset(moment, id)) * 1000).toLocaleString(localeOr('en-GB'), { ...options, timeZone: 'UTC' });
 
 /** A moment written in the chart's zone. */
 export const zonedText = (moment: number, id: string, options: Intl.DateTimeFormatOptions) => inZone(moment, id, options);
