@@ -1,4 +1,4 @@
-import { BYBIT_REGIONS, BybitError, BybitRegion, openClient } from '../bybit';
+import { buildTrades, BYBIT_REGIONS, BybitError, BybitRegion, openClient, readHistory } from '../bybit';
 import { Broker, BrokerSession, Exits, number, OpenPosition, TradeKey } from './broker';
 
 // Places and follows futures trades on Bybit. The requests themselves are in ../bybit.ts, which the import uses too.
@@ -151,6 +151,13 @@ async function open({ account, region, apiKey, key }: TradeKey): Promise<BrokerS
       const gross = (exitValue - sum(r => r.cumEntryValue)) * (direction === 'long' ? 1 : -1);
       return { size, price: exitValue / size, profit, fees: gross - profit, at: Math.max(...rows.map(r => Number(r.updatedTime))) };
     },
+
+    checkImport: async () => {
+      const info = await client.get<{ readOnly: number }>('/v5/user/query-api');
+      if (info.readOnly !== 1) throw new BybitError('This key can place trades. For your safety, create one set to Read-Only and use that instead.', 'can-trade');
+    },
+
+    readHistory: async (since, until, onProgress) => ({ ...buildTrades(await readHistory(client.get, since, until, onProgress)), currency: 'USD' }),
   };
 }
 
@@ -165,4 +172,6 @@ export const bybit: Broker = {
     real: ['Open API management on Bybit and create a system-generated key with no IP restriction.', 'Set it to Read-Write and tick only Orders and Positions. Leave transfers and withdrawals off, or the app will refuse it.', 'Paste the key and its secret here.'],
   },
   seesWithdrawals: { demo: true, real: true },
+  historyDays: 365,
+  importSteps: ['Open API management on Bybit in a browser and create a system-generated key.', 'Set it to Read-Only, with no IP restriction, and tick Orders and Positions.', 'Paste the key and its secret here. Bybit shows the secret only once.'],
 };

@@ -24,7 +24,8 @@ export interface BrokerTrade {
 }
 
 export interface BrokerFile {
-  format: 'MetaTrader' | 'CSV' | 'Bybit';
+  /** 'MetaTrader', 'CSV', or the name of the broker it came from. */
+  format: string;
   trades: BrokerTrade[];
   currency?: string;
   /** Rows that look like trades but could not be read. */
