@@ -220,7 +220,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     runs.current++;
     setRun({
       drawn, chartId: drawnOn?.id ?? null, note: isLate ? `Your drawings only count from ${day(countsFrom)}, when the first of them could have been drawn. To use them before that too, choose “The whole test” under Your drawings.` : null,
-      setup, drawing: calculated, recipe, market, timeframe, candles, result: runStrategy(fitted, candles, signalsFor(fitted, candles, calculated, drawn, recipe.signals), from, timeframe, market.digits),
+      setup, drawing: calculated, recipe, market, timeframe, candles, result: runStrategy(fitted, candles, signalsFor(fitted, candles, calculated, drawn, recipe), from, timeframe, market.digits),
       leftOut: reading?.recipeId === recipe.id ? [...reading.untestable, ...reading.skipped.map(s => `“${s}”`)] : [],
     });
   });

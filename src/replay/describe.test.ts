@@ -88,10 +88,9 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Stop trails 1R behind',
   ]],
   ['Buy at order block with divergence on rsi, rsi under 40', [
-    'Buy when RSI 14 is below 40',
+    'Buy when price comes back to a bullish order block in the last 20 candles and bullish divergence with RSI 14 and RSI 14 is below 40',
     'Stop 2 average candles away',
     'Target 2R',
-    'Not testable: order blocks | divergence',
   ]],
   ['when the macd histogram turns green and price is above the cloud buy. when the macd histogram turns red and price is below the cloud sell. use bitcoin 4h for the last 2 years', [
     'Buy when MACD 12, Histogram crosses above 0 and price is above Ichimoku 9, Leading Span A and price is above Ichimoku 9, Leading Span B',
@@ -121,7 +120,7 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Close buys when price crosses below EMA 20',
     'Close sells when price crosses above EMA 20',
     'Stop 2 average candles away',
-    'Not testable: closing part of a trade',
+    'Close 50% of the trade at 1R',
   ]],
   ['if the candle closes above resistance with strong volume i go long, if the candle closes below support i go short, sl 20 pips, rr 1:2, eurusd 5m, from 9am to 5pm', [
     'Buy when price crosses above highest high of the last 20 candles and volume is above average volume of 20 candles',
@@ -179,9 +178,10 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Close on the opposite signal',
   ]],
   ['buy the breakout of the asian session high', [
+    'Buy when price crosses above high of the Asian session',
     'Stop 2 average candles away',
     'Target 2R',
-    'Not testable: the high or low of a session',
+    '15m candles',
   ]],
   ['scalping strategy 1m, ema 9 & ema 21 & vwap. Long if price > vwap and ema 9 crosses above ema 21. Short if price < vwap and ema 9 crosses below ema 21. SL 0.3% TP 0.6%', [
     'Buy when price is above VWAP and EMA 9 crosses above EMA 21',
@@ -202,9 +202,11 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Stop trails 1R behind',
   ]],
   ['i want to buy when there is 3 green candles in a row and sell when 3 red candles in a row', [
+    'Buy when 3 green candles in a row',
+    'Sell when 3 red candles in a row',
     'Stop 2 average candles away',
     'Target 2R',
-    'Not testable: several candles of one colour in a row',
+    'Close on the opposite signal',
   ]],
   ['bollinger bands 20 and rsi 14. if price closes below the lower band and rsi is less than 30 buy. if price closes above the upper band and rsi is greater than 70 sell. target is the middle band. stop loss 1 atr', [
     'Buy when price crosses below BB 20, Lower and RSI 14 is below 30',
@@ -234,12 +236,11 @@ const DESCRIPTIONS: [string, string[]][] = [
     '1d candles',
   ]],
   ['Buy when rsi divergance and price at suport. Sell when price at resistence', [
-    'Buy when low is below lowest low of the last 20 candles',
+    'Buy when bullish divergence with RSI 14 in the last 20 candles and low is below lowest low of the last 20 candles',
     'Sell when high is above highest high of the last 20 candles',
     'Stop 2 average candles away',
     'Target 2R',
     'Close on the opposite signal',
-    'Not testable: divergence',
   ]],
   ['if rsi is under 30 buy if rsi is over 70 sell', [
     'Buy when RSI 14 is below 30',
@@ -281,9 +282,9 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Close on the opposite signal',
   ]],
   ['Buy when price drops 5%', [
+    'Buy when price change over 24 hours, in %, is below -5',
     'Stop 2 average candles away',
     'Target 2R',
-    'Not testable: moves of a set percentage',
   ]],
   ['buy when stoch rsi k crosses above d under 20 and sell when k crosses below d above 80', [
     'Buy when Stoch RSI 3, K crosses above Stoch RSI 3, D and Stoch RSI 3, K is below 20',
@@ -352,10 +353,11 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Target 3R',
   ]],
   ['Mean reversion on EURUSD 1h. Go long when price is 2 atr below the 20 ema. Exit at the 20 ema.', [
+    'Buy when price is below 2 average candles below EMA 20',
+    'Close buys when high is above EMA 20',
     'Stop 2 average candles away',
     'EUR/USD',
     '1h candles',
-    'Not understood: price is 2 ATR below the EMA | EMA 20 (I found no rule for it)',
   ]],
   ['buy btc when fast ema (12) crosses slow ema (26) from below, sell when it crosses from above', [
     'Buy when EMA 12 crosses above EMA 26',
@@ -379,16 +381,15 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Close on the opposite signal',
   ]],
   ['if price makes higher highs and higher lows and touches the 50 ema, buy with 1% risk, sl 1.5 atr below entry, tp 3r', [
-    'Buy when price is above EMA 50 and low is below EMA 50 and high is above EMA 50',
+    'Buy when price makes higher highs and higher lows and low is below EMA 50 and high is above EMA 50',
     'Stop 1.5 average candles away',
     'Target 3R',
     'Risk 1%',
   ]],
   ['I buy at the open of the new york session if yesterday was bullish', [
+    'Buy when it is 09:30 New York time and 1D close is above 1D open',
     'Stop 2 average candles away',
     'Target 2R',
-    'Not understood: yesterday was bullish',
-    'Not testable: getting in at a set time',
   ]],
   ['hello can you test my stratergy please, i by when the moving avrage 10 goes ovar the moving avrage 30 and i cell when it goes undar. my stop lose is 1 percent and my take profet is 3 percent', [
     'Buy when SMA 10 crosses above SMA 30',
@@ -397,7 +398,7 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Target 3% away',
   ]],
   ['Entry - when price closes above bollinger upper band with volume 2x average. Exit - when price closes below the 20 sma. No shorts.', [
-    'Buy when price crosses above BB 20, Upper and volume is above average volume of 20 candles',
+    'Buy when price crosses above BB 20, Upper and volume is above 2 times average volume of 20 candles',
     'Close buys when price crosses below SMA 20',
     'Stop 2 average candles away',
   ]],
@@ -543,11 +544,10 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Target 2R',
   ]],
   ['only buy when the daily candle is bullish and on 1h the price crosses above the 20 sma', [
-    'Buy when price crosses above SMA 20',
+    'Buy when 1D close is above 1D open and price crosses above SMA 20',
     'Stop 2 average candles away',
     'Target 2R',
     '1h candles',
-    'Not testable: the colour of a bigger candle',
   ]],
   ['Never sell. Buy when RSI(2) < 10 and price > 200 SMA. Sell to close when RSI(2) > 90.', [
     'Buy when RSI 2 is below 10 and price is above SMA 200',
@@ -566,8 +566,8 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Sell when price crosses below EMA 20 and Engulfing (bearish) appears',
     'Stop 2 average candles away',
     'Target 3R',
+    'Close 50% of the trade at 1R',
     'Stop to break even at 1R',
-    'Not testable: closing part of a trade',
   ]],
   ['If the market is bullish (above 200ema) look for longs at the 50ema. If the market is bearish (below 200ema) look for shorts at the 50ema', [
     'Buy when price is above EMA 200 and low is below EMA 50 and high is above EMA 50',

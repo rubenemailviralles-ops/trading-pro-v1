@@ -87,7 +87,7 @@ describe('drawings in words', () => {
     ['Buy at the demand zone when RSI is under 40. Stop below the zone', ['box'], ['price bounces up from one of your boxes and RSI 14 is below 40', '', 'drawn-stop.box', '']],
     ['Buy at the 0.618 fib. Stop 1%', ['fib'], ['price bounces up from your Fib 0.618', '', null, '']],
     // Nothing of the kind was drawn
-    ['Buy at the demand zone. Stop 1%', [], ['', '', null, 'supply and demand zones']],
+    ['Buy at the demand zone. Stop 1%', [], ['price comes back to a demand zone', '', null, '']],
   ] as const)('%s', (text, kinds, expected) => { expect(read(text, [...kinds])).toEqual(expected); });
 });
 
@@ -225,7 +225,7 @@ describe('trading on notes, moments, volume and trades', () => {
     const test = async (drawing: unknown) => {
       const pieces = piecesOf([drawing], wave, M15);
       const calculated = await calculateRecipe(recipe, wave, M15, {}, async () => null, pieces);
-      return runStrategy(setup, wave, signalsFor(setup, wave, calculated, pieces, recipe.signals), at(1), findTimeframe('15m'), 2).trades;
+      return runStrategy(setup, wave, signalsFor(setup, wave, calculated, pieces, recipe), at(1), findTimeframe('15m'), 2).trades;
     };
     const [long] = await test(shape('long-position', [[4, 100.5], [12, 100.5]], { style: { stopLevel: 2, profitLevel: 5 } }));
     expect([long.position.direction, long.position.initialStop, long.position.target, long.reason]).toEqual(['long', 98.5, 105.5, 'target']);
