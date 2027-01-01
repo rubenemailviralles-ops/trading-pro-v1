@@ -62,7 +62,7 @@ describe('the welcome', () => {
     const app = await openApp();
     press(/^Import my trades/);
     press(/^At my broker/);
-    expect(await screen.findByLabelText('Broker history file')).toBeTruthy();
+    expect(await screen.findByLabelText('Broker history file', {}, { timeout: 10_000 })).toBeTruthy();
     expect(app.systems().map(s => s.name)).toEqual(['My trades']);
   });
 

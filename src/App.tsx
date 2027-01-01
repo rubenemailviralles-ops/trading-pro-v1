@@ -68,6 +68,7 @@ import { SaveStatusBanner } from './components/SaveStatusBanner';
 import { DesktopSidebar } from './components/shell/DesktopSidebar';
 import { TopBar } from './components/shell/TopBar';
 import { MobileHeader, MobileNav } from './components/shell/MobileShell';
+import { HomeScreenTip } from './components/HomeScreenTip';
 import { StagedPanel } from './components/StagedPanel';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { useWelcome } from './useWelcome';
@@ -637,6 +638,7 @@ export default function App() {
 
   useEffect(() => {
     saveSetting('setting_theme', theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#ffffff' : '#0a0d13'); // the bar above the page on phones
   }, [theme]);
 
   useEffect(() => {
@@ -993,6 +995,8 @@ export default function App() {
   // Charts and statistics follow the trades a moment later, so typing stays responsive
   const deferredLiveTrades = useDeferredValue(liveTrades);
   const deferredSystems = useDeferredValue(systems);
+  // More than the samples that everyone starts with
+  const hasOwnTrades = liveTrades.length > 0 || hasJournal() || welcome.ownSystems.some(s => s.backtests?.length > 0);
 
   // The Live page can show one system's trades
   const liveSystem = useLiveSystem(systems);
@@ -1702,6 +1706,7 @@ export default function App() {
       {isDesktop && <TopBar title={navItems.find(item => item.tab === activeTab)?.label ?? ''} />}
       {/* 3. Main Dashboard Window Area */}
       <main className="flex-grow p-4 md:p-6 lg:p-5 max-w-[2200px] w-full mx-auto min-h-[75vh]">
+        {(activeTab === 'live' || (activeTab === 'backtesting' && backtestSubTab === 'individual')) && <HomeScreenTip canClose hasTrades={hasOwnTrades} onBackup={exportToJSON} />}
         {/* Not during a replay or a test, which need the room */}
         {welcome.hasFirstSteps && (activeTab === 'live' || (activeTab === 'backtesting' && ['individual', 'comparison'].includes(backtestSubTab))) && renderFirstSteps()}
         {showsSamples && <SampleNote onRemove={welcome.removeSamples} />}
@@ -2103,6 +2108,7 @@ export default function App() {
 
             {/* Content */}
             <div className="p-5 space-y-6 overflow-y-auto">
+              <HomeScreenTip hasTrades={hasOwnTrades} onBackup={exportToJSON} />
               
               {/* Day / Night Theme */}
               <div className="space-y-2.5">

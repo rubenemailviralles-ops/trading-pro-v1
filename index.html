@@ -3,10 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#09090B" />
+    <meta name="theme-color" content="#0a0d13" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Trading Pro" />
     <title>Trading Pro</title>
+    <script>
+      // Only iPhones and iPads have navigator.standalone. There the page reaches the edges of the screen, and iphone.css keeps it clear of the camera
+      if ('standalone' in navigator && navigator.maxTouchPoints > 0) {
+        document.documentElement.classList.add('ios');
+        document.querySelector('meta[name="viewport"]').content += ', viewport-fit=cover';
+      }
+    </script>
     <!-- Shown at once, while the app itself is still downloading -->
     <style>
       body { margin: 0; background: #06080d; }
@@ -25,7 +35,10 @@
     </div>
     <script>
       try {
-        if (localStorage.getItem('setting_theme') === 'light') document.querySelector('.boot').classList.add('boot-day');
+        if (localStorage.getItem('setting_theme') === 'light') {
+          document.querySelector('.boot').classList.add('boot-day');
+          document.querySelector('meta[name="theme-color"]').content = '#ffffff';
+        }
       } catch (e) { /* Storage is blocked: the app itself explains that */ }
     </script>
     <script type="module" src="/src/main.tsx"></script>

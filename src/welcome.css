@@ -306,3 +306,6 @@
 @media (prefers-reduced-motion: reduce) {
   .welcome-candles g, .first-steps-candles i.is-up, .first-steps-party i { animation: none; }
 }
+
+/* iPhones already get room for the camera from iphone.css */
+.ios .welcome { padding-top: 1rem; }
