@@ -1,0 +1,200 @@
+/* Prop firm mode, cool-down and earned risk */
+
+.guard-bar {
+  height: 4px;
+  border-radius: 999px;
+  background-color: var(--color-zinc-800);
+  overflow: hidden;
+}
+
+.guard-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--win-color);
+}
+
+.guard-bar .is-low {
+  background-color: #f59e0b;
+}
+
+.guard-bar .is-out {
+  background-color: var(--loss-color);
+}
+
+.guard-rooms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: 0.75rem;
+  font-size: 0.75rem;
+  color: var(--color-zinc-400);
+}
+
+.guard-rooms p {
+  margin-bottom: 0.25rem;
+}
+
+.guard-rooms b,
+.guard-strip b {
+  font-weight: 600;
+  color: var(--color-zinc-100);
+}
+
+.guard-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  font-size: 0.75rem;
+  color: var(--color-zinc-400);
+  cursor: pointer;
+}
+
+.guard-title b {
+  color: var(--color-zinc-100);
+}
+
+.guard-narrow {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.75rem;
+  cursor: pointer;
+}
+
+.guard-narrow span {
+  display: block;
+  font-size: 0.6875rem;
+  color: var(--color-zinc-500);
+}
+
+.guard-narrow b {
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.guard-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0 1rem;
+  border-top: 1px solid var(--color-zinc-800);
+  font-size: 0.75rem;
+  color: var(--color-zinc-400);
+  cursor: pointer;
+}
+
+.guard-strip > :first-child {
+  margin-right: auto;
+}
+
+.guard-strip.is-stopped {
+  border-top-color: var(--loss-color);
+  box-shadow: inset 0 -1px var(--loss-color);
+}
+
+.guard-note {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid #f59e0b;
+  border-radius: 0.5rem;
+  line-height: 1.45;
+}
+
+.guard-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.guard-buttons .replay-button {
+  flex: 1 1 auto;
+}
+
+.guard-lines > *,
+.guard-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3rem;
+  font-size: 0.8125rem;
+  color: var(--color-zinc-200);
+}
+
+.guard-lines > * + * {
+  border-top: 1px solid var(--color-zinc-800);
+}
+
+.guard-line > span:first-child {
+  min-width: 0;
+}
+
+.guard-line small {
+  display: block;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--color-zinc-500);
+}
+
+.guard-number {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--color-zinc-400);
+}
+
+.guard-number .is-money {
+  width: 6.5rem;
+}
+
+.guard-number select:not(.is-money) {
+  width: 4.5rem;
+}
+
+.look-select.guard-wide {
+  width: min(15rem, 60%);
+}
+
+.guard-system {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--color-zinc-800);
+}
+
+.guard-system > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--color-zinc-100);
+}
+
+.guard-system small {
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--color-zinc-400);
+}
+
+.theme-light :is(.guard-rooms, .guard-strip, .guard-title, .guard-number, .guard-system small, .guard-line small) {
+  color: #475569;
+}
+
+.theme-light :is(.guard-rooms b, .guard-strip b, .guard-title b, .guard-narrow b, .guard-line, .guard-lines > *, .guard-system > div:first-child) {
+  color: #0f172a;
+}
+
+.theme-light .guard-bar {
+  background-color: #e2e8f0;
+}
+
+.theme-light :is(.guard-strip:not(.is-stopped), .guard-lines > * + *, .guard-system) {
+  border-color: #e2e8f0;
+}

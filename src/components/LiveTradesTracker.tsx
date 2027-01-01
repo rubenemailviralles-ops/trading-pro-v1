@@ -10,6 +10,8 @@ import { nextTradeNumber, sortChronologically } from '../analytics';
 import { PerformanceBreakdown } from './PerformanceBreakdown';
 import { PositionSizer } from './PositionSizer';
 import { NewsWarning } from './NewsWarning';
+import { LockNote } from './guards/TicketGuards';
+import { RiskGuards } from '../guards/useRiskGuards';
 import { SetupChecklist } from './SetupChecklist';
 import { SystemSelect } from './SystemSelect';
 import { TradeReview } from './TradeReview';
@@ -34,7 +36,7 @@ interface LiveTradesTrackerProps {
   setRedLimit?: React.Dispatch<React.SetStateAction<number | ''>> | ((val: number | '') => void);
   riskPerTrade?: number | '';
   setRiskPerTrade?: React.Dispatch<React.SetStateAction<number | ''>> | ((val: number | '') => void);
-  isLossLimitReached?: boolean;
+  guards?: RiskGuards;
   onlyBlockId?: string;
   onUpdateSystemRules?: (systemId: string, rules: string[]) => void;
   /** The system that new trades go to */
@@ -70,7 +72,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   setRedLimit: propSetRedLimit,
   riskPerTrade: propRiskPerTrade,
   setRiskPerTrade: propSetRiskPerTrade,
-  isLossLimitReached = false,
+  guards,
   onlyBlockId,
   onUpdateSystemRules,
   tradeSystemId,
@@ -450,10 +452,6 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
     return () => window.removeEventListener('keydown', closeOnEscape, true);
   }, [showForm]);
 
-  const lossLimitWarning = isLossLimitReached && (
-    <p role="status" className="live-real text-left">You reached your daily loss limit, so trading is over for today. Only log a trade here that you already made.</p>
-  );
-
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     const activeSystemId = systemId || (systems[0] ? systems[0].id : '');
@@ -680,7 +678,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                   </>
                 )}
                 <form onSubmit={handleCreate} className={`p-6 space-y-4 text-left ${chart ? 'pt-3' : 'max-h-[80vh] overflow-y-auto'}`}>
-                  {lossLimitWarning}
+                  {guards && <LockNote lock={guards.lock} />}
                   {formError && (
                     <p role="alert" className="p-3 border border-rose-500 text-rose-400 rounded-lg text-xs">{formError}</p>
                   )}

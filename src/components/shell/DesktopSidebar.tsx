@@ -19,6 +19,9 @@ interface DesktopSidebarProps<Tab extends string> {
   onOpenSettings: () => void;
   today: LossLimit;
   openCount: number;
+  /** What is left in a prop firm account, and the same for the narrow sidebar. */
+  room?: React.ReactNode;
+  narrowRoom?: React.ReactNode;
 }
 
 const Key: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -26,7 +29,7 @@ const Key: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 export function DesktopSidebar<Tab extends string>({
-  title, subtitle, items, activeTab, onSelectTab, onNewTrade, onOpenSettings, today, openCount,
+  title, subtitle, items, activeTab, onSelectTab, onNewTrade, onOpenSettings, today, openCount, room, narrowRoom,
 }: DesktopSidebarProps<Tab>) {
   const row = 'w-full flex items-center justify-center xl:justify-start gap-3 h-9 px-2.5 rounded-lg text-[13px] font-medium cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-purple-400';
 
@@ -65,11 +68,13 @@ export function DesktopSidebar<Tab extends string>({
       </nav>
 
       <div className="mt-auto hidden xl:block space-y-5 px-2.5">
+        {room}
         <TodayCard today={today} openCount={openCount} />
       </div>
 
       {/* The narrow sidebar has room for the figure only */}
       <div className="mt-auto xl:hidden text-center" title={today.message}>
+        {narrowRoom}
         <span className="block text-[11px] text-zinc-500">Today</span>
         <span className={`text-xs font-semibold tabular-nums ${toneOf(today.resultR)}`}>{signedR(today.resultR)}</span>
       </div>

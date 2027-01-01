@@ -1,4 +1,7 @@
 import { defaultHorzScaleBehavior, TickMarkType, Time, UTCTimestamp } from 'lightweight-charts';
+import { zoneOf, zoneOffset } from './zone';
+
+export { zoneOf, zoneOffset };
 
 export const TIMEZONES: [string, string][] = [
   ['UTC', 'UTC'], ['local', 'My time'], ['America/Los_Angeles', 'Los Angeles'], ['America/Chicago', 'Chicago'], ['America/New_York', 'New York'],
@@ -6,32 +9,6 @@ export const TIMEZONES: [string, string][] = [
   ['Africa/Johannesburg', 'Johannesburg'], ['Africa/Nairobi', 'Nairobi'], ['Europe/Moscow', 'Moscow'], ['Asia/Dubai', 'Dubai'], ['Asia/Karachi', 'Karachi'],
   ['Asia/Kolkata', 'Mumbai'], ['Asia/Singapore', 'Singapore'], ['Asia/Hong_Kong', 'Hong Kong'], ['Asia/Tokyo', 'Tokyo'], ['Australia/Sydney', 'Sydney'], ['Pacific/Auckland', 'Auckland'],
 ];
-
-/** The name that the browser knows a zone by. */
-export const zoneOf = (id: string): string => (id === 'local' ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' : id);
-
-const formats = new Map<string, Intl.DateTimeFormat>();
-const offsets = new Map<string, number>();
-
-/** Seconds that a zone is ahead of UTC at a moment. Clocks change on the hour or half hour, so each is worked out once. */
-export const zoneOffset = (moment: number, id: string): number => {
-  const zone = zoneOf(id);
-  if (zone === 'UTC') return 0;
-  const bucket = Math.floor(moment / 1800) * 1800;
-  const key = `${zone}${bucket}`;
-  const known = offsets.get(key);
-  if (known !== undefined) return known;
-  let format = formats.get(zone);
-  if (!format) {
-    format = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
-    formats.set(zone, format);
-  }
-  const part = Object.fromEntries(format.formatToParts(bucket * 1000).map(p => [p.type, Number(p.value)]));
-  const offset = Date.UTC(part.year, part.month - 1, part.day, part.hour, part.minute) / 1000 - bucket;
-  if (offsets.size > 20_000) offsets.clear();
-  offsets.set(key, offset);
-  return offset;
-};
 
 /** Such as "UTC+2". */
 export const offsetText = (id: string, moment = Date.now() / 1000): string => {

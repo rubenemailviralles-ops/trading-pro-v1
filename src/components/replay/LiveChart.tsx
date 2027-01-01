@@ -3,6 +3,8 @@ import { ArrowDown, ArrowUp, Columns2, History, Maximize2, Minimize2, X } from '
 import { LiveTrade, TradingSystem } from '../../types';
 import { computeOutcomeAndR } from '../../outcome';
 import { SetupChecklist } from '../SetupChecklist';
+import { TicketGuards } from '../guards/TicketGuards';
+import { RiskGuards } from '../../guards/useRiskGuards';
 import { NewsWarning } from '../NewsWarning';
 import { nextTradeNumber } from '../../analytics';
 import { currenciesOf, eventsFor } from '../../news/news';
@@ -55,9 +57,8 @@ interface LiveChartProps {
   onUpdateSystemRules: (systemId: string, rules: string[]) => void;
   /** Null while broker connections are switched off. */
   trading: BrokerTrading | null;
-  /** Why no new trade may be sent to a broker, or null when it may. */
-  lockedBy: string | null;
-  riskPerTrade: number;
+  /** The loss limit, prop firm rules, breaks and earned risk. They can lock new broker trades. */
+  guards: RiskGuards;
   onOpenBrokers: () => void;
   /** Told which market is on the chart, at the start and after each change. */
   onMarketChange?: (pair: string) => void;
@@ -89,7 +90,7 @@ const messageOf = (e: unknown) => {
 };
 const sideName = (direction: Direction) => (direction === 'long' ? 'Buy' : 'Sell');
 
-export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLight, winColor, lossColor, onAddLiveTrade, onUpdateLiveTrade, onDeleteLiveTrade, onUpdateSystemRules, trading, lockedBy, riskPerTrade, onOpenBrokers, onMarketChange, systemId, onSystemChange }) => {
+export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLight, winColor, lossColor, onAddLiveTrade, onUpdateLiveTrade, onDeleteLiveTrade, onUpdateSystemRules, trading, guards, onOpenBrokers, onMarketChange, systemId, onSystemChange }) => {
   const openTrades = useMemo(() => liveTrades.filter(t => t.status === 'active'), [liveTrades]);
   const [saved] = useState(readView);
   /** What each place for a chart shows. The first always has something. */
@@ -255,11 +256,17 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   const isConnected = hasAccount('demo') || hasAccount('real');
   const target: TradeAccount | null = symbol && sendTo !== 'journal' && hasAccount(sendTo) ? sendTo : null;
   const goesToBroker = target !== null;
-  const [risk, setRisk] = useState(String(riskPerTrade));
+  const to: SendTo = target ?? 'journal';
+  // The usual risk of the account and system, until the user types another one
+  const [typedRisk, setRisk] = useState<string | null>(null);
+  useEffect(() => setRisk(null), [newTradeSystem?.id, to, guards.active?.account.id]);
+  const risk = typedRisk ?? String(guards.riskFor(newTradeSystem?.id, to));
   const orderPlan: OrderPlan | null = goesToBroker && draft && !selected ? {
     direction: draft.direction, stop: parseFloat(draft.stop), target: draft.target.trim() === '' ? null : parseFloat(draft.target), riskPercent: parseFloat(risk),
   } : null;
   const brokerOrder = useBrokerOrder(trading, connectionOf(chosen?.id ?? 'bybit', target ?? 'demo'), symbol, orderPlan);
+  const wrong = guards.check({ systemId: newTradeSystem?.id, to, riskPercent: parseFloat(risk), equity: brokerOrder.quote?.equity });
+  const lock = guards.lock ?? wrong;
   const isDemo = target === 'demo';
   /** Real money needs a press on the button itself, so no stray key can send an order. */
   const isRealOrder = goesToBroker && !isDemo;
@@ -389,13 +396,15 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       setCheckedRules([]);
     };
     if (orderPlan) {
-      if (!brokerOrder.order || trading!.isBusy || lockedBy) return;
+      if (!brokerOrder.order || trading!.isBusy || lock) return;
       setOrderProblem(null);
       // Demo results are tagged, so they can be told apart from real ones
-      trading!.place(connectionOf(chosen!.id, target!), symbol!, orderPlan, isDemo ? { ...trade, tags: [`${chosen!.name} demo`] } : trade).then(finish, e => setOrderProblem(messageOf(e)));
+      trading!.place(connectionOf(chosen!.id, target!), symbol!, orderPlan, guards.stamp(isDemo ? { ...trade, tags: [`${chosen!.name} demo`] } : trade, true)).then(finish, e => setOrderProblem(messageOf(e)));
       return;
     }
-    onAddLiveTrade(trade);
+    const ownRisk = parseFloat(risk);
+    const stamped = guards.stamp(trade);
+    onAddLiveTrade(stamped.riskPercent !== undefined && ownRisk > 0 ? { ...stamped, riskPercent: ownRisk } : stamped);
     alerts.askForTrades();
     finish();
   };
@@ -743,16 +752,16 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
                   {isRealOrder && <p role="status" className="live-real">Real money. Trades you place now use your own {chosen!.name} account.</p>}
                 </div>
               )}
-              {!selected && lockedBy && <p role="status" className="live-real">{goesToBroker ? `${lockedBy} You can still change and close open trades.` : 'You reached your daily loss limit, so trading is over for today. Only log a trade here that you already made.'}</p>}
+              {!selected && <TicketGuards guards={guards} trades={liveTrades} system={newTradeSystem} to={to} risk={risk} onRisk={setRisk} hasDraft={draft !== null} wrong={wrong} />}
               <TradeTicket
                 key={selected?.id ?? 'new'}
                 price={price} digits={digits} draft={selected || !draft ? null : goesToBroker ? { ...draft, entry: '' } : draft} position={selected ? position : null} plan={plan} systemName={ticketSystem?.name} onSavePlan={savePlan}
                 onDraft={next => { setDraft(next); if (!next) setPicked(null); }} onPick={pick} onPlace={place} onMoveLevels={levels => moveLevels(fixedStopAt ? { ...levels, trailR: null } : levels)}
                 fixedStopAt={fixedStopAt} onClose={() => setClosing({ id: selected!.id, price: price.toFixed(digits) })}
                 order={orderPlan ? {
-                  label: lockedBy ? 'Locked until tomorrow' : trading!.isBusy ? `Sending to ${chosen!.name}…` : `${sideName(orderPlan.direction)} ${isDemo ? `on ${chosen!.name} demo` : 'with real money'}${brokerOrder.order ? `, risk ${money(brokerOrder.order.loss, brokerOrder.quote?.currency)}` : ''}`,
+                  label: lock ? lock.label : trading!.isBusy ? `Sending to ${chosen!.name}…` : `${sideName(orderPlan.direction)} ${isDemo ? `on ${chosen!.name} demo` : 'with real money'}${brokerOrder.order ? `, risk ${money(brokerOrder.order.loss, brokerOrder.quote?.currency)}` : ''}`,
                   isManual: isRealOrder,
-                  isReady: brokerOrder.order !== null && !trading!.isBusy && !lockedBy,
+                  isReady: brokerOrder.order !== null && !trading!.isBusy && !lock,
                   details: <BrokerOrderDetails broker={chosen!} state={brokerOrder} risk={risk} onRisk={setRisk} />,
                 } : undefined}
               >
