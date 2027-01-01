@@ -13,116 +13,10 @@ import {
   Tag, 
   Zap, 
   FileSpreadsheet, 
-  ClipboardPaste, 
-  Link2, 
-  Check, 
-  AlertCircle, 
-  RefreshCw, 
-  ArrowRight, 
-  Download, 
-  ChevronDown,
-  Eye 
+  ChevronDown
 } from 'lucide-react';
 
 const ImportSpreadsheetModal = React.lazy(() => import('./ImportSpreadsheetModal').then(m => ({ default: m.ImportSpreadsheetModal })));
-
-// Help parsing spreadsheet tabular data (TSV from Excel/Sheets pasting, or standard CSV)
-function parseSpreadsheetText(text: string): string[][] {
-  const lines = text.split(/\r?\n/);
-  return lines
-    .map(line => {
-      // If it's TSV (standard copy-paste tabs), split by tab.
-      if (line.includes('\t')) {
-        return line.split('\t');
-      } else {
-        // Simple CSV parse with optional double quotes handling
-        const result: string[] = [];
-        let cur = '';
-        let insideQuote = false;
-        for (let i = 0; i < line.length; i++) {
-          const char = line[i];
-          if (char === '"') {
-            insideQuote = !insideQuote;
-          } else if (char === ',' && !insideQuote) {
-            result.push(cur.trim());
-            cur = '';
-          } else {
-            cur += char;
-          }
-        }
-        result.push(cur.trim());
-        return result;
-      }
-    })
-    .map(row => row.map(cell => cell.replace(/^"(.*)"$/, '$1').trim())) // Strip outer quotes
-    .filter(row => row.length > 0 && row.some(cell => cell.length > 0));
-}
-
-// Auto detection for headers mapping
-const detectMappings = (headers: string[]): Record<string, number> => {
-  const mappings: Record<string, number> = {};
-  
-  headers.forEach((h, index) => {
-    const clean = h.trim().toLowerCase();
-    
-    if (clean.includes('num') || clean.includes('id') || clean === '#' || clean.includes('index')) {
-      mappings['tradeNumber'] = index;
-    } else if (clean.includes('pair') || clean.includes('symbol') || clean.includes('ticker') || clean.includes('asset') || clean.includes('coin') || clean.includes('currency')) {
-      mappings['pair'] = index;
-    } else if (clean.includes('direction') || clean.includes('type') || clean.includes('side') || clean === 'l/s' || clean.includes('long') || clean.includes('short')) {
-      mappings['direction'] = index;
-    } else if (clean.includes('entry') || clean.includes('buy price') || clean.includes('in price')) {
-      mappings['entryPrice'] = index;
-    } else if (clean.includes('stop') || clean.includes('sl') || clean.includes('stop loss') || clean.includes('invalid')) {
-      mappings['stopLoss'] = index;
-    } else if (clean.includes('exit') || clean.includes('sell price') || clean.includes('out price') || clean.includes('close price')) {
-      mappings['exitPrice'] = index;
-    } else if (clean.includes('outcome') || clean.includes('result') || clean.includes('status') || clean.includes('won/lost') || clean.includes('win/loss')) {
-      mappings['outcome'] = index;
-    } else if (clean === 'r' || clean.includes('r-multiple') || clean.includes('rmultiple') || clean.includes('r multiple') || clean.includes('r ratio') || clean.includes('multiple')) {
-      mappings['rMultiple'] = index;
-    } else if (clean.includes('date') || clean.includes('day') || clean.includes('created')) {
-      mappings['date'] = index;
-    } else if (clean.includes('time') || clean.includes('hour')) {
-      mappings['time'] = index;
-    } else if (clean.includes('duration') || clean.includes('hold') || clean.includes('time held') || clean.includes('mins')) {
-      mappings['duration'] = index;
-    } else if (clean.includes('note') || clean.includes('comment') || clean.includes('journal') || clean.includes('desc')) {
-      mappings['notes'] = index;
-    }
-  });
-  
-  return mappings;
-};
-
-// Parse Direction values
-const parseDirection = (val: string | undefined): 'long' | 'short' | undefined => {
-  if (!val) return undefined;
-  const clean = val.trim().toLowerCase();
-  if (clean.startsWith('l') || clean.includes('buy') || clean.includes('bull') || clean.includes('up')) {
-    return 'long';
-  }
-  if (clean.startsWith('s') || clean.includes('sell') || clean.includes('bear') || clean.includes('down')) {
-    return 'short';
-  }
-  return undefined;
-};
-
-// Parse Win/Loss Outcome values
-const parseOutcome = (val: string | undefined): 'win' | 'loss' | 'breakeven' | '' => {
-  if (!val) return '';
-  const clean = val.trim().toLowerCase();
-  if (clean.startsWith('w') || clean.includes('win') || clean.includes('won') || clean.includes('profit')) {
-    return 'win';
-  }
-  if (clean.startsWith('l') || clean.includes('lost') || clean.includes('loss') || clean.includes('deficit')) {
-    return 'loss';
-  }
-  if (clean.startsWith('b') || clean.includes('be') || clean.includes('break') || clean.includes('even')) {
-    return 'breakeven';
-  }
-  return '';
-};
 
 // Each row holds a dozen inputs, so drawing hundreds at once makes the page slow
 const TRADES_PER_PAGE = 25;
@@ -136,7 +30,7 @@ interface TradeLogTableProps {
 export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTrades, systemName }) => {
   // Only one of the two trade views is built, because each row holds a dozen inputs
   const showsTable = useMediaQuery('(min-width: 768px)');
-  const { quickTags, addQuickTag, removeQuickTag } = useQuickTags();
+  const { quickTags } = useQuickTags();
   const [showAddPopup, setShowAddPopup] = useState(false);
   const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
   const [confirmClearActive, setConfirmClearActive] = useState(false);
@@ -148,22 +42,6 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
   const [rowTagInputs, setRowTagInputs] = useState<Record<string, string>>({});
 
   const [showImportModal, setShowImportModal] = useState(false);
-
-  // Read-only dummies to safely compile dead inline drawer code (never run)
-  const showImporter = false;
-  const importerTab = 'paste';
-  const sheetUrl = '';
-  const pastedData = '';
-  const parseError: string | null = null;
-  const parsedRows: string[][] = [[]];
-  const hasHeader = true;
-  const isFetchingSheet = false;
-  const showMappingStep = false;
-  const overwriteOption = 'append';
-  const columnMappings = { pair: -1, direction: -1, entryPrice: -1, stopLoss: -1, exitPrice: -1, outcome: -1, rMultiple: -1, date: -1, time: -1, duration: -1, notes: -1 };
-  const handleAnalyzeGoogleSheetUrl = () => {};
-  const handleAnalyzePasted = () => {};
-  const handleExecuteImport = () => {};
 
   // Compute all unique tags across the systems trades
   const allUniqueTags = useMemo(() => {
@@ -519,11 +397,6 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
         />
         </React.Suspense>
       )}
-
-      {showImporter && (
-        <div />
-      )}
-      {/* Commented out rest of old drawer: */}
 
       {allUniqueTags.length > 0 && (
         <div className="mb-4 bg-zinc-950/40 border border-zinc-850/80 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-left">
@@ -979,9 +852,6 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                   const idx = trades.findIndex(t => t.id === trade.id);
                   if (idx === -1) return null;
 
-                  const setRowInputValue = (tradeId: string, val: string) => {
-                    setRowTagInputs(prev => ({ ...prev, [tradeId]: val }));
-                  };
 
                   const isHighVol = trade.tags && Array.isArray(trade.tags) && trade.tags.some(tag => {
                     if (!tag) return false;

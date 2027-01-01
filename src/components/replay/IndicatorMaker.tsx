@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, Eye, EyeOff, Layers, Plus
 import { describeToRecipe } from '../../replay/describe';
 import { ModalPortal } from '../ModalPortal';
 import { Candle } from '../../replay/engine';
-import { ActiveIndicator, INDICATORS } from '../../replay/indicators';
+import { ActiveIndicator } from '../../replay/indicators';
 import { TIMEFRAMES } from '../../replay/markets';
 import {
   addMix, addPart, EXTRAS, isEvent, isExtra, keepRules, clashingParts, copyRecipe, DOWN, emptyRecipe, isHiddenInput, isOnPrice, isPattern, Mix, MIXES, MixKind, needsRight, outputsOf, Part, PART_INDICATORS, partEntry,

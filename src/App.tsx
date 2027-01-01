@@ -1,12 +1,7 @@
 import React, { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { TradingSystem, LiveTrade, BacktestTrade, BlockLayoutItem, BlockZone, JournalEntry } from './types';
-import { INITIAL_SYSTEMS, generateMockTrades } from './data';
+import { INITIAL_SYSTEMS } from './data';
 import { useQuickTags } from './hooks/useQuickTags';
-import { 
-  BreakoutPatternSVG, 
-  ReversalPatternSVG, 
-  TrendPullbackSVG 
-} from './components/PatternSVGs';
 import { PieChartContent } from './components/PieChart';
 import { StreakProgress } from './components/StreakProgress';
 import { TradeLogTable } from './components/TradeLogTable';
@@ -23,21 +18,13 @@ import { ChartCandlestick,
   FileSpreadsheet,
   Plus, 
   Trash2, 
-  Edit3, 
-  TrendingUp, 
   GitCompare, 
   BarChart2, 
   Notebook, 
-  ChevronRight, 
   ChevronDown, 
-  Lock,
-  Globe,
   Settings,
   FlaskConical,
   Zap,
-  Save,
-  CheckCircle2,
-  Calendar,
   CalendarCheck,
   Search,
   Sun,
@@ -320,8 +307,6 @@ export default function App() {
   // Modals / Editors state
   const [showAddModal, setShowAddModal] = useState(false);
   const [showImportSidebarModal, setShowImportSidebarModal] = useState(false);
-  const [isEditingNotes, setIsEditingNotes] = useState(false);
-  const [systemNotes, setSystemNotes] = useState(() => systems[0].notes);
   const [isSystemsMinimized, setIsSystemsMinimized] = useState<boolean>(() => {
     try {
       return localStorage.getItem('isSystemsMinimized') === 'true';
@@ -682,14 +667,6 @@ export default function App() {
     l.code.toLowerCase().includes(langSearch.toLowerCase())
   );
 
-  // Sync edit notes area whenever selected system changes
-  useEffect(() => {
-    if (activeSystem) {
-      setSystemNotes(activeSystem.notes);
-      setIsEditingNotes(false);
-    }
-  }, [selectedSystemId, activeSystem]);
-
   // Export Data as JSON Backup
   const exportToJSON = () => {
     const journals = readData<Record<string, JournalEntry>>('trading_journals_data') ?? {};
@@ -859,34 +836,6 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
-  // Seed 2 highly profitable demo systems with 100 backtests each for Heatmap visibility
-  const seedDemoSystems = () => {
-    const system1: TradingSystem = {
-      id: 'system-demo-1',
-      name: 'London Alpha Breakout Pro',
-      description: 'A structural break-and-retest trend scalping routine executed exclusively during early London volume expansion. Features precise session-bound risk limits.',
-      notes: "Focus checklist:\n1. Execution hours strictly between 08:00 and 11:00 UTC.\n2. Invalidation set immediately below structural swing low breakout point.\n3. Dynamic exit if consolidation exceeds 12 consecutive H1 bars.",
-      images: ['breakout_pattern', 'trend_pullback_pattern'],
-      backtests: generateMockTrades(100, 0.49, 2.8, -1.0),
-      createdAt: new Date().toISOString()
-    };
-
-    const system2: TradingSystem = {
-      id: 'system-demo-2',
-      name: 'NY Liquid Order Flow Sweep',
-      description: 'Intraday tactical support & resistance level sweeps targeting Asia-bound highs/lows during early NY pre-market and open windows. Employs asymmetric risk reward multiples.',
-      notes: "Focus checklist:\n1. Enter strictly near high-probability sweep levels (13:00 - 16:00 UTC).\n2. Maximum 2 active setups per day.\n3. Risk reduced by 50% ahead of tier-1 CPI or Interest Rate updates.",
-      images: ['reversal_pattern', 'breakout_pattern'],
-      backtests: generateMockTrades(100, 0.58, 2.0, -0.9),
-      createdAt: new Date().toISOString()
-    };
-
-    const seeded = [system1, system2];
-    setSystems(seeded);
-    setSelectedSystemId(seeded[0].id);
-    setSystemNotes(seeded[0].notes || '');
-  };
-
   // System actions
   const handleAddSystem = (newSystem: TradingSystem) => {
     const updated = [...systems, newSystem];
@@ -939,18 +888,6 @@ export default function App() {
       ? { ...s, backtests: s.backtests.filter(t => t.id !== tradeId).map((t, i) => ({ ...t, tradeNumber: i + 1 })) }
       : s));
   }, []);
-
-  const handleSaveNotes = () => {
-    if (!activeSystem) return;
-    const updated = systems.map(s => {
-      if (s.id === activeSystem.id) {
-        return { ...s, notes: systemNotes };
-      }
-      return s;
-    });
-    setSystems(updated);
-    setIsEditingNotes(false);
-  };
 
   const liveTradesRef = useRef(liveTrades);
   liveTradesRef.current = liveTrades;
@@ -1059,41 +996,6 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
-
-  // Render illustrative presets helper
-  const renderPatternSVG = (presetId: string, idx: number) => {
-    const commonStyles = "w-full aspect-[16/10] max-h-48 border border-zinc-800 rounded-lg overflow-hidden flex items-center justify-center bg-zinc-950/40 relative group transition-all duration-300 hover:border-zinc-500/40";
-    
-    let content;
-    let label = "";
-
-    if (presetId === 'breakout_pattern') {
-      content = <BreakoutPatternSVG />;
-      label = "Resistance Breakout Setup";
-    } else if (presetId === 'reversal_pattern') {
-      content = <ReversalPatternSVG />;
-      label = "Double Bottom Reversal Pattern";
-    } else if (presetId === 'trend_pullback_pattern') {
-      content = <TrendPullbackSVG />;
-      label = "Moving Average (EMA) Touch Pullback";
-    } else if (presetId.startsWith('data:image/') || presetId.startsWith('http')) {
-      content = <img src={presetId} alt="Demonstration Diagram" className="w-full h-full object-cover rounded-lg" referrerPolicy="no-referrer" />;
-      label = `Custom Setup Chart ${idx + 1}`;
-    } else {
-      // Fallback
-      content = <BreakoutPatternSVG />;
-      label = "Structural Schematic Preset";
-    }
-
-    return (
-      <div key={idx} className={commonStyles}>
-        {content}
-        <div className="absolute bottom-2 left-2 bg-zinc-950/80 border border-zinc-800/80 rounded px-2 py-0.5 text-[10px] text-zinc-400 font-mono">
-          {label}
-        </div>
-      </div>
-    );
-  };
 
   const renderBlockContent = (blockId: string) => {
     // 1. systems-sidebar
@@ -1576,8 +1478,6 @@ export default function App() {
         riskPerTrade={riskPerTrade}
         setRiskPerTrade={setRiskPerTrade}
         isLossLimitReached={today.isLocked}
-        blockConfigs={blockConfigs}
-        onReorderBlocks={reorderBlocks}
         onlyBlockId={blockId}
         selectedSession={selectedLiveSession}
         setSelectedSession={setSelectedLiveSession}

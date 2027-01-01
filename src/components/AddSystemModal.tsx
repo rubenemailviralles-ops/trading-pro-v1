@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { TradingSystem } from '../types';
-import { X, Plus, AlertCircle, Sparkles } from 'lucide-react';
+import { X, AlertCircle, Sparkles } from 'lucide-react';
 
 interface AddSystemModalProps {
   onClose: () => void;
