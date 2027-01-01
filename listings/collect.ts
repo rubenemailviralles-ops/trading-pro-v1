@@ -13,6 +13,7 @@ const NEW_FOR = 30 * DAY;
 const BINANCE = 'https://data-api.binance.vision/api/v3';
 const TWELVE = 'https://api.twelvedata.com';
 
+const isShareToken = (category: string) => category === 'stocks' || category === 'funds';
 const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const read = async (url: string, attempts = 3): Promise<any> => {
@@ -56,29 +57,6 @@ const binanceLabels = async () => {
   return { names, memes };
 };
 
-/** Names and meme coins from CoinGecko. Many coins share a symbol, so each belongs to the biggest coin of that name. */
-const geckoLabels = async () => {
-  const url = 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250';
-  const pages = async (extra: string, count: number) => {
-    const all: { id: string; symbol: string; name: string; market_cap: number | null }[] = [];
-    for (let page = 1; page <= count; page++) {
-      all.push(...await read(`${url}${extra}&page=${page}`, 4));
-      await wait(7000); // the free service allows few requests a minute
-    }
-    return all;
-  };
-  const biggest = new Map<string, { id: string; name: string }>();
-  for (const c of await pages('', 6)) if (!biggest.has(c.symbol.toUpperCase())) biggest.set(c.symbol.toUpperCase(), c);
-  const memes = new Set<string>();
-  for (const c of await pages('&category=meme-token', 3)) {
-    const symbol = c.symbol.toUpperCase();
-    if (!biggest.has(symbol)) biggest.set(symbol, c);
-    if (biggest.get(symbol)!.id === c.id) memes.add(symbol);
-  }
-  if (memes.size < 50) throw new Error('found hardly any meme coins');
-  return { names: new Map([...biggest].map(([symbol, c]) => [symbol, c.name])), memes };
-};
-
 const firstDay = async (base: string): Promise<string> => {
   const [[time]] = await read(`${BINANCE}/klines?symbol=${encodeURIComponent(base)}USDT&interval=1d&startTime=0&limit=1`);
   return day(time + DAY); // the first day is rarely a whole one
@@ -95,7 +73,8 @@ const tickers = async (kind: 'stocks' | 'etfs', old: TickerRow[], now: number): 
   for (const t of data.filter(x => x.access?.plan === 'Basic' && x.name && KINDS.has(x.type)).sort((a, b) => Number(isOutside(a)) - Number(isOutside(b)) || a.symbol.localeCompare(b.symbol))) {
     if (rows.has(t.symbol)) continue;
     const since = added.has(t.symbol) ? added.get(t.symbol) : old.length > 0 ? day(now) : undefined;
-    rows.set(t.symbol, [t.symbol, t.name.slice(0, 60), isOutside(t) ? 4 : 2, ...(since ? [since] as const : [])]);
+    const [name, digits] = [t.name.slice(0, 60), isOutside(t) ? 4 : 2];
+    rows.set(t.symbol, since ? [t.symbol, name, digits, since] : [t.symbol, name, digits]);
   }
   if (rows.size < old.length * 0.8 || rows.size < 1000) throw new Error(`found only ${rows.size}`);
   return [...rows.values()];
@@ -116,7 +95,7 @@ const forex = await tryTo('The list of currencies', async () => {
     .map((p): [string, string] => [p.symbol, `${p.currency_base} and ${p.currency_quote}`]);
 }) ?? oldLong?.forex ?? [];
 
-const labels = (await Promise.all([tryTo('Binance names', binanceLabels), tryTo('CoinGecko', geckoLabels), tryTo('Twelve Data coins', async () => {
+const labels = (await Promise.all([tryTo('Binance names', binanceLabels), tryTo('Twelve Data coins', async () => {
   const { data } = await read(`${TWELVE}/cryptocurrencies`) as { data: { symbol: string; currency_base: string }[] };
   return { names: new Map(data.filter(c => c.symbol.endsWith('/USD')).map(c => [c.symbol.slice(0, -4), c.currency_base])), memes: new Set<string>() };
 })])).filter(l => l !== null);
@@ -155,4 +134,6 @@ writeFileSync(join(target, 'long-lists.json'), `${JSON.stringify(long)}\n`);
 const count = (category: string) => binance.filter(row => row[4] === category).length;
 console.log(`Binance: ${count('crypto')} coins, ${count('memes')} meme coins, ${count('stocks')} shares, ${count('funds')} funds. Twelve Data: ${stocks.length} shares, ${funds.length} funds, ${forex.length} currency pairs.`);
 console.log(`Meme coins on Binance: ${binance.filter(row => row[4] === 'memes').map(row => row[0]).join(' ')}`);
+// To spot a token that got the name of another company with the same ticker
+console.log(`Share tokens: ${binance.filter(row => isShareToken(row[4])).map(([base, name]) => `${base} ${name} = ${labels.map(l => l.names.get(base)).find(Boolean) ?? '?'}`).join('; ')}`);
 console.log(`Without a name: ${binance.filter(row => row[1] === row[0]).map(row => row[0]).join(' ')}`);

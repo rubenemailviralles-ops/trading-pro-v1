@@ -7,7 +7,7 @@ import { defaultCost, pipOf, SESSIONS, StrategySetup, TradingHours } from './str
 import {
   addPart, DOWN, emptyRecipe, isExtra, isHiddenInput, isOnPrice, isPattern, mirrorRef, outputsOf, Part, PART_INDICATORS, partEntry, partName, Recipe, Ref, refName, Rule, Side, sizeOfExtra, Test, tidy, UP,
 } from './recipe';
-import { findMarket, Market, MARKETS, TIMEFRAMES } from './markets';
+import { findMarket, Market, isCoin, MARKETS, TIMEFRAMES } from './markets';
 
 /**
  * Turns a sentence such as "12 and 21 EMA bands, buy when RSI crosses above 30" into a recipe, on the device and
@@ -110,7 +110,7 @@ const MARKET_NAMES: Record<string, string> = {
 for (const m of MARKETS) {
   const [base, quote] = m.pair.toLowerCase().split('/');
   // Some pairs come from two places. The first in the list needs no key.
-  if (quote) for (const name of [`${base}/${quote}`, `${base}${quote}`, `${base} ${quote}`, ...(m.category === 'crypto' ? [`${base}usdt`, `${base}/usdt`] : [])]) MARKET_NAMES[name] ??= m.id;
+  if (quote) for (const name of [`${base}/${quote}`, `${base}${quote}`, `${base} ${quote}`, ...(isCoin(m) ? [`${base}usdt`, `${base}/usdt`] : [])]) MARKET_NAMES[name] ??= m.id;
 }
 // Stocks and funds by their ticker, unless it is a word
 for (const m of MARKETS) if (!m.pair.includes('/') && m.pair.length > 2 && !/^(coin|corn|hood)$/i.test(m.pair)) MARKET_NAMES[m.pair.toLowerCase()] ??= m.id;
@@ -370,7 +370,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
     if (text.includes('@drawn_')) text = text.replace(/\b(?:break(?:s|out)?|broke) (?:and|&|then) (?=(?:a )?retest)|\s+after (?:(?:the|a|it|its|price|has|been|is) )*(?:break\w*|broke\w*)\b/g, '');
   }
   const ideas: Ideas = readIdeas(text, {
-    zone, isCrypto: findMarket(MARKET_NAMES[[...text.matchAll(MARKET)][0]?.[1] ?? ''] ?? market.id).category === 'crypto',
+    zone, isCrypto: isCoin(findMarket(MARKET_NAMES[[...text.matchAll(MARKET)][0]?.[1] ?? ''] ?? market.id)),
     line: (indicator, wants) => { const key = add(indicator, [], 0); const own = wants && outputsOf(indicator).find(o => wants.test(o.title)); return own ? `${key}:${own.id}` : mainLine(key); },
   });
   ({ text } = ideas);
@@ -472,7 +472,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
     if (on.length === 0 && !/\bday/.test(days)) return all;
     if (on.length > 0) setup.daysOff = DAYS.map((_, i) => i).filter(i => !on.includes(i));
     if (/\b(?:when|if|once|at|@idea_\d+@)/.test(text.slice(text.indexOf(all) + all.length).split(/[;.]/)[0])) return ` ${side} `;
-    const isCrypto = findMarket(setup.marketId ?? market.id).category === 'crypto';
+    const isCrypto = isCoin(findMarket(setup.marketId ?? market.id));
     ideas.ideas.push({ shape: 'time', way: null, param: isCrypto ? '0.UTC' : '570.America/New_York' });
     return ` ${side} when @idea_${ideas.ideas.length - 1}@ `;
   });
@@ -1476,7 +1476,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
   }
 
 
-  if (isStrategy && ideas.spots.includes('jump') && findMarket(setup.marketId ?? market.id).category === 'crypto') assume('Crypto trades day and night, so its price hardly ever gaps. Shares and funds do.');
+  if (isStrategy && ideas.spots.includes('jump') && isCoin(findMarket(setup.marketId ?? market.id))) assume('Crypto trades day and night, so its price hardly ever gaps. Shares and funds do.');
 
   // With one candle size in the text, that is the chart. With several, the shortest is.
   const sizes = [...new Set([chartSize, ...chartTimes, ...recipe.parts.map(p => p.timeframe).filter(Boolean)])].sort((a, b) => a - b);

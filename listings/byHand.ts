@@ -7,8 +7,8 @@ export const MEMES = [
 /** Coins that share a name with a meme coin but are something else. */
 export const NOT_MEMES = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'ADA'];
 
-/** Names of share tokens that are not listed in the US. */
+/** Names of share tokens that are not listed in the US, where their ticker can belong to another company. */
 export const SHARE_NAMES: Record<string, string> = {
   BRKBB: 'Berkshire Hathaway', TENCENTB: 'Tencent', MINIMAXB: 'MiniMax', ZHIPUB: 'Zhipu AI', XIAOMIB: 'Xiaomi', ZHONGJIB: 'Zhongji Innolight',
-  GIGADEVB: 'GigaDevice', POPMARTB: 'Pop Mart', KUAISHOUB: 'Kuaishou', MEITUANB: 'Meituan',
+  GIGADEVB: 'GigaDevice', POPMARTB: 'Pop Mart', KUAISHOUB: 'Kuaishou', MEITUANB: 'Meituan', BYDB: 'BYD',
 };
