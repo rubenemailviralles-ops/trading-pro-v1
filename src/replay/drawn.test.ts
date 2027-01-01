@@ -143,7 +143,7 @@ describe('trading on pitchforks, patterns and freehand drawings', () => {
     expect(lines(shape('flat-top-bottom', [[0, 90], [10, 95], [10, 110]]), 20)).toEqual([100, 110]);
     expect(lines(shape('trend-based-fib-extension', [[0, 100], [5, 110], [8, 104]], { style: { levels: [{ coeff: 1 }, { coeff: 1.618 }] } }), 20)).toEqual([114, 120.18]);
     expect(lines(shape('anchored-vwap', [[5, 100]]), 20)).toEqual([100]);
-    for (const kind of ['text', 'vertical-line', 'date-range', 'anchored-volume-profile']) expect(piecesOf([shape(kind, [[0, 1], [5, 2]])], flat, M15)).toEqual([]);
+    expect(piecesOf([shape('table', [[0, 1], [5, 2]])], flat, M15)).toEqual([]);
   });
 
   it('never looks ahead', () => {
@@ -172,5 +172,103 @@ describe('trading on pitchforks, patterns and freehand drawings', () => {
     expect(read('buy when price breaks above my brush stroke').buy[0].left).toBe('drawn-break-up.freehand');
     expect(read('buy when price breaks above my triangle, stop below my triangle').buy.map(r => r.left)).toEqual(['drawn-break-up.pattern']);
     expect(read('buy when price touches my trendline').buy[0].left).toBe('drawn-touch.line');
+  });
+});
+
+describe('trading on notes, moments, volume and trades', () => {
+  const shape = (kind: string, points: [number, number][], more = {}) => ({ id: kind, kind, points: points.map(([i, price]) => ({ time: at(i), price })), ...more });
+  const flat = from(Array.from({ length: 60 }, () => 100));
+  const at20 = (d: unknown) => piecesOf([d], flat, M15).map(p => Number(p.low(20).toFixed(2)));
+
+  it('takes a note as a level, or as a trade when it says which way', () => {
+    expect(at20(shape('text', [[3, 104]], { text: 'Watch this' }))).toEqual([104]);
+    expect(fired('drawn-bounce-up.any', flat, [shape('note', [[8, 104]], { text: 'Buy here' })])).toEqual([8]);
+    expect(fired('drawn-bounce-down.note', flat, [shape('arrow-mark-down', [[9, 104]])])).toEqual([9]);
+    expect(fired('drawn-bounce-down.note', flat, [shape('font-icon', [[9, 104]], { glyph: '📉' })])).toEqual([9]);
+    expect(at20(shape('text', [[3, 104]], { text: 'Buy or sell?' }))).toEqual([104]);
+    expect(at20(shape('text', [[3, 104]], { text: 'x', anchored: { x: 0, y: 0 } }))).toEqual([]);
+  });
+
+  it('trades the first way that price shows after a time line', () => {
+    const closes = [110, 108, 106, 104, 102, 101.9, 102, 103, 104, 103, 102, 100];
+    expect(fired('drawn-bounce-up.time', from(closes), [shape('vertical-line', [[5, 90]])])).toEqual([7]);
+    expect(fired('drawn-break-down.time', from(closes), [shape('vertical-line', [[8, 90]])])).toEqual([10]);
+    expect(fired('drawn-touch.time', from(closes), [shape('vertical-line', [[5, 90]])])).toEqual([5]);
+    // The lines that come after the two that were drawn
+    expect(fired('drawn-touch.time', flat, [shape('cyclic-lines', [[10, 100], [20, 100]])])).toEqual([30, 40, 50]);
+    expect(fired('drawn-touch.time', flat, [shape('fib-time-zone', [[10, 100], [15, 100]])])).toEqual([20, 25, 35, 50]);
+  });
+
+  it('finds where most was traded', () => {
+    const moves = from([100, 101, 102, 103, 104, 104, 104, 104, 104, 104, 105, 106, 107, 106, 105, 104, 103, 102]);
+    const [most, top, bottom] = piecesOf([shape('fixed-range-volume-profile', [[0, 100], [12, 107]])], moves, M15);
+    expect(most.low(15)).toBeGreaterThan(103.7);
+    expect(most.low(15)).toBeLessThan(104.3);
+    expect(top.low(15)).toBeGreaterThan(most.low(15));
+    expect(bottom.low(15)).toBeLessThan(most.low(15));
+    expect(most.from).toBe(12);
+  });
+
+  it('follows curved Fib tools', () => {
+    const circle = piecesOf([shape('fib-circles', [[0, 90], [10, 110]], { fmt: 2, style: { levels: [{ coeff: 2 }] } })], flat, M15);
+    // Centred on candle 5 at 100, 10 candles wide and 20 high on each side
+    expect(circle.map(p => Number(p.low(11).toFixed(0))).sort((a, b) => a - b)).toEqual([84, 116]);
+    expect(circle.every(p => p.from === 10 && p.until === 15)).toBe(true);
+    for (const kind of ['fib-spiral', 'fib-speed-resistance-arcs', 'fib-speed-resistance-fan']) expect(piecesOf([shape(kind, [[2, 99.95], [6, 100.05]])], flat, M15).length).toBeGreaterThan(0);
+    expect(piecesOf([shape('fib-wedge', [[2, 100], [6, 100.05], [6, 99.95]])], flat, M15).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('takes a drawn position with its own stop and target, and a forecast to its end', async () => {
+    const wave = from([100, 101, 102, 103, 102, 101, 100, 101, 102, 103, 104, 105, 106, 107, 108, 107, 106]);
+    const recipe = { ...emptyRecipe('Mine'), signals: { buy: [{ left: 'drawn-bounce-up.any', test: 'appears' as const, right: 0 }], sell: [{ left: 'drawn-bounce-down.any', test: 'appears' as const, right: 0 }] } };
+    const setup = { ...DEFAULT_SETUP, stopKind: 'percent' as const, stopSize: 5, exitsOnOpposite: false, costPct: 0, timeframeId: '15m' };
+    const test = async (drawing: unknown) => {
+      const pieces = piecesOf([drawing], wave, M15);
+      const calculated = await calculateRecipe(recipe, wave, M15, {}, async () => null, pieces);
+      return runStrategy(setup, wave, signalsFor(setup, wave, calculated, pieces, recipe.signals), at(1), findTimeframe('15m'), 2).trades;
+    };
+    const [long] = await test(shape('long-position', [[4, 100.5], [12, 100.5]], { style: { stopLevel: 2, profitLevel: 5 } }));
+    expect([long.position.direction, long.position.initialStop, long.position.target, long.reason]).toEqual(['long', 98.5, 105.5, 'target']);
+    expect(long.asDrawn).toEqual({ stop: true, target: true });
+    expect(await test(shape('long-position', [[4, 90], [12, 90]], { style: { stopLevel: 2, profitLevel: 5 } }))).toEqual([]); // price never came to it
+    const [up] = await test(shape('position-forecast', [[6, 100], [14, 107]]));
+    expect([up.position.target, up.reason, up.asDrawn]).toEqual([107, 'target', { stop: false, target: true }]);
+  });
+
+  it('never looks ahead', () => {
+    const wave = from(Array.from({ length: 300 }, (_, i) => 100 + Math.sin(i / 7) * 3 + Math.sin(i / 31) * 2));
+    const spot = (i: number): [number, number] => [i, wave[i].close];
+    const drawings = [
+      shape('note', [spot(40)]), shape('text', [spot(70)], { text: 'sell' }), shape('vertical-line', [spot(60)]), shape('time-cycles', [spot(20), spot(43)]), shape('trend-based-fib-time', [spot(10), spot(40), spot(55)]),
+      shape('fixed-range-volume-profile', [spot(20), spot(80)]), shape('anchored-volume-profile', [spot(30)]), shape('long-position', [[50, 100], [150, 100]], { style: { stopLevel: 2, profitLevel: 4 } }), shape('ghost-feed', [spot(90), spot(110)]),
+      shape('fib-circles', [spot(20), spot(60)], { fmt: 2 }), shape('fib-spiral', [spot(30), spot(50)]), shape('fib-speed-resistance-arcs', [spot(30), spot(48)]), shape('fib-wedge', [spot(30), spot(50), spot(56)]), shape('sine-line', [spot(20), spot(42)]),
+    ];
+    const refs = ['drawn-bounce-up.any', 'drawn-bounce-down.any', 'drawn-break-up.time', 'drawn-touch.profile', 'drawn-break-down.fib', 'drawn-over.note', 'drawn-stop.any', 'drawn-stopsell.any'];
+    const all = refs.map(ref => drawnValues(ref, wave, piecesOf(drawings, wave, M15)));
+    expect(all[0].filter(Boolean).length).toBeGreaterThan(3);
+    for (const count of [35, 64, 82, 95, 130, 290]) {
+      const early = wave.slice(0, count);
+      refs.forEach((ref, k) => expect(drawnValues(ref, early, piecesOf(drawings, early, M15)), `${ref} ${count}`).toEqual(all[k].slice(0, count)));
+    }
+  });
+
+  it.each([
+    ['buy when price bounces from the point of control', 'buy', 'drawn-bounce-up.profile'],
+    ['sell when price breaks below my volume profile', 'sell', 'drawn-break-down.profile'],
+    ['buy when price breaks above my vertical line', 'buy', 'drawn-break-up.time'],
+    ['buy at my note', 'buy', 'drawn-bounce-up.note'],
+    ['buy at my forecast', 'buy', 'drawn-bounce-up.trade'],
+    ['sell at my drawn short position', 'sell', 'drawn-bounce-down.trade'],
+    ['buy the long position I drew', 'buy', 'drawn-bounce-up.trade'],
+    ['take the long position I drew', 'buy', 'drawn-bounce-up.trade'],
+    ['buy when price bounces from my fib circles', 'buy', 'drawn-bounce-up.fib'],
+  ] as const)('reads "%s"', (text, side, ref) => {
+    expect(readStrategy(text, findMarket('btc'), 'UTC', ['note', 'time', 'profile', 'trade', 'fib']).recipe.signals[side].map(r => r.left)).toEqual([ref]);
+  });
+
+  it('leaves the words for an open trade alone', () => {
+    const { recipe, setup } = readStrategy('Buy when RSI crosses above 30. Close my long position when RSI is above 70. Stop 2%', findMarket('btc'), 'UTC', ['trade', 'note']);
+    expect([recipe.signals.buy.length, setup.exits?.buy.length]).toEqual([1, 1]);
+    expect(JSON.stringify([recipe.signals, setup.exits])).not.toContain('drawn');
   });
 });

@@ -1,6 +1,6 @@
 import { saveSetting } from '../storage';
 import type { BacktestTrade } from '../types';
-import { isDrawn, Piece, usesDrawn } from './drawn';
+import { dealAt, isDrawn, Piece, usesDrawn } from './drawn';
 import { averageRange, Candle, checkExit, Direction, Exit, ExitReason, followPrice, Position, rMultiple, toBacktestTrade } from './engine';
 import { findMarket, Market, Timeframe, TIMEFRAMES } from './markets';
 import { refName, rulesText, addExtras, findSignals, isExtra, isOnPrice, needsRight, refsOf, isPattern, outputsOf, partEntry, Recipe, Ref, Rule, Side, sizeOfExtra, TEMPLATES, tidy } from './recipe';
@@ -90,6 +90,8 @@ export interface StrategyTrade {
   balance: number;
   /** Where the stop was, from each moment on */
   stops: { time: number; price: number }[];
+  /** What of it was drawn by the user, instead of worked out from the setup */
+  asDrawn?: { stop: boolean; target: boolean };
 }
 
 export interface HalfResult { trades: number; winRate: number; totalR: number }
@@ -215,6 +217,8 @@ export interface StrategySignals {
   stopLine?: number[];
   /** The same for sells, when that is another one */
   stopLineSell?: number[];
+  /** Trades that were drawn with their own stop and target, by the candle of their signal */
+  deals?: Map<number, { stop?: number; target: number }>;
 }
 
 const NO_RULES: Recipe['signals'] = { buy: [], sell: [] };
@@ -265,12 +269,19 @@ export const setupLines = (setup: StrategySetup, recipe: Recipe): string[] => {
 };
 
 /** Everything that the test needs to know from the indicator's values. */
-export const signalsFor = (setup: StrategySetup, candles: Candle[], { buys, sells, values }: { buys: number[]; sells: number[]; values: Record<Ref, number[]> }, drawn: Piece[] = []): StrategySignals => {
+export const signalsFor = (setup: StrategySetup, candles: Candle[], { buys, sells, values }: { buys: number[]; sells: number[]; values: Record<Ref, number[]> }, drawn: Piece[] = [], rules?: Recipe['signals']): StrategySignals => {
   const { exits, stopRef } = setup;
   const sellRef = stopRef && isDrawn(stopRef) ? stopRef.replace('drawn-stop.', 'drawn-stopsell.') : null;
   addExtras(values, candles, [stopRef, sellRef, ...[...exits.buy, ...exits.sell].flatMap(r => [r.left, needsRight(r.test) ? r.right : null])], drawn);
+  const deals: StrategySignals['deals'] = new Map();
+  if (rules && drawn.some(p => p.deal)) {
+    ([['buy', buys], ['sell', sells]] as const).forEach(([side, found]) => found.forEach(i => {
+      const deal = dealAt(rules[side].map(r => r.left), drawn, candles, i, side === 'buy');
+      if (deal) deals.set(i, deal);
+    }));
+  }
   return {
-    buys, sells, closeBuys: findSignals(exits.buy, values, candles.length), closeSells: findSignals(exits.sell, values, candles.length), stopLine: stopRef ? values[stopRef] : undefined, stopLineSell: sellRef ? values[sellRef] : undefined,
+    deals, buys, sells, closeBuys: findSignals(exits.buy, values, candles.length), closeSells: findSignals(exits.sell, values, candles.length), stopLine: stopRef ? values[stopRef] : undefined, stopLineSell: sellRef ? values[sellRef] : undefined,
   };
 };
 
@@ -298,6 +309,7 @@ export const runStrategy = (
   let maxLeverage = 0;
   let position: Position | null = null;
   let stops: StrategyTrade['stops'] = [];
+  let asDrawn: StrategyTrade['asDrawn'];
   let openedOn = 0; // the candle of the open trade
   let today = { day: -1, trades: 0 };
 
@@ -314,7 +326,7 @@ export const runStrategy = (
     balance += money;
     measure(balance);
     peak = Math.max(peak, balance);
-    trades.push({ position: open, exit, reason, r, costR, money, balance, stops });
+    trades.push({ position: open, exit, reason, r, costR, money, balance, stops, asDrawn });
     position = null;
   };
 
@@ -349,13 +361,16 @@ export const runStrategy = (
     if (!position && signal && isAllowed && balance > 0 && (setup.side === 'both' || (setup.side === 'buy') === (signal === 'long'))) {
       const entry = candle.open;
       const side = signal === 'long' ? 1 : -1;
-      const distance = distanceTo(entry, side, i);
+      const deal = signals.deals?.get(i - 1);
+      const distance = deal?.stop === undefined ? distanceTo(entry, side, i) : side * (entry - deal.stop);
       const stop = entry - side * distance;
-      if (distance > 0 && stop > 0) {
+      // A drawn trade is missed when price opens past its target
+      if (distance > 0 && stop > 0 && (!deal || side * (deal.target - entry) > 0)) {
         position = {
-          direction: signal, entry, stop, initialStop: stop, target: setup.targetR === null ? null : entry + side * targetDistance(entry, distance, setup.targetR), trailR: setup.trailR, openedAt: candle.time,
+          direction: signal, entry, stop, initialStop: stop, target: deal ? deal.target : setup.targetR === null ? null : entry + side * targetDistance(entry, distance, setup.targetR), trailR: setup.trailR, openedAt: candle.time,
         };
         openedOn = i;
+        asDrawn = deal && { stop: deal.stop !== undefined, target: true };
         stops = [{ time: candle.time, price: stop }];
         today.trades++;
         maxLeverage = Math.max(maxLeverage, ((setup.riskPct / 100) * entry) / distance);
