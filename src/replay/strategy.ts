@@ -1,8 +1,9 @@
 import { saveSetting } from '../storage';
 import type { BacktestTrade } from '../types';
+import { isDrawn, Piece, usesDrawn } from './drawn';
 import { averageRange, Candle, checkExit, Direction, Exit, ExitReason, followPrice, Position, rMultiple, toBacktestTrade } from './engine';
 import { findMarket, Market, Timeframe, TIMEFRAMES } from './markets';
-import { refName, rulesText, addExtras, findSignals, isExtra, isOnPrice, needsRight, refsOf, isPattern, outputsOf, partEntry, Recipe, Ref, Rule, Side, TEMPLATES, tidy } from './recipe';
+import { refName, rulesText, addExtras, findSignals, isExtra, isOnPrice, needsRight, refsOf, isPattern, outputsOf, partEntry, Recipe, Ref, Rule, Side, sizeOfExtra, TEMPLATES, tidy } from './recipe';
 
 /** Everything that decides how a test turns out, apart from the prices. */
 export interface StrategySetup {
@@ -22,6 +23,10 @@ export interface StrategySetup {
   stopKind: 'range' | 'percent' | 'pips' | 'swing' | 'line';
   stopSize: number;
   stopRef: Ref | null;
+  /** The saved chart whose drawings the rules use, or null for the one that is open */
+  chartId: string | null;
+  /** Drawings count over the whole test, instead of from when they could have been drawn */
+  isDrawnAlways: boolean;
   /** The size of the take profit, in the unit that goes with it */
   targetR: number | null;
   targetKind: 'R' | 'percent' | 'pips';
@@ -114,7 +119,7 @@ export interface StrategyResult {
 export const defaultCost = (market: Market): number => (market.id === 'gold' ? 0.02 : market.source === 'twelvedata' || market.id === 'eurusdt' ? 0.01 : 0.1);
 
 export const DEFAULT_SETUP: StrategySetup = {
-  recipeId: TEMPLATES[0].recipe.id, signals: null, marketId: 'btc', timeframeId: '1h', days: 365, side: 'both', exits: { buy: [], sell: [] }, stopKind: 'range', stopSize: 2, stopRef: null,
+  recipeId: TEMPLATES[0].recipe.id, signals: null, marketId: 'btc', timeframeId: '1h', days: 365, side: 'both', exits: { buy: [], sell: [] }, stopKind: 'range', stopSize: 2, stopRef: null, chartId: null, isDrawnAlways: false,
   targetR: 2, targetKind: 'R', trailR: null, breakEvenR: null, hours: null, daysOff: [], maxPerDay: null, maxCandles: null, exitsOnOpposite: true, costPct: 0.1, riskPct: 1, balance: 10_000,
 };
 
@@ -149,7 +154,9 @@ export const warmUpCandles = (recipe: Recipe, market: Market, timeframe: Timefra
     const candles = Math.max(50, ...lengths) * 3 + part.smooth + (part.isFitted ? 100 : 0);
     return candles * Math.max(1, part.timeframe / timeframe.seconds);
   });
-  return Math.min(Math.ceil(Math.max(300, ...needs)), market.source === 'binance' ? 20_000 : 6_000);
+  // Highs, gaps and moves on longer candles
+  const own = [...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, String(r.right)]).map(ref => (sizeOfExtra(ref) / timeframe.seconds) * (Number(/@(\d+)/.exec(ref)?.[1] ?? 20) + 2));
+  return Math.min(Math.ceil(Math.max(300, ...needs, ...own)), market.source === 'binance' ? 20_000 : 6_000);
 };
 
 /** Rules for an indicator that has none: trade its colour change, or price crossing its line. */
@@ -194,6 +201,10 @@ export const fitSetup = (setup: StrategySetup, recipe: Recipe): StrategySetup =>
   };
 };
 
+/** What the strategy takes from the user's drawings, in its rules and its stop. */
+export const drawnIn = (setup: StrategySetup, recipe: Recipe): string[] =>
+  usesDrawn([...[recipe.signals, setup.exits].flatMap(s => [...s.buy, ...s.sell]).map(r => r.left), setup.stopKind === 'line' ? setup.stopRef : null]);
+
 export interface StrategySignals {
   buys: number[];
   sells: number[];
@@ -202,6 +213,8 @@ export interface StrategySignals {
   closeSells?: number[];
   /** The line that the stop is on, for each candle */
   stopLine?: number[];
+  /** The same for sells, when that is another one */
+  stopLineSell?: number[];
 }
 
 const NO_RULES: Recipe['signals'] = { buy: [], sell: [] };
@@ -252,11 +265,12 @@ export const setupLines = (setup: StrategySetup, recipe: Recipe): string[] => {
 };
 
 /** Everything that the test needs to know from the indicator's values. */
-export const signalsFor = (setup: StrategySetup, candles: Candle[], { buys, sells, values }: { buys: number[]; sells: number[]; values: Record<Ref, number[]> }): StrategySignals => {
+export const signalsFor = (setup: StrategySetup, candles: Candle[], { buys, sells, values }: { buys: number[]; sells: number[]; values: Record<Ref, number[]> }, drawn: Piece[] = []): StrategySignals => {
   const { exits, stopRef } = setup;
-  addExtras(values, candles, [stopRef, ...[...exits.buy, ...exits.sell].flatMap(r => [r.left, needsRight(r.test) ? r.right : null])]);
+  const sellRef = stopRef && isDrawn(stopRef) ? stopRef.replace('drawn-stop.', 'drawn-stopsell.') : null;
+  addExtras(values, candles, [stopRef, sellRef, ...[...exits.buy, ...exits.sell].flatMap(r => [r.left, needsRight(r.test) ? r.right : null])], drawn);
   return {
-    buys, sells, closeBuys: findSignals(exits.buy, values, candles.length), closeSells: findSignals(exits.sell, values, candles.length), stopLine: stopRef ? values[stopRef] : undefined,
+    buys, sells, closeBuys: findSignals(exits.buy, values, candles.length), closeSells: findSignals(exits.sell, values, candles.length), stopLine: stopRef ? values[stopRef] : undefined, stopLineSell: sellRef ? values[sellRef] : undefined,
   };
 };
 
@@ -310,7 +324,7 @@ export const runStrategy = (
       case 'percent': return entry * (setup.stopSize / 100);
       case 'pips': return setup.stopSize * pip;
       case 'range': return averageRange(candles.slice(Math.max(0, i - 14), i)) * setup.stopSize;
-      case 'line': return side * (entry - (signals.stopLine?.[i - 1] ?? NaN));
+      case 'line': return side * (entry - (((side < 0 && signals.stopLineSell) || signals.stopLine)?.[i - 1] ?? NaN));
       case 'swing': {
         const recent = candles.slice(Math.max(0, i - Math.round(setup.stopSize)), i);
         return side * (entry - (side > 0 ? Math.min(...recent.map(c => c.low)) : Math.max(...recent.map(c => c.high))));
@@ -457,7 +471,7 @@ export const cleanSetup = (saved: Partial<StrategySetup> | null | undefined): St
     side: s.side === 'buy' || s.side === 'sell' ? s.side : 'both',
     exits: rulesIn(s.exits) ?? DEFAULT_SETUP.exits,
     stopKind: s.stopKind && ['range', 'percent', 'pips', 'swing', 'line'].includes(s.stopKind) ? s.stopKind : 'range', stopSize: positive(s.stopSize, DEFAULT_SETUP.stopSize, 100_000),
-    stopRef: typeof s.stopRef === 'string' ? s.stopRef : null,
+    stopRef: typeof s.stopRef === 'string' ? s.stopRef : null, chartId: typeof s.chartId === 'string' ? s.chartId : null, isDrawnAlways: s.isDrawnAlways === true,
     targetKind: s.targetKind === 'percent' || s.targetKind === 'pips' ? s.targetKind : 'R', breakEvenR: orNull(s.breakEvenR), maxPerDay: orNull(s.maxPerDay), maxCandles: orNull(s.maxCandles),
     hours: cleanHours(s.hours), daysOff: Array.isArray(s.daysOff) ? s.daysOff.filter(d => isNumber(d) && d >= 0 && d < 7) : [],
     targetR: s.targetR === undefined ? DEFAULT_SETUP.targetR : isNumber(s.targetR) && s.targetR > 0 ? s.targetR : null,

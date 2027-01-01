@@ -149,3 +149,11 @@ export const heikinAshi = (candles: Candle[]): Candle[] => {
     return { ...c, open, close, high: Math.max(c.high, open, close), low: Math.min(c.low, open, close) };
   });
 };
+
+/** A Heikin Ashi candle that is still forming, from the finished one before it. */
+export const formingHeikin = (before: Candle | undefined, candle: Candle): Candle => {
+  if (!before) return heikinAshi([candle])[0];
+  const open = (before.open + before.close) / 2;
+  const close = (candle.open + candle.high + candle.low + candle.close) / 4;
+  return { ...candle, open, close, high: Math.max(candle.high, open, close), low: Math.min(candle.low, open, close) };
+};

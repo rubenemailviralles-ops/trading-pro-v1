@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Maximize2, Minimize2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Columns2, History, Maximize2, Minimize2, X } from 'lucide-react';
 import { LiveTrade, TradingSystem } from '../../types';
 import { computeOutcomeAndR } from '../../outcome';
 import { SetupChecklist } from '../SetupChecklist';
@@ -10,14 +10,12 @@ import { averageRange, Candle, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, P
 import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
 import { advance, drawnStart, isPairOf, marketOf, openedAt, pricesBetween, pricesSince, Progress, toPosition } from '../../replay/live';
 import { findMarket, findTimeframe, MARKETS, TIMEFRAMES } from '../../replay/markets';
-import { readPriceKey, savePriceKey } from '../../replay/prices';
+import { nextView, Shown, Slot, SLOTS } from '../../replay/useReplays';
 import { onOpenMarket } from '../../alerts/openMarket';
 import { checkNow, readOpenTrades, useTradeProgress } from '../../alerts/trades';
 import { useChartAlerts } from '../../alerts/useChartAlerts';
 import { useChartLook } from '../../replay/chartLook';
 import { offsetText, zonedText } from '../../replay/timezone';
-import { useDrawings } from '../../replay/useDrawings';
-import { useLivePrices } from '../../replay/useLivePrices';
 import { BrokerError, money, OrderPlan, TradeAccount } from '../../brokers/broker';
 import { brokerOf } from '../../brokers';
 import { connectionOf } from '../../brokers/keys';
@@ -27,12 +25,14 @@ import { signedR, toneOf } from '../shell/Today';
 import { AlertButton, AlertsDialog } from './AlertsDialog';
 import { BrokerOrderDetails, useBrokerOrder } from './BrokerOrder';
 import { ChartFooter, TradePanelButton } from './ChartFooter';
+import { CompareButton } from './CompareTools';
 import { useFullScreen } from '../../hooks/useFullScreen';
 import { DrawButton, DrawingBar, DrawingLayer, DrawnTrade, useDrawingKeys } from './DrawingLayer';
 import { IndicatorButtons, IndicatorChips, IndicatorDialogs, useIndicatorTools } from './IndicatorTools';
 import { draftLevels, positionLevels } from './levels';
 import { MarketPicker } from './MarketPicker';
-import { PriceKeyField } from './PriceKeyField';
+import { createLink } from './chartLink';
+import { LivePane, LivePaneHeader, NoPrices, PaneComparison, useLivePane } from './LivePane';
 import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
 import { Draft, entryOf, TradeTicket } from './TradeTicket';
 
@@ -69,7 +69,10 @@ interface LiveChartProps {
 type SendTo = 'journal' | TradeAccount;
 const SEND_TO: [SendTo, string][] = [['journal', 'Journal'], ['demo', 'Demo'], ['real', 'Real']];
 
-const readView = (): { marketId?: string; timeframeId?: string; isJournalOnly?: boolean; sendTo?: SendTo } => {
+const NO_LEVELS: Level[] = [];
+const NO_MARKERS: ChartMarker[] = [];
+
+const readView = (): { marketId?: string; timeframeId?: string; others?: ({ marketId: string; timeframeId: string } | null)[]; isJournalOnly?: boolean; sendTo?: SendTo } => {
   try {
     return JSON.parse(localStorage.getItem(VIEW_SETTING) ?? '{}') ?? {};
   } catch {
@@ -88,31 +91,46 @@ const sideName = (direction: Direction) => (direction === 'long' ? 'Buy' : 'Sell
 export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLight, winColor, lossColor, onAddLiveTrade, onUpdateLiveTrade, onDeleteLiveTrade, onUpdateSystemRules, trading, lockedBy, riskPerTrade, onOpenBrokers, onMarketChange, systemId, onSystemChange }) => {
   const openTrades = useMemo(() => liveTrades.filter(t => t.status === 'active'), [liveTrades]);
   const [saved] = useState(readView);
-  const [marketId, setMarketId] = useState(() => saved.marketId ?? (openTrades[0] && marketOf(openTrades[0].pair)?.id) ?? MARKETS[0].id);
-  const [timeframeId, setTimeframeId] = useState(saved.timeframeId ?? '15m');
-  const market = findMarket(marketId);
-  const timeframe = findTimeframe(timeframeId);
+  /** What each place for a chart shows. The first always has something. */
+  const [shown, setShown] = useState<(Shown | null)[]>(() => [
+    { market: findMarket(saved.marketId ?? (openTrades[0] && marketOf(openTrades[0].pair)?.id) ?? MARKETS[0].id), view: findTimeframe(saved.timeframeId ?? '15m') },
+    ...SLOTS.slice(1).map(slot => { const other = saved.others?.[slot - 1]; return other ? { market: findMarket(other.marketId), view: findTimeframe(other.timeframeId) } : null; }),
+  ]);
+  const visible = SLOTS.filter(slot => shown[slot]);
+  const isSplit = visible.length > 1;
+  /** The chart that the trade form, the tools and the keys belong to */
+  const [pickedSlot, setPickedSlot] = useState<Slot>(0);
+  const active: Slot = shown[pickedSlot] ? pickedSlot : 0;
+  const { market, view: timeframe } = shown[active]!;
+  const timeframeId = timeframe.id;
+  const put = (slot: Slot, next: Shown | null) => setShown(list => list.map((s, i) => (i === slot ? next : s)));
+  const setTimeframeId = (id: string, slot = active) => put(slot, { ...shown[slot]!, view: findTimeframe(id) });
   const newTradeSystem = systems.find(s => s.id === systemId) ?? systems[0];
   // Starts on demo. Real is only ever chosen by hand, and only for as long as the app stays open.
   const [sendTo, setSendTo] = useState<SendTo>(saved.sendTo ?? (saved.isJournalOnly ? 'journal' : 'demo'));
-  useEffect(() => saveSetting(VIEW_SETTING, JSON.stringify({ marketId, timeframeId, sendTo: sendTo === 'real' ? 'demo' : sendTo })), [marketId, timeframeId, sendTo]);
+  useEffect(() => {
+    const [first, ...others] = shown.map(s => s && { marketId: s.market.id, timeframeId: s.view.id });
+    saveSetting(VIEW_SETTING, JSON.stringify({ ...first, others, sendTo: sendTo === 'real' ? 'demo' : sendTo }));
+  }, [shown, sendTo]);
 
   useEffect(() => onMarketChange?.(market.pair), [market.pair, onMarketChange]);
 
-  const { key: viewKey, candles, drawn, error, retry, loadOlder } = useLivePrices(market, timeframe);
-  const [priceKey, setPriceKey] = useState(readPriceKey);
-  const tools = useIndicatorTools();
+  const { timezone, hasNews } = useChartLook();
+  const firstTools = useIndicatorTools();
+  const toolsOf = [firstTools, useIndicatorTools(undefined, firstTools, 1, 'live'), useIndicatorTools(undefined, firstTools, 2, 'live'), useIndicatorTools(undefined, firstTools, 3, 'live')];
+  const panes = [useLivePane(0, shown[0], toolsOf[0], timezone), useLivePane(1, shown[1], toolsOf[1], timezone), useLivePane(2, shown[2], toolsOf[2], timezone), useLivePane(3, shown[3], toolsOf[3], timezone)] as const;
+  const { live: { key: viewKey, candles, drawn, error }, tools, drawings } = panes[active];
+  const compareError = visible.map(slot => panes[slot].compareError).find(Boolean);
+  const [link] = useState(createLink);
   const frame = useRef<HTMLDivElement>(null);
-  const full = useFullScreen(frame, drawn.length > 0);
+  const full = useFullScreen(frame, panes[0].live.drawn.length > 0);
   const { isFull: isFocused } = full;
   const [isPanelOpen, setIsPanelOpen] = useState(false);
 
   const { digits } = market;
-  const { timezone, hasNews } = useChartLook();
   const newsDates = useNews();
-  const news = useMemo(() => (hasNews ? eventsFor(newsDates, currenciesOf(market.pair)) : []), [hasNews, newsDates, market.pair]);
+  const newsOf = useMemo(() => new Map(visible.map(slot => [slot, hasNews ? eventsFor(newsDates, currenciesOf(shown[slot]!.market.pair)) : []])), [hasNews, newsDates, shown]);
   const asClock = (seconds: number) => `${zonedText(seconds, timezone, { weekday: 'short', hour: '2-digit', minute: '2-digit' })} ${offsetText(timezone, seconds)}`;
-  const drawings = useDrawings({ place: 'live', marketId: market.id, pair: market.pair, candles: drawn, timezone, isIntraday: timeframe.seconds < 86400 });
   useDrawingKeys(drawings, tools.isDialogOpen);
   const last: Candle | undefined = candles[candles.length - 1];
   const price = last?.close ?? 0;
@@ -426,17 +444,66 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
     else setDraft(current => current && { ...current, target: '', trailR: trailWithout(current.trailR, plan) });
   };
 
-  const firstTime = candles[0]?.time ?? 0;
-  const markers = useMemo((): ChartMarker[] => {
+  /** Backtest trades of the chosen system, to see where they were on the live charts */
+  const [showsTests, setShowsTests] = useState(false);
+  const tests = newTradeSystem?.backtests;
+  const markersOn = ({ market, timeframe, live }: LivePane): ChartMarker[] => {
+    const firstTime = live.drawn[0]?.time ?? Infinity;
     const candleOf = (moment: number) => Math.floor(moment / timeframe.seconds) * timeframe.seconds;
-    return liveTrades.filter(t => t.time && isPairOf(market, t.pair)).flatMap((t): ChartMarker[] => {
+    const ownTrades = liveTrades.filter(t => t.time && isPairOf(market!, t.pair)).flatMap((t): ChartMarker[] => {
       const opened = openedAt(t);
       if (opened < firstTime) return [];
       const entry = { time: candleOf(opened), direction: t.direction, text: '' };
       if (t.status === 'active' || t.duration === undefined) return [entry];
       return [entry, { time: candleOf(opened + t.duration * 60), direction: t.direction, text: t.rMultiple === undefined ? 'Closed' : signedR(t.rMultiple), isExit: true }];
     });
-  }, [liveTrades, market, timeframe, firstTime]);
+    if (!showsTests) return ownTrades;
+    return [...ownTrades, ...(tests ?? []).filter(t => t.date && t.time && t.direction && t.pair && isPairOf(market!, t.pair)).flatMap((t): ChartMarker[] => {
+      const opened = openedAt({ date: t.date!, time: t.time! });
+      if (opened < firstTime) return [];
+      const entry = { time: candleOf(opened), direction: t.direction!, text: '' };
+      const end = opened + Number(t.duration || 0) * 60;
+      return [entry, { time: candleOf(end), direction: t.direction!, text: `Test ${signedR(Number(t.rMultiple))}`, isExit: true }];
+    })];
+  };
+  const firstTimes = visible.map(slot => panes[slot].live.drawn[0]?.time).join();
+  // The charts draw them again for a new list, so it stays the same between prices
+  const markersOf = useMemo(() => new Map(visible.map(slot => [slot, markersOn(panes[slot])])), [liveTrades, shown, firstTimes, showsTests, tests]);
+  const testsHere = showsTests ? (tests ?? []).filter(t => t.pair && isPairOf(market, t.pair)).length : 0;
+  /** An open trade also shows on the other charts of its market. It is changed on the chart that was picked. */
+  const levelsOn = (slot: Slot): Level[] => {
+    if (slot === active) return levels;
+    const trade = openTrades.find(t => isPairOf(shown[slot]!.market, t.pair));
+    const open = trade && (progress.get(trade.id)?.position ?? toPosition(trade));
+    return open ? positionLevels(open).map(l => ({ ...l, isDraggable: false, canRemove: false })) : NO_LEVELS;
+  };
+
+  const settle = () => { // what is being done on one chart ends when another is picked
+    setRecorded(null);
+    saveLevels();
+    setOrderProblem(null);
+    setPicked(null);
+    setDraft(null);
+    setClosing(null);
+    setClosed(null);
+  };
+  const select = (slot: Slot) => {
+    if (!isSplit || slot === active) return;
+    const { tool } = drawings;
+    if (tool) { drawings.setTool(null); panes[slot].drawings.setTool(tool); }
+    settle();
+    setPickedSlot(slot);
+  };
+  const addChart = () => {
+    const slot = SLOTS.find(s => !shown[s]);
+    if (!slot) return;
+    toolsOf[slot].reload();
+    put(slot, { market, view: nextView(visible.map(s => shown[s]!.view)) });
+  };
+  const closeChart = (slot: Slot) => {
+    if (slot === active) { settle(); setPickedSlot(0); }
+    put(slot, null);
+  };
 
   // B, S and Enter, for the fastest way in
   const keys = useRef<(key: string) => boolean>(() => false);
@@ -470,7 +537,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
     setRecorded(null);
     saveLevels();
     setOrderProblem(null);
-    setMarketId(nextMarketId);
+    put(active, { ...shown[active]!, market: findMarket(nextMarketId) });
     setPicked(tradeId);
     setDraft(null);
     setClosing(null);
@@ -504,11 +571,11 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   );
 
   return (
-    <div ref={frame} className={`live-chart ${isFocused ? 'is-focused' : ''} ${isPanelOpen ? 'has-panel' : ''}`}>
+    <div ref={frame} className={`live-chart ${isFocused ? 'is-focused' : ''} ${isPanelOpen ? 'has-panel' : ''} ${isSplit ? `is-split has-${visible.length}` : ''}`}>
       <div className="live-body">
         <div className="live-main">
           <header className="replay-toolbar live-toolbar">
-            <MarketPicker market={market} onPick={show} />
+            {isSplit ? <b className="text-[15px] text-zinc-100">{market.pair}</b> : <MarketPicker market={market} onPick={show} />}
             <div className="live-price">
               {last && <strong className="tabular-nums">{price.toFixed(digits)}</strong>}
               <span className={`live-status ${isMoving && !error ? 'is-live' : ''}`}>
@@ -516,13 +583,16 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
                 {change !== null && isMoving && <span className={`tabular-nums ${change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`} title="Change over 24 hours">{change >= 0 ? '+' : ''}{change.toFixed(2)}%</span>}
               </span>
             </div>
-            <div className="replay-segment is-compact live-timeframes" role="group" aria-label="Candle size">
+            {!isSplit && <div className="replay-segment is-compact live-timeframes" role="group" aria-label="Candle size">
               {TIMEFRAMES.map(t => <button key={t.id} type="button" aria-pressed={timeframeId === t.id} onClick={() => setTimeframeId(t.id)}>{t.label}</button>)}
-            </div>
+            </div>}
             <div className="live-tools">
+              {visible.length < SLOTS.length && <button type="button" onClick={addChart} className="replay-icon" aria-label="Add a chart" title="Show another chart beside this one, up to four"><Columns2 className="w-4 h-4" /></button>}
               <DrawButton drawings={drawings} />
               <AlertButton alerts={alerts} />
               <IndicatorButtons tools={tools} />
+              <CompareButton market={market} compared={panes[active].compared} onPick={panes[active].compareWith} />
+              {newTradeSystem && <button type="button" aria-pressed={showsTests} onClick={() => setShowsTests(!showsTests)} className="replay-icon" aria-label="Backtest trades" title={`Show the backtest trades of ${newTradeSystem.name} on the chart`}><History className="w-4 h-4" /></button>}
               {isFocused && <TradePanelButton isOpen={isPanelOpen} onToggle={() => setIsPanelOpen(!isPanelOpen)} />}
               <button type="button" onClick={full.toggle} className="replay-icon is-full" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
                 {isFocused ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -531,33 +601,40 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
           </header>
           <div className="replay-canvas">
             {drawn.length > 0 && drawings.prefs.isBarShown && <DrawingBar drawings={drawings} />}
-            {drawn.length > 0 ? (
-              <div className="replay-stage">
-              <ReplayChart onReady={drawings.attach}
-                viewKey={viewKey} candles={drawn} digits={digits} seconds={timeframe.seconds} pair={market.pair} levels={levels} markers={markers}
-                indicators={tools.shown} recipes={tools.recipes} isLight={isLight} winColor={winColor} lossColor={lossColor} news={news} isLive={last !== undefined}
-                onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={tools.markFailed}
-                legend={which => <IndicatorChips tools={tools} {...which} />} full={full} onNeedOlder={loadOlder}
-              />
-              <DrawingLayer drawings={drawings} digits={digits} onTrade={newTradeSystem ? takeDrawnTrade : undefined} onRecord={newTradeSystem ? recordDrawnTrade : undefined} alerts={alerts} />
-              </div>
-            ) : (
-              <div className="grid place-items-center h-full p-6">
-                {error?.needsKey ? (
-                  <form className="w-full max-w-md space-y-3" onSubmit={e => { e.preventDefault(); savePriceKey(priceKey.trim()); retry(); }}>
-                    <PriceKeyField value={priceKey} onChange={setPriceKey} />
-                    {readPriceKey() && <p role="alert" className="text-xs text-rose-400">{error.message}</p>}
-                    <button type="submit" disabled={!priceKey.trim()} className="replay-button is-strong w-full">Show live prices</button>
-                  </form>
-                ) : error ? (
-                  <div className="space-y-3 text-center">
-                    <p role="alert" className="text-[13px] text-zinc-400">{error.message}</p>
-                    <button type="button" onClick={retry} className="replay-button">Try again</button>
-                  </div>
-                ) : <p className="text-[13px] text-zinc-500">Loading prices…</p>}
-              </div>
-            )}
+            <div className="replay-panes">
+              {visible.map((slot, i) => {
+                const pane = panes[slot];
+                const { market: own, timeframe: size, live } = pane;
+                const isActive = slot === active;
+                return (
+                  <section
+                    key={slot} aria-label={isSplit ? `Chart ${i + 1}, ${own!.pair} ${size.label}` : undefined} className={`replay-pane ${isSplit && isActive ? 'is-selected' : ''}`}
+                    onPointerDownCapture={() => select(slot)} onFocusCapture={() => select(slot)}
+                  >
+                    {isSplit && (
+                      <LivePaneHeader
+                        pane={pane} number={i + 1} onTimeframe={id => setTimeframeId(id, slot)} onClose={slot === 0 ? undefined : () => closeChart(slot)}
+                        onMarket={id => { if (isActive) show(id); else put(slot, { ...shown[slot]!, market: findMarket(id) }); }}
+                      />
+                    )}
+                    {live.drawn.length > 0 ? (
+                      <div className="replay-stage">
+                        <ReplayChart onReady={pane.drawings.attach}
+                          viewKey={live.key} candles={live.drawn} digits={own!.digits} seconds={size.seconds} pair={own!.pair} levels={levelsOn(slot)} markers={markersOf.get(slot) ?? NO_MARKERS}
+                          indicators={pane.tools.shown} recipes={pane.tools.recipes} drawings={pane.drawings.chart?.drawings} isLight={isLight} winColor={winColor} lossColor={lossColor} news={newsOf.get(slot)} isLive={live.candles.length > 0}
+                          onMoveLevel={moveLevel} onRemoveLevel={removeLevel} onIndicatorFailed={pane.tools.markFailed} link={link}
+                          legend={which => <IndicatorChips tools={pane.tools} {...which} />} full={slot === 0 ? full : undefined} onNeedOlder={live.loadOlder}
+                          compare={pane.compared ? { pair: pane.compared.pair, candles: pane.comparedCandles, onRemove: () => pane.compareWith(null) } : undefined}
+                        />
+                        <DrawingLayer drawings={pane.drawings} digits={own!.digits} onTrade={newTradeSystem && isActive ? takeDrawnTrade : undefined} onRecord={newTradeSystem && isActive ? recordDrawnTrade : undefined} alerts={isActive ? alerts : undefined} />
+                      </div>
+                    ) : <div className="replay-stage"><NoPrices live={live} /></div>}
+                  </section>
+                );
+              })}
+            </div>
           </div>
+          {showsTests && <p role="status" className="px-3 py-2 text-xs text-zinc-400">{testsHere === 0 ? `${newTradeSystem?.name} has no backtest trades on ${market.pair}.` : `${testsHere} backtest ${testsHere === 1 ? 'trade' : 'trades'} of ${newTradeSystem?.name} on ${market.pair}. Scroll back to see older ones.`}</p>}
           {last && newTradeSystem && (recorded ? (
             <p role="status" className="live-draw">
               <span className="mr-auto">{sideName(recorded.trade.direction)} saved at <b className="tabular-nums">{recorded.trade.entryPrice.toFixed(digits)}</b>{goesToBroker && '. No order was sent'}</span>
@@ -575,6 +652,8 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
           ))}
           {last && <ChartFooter drawings={drawings} pair={market.pair} />}
           {last && error && <p role="alert" className="px-3 py-2 text-xs text-rose-400">{error.message}</p>}
+          {compareError && <p role="alert" className="px-3 py-2 text-xs text-rose-400">{compareError}</p>}
+          {visible.map(slot => <PaneComparison key={slot} pane={panes[slot]} />)}
         </div>
 
         <aside className="live-side" aria-label="Trade">
@@ -733,7 +812,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       </div>
 
       {alerts.isOpen && <AlertsDialog alerts={alerts} recipes={tools.recipes} onMake={() => tools.openMaker(null)} />}
-      {last && <IndicatorDialogs tools={tools} candles={candles} digits={digits} seconds={timeframe.seconds} pair={market.pair} isLight={isLight} winColor={winColor} lossColor={lossColor} />}
+      {last && <IndicatorDialogs tools={tools} drawings={drawings.chart?.drawings} candles={candles} digits={digits} seconds={timeframe.seconds} pair={market.pair} isLight={isLight} winColor={winColor} lossColor={lossColor} />}
     </div>
   );
 };

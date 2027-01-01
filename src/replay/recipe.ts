@@ -1,5 +1,6 @@
 import type { Bar, IndicatorResult, PlotConfig } from 'oakscriptjs';
 import type { RenderableIndicator } from 'lightweight-charts-indicators/render';
+import { drawnName, drawnValues, isDrawn, Piece, piecesOf, usesDrawn } from './drawn';
 import { Candle, groupCandles } from './engine';
 import { INDICATORS, IndicatorEntry } from './catalogue';
 import { TIMEFRAMES } from './markets';
@@ -167,21 +168,55 @@ export const tidy = (recipe: Recipe): Recipe => {
 export const removePiece = (recipe: Recipe, key: string): Recipe =>
   tidy({ ...recipe, parts: recipe.parts.filter(p => p.key !== key), mixes: recipe.mixes.filter(m => m.key !== key) });
 
-/** Values worked out from the candles alone, which rules can use without adding an indicator. A number after @ is a count of candles. */
-const EXTRA = /^(highest|lowest|volavg)@([1-9]\d{0,2})$|^(dayhigh|daylow|gap-up|gap-down)$/;
-export const isExtra = (ref: Ref): boolean => EXTRA.test(ref);
-export const isEvent = (ref: Ref): boolean => ref === 'gap-up' || ref === 'gap-down';
-export const EXTRAS: Ref[] = ['highest@1', 'lowest@1', 'highest@20', 'lowest@20', 'dayhigh', 'daylow', 'volavg@20', 'gap-up', 'gap-down'];
+/**
+ * Values worked out from the candles alone, which rules can use without adding an indicator. A number after @ is a count of candles, and one after ~ the
+ * seconds of longer candles that they are worked out on. */
+const EXTRA = /^(?:(highest|lowest|volavg)@([1-9]\d{0,2})|(dayhigh|daylow|gap-up|gap-down|impulse-up|impulse-down))(?:~(\d+))?$/;
+export const sizeOfExtra = (ref: Ref): number => Number(EXTRA.exec(ref)?.[4] ?? 0);
+export const isExtra = (ref: Ref): boolean => EXTRA.test(ref) || isDrawn(ref);
+export const isEvent = (ref: Ref): boolean => /^(gap|impulse|drawn)-/.test(ref);
+export const EXTRAS: Ref[] = ['highest@1', 'lowest@1', 'highest@20', 'lowest@20', 'dayhigh', 'daylow', 'volavg@20', 'gap-up', 'gap-down', 'impulse-up', 'impulse-down'];
 
 const extraName = (ref: Ref): string => {
-  const [, kind, count] = EXTRA.exec(ref)!;
+  if (isDrawn(ref)) return drawnName(ref);
+  const [, kind, count, , size] = EXTRA.exec(ref)!;
+  if (size) return `${TIMEFRAMES.find(t => t.seconds === Number(size))?.label ?? ''} ${extraName(ref.replace(/~.*/, '')).replace(/^./, c => c.toLowerCase())}`.trim();
   if (kind === 'volavg') return `Average volume of ${count} candles`;
   if (kind) return count === '1' ? `Previous candle’s ${kind === 'highest' ? 'high' : 'low'}` : `${kind === 'highest' ? 'Highest high' : 'Lowest low'} of the last ${count} candles`;
-  return { dayhigh: 'Yesterday’s high', daylow: 'Yesterday’s low', 'gap-up': 'Bullish fair value gap', 'gap-down': 'Bearish fair value gap' }[ref]!;
+  return { dayhigh: 'Yesterday’s high', daylow: 'Yesterday’s low', 'gap-up': 'Bullish fair value gap', 'gap-down': 'Bearish fair value gap', 'impulse-up': 'Bullish impulse move', 'impulse-down': 'Bearish impulse move' }[ref]!;
+};
+
+const IMPULSE_CANDLES = 5;
+const IMPULSE_SIZE = 3; // average candles
+/**
+ * The candle that an impulse move began with, when this candle completes one: price went at least three average candles
+ * one way within five candles, and kept most of that. Null without one.
+ */
+export const impulseFrom = (candles: Candle[], i: number, isUp: boolean): number | null => {
+  const side = isUp ? 1 : -1;
+  for (let start = i; start > i - IMPULSE_CANDLES && start >= 14; start--) {
+    const move = side * (candles[i].close - candles[start].open);
+    if (move <= 0) continue;
+    let [high, low] = [-Infinity, Infinity];
+    for (let k = start; k <= i; k++) { high = Math.max(high, candles[k].high); low = Math.min(low, candles[k].low); }
+    if (move < (high - low) * 0.7) continue;
+    let usual = 0;
+    for (let k = start - 14; k < start; k++) usual += (candles[k].high - candles[k].low) / 14;
+    if (usual > 0 && move >= usual * IMPULSE_SIZE) return start;
+  }
+  return null;
 };
 
 const extraValues = (ref: Ref, candles: Candle[]): number[] => {
-  const [, kind, digits] = EXTRA.exec(ref)!;
+  const [, kind, digits, , size] = EXTRA.exec(ref)!;
+  if (size) {
+    const own = ref.replace(/~.*/, '');
+    const seconds = candles.slice(1, 60).reduce((least, c, i) => Math.min(least, c.time - candles[i].time), Number(size));
+    const longer = groupCandles(candles, Number(size));
+    const values = extraValues(own, longer);
+    const closed = lastClosed(candles, seconds, longer, Number(size));
+    return closed.map((j, i) => (j < 0 ? NaN : isEvent(own) && i > 0 && j === closed[i - 1] ? 0 : values[j]));
+  }
   const count = Number(digits);
   if (kind === 'volavg') return average(candles.map(c => c.volume), count);
   // The candle itself is left out, or price could never close beyond them
@@ -195,6 +230,7 @@ const extraValues = (ref: Ref, candles: Candle[]): number[] => {
   }
   if (ref === 'gap-up') return candles.map((c, i) => (i > 1 && c.low > candles[i - 2].high ? 1 : 0));
   if (ref === 'gap-down') return candles.map((c, i) => (i > 1 && c.high < candles[i - 2].low ? 1 : 0));
+  if (ref === 'impulse-up' || ref === 'impulse-down') return candles.map((_, i) => (impulseFrom(candles, i, ref === 'impulse-up') === null ? 0 : 1));
   // The days of the market's clock, in UTC. A new day only knows the one before it.
   let day = -1;
   let [now, before] = [NaN, NaN];
@@ -206,9 +242,9 @@ const extraValues = (ref: Ref, candles: Candle[]): number[] => {
   });
 };
 
-/** Works out the values that these rules need and that no indicator gives. */
-export const addExtras = (values: Record<Ref, number[]>, candles: Candle[], refs: (Ref | number | null | undefined)[]) => {
-  refs.forEach(ref => { if (typeof ref === 'string' && isExtra(ref) && !values[ref]) values[ref] = extraValues(ref, candles); });
+/** Works out the values that these rules need and that no indicator gives. Rules on drawings need those too. */
+export const addExtras = (values: Record<Ref, number[]>, candles: Candle[], refs: (Ref | number | null | undefined)[], drawn: Piece[] = []) => {
+  refs.forEach(ref => { if (typeof ref === 'string' && isExtra(ref) && !values[ref]) values[ref] = isDrawn(ref) ? drawnValues(ref, candles, drawn) : extraValues(ref, candles); });
 };
 
 const splitRef = (ref: Ref) => ref.split(':') as [string, string | undefined];
@@ -245,7 +281,7 @@ export const refName = (recipe: Recipe, ref: Ref): string => {
 
 export const ruleText = (recipe: Recipe, { left, test, right, within }: Rule): string => {
   const recently = within ? ` in the last ${within} candles` : '';
-  if (test === 'appears') return `${refName(recipe, left)} appears${recently}`;
+  if (test === 'appears') return `${refName(recipe, left)}${isDrawn(left) ? '' : ' appears'}${recently}`;
   const start = `${refName(recipe, left)} ${TESTS[test]}`;
   return (needsRight(test) ? `${start} ${typeof right === 'number' ? right : refName(recipe, right)}` : start) + recently;
 };
@@ -333,7 +369,11 @@ const findSet = (rules: Rule[], values: Record<Ref, number[]>, count: number): n
 };
 
 /** Works out all lines, colours and signals from the candles given, and nothing after them. */
-export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds: number, context: Record<string, unknown>, load: Load): Promise<RecipeDrawing> => {
+/** What the signals of an indicator use of the drawings on its chart */
+export const drawnRefs = (recipe: Recipe): string[] => usesDrawn([...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]));
+export const drawnForRecipe = (recipe: Recipe, drawings: unknown[], candles: Candle[], seconds: number): Piece[] => (drawnRefs(recipe).length > 0 ? piecesOf(drawings, candles, seconds) : []);
+
+export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds: number, context: Record<string, unknown>, load: Load, drawn: Piece[] = []): Promise<RecipeDrawing> => {
   const values: Record<Ref, number[]> = {
     close: candles.map(c => c.close), open: candles.map(c => c.open), high: candles.map(c => c.high), low: candles.map(c => c.low), volume: candles.map(c => c.volume),
   };
@@ -387,6 +427,12 @@ export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds
     });
   });
 
+  addExtras(values, candles, [...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]), drawn);
+  return drawRecipe(recipe, candles, values);
+};
+
+/** How a recipe looks on a chart, from values that are there for each of its candles. */
+export const drawRecipe = (recipe: Recipe, candles: Candle[], values: Record<Ref, number[]>): RecipeDrawing => {
   const lines = [
     ...recipe.parts.filter(p => !isPattern(p)).flatMap(part => outputsOf(part.indicator).map(o => ({
       ref: `${part.key}:${o.id}`, color: part.styles[o.id]?.color ?? o.color, isHidden: part.styles[o.id]?.isHidden ?? false,
@@ -405,7 +451,6 @@ export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds
     const [a, b] = [values[band.left]?.[i], values[band.right]?.[i]];
     return Number.isFinite(a) && Number.isFinite(b) ? (a >= b ? band.up : band.down) + alpha : 'transparent';
   };
-  addExtras(values, candles, [...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]));
   const buys = findSignals(recipe.signals.buy, values, candles.length);
   const sells = findSignals(recipe.signals.sell, values, candles.length);
   const markers = [

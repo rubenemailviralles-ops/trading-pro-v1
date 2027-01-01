@@ -1,5 +1,6 @@
 import { saveSetting } from '../storage';
 import { mirrorRule, PERCENTAGES } from './describe';
+import { piecesOf } from './drawn';
 import { averageRange, Candle, Direction, Exit, Position, rMultiple } from './engine';
 import { ActiveIndicator, findIndicator, findRecipe } from './indicators';
 import { findMarket } from './markets';
@@ -156,7 +157,7 @@ interface Placed { example: Example; candles: Candle[]; values: Record<Ref, numb
  * stop, the target and the trailing were as written. Only looks at candles that had closed at the entry.
  */
 export const compareExamples = async (
-  examples: Example[], written: Recipe, setup: StrategySetup, own: Recipe[], pricesOf: (example: Example) => Promise<{ candles: Candle[]; seconds: number }>, load: Parameters<typeof calculateRecipe>[4],
+  examples: Example[], written: Recipe, setup: StrategySetup, own: Recipe[], pricesOf: (example: Example) => Promise<{ candles: Candle[]; seconds: number }>, load: Parameters<typeof calculateRecipe>[4], drawingsOf: (marketId: string) => unknown[] = () => [],
 ): Promise<Comparison> => {
   const { joined, shown, unread } = joinCharts(written, examples, own);
   const ideas = ideasFor(joined);
@@ -167,8 +168,9 @@ export const compareExamples = async (
     const { candles, seconds } = await pricesOf(example);
     const at = candles.findIndex(c => c.time + seconds === example.position.openedAt);
     if (at < 60) continue;
-    const { values } = await calculateRecipe(joined, candles, seconds, { timeframe: seconds >= 86400 ? '1D' : String(seconds / 60), timezone: 'Etc/UTC', session: '24x7', lastBarConfirmed: true }, load);
-    addExtras(values, candles, [...all, ...written.signals.buy, ...written.signals.sell, ...setup.exits.buy, ...setup.exits.sell].flatMap(r => [r.left, r.right]));
+    const drawn = piecesOf(drawingsOf(example.marketId), candles, seconds, setup.isDrawnAlways);
+    const { values } = await calculateRecipe(joined, candles, seconds, { timeframe: seconds >= 86400 ? '1D' : String(seconds / 60), timezone: 'Etc/UTC', session: '24x7', lastBarConfirmed: true }, load, drawn);
+    addExtras(values, candles, [...all, ...written.signals.buy, ...written.signals.sell, ...setup.exits.buy, ...setup.exits.sell].flatMap(r => [r.left, r.right]), drawn);
     placed.push({ example, candles, values, at, out: Math.max(at, candles.filter(c => c.time + seconds <= example.exit.time).length - 1) });
   }
   if (placed.length < examples.length) notes.push(`${examples.length - placed.length} of your trades could not be looked up again, so ${examples.length - placed.length === 1 ? 'it is' : 'they are'} left out.`);
@@ -233,7 +235,7 @@ export const compareExamples = async (
     const levels = [['highest@20', 'the highest high of the last 20 candles'], ['lowest@20', 'the lowest low of the last 20 candles'], ['dayhigh', 'yesterday’s high'], ['daylow', 'yesterday’s low']] as const;
     placed.forEach(p => addExtras(p.values, p.candles, levels.map(l => l[0])));
     const like = levels.find(([ref]) => drawn.every(({ example, values, candles, at }) => example.lines.some(l => Math.abs(l - values[ref][at]) < averageRange(candles.slice(0, at + 1)) * 0.75)));
-    notes.push(`You entered near a line you drew in ${outOf(drawn.length, count)} trades. A test can’t see drawn lines${like ? `, but yours were at about ${like[1]}, which a rule can use` : '. Say in words how you place it, such as “the highest high of the last 20 candles”'}.`);
+    notes.push(`You entered near a line you drew in ${outOf(drawn.length, count)} trades. A rule can use those, such as “buy when price bounces from my drawings”${like ? `. They were also at about ${like[1]}` : ''}.`);
   }
   if (unread.length > 0) notes.push(`On your chart, but not usable in a rule: ${unread.join(', ')}.`);
   const away = placed.filter(p => !isOpenAt(setup, p.example.position.openedAt)).length;

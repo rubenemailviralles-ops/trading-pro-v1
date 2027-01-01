@@ -20,17 +20,17 @@ export const CategoryTabs: React.FC<CategoryTabsProps> = props => (
   </div>
 );
 
-const MarketDialog: React.FC<{ market: Market; onPick: (id: string) => void; onClose: () => void }> = ({ market, onPick, onClose }) => {
+export const MarketDialog: React.FC<{ market: Market | null; title?: string; /** Left out of the list */ except?: string; onPick: (id: string) => void; onClose: () => void }> = ({ market, title = 'Markets', except, onPick, onClose }) => {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Category | null>(null);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const groups = CATEGORIES.filter(c => !category || c.id === category).map(c => ({
     ...c,
-    markets: MARKETS.filter(m => m.category === c.id && words.every(word => `${m.pair} ${m.pair.replace('/', '')} ${m.name} ${c.name}`.toLowerCase().includes(word))),
+    markets: MARKETS.filter(m => m.category === c.id && m.id !== except && words.every(word => `${m.pair} ${m.pair.replace('/', '')} ${m.name} ${c.name}`.toLowerCase().includes(word))),
   })).filter(g => g.markets.length > 0);
 
   return (
-    <ReplayDialog title="Markets" onClose={onClose} className="sm:max-w-2xl h-[85vh] sm:h-[640px]">
+    <ReplayDialog title={title} onClose={onClose} className="sm:max-w-2xl h-[85vh] sm:h-[640px]">
       <div className="p-4 pb-3 space-y-3 border-b border-zinc-800">
         <label className="relative block">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
@@ -49,7 +49,7 @@ const MarketDialog: React.FC<{ market: Market; onPick: (id: string) => void; onC
             <ul className="grid sm:grid-cols-2">
               {group.markets.map(m => (
                 <li key={m.id}>
-                  <button type="button" aria-pressed={m.id === market.id} onClick={() => { onClose(); if (m.id !== market.id) onPick(m.id); }} className="replay-row">
+                  <button type="button" aria-pressed={m.id === market?.id} onClick={() => { onClose(); if (m.id !== market?.id) onPick(m.id); }} className="replay-row">
                     <span className="min-w-0 mr-auto">
                       <span className="block text-[13px] font-medium text-zinc-100">{m.pair}</span>
                       <span className="block text-xs text-zinc-500 truncate">{m.name}</span>

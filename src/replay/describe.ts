@@ -1,7 +1,8 @@
 import { correct, isOrdinary } from './spelling';
+import { DrawnKind, isDrawn, mirrorDrawn } from './drawn';
 import { defaultCost, pipOf, SESSIONS, StrategySetup, TradingHours } from './strategy';
 import {
-  addPart, DOWN, emptyRecipe, isHiddenInput, isPattern, outputsOf, Part, PART_INDICATORS, partEntry, partName, Recipe, Ref, Rule, Side, Test, tidy, UP,
+  addPart, DOWN, emptyRecipe, isHiddenInput, isPattern, outputsOf, Part, PART_INDICATORS, partEntry, partName, Recipe, Ref, refName, Rule, Side, sizeOfExtra, Test, tidy, UP,
 } from './recipe';
 import { findMarket, Market, MARKETS, TIMEFRAMES } from './markets';
 
@@ -113,7 +114,8 @@ const KNOWN_MARKETS = new Set(MARKETS.map(m => m.id));
 const MARKET = new RegExp(String.raw`(?<![\w#@/])(${Object.keys(MARKET_NAMES).filter(n => KNOWN_MARKETS.has(MARKET_NAMES[n])).sort(byLength).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\w#@/])`, 'g');
 
 /** Words the spelling check may correct to, besides its own */
-const NAME_WORDS = new Set([...NAMES.keys(), ...Object.keys(MOVING_AVERAGES), ...Object.keys(MARKET_NAMES)].flatMap(n => n.split(/[^a-z]+/)).filter(w => w.length > 1));
+const DRAWING_WORDS = ['head and shoulders neckline', 'pitchfork pitchforks pitchfan schiff median', 'triangle triangles pattern patterns xabcd abcd cypher gartley harmonic elliott elliot wave waves three drives', 'freehand brush stroke highlighter scribble polyline curve path', 'circle ellipse shape shapes gann regression anchored'];
+const NAME_WORDS = new Set([...NAMES.keys(), ...Object.keys(MOVING_AVERAGES), ...Object.keys(MARKET_NAMES), ...DRAWING_WORDS].flatMap(n => n.split(/[^a-z]+/)).filter(w => w.length > 1));
 
 // Ideas that need an eye on the chart, or something the test does not have
 const UNTESTABLE: [RegExp, string][] = [
@@ -186,6 +188,9 @@ const PHRASES: [RegExp, string][] = [
   [/\b(?:in the direction of|with|follow(?:ing)?|along) the (?:main |overall |higher timeframe |bigger )?trend\b/g, ' and @trend@ '],
   [/\b(?:liquidity|stop) (?:sweeps?|grabs?|hunts?|raids?|runs?)\b|\b(?:sweeps?|grabs?|takes?(?: out)?|raids?) (?:the |of )?(?:liquidity|stops)\b|\bliquidity (?:is |gets )?(?:taken|swept|grabbed)\b/g, '@sweep@'],
   [/\b(?:bullish |bearish |a )*(?:break of (?:market )?structure|bos|market structure (?:shift|break)|structure (?:shift|break)|break(?:s|ing)? (?:of )?(?:the )?(?:market )?structure|change of character|choch|mss)\b/g, '@structure@'],
+  [/\b(?:an? |the )?(?:(?:strong|big|large|clear) )?(?:bullish|up(?:ward)?s?) (?:impuls(?:e|ive)|displacement)s?(?: (?:moves?|legs?|candles?|waves?))?(?: up(?:wards?)?)?\b|\b(?:an? |the )?(?:(?:strong|big|large|clear) )?(?:impuls(?:e|ive)|displacement)s?(?: (?:moves?|legs?|candles?|waves?))? (?:up|higher|upwards?|to the upside)\b/g, '@impulse_up@'],
+  [/\b(?:an? |the )?(?:(?:strong|big|large|clear) )?(?:bearish|down(?:ward)?s?) (?:impuls(?:e|ive)|displacement)s?(?: (?:moves?|legs?|candles?|waves?))?(?: down(?:wards?)?)?\b|\b(?:an? |the )?(?:(?:strong|big|large|clear) )?(?:impuls(?:e|ive)|displacement)s?(?: (?:moves?|legs?|candles?|waves?))? (?:down|lower|downwards?|to the downside)\b/g, '@impulse_down@'],
+  [/\b(?:an? |the )?(?:(?:strong|big|large|clear) )?(?:impuls(?:e|ive)|displacement)s?(?: (?:moves?|legs?|candles?|waves?))?\b/g, '@impulse@'],
   [/\bbullish (?:fair value gaps?|fvgs?|imbalances?)\b/g, '@gap_up@'], [/\bbearish (?:fair value gaps?|fvgs?|imbalances?)\b/g, '@gap_down@'], [/\b(?:fair value gaps?|fvgs?|imbalances?)\b/g, '@gap@'],
   [/\b(?:the |a |key |major |strong )*(?:resistance|swing highs?|(?:recent|previous|last|prior) (?:swing )?highs?|range highs?|new highs?)(?: (?:level|zone|area|line))?\b/g, '@highest_20@'],
   [/\b(?:the |a |key |major |strong )*(?:support|swing lows?|(?:recent|previous|last|prior) (?:swing )?lows?|range lows?|new lows?)(?: (?:level|zone|area|line))?\b/g, '@lowest_20@'],
@@ -206,7 +211,7 @@ const amountsIn = (text: string): Amount[] => [...text.matchAll(AMOUNT)].filter(
 export const PERCENTAGES = /^(rsi|stoch|stoch-rsi|mfi|connors-rsi|ultimate-osc)$/;
 /** Indicators that measure how much, not which way */
 const STRENGTHS = /^(adx|atr|adr|choppiness|bb-bandwidth|hist-volatility|stdev|ulcer-index|mass-index|relative-volume-at-time|24-hour-volume)$/;
-const MIRRORED: Record<Ref, Ref> = { high: 'low', low: 'high', dayhigh: 'daylow', daylow: 'dayhigh', 'gap-up': 'gap-down', 'gap-down': 'gap-up' };
+const MIRRORED: Record<Ref, Ref> = { high: 'low', low: 'high', dayhigh: 'daylow', daylow: 'dayhigh', 'gap-up': 'gap-down', 'gap-down': 'gap-up', 'impulse-up': 'impulse-down', 'impulse-down': 'impulse-up' };
 const MIRRORED_LINES: Record<string, RegExp> = { Upper: /^lower$/i, Lower: /^upper$/i, 'Upper Band': /^lower band$/i, 'Lower Band': /^upper band$/i, '+DI': /^-DI$/, '-DI': /^\+DI$/, 'Long exit': /^short exit$/i, 'Short exit': /^long exit$/i };
 
 const SIDE = String.raw`buy(?:s|ing)?|longs?|bullish entr(?:y|ies)|sell(?:s|ing)?|shorts?|shorting|bearish entr(?:y|ies)|filterbuy|filtersell`;
@@ -223,11 +228,13 @@ const FILLER = new RegExp(`^(${`a|an|the|i|we|my|me|you|it|its|is|are|be|was|wil
 const ORDINARY_IN_LINES = /^(show|draw|add|make|create|build|give|plus|colou?r(ed)?|bands?|clouds?|ribbons?|fill(ed)?|shad(e|ed|ing)|lines?|indicators?|combined?|combining|mix|together|custom|period|days?|trend|up|down|average|length)$/;
 
 const mirrorRef = (recipe: Recipe, ref: Ref): Ref => {
-  if (MIRRORED[ref]) return MIRRORED[ref];
+  if (isDrawn(ref)) return mirrorDrawn(ref);
+  const [own, size] = ref.split('~');
+  if (MIRRORED[own]) return MIRRORED[own] + (size ? `~${size}` : '');
   if (/^(highest|lowest)@/.test(ref)) return ref.replace(/highest|lowest/, m => (m === 'highest' ? 'lowest' : 'highest'));
   const outputs = outputsOf(recipe.parts.find(p => ref.startsWith(`${p.key}:`))?.indicator ?? '');
-  const own = outputs.find(o => ref.endsWith(`:${o.id}`));
-  const facing = own && MIRRORED_LINES[own.title] && outputs.find(o => MIRRORED_LINES[own.title].test(o.title));
+  const line = outputs.find(o => ref.endsWith(`:${o.id}`));
+  const facing = line && MIRRORED_LINES[line.title] && outputs.find(o => MIRRORED_LINES[line.title].test(o.title));
   return facing ? ref.replace(/:.*/, `:${facing.id}`) : ref;
 };
 /** The same rule for the other side. `addPattern` puts the counterpart of a candle pattern in the recipe and gives its key. */
@@ -243,9 +250,22 @@ export const mirrorRule = (recipe: Recipe, rule: Rule, addPattern: (id: string, 
   return { ...rule, left: mirrorRef(recipe, left), test: OPPOSITE[test], right: facing };
 };
 
+const DRAWN_WORDS: [string, DrawnKind | 'any', boolean?][] = [
+  [String.raw`(?:(?:modified )?schiff |inside )?pitch ?(?:fork|fan)s?(?: (?:middle|median|upper|lower|outer) lines?| lines?)?`, 'fork'],
+  [String.raw`(?:inverted |inverse |inversed )?head (?:and|&|n) shoulders?(?: patterns?)?(?:(?:'?s)? neck ?lines?)?|neck ?lines?|(?:ascending |descending |symmetrical )?triangles?(?: patterns?| sides?)?|(?:xabcd|abcd|cypher|gartley|harmonic|three drives|chart) patterns?|elliott?(?: waves?)?(?: patterns?)?`, 'pattern'], ['patterns?|waves?', 'pattern', true],
+  [String.raw`free ?hand(?: (?:lines?|drawings?|strokes?))?|brush(?: ?(?:strokes?|lines?))?|highlighter(?: (?:lines?|strokes?))?|scribbles?|poly ?lines?`, 'freehand'], ['strokes?|curves?|arcs?|paths?', 'freehand', true],
+  ['regression (?:trends?|lines?|channels?)|gann fans?|anchored vwaps?', 'line'], ['circles?|ellipses?|shapes?|gann (?:box(?:es)?|squares?)', 'box', true],
+  [String.raw`(?:(?:0?\.\d+|\d+(?:\.\d+)?\s*%)\s+)?fib(?:onacci|s|o)?(?: retracements?| levels?| zones?)?(?:\s+(?:0?\.\d+|\d+(?:\.\d+)?\s*%))?|golden (?:zone|pocket)`, 'fib'],
+  ['(?:bullish |bearish |up |down )?trend ?lines?|(?:price )?channels?', 'line'],
+  [String.raw`(?:(?:supply|demand)(?: (?:and|or|&) (?:supply|demand))?(?: zones?| areas?)?|(?:bullish |bearish )?order ?blocks?)`, 'box'], ['(?<!draw (?:a |the )?)(?:box(?:es)?|rectangles?)', 'box'], ['zones?|areas?', 'box', true],
+  ['horizontal (?:lines?|levels?)', 'level'], ['(?:key |support |resistance |support (?:and|or|&) resistance )*(?:levels?|support|resistance)', 'level', true], ['lines?|drawings?', 'any', true],
+];
+
+const MOST_EARLIER = 400; // candles
+
 interface Context { sides: Side[]; isExit: boolean; isNegative: boolean; isFilter: boolean; isNew: boolean }
 
-const interpret = (sentence: string, market: Market, zone: string, isStrategy: boolean): StrategyReading => {
+const interpret = (sentence: string, market: Market, zone: string, isStrategy: boolean, drawn: DrawnKind[] = []): StrategyReading => {
   let recipe = emptyRecipe();
   const skipped: string[] = [];
   const untestable: string[] = [];
@@ -295,6 +315,22 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
   let text = words(corrected.text);
   let wantsBand = false;
   text = text.replace(MICHAEL, () => { wantsBand = true; return place([add('ema', [12], 0), add('ema', [21], 0)]); });
+  // What the user drew. Without "my", it is theirs when the chart has one of it.
+  if (isStrategy) {
+    DRAWN_WORDS.forEach(([noun, kind, isOnlyOwn]) => {
+      text = text.replace(new RegExp(String.raw`\b(my |our )?(?:own )?(drawn )?(?:${noun})(?:,? (?:that |which )?(?:i(?:'ve| have)? (?:drew|drawn|draw|made|marked|put)(?: (?:on|in) (?:the|my) chart)?))?\b`, 'g'), (all, mine, made, ...found) => {
+        const isOwn = Boolean(mine || made) || / i(?:'ve| have)? /.test(all);
+        if (!isOwn && (isOnlyOwn || !drawn.includes(kind as DrawnKind))) return all;
+        const ratio = kind === 'fib' ? /golden|ote/.test(all) ? 0.618 : Number(/(0?\.\d+)/.exec(all)?.[1] ?? Number(/(\d+(?:\.\d+)?)\s*%/.exec(all)?.[1] ?? 0) / 100) : 0;
+        return ` @drawn_${kind}${ratio ? `_${Math.round(ratio * 1000)}` : ''}@ `;
+      });
+    });
+    // "The zone" is the one that was named before, and "break and retest" is the retest of something broken
+    ([['box', 'zones?|areas?|box(?:es)?'], ['level', 'levels?'], ['line', '(?:trend ?)?lines?'], ['fork', 'pitch ?forks?|lines?'], ['pattern', 'patterns?|neck ?lines?|lines?|triangles?'], ['freehand', 'strokes?|lines?|drawings?']] as const).forEach(([kind, noun]) => {
+      if (text.includes(`@drawn_${kind}@`)) text = text.replace(new RegExp(String.raw`\b(?:the|that|this|its) (?:${noun})\b`, 'g'), `@drawn_${kind}@`);
+    });
+    if (text.includes('@drawn_')) text = text.replace(/\b(?:break(?:s|out)?|broke) (?:and|&|then) (?=(?:a )?retest)|\s+after (?:(?:the|a|it|its|price|has|been|is) )*(?:break\w*|broke\w*)\b/g, '');
+  }
   UNTESTABLE.forEach(([pattern, name]) => {
     text = text.replace(pattern, found => {
       if (!found.trim()) return found;
@@ -403,6 +439,16 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
         return `${nearest[0]} ${all}`;
       });
     }).join('');
+    // "On the 1h wait for an impulse move, on the 5m buy when": what price did on longer candles
+    const TOKEN = '@(?:impulse|gap)(?:_up|_down)?@|@structure@|@(?:highest|lowest)_\\d+@';
+    const sized = (token: string, size: string) => ((readTimeframe(size) ?? 0) > chartSize ? token.replace(/@$/, `~${readTimeframe(size)}@`) : token);
+    text = text.replace(new RegExp(String.raw`(${TOKEN})(\s+(?:on|from|of|in)\s+(?:the\s+)?)(${TIME})`, 'g'), (_, token, between, size) => `${sized(token, size)}${between}${size}`)
+      .split(/([;!?]|\.(?!\d))/).map(part => part.replace(new RegExp(TOKEN, 'g'), (token, index: number, whole: string) => {
+        if (new RegExp(String.raw`^\s+(?:on|from|of|in)\s+(?:the\s+)?${TIME}`).test(whole.slice(index + token.length))) return token;
+        const before = [...whole.slice(0, index).matchAll(new RegExp(`\\b${TIME}`, 'g'))].pop();
+        const isNamed = before && !/\b(?:buy|sell|long|short|enter|entry)\b/.test(whole.slice(before.index, index)) && (/^\s*(?:charts?|timeframes?|candles?)?\s*(?:has|had|shows?|makes?|made|forms?|formed|gives?|prints?|leaves?)?\s*(?:an?|the)?\s*$/.test(whole.slice(before.index + before[0].length, index)) || /\b(?:on|in|at|from)\s+(?:the\s+)?$/.test(whole.slice(0, before.index)));
+        return isNamed ? sized(token, before[0]) : token;
+      })).join('');
   }
   text = text.replace(new RegExp(String.raw`\b(?:\d|two|three|four|five)\s+(${MA})s?\s*[:(,-]*\s*(${LIST})`, 'g'), '$1 $2');
   const averages = (before: string | undefined, name: string, list: string, after: string | undefined) => place(numbersIn(list).map(n => add(MOVING_AVERAGES[name.replace(/-/g, ' ')] ?? 'ema', [n], time(before, after))));
@@ -490,7 +536,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
     const output = part && outputsOf(part.indicator).find(o => /^signal|^%d$|^d$|^trigger$/i.test(o.title));
     return output ? `${key}:${output.id}` : null;
   };
-  const OPERAND = String.raw`(?:upper|lower|top|bottom|middle) #\d+#|#\d+#|@(?:highest_\d+|lowest_\d+|dayhigh|daylow)@|(?:upper|lower|top|bottom|middle)(?:\s+(?:bollinger|keltner|donchian))?(?:\s+(?:bands?|line|channel))?|(?:its\s+|the\s+)?signal(?:\s+line)?|histogram|[+-] ?di\b|%[kd]\b|\b[kd]\b(?:\s+line)?|tenkan|kijun|conversion line|base line|lips|teeth|jaws?|zero|price|candles?|close|volume|open|high|low|-?\d+(?:\.\d+)?`;
+  const OPERAND = String.raw`(?:upper|lower|top|bottom|middle) #\d+#|#\d+#|@(?:highest_\d+(?:~\d+)?|lowest_\d+(?:~\d+)?|dayhigh|daylow)@|(?:upper|lower|top|bottom|middle)(?:\s+(?:bollinger|keltner|donchian))?(?:\s+(?:bands?|line|channel))?|(?:its\s+|the\s+)?signal(?:\s+line)?|histogram|[+-] ?di\b|%[kd]\b|\b[kd]\b(?:\s+line)?|tenkan|kijun|conversion line|base line|lips|teeth|jaws?|zero|price|candles?|close|volume|open|high|low|-?\d+(?:\.\d+)?`;
   const operandsIn = (piece: string) => [...piece.matchAll(new RegExp(String.raw`(?<![\w@#.~])(${OPERAND})(?![\w#@~]|\.\d)`, 'g'))];
   const readOperand = (found: string | undefined, side: Side): Ref | number | null => {
     if (!found) return null;
@@ -501,8 +547,8 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
     }
     const [key] = keysOf(found, side);
     if (key) return isPattern(partAt(key)) ? null : mainLine(key);
-    const level = /^@(\w+?)(?:_(\d+))?@$/.exec(found);
-    if (level) return level[2] ? `${level[1]}@${level[2]}` : level[1];
+    const level = /^@(\w+?)(?:_(\d+)(~\d+)?)?@$/.exec(found);
+    if (level) return level[2] ? `${level[1]}@${level[2]}${level[3] ?? ''}` : level[1];
     if (found === 'zero') return 0;
     if (/^-?\d/.test(found)) return Number(found);
     if (/^(price|candles?|close)$/.test(found)) return 'close';
@@ -541,14 +587,31 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
       return [rule('close', goesUp ? 'above' : 'below', only(key))];
     }
     if (/@volume@/.test(piece)) return [rule('volume', 'above', 'volavg@20')];
-    if (/@structure@/.test(piece)) {
+    const structure = /@structure(~\d+)?@/.exec(piece);
+    if (structure) {
+      const size = structure[1] ?? '';
       assume('I read a break of structure as a close beyond the highest or lowest price of the last 20 candles.');
-      return [isUp ? rule('close', 'crosses-above', 'highest@20') : rule('close', 'crosses-below', 'lowest@20')];
+      return [isUp ? rule('close', 'crosses-above', `highest@20${size}`) : rule('close', 'crosses-below', `lowest@20${size}`)];
     }
-    const gap = /@gap(?:_(up|down))?@/.exec(piece);
+    const gap = /@gap(?:_(up|down))?(~\d+)?@/.exec(piece);
     if (gap) {
       if (/\b(fill|retest|retrace|return|back|into|touch|tap|inside|reach|pullback)/.test(piece)) assume('I trade a fair value gap when it forms. Waiting for price to come back into it can’t be tested yet.');
-      return [rule((gap[1] ?? (isUp ? 'up' : 'down')) === 'up' ? 'gap-up' : 'gap-down', 'appears')];
+      return [rule((gap[1] ?? (isUp ? 'up' : 'down')) === 'up' ? `gap-up${gap[2] ?? ''}` : `gap-down${gap[2] ?? ''}`, 'appears')];
+    }
+    const own = /@drawn_([a-z]+)(?:_(\d+))?@/.exec(piece);
+    if (own) {
+      const kind = own[1] + (own[2] ? Number(own[2]) / 1000 : '');
+      const action = /\b(?:bounc\w*|reject\w*|retest\w*|retrace\w*|returns?|holds?|respects?|pulls? back|pullback|comes? back)\b/.test(piece) ? `bounce-${isUp ? 'up' : 'down'}`
+        : /crosses above/.test(piece) ? 'break-up' : /crosses below/.test(piece) ? 'break-down' : /\b(?:breaks?|broken|breaking|crosses)\b/.test(piece) ? `break-${isUp ? 'up' : 'down'}`
+          : /\b(?:touch\w*|taps?|hits?|reach\w*|enters?|inside|into|in)\b/.test(piece) ? 'touch' : /\babove\b/.test(piece) ? 'over' : /\bbelow\b/.test(piece) ? 'under' : `bounce-${isUp ? 'up' : 'down'}`;
+      assume('The test uses the drawings on your saved chart of this market. Each counts from when it could have been drawn.');
+      return [rule(`drawn-${action}.${kind}`, 'appears')];
+    }
+    const impulse = /@impulse(?:_(up|down))?(~\d+)?@/.exec(piece);
+    if (impulse) {
+      assume('I read an impulse move as price going at least 3 average candles one way within 5 candles.');
+      if (/\b(retest|retrace\w*|returns?|back|into|pullback|pulls?)\b/.test(piece)) assume('I trade once the impulse move has happened. Waiting for price to come back into it can’t be tested yet, unless you name a line that it comes back to.');
+      return [rule((impulse[1] ?? (isUp ? 'up' : 'down')) === 'up' ? `impulse-up${impulse[2] ?? ''}` : `impulse-down${impulse[2] ?? ''}`, 'appears')];
     }
     const operands = operandsIn(piece);
     const levels = operands.map(o => o[1]).filter(o => /^@/.test(o));
@@ -566,7 +629,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
       const spot = place ? readPlainRule(`${/above|over|below|under/.test(place[1]) ? `price ${place[1]}` : 'price touches'} ${operands[1][1]}`, side) : null;
       return [rule(only(keys[0]), 'appears'), ...(spot ?? [])];
     }
-    if (/@(?:highest|lowest)_20@/.test(piece)) assume('I read support and resistance as the lowest and highest price of the last 20 candles.');
+    if (/@(?:highest|lowest)_20(?:~\d+)?@/.test(piece)) assume('I read support and resistance as the lowest and highest price of the last 20 candles.');
 
     const extreme = /over(bought|sold)/.exec(piece);
     if (extreme) {
@@ -762,6 +825,10 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
         // Written for a buy, whose targets are in the upper half
         anyExits.push([{ left: gauge, test: 'crosses-above', right: Math.max(+reached[2], 100 - +reached[2]) }]);
         setup.targetR ??= null;
+      } else if (isStop && !amount && /@drawn_/.test(place)) {
+        const [, kind, ratio] = /@drawn_([a-z]+)(?:_(\d+))?@/.exec(place)!;
+        Object.assign(setup, { stopKind: 'line', stopRef: `drawn-stop.${kind}${ratio ? Number(ratio) / 1000 : ''}` });
+        assume('The stop goes a quarter of an average candle beyond your drawing.');
       } else if (isStop && swing) {
         setup.stopKind = 'swing';
         setup.stopSize = swing[1] === undefined ? 1 : swing[1] === '20' ? 10 : Number(swing[1]);
@@ -814,7 +881,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
   const exitWords: number[] = [];
   /** A piece of the text in the user's words again */
   const say = (piece: string) => piece.replace(/#(\d+)#/g, (_, n) => { const t = terms[Number(n)]; return t.either ? partEntry({ indicator: t.either } as Part).name.replace(/ \(.*/, '') : t.keys.map(k => partEntry(partAt(k)).shortName).join('/'); })
-    .replace(/@highest_(\d+)@/g, 'high of $1 candles').replace(/@lowest_(\d+)@/g, 'low of $1 candles').replace(/@candles?(?:_\d+)?@/g, 'swing').replace(/@(\w+)@/g, (_, w) => w.replace('_', ' ')).replace(/~/g, ' and ').replace(/rangex/g, 'ATR').replace(/\s+/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '');
+    .replace(/@highest_(\d+)@/g, 'high of $1 candles').replace(/@lowest_(\d+)@/g, 'low of $1 candles').replace(/@candles?(?:_\d+)?@/g, 'swing').replace(/@drawn_(\w+?)(?:_\d+)?@/g, (_, w) => `your ${({ any: 'drawing', fork: 'pitchfork', pattern: 'chart pattern', freehand: 'freehand drawing' } as Record<string, string>)[w] ?? w}`).replace(/@(\w+)@/g, (_, w) => w.replace('_', ' ')).replace(/~/g, ' and ').replace(/rangex/g, 'ATR').replace(/\s+/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '');
 
   // --- Reading the sentences ---
   const entries: Record<Side, Rule[][]> = { buy: [], sell: [] };
@@ -1003,6 +1070,16 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
     const isBreak = (r: Rule) => r.left === 'close' && /crosses/.test(r.test) && /^(highest|lowest|day)/.test(String(r.right)) && !swept.includes(r.right);
     const hasGap = set.some(r => /^gap-/.test(r.left));
     const hasBreak = set.some(isBreak);
+    // What comes after an impulse move or something on longer candles, such as a cross on the 5m, is never on the very same candle
+    const sizeOf = (r: Rule) => recipe.parts.find(p => r.left.startsWith(`${p.key}:`))?.timeframe || sizeOfExtra(r.left);
+    const isEarlier = (r: Rule) => r.test === 'appears' && (/^(?:impulse|drawn-(?!over|under))/.test(r.left) || sizeOf(r) > 0);
+    if (set.some(o => !isEarlier(o) && (/crosses|appears/.test(o.test) || /^(low|high)$/.test(o.left)))) {
+      set.forEach((r, i) => {
+        if (!isEarlier(r) || r.within) return;
+        set[i] = { ...r, within: Math.min(MOST_EARLIER, 20 * Math.max(1, chartSize ? sizeOf(r) / chartSize : 1)) };
+        assume(`“${refName(recipe, r.left)}” may be up to ${set[i].within} candles before the rest of the rules.`);
+      });
+    }
     set.forEach((r, i) => {
       if (r.within || !((hasGap || hasBreak) && swept.includes(r.right)) && !(hasGap && isBreak(r))) return;
       set[i] = { ...r, within: 10 };
@@ -1047,8 +1124,8 @@ export const describeToRecipe = (sentence: string): Reading => {
 };
 
 /** For testing: everything that a description says about a strategy. `zone` is the clock that times are meant in. */
-export const readStrategy = (sentence: string, market: Market, zone: string): StrategyReading => {
-  const reading = interpret(sentence, market, zone, true);
+export const readStrategy = (sentence: string, market: Market, zone: string, drawn: DrawnKind[] = []): StrategyReading => {
+  const reading = interpret(sentence, market, zone, true, drawn);
   const { marketId, costPct } = reading.setup;
   return { ...reading, setup: { ...reading.setup, ...(marketId && costPct === undefined ? { costPct: defaultCost(findMarket(marketId)) } : {}) } };
 };

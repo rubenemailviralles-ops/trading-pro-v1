@@ -44,6 +44,9 @@ setDefaultStyleOverride(kind => {
   };
 });
 
+/** Charts that are on screen together share these choices, so the one set of buttons always tells the truth. */
+const prefListeners = new Set<(prefs: Prefs) => void>();
+
 export interface TextEdit {
   id: string;
   x: number;
@@ -75,6 +78,8 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
   /** Which chart the drawings on screen belong to */
   const loaded = useRef<{ marketId: string; chartId: string | null }>({ marketId, chartId: chart?.id ?? null });
   const history = useRef<{ states: string[]; at: number }>({ states: ['[]'], at: 0 });
+  /** The drawings as they were last saved or read */
+  const known = useRef('');
   const isLoading = useRef(false);
   const isErasing = useRef(false);
   /** A text is one step together with its words, not an empty one first */
@@ -87,6 +92,7 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
   const write = (json: string) => {
     const drawings = JSON.parse(json) as unknown[];
     const { chartId, marketId: home } = loaded.current;
+    known.current = JSON.stringify(drawings);
     let next = readCharts();
     let target = next.charts.find(c => c.id === chartId);
     if (!target) {
@@ -130,7 +136,8 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
     const open = openChart(readCharts(), at, home);
     const isSame = loaded.current.marketId === home && loaded.current.chartId === (open?.id ?? null);
     loaded.current = { marketId: home, chartId: open?.id ?? null };
-    load(JSON.stringify(open?.drawings ?? []));
+    known.current = JSON.stringify(open?.drawings ?? []);
+    load(known.current);
     const json = manager.current?.exportJSON() ?? '[]';
     // The chart on screen is made anew for another candle size, which must not end what can be undone
     if (!isSame || json !== history.current.states[history.current.at]) history.current = { states: [json], at: 0 };
@@ -193,17 +200,39 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
     loadOpen();
   }, [marketId, chart?.id, flush, loadOpen]);
 
+  // The same saved chart was drawn on in the chart beside this one, which shows at once here and is one step to undo
+  useEffect(() => {
+    if (!chart || !manager.current || loaded.current.chartId !== chart.id) return;
+    const json = JSON.stringify(chart.drawings);
+    if (json === known.current) return;
+    known.current = json;
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    load(json);
+    const { states, at } = history.current;
+    history.current = { states: [...states.slice(0, at + 1), manager.current.exportJSON()].slice(-UNDO_STEPS), at: Math.min(at + 1, UNDO_STEPS - 1) };
+    showSteps();
+  }, [chart, load]);
+
   useEffect(() => {
     window.addEventListener('pagehide', flush);
     return () => window.removeEventListener('pagehide', flush);
   }, [flush]);
 
+  useEffect(() => {
+    const show = (next: Prefs) => {
+      setPrefs(next);
+      manager.current?.setMagnet(next.magnet);
+      manager.current?.setStayInDrawingMode(next.keepsTool);
+    };
+    prefListeners.add(show);
+    return () => { prefListeners.delete(show); };
+  }, []);
+
   const setPref = (change: Partial<Prefs>) => {
     const next = { ...prefs, ...change };
-    setPrefs(next);
     saveSetting(PREFS_SETTING, JSON.stringify(next));
-    manager.current?.setMagnet(next.magnet);
-    manager.current?.setStayInDrawingMode(next.keepsTool);
+    prefListeners.forEach(tell => tell(next));
   };
 
   const setTool = (next: ToolId | null, glyph?: string) => {

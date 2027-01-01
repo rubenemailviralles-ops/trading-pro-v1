@@ -3,18 +3,20 @@ import { ArrowDown, ArrowUp, Bookmark, CandlestickChart, FlaskConical, FolderPlu
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { TradingSystem } from '../../types';
 import { readStrategy } from '../../replay/describe';
+import { drawnKinds, drawnNoun, Piece, piecesFor, piecesOf } from '../../replay/drawn';
 import { Candle } from '../../replay/engine';
 import { Example, EXAMPLES_NEEDED, readExamples, saveExamples } from '../../replay/examples';
 import { ActiveIndicator, readRecipes, saveRecipes } from '../../replay/indicators';
 import { findMarket, findTimeframe, Market, Timeframe, TIMEFRAMES } from '../../replay/markets';
 import { loadBefore, loadRange, PriceError, readPriceKey, savePriceKey } from '../../replay/prices';
-import { calculateRecipe, isOnPrice, Recipe, RecipeDrawing, refName, refsOf, rulesText, Side, TEMPLATES } from '../../replay/recipe';
+import { chartsOf, drawnChart, useChartStore } from '../../replay/savedCharts';
+import { calculateRecipe, emptyRecipe, isOnPrice, Recipe, RecipeDrawing, refName, refsOf, rulesText, Side, TEMPLATES } from '../../replay/recipe';
 import {
-  defaultCost, describedSetup, fitSetup, hoursText, judge, KeptTest, nearestPeriod, periodsFor, readStrategies, runStrategy, saveStrategies, SESSIONS, setupLines, signalsFor, StrategyResult, StrategySetup, toBacktests, TradingHours, warmUpCandles, withSignals,
+  defaultCost, describedSetup, drawnIn, fitSetup, hoursText, judge, KeptTest, nearestPeriod, periodsFor, readStrategies, runStrategy, saveStrategies, SESSIONS, setupLines, signalsFor, StrategyResult, StrategySetup, toBacktests, TradingHours, warmUpCandles, withSignals,
 } from '../../replay/strategy';
 import { EquityChart } from '../EquityChart';
 import { signedR, toneOf } from '../shell/Today';
-import { IndicatorMaker, Signals } from './IndicatorMaker';
+import { drawnMenu, IndicatorMaker, Signals } from './IndicatorMaker';
 import { ChartReplay } from './ChartReplay';
 import { ExampleCheck } from './ExampleCheck';
 import { NumberField, Toggle } from './IndicatorSettings';
@@ -44,6 +46,11 @@ interface Run {
   result: StrategyResult;
   /** The indicator as it looks on the chart */
   drawing: RecipeDrawing;
+  /** The user's drawings as prices, and the chart that they are on */
+  drawn: Piece[];
+  chartId: string | null;
+  /** What to know about how the drawings were used */
+  note: string | null;
   /** Parts of the description that this did not test */
   leftOut: string[];
 }
@@ -104,6 +111,13 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
   const hasRules = recipe.signals.buy.length + recipe.signals.sell.length > 0;
   const isBusy = progress !== null;
   const fitted = useMemo(() => fitSetup(setup, recipe), [setup, recipe]);
+  // The user's own drawings on this market, which rules can trade on
+  const store = useChartStore();
+  const drawnCharts = chartsOf(store, market.id).filter(c => c.drawings.length > 0);
+  const drawnOn = drawnChart(store, market.id, setup.chartId);
+  const kinds = drawnOn ? drawnKinds(drawnOn.drawings) : [];
+  const drawnRefs = drawnIn(fitted, recipe);
+  const ruleKinds = drawnMenu(drawnOn?.drawings);
   const stopLines = useMemo(() => refsOf(recipe).filter(r => isOnPrice(recipe, r) && !['open', 'high', 'low', 'close'].includes(r)), [recipe]);
   const isOutdated = run !== null && (run.setup !== setup || run.recipe !== recipe);
 
@@ -125,6 +139,12 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     setIsEditing(false);
     change({ recipeId: made.id, signals: null, exits: NO_RULES });
   };
+  /** The quickest way to trade what was drawn: buy where price bounces up from it, sell where it turns down */
+  const tradeDrawings = () => {
+    setReading(null);
+    addRecipe({ ...emptyRecipe('My drawings'), id: 'my-drawings', signals: { buy: [{ left: 'drawn-bounce-up.any', test: 'appears', right: 0 }], sell: [{ left: 'drawn-bounce-down.any', test: 'appears', right: 0 }] } });
+    change({ recipeId: 'my-drawings', signals: null, exits: NO_RULES, stopKind: 'line', stopRef: 'drawn-stop.any', targetR: 2, targetKind: 'R', exitsOnOpposite: false });
+  };
   const keepExamples = (next: Example[]) => { setExamples(next); saveExamples(next); };
   /** Takes over what the example trades showed. Other rules on other lines go in a copy, so the user's own indicator stays as it is. */
   const adjust = (made: Recipe | null, next: Partial<StrategySetup>) => {
@@ -136,7 +156,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     change({ ...next, recipeId: own.id, signals: null });
   };
   const describe = () => {
-    const { recipe: made, setup: said, assumed, ...rest } = readStrategy(sentence, market, ownZone());
+    const { recipe: made, setup: said, assumed, ...rest } = readStrategy(sentence, market, ownZone(), kinds);
     if (made.signals.buy.length + made.signals.sell.length === 0) { setReading({ ...rest, recipeId: null, assumed: [] }); return; }
     // Trying other words changes the same strategy, unless a kept test needs it as it was
     const previous = reading?.recipeId && !kept.some(k => k.setup.recipeId === reading.recipeId) ? recipes.find(r => r.id === reading.recipeId) : undefined;
@@ -183,14 +203,23 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     if (candles.filter(c => c.time >= from).length < 50) throw new PriceError('There are not enough prices for this test. Pick a longer period.');
     setProgress('Testing…');
     await nextFrame();
+    const drawn = drawnOn ? piecesOf(drawnOn.drawings, candles, timeframe.seconds, setup.isDrawnAlways) : [];
+    const used = piecesFor(drawnRefs, drawn);
+    if (drawnRefs.length > 0) {
+      const missing = drawnRefs.find(ref => piecesFor([ref], drawn).length === 0);
+      if (missing) throw new PriceError(`These rules need ${drawnNoun(missing)}, and ${drawnOn ? `“${drawnOn.name}” has none` : `you have no saved drawings on ${market.pair}`}. Draw it in Chart replay or on the live chart first.`);
+    }
+    const countsFrom = candles[Math.min(candles.length - 1, Math.min(...used.map(p => p.from)))]?.time;
+    const isLate = used.length > 0 && countsFrom > from + (now - from) * 0.1;
     const calculated = await calculateRecipe(recipe, candles, timeframe.seconds, {
       timeframe: timeframe.seconds >= 86400 ? '1D' : String(timeframe.seconds / 60), timezone: 'Etc/UTC', session: '24x7', tickerid: market.pair, currency: market.pair.split('/')[1] ?? 'USD',
       mintick: 1 / 10 ** market.digits, symbolType: 'forex', lastBarConfirmed: true, now: (candles[candles.length - 1].time + timeframe.seconds) * 1000, foregroundColor: '#eceff3', backgroundColor: '#0b0d12',
-    }, loadIndicator);
+    }, loadIndicator, drawn);
     setIsWatched(false);
     runs.current++;
     setRun({
-      setup, drawing: calculated, recipe, market, timeframe, candles, result: runStrategy(fitted, candles, signalsFor(fitted, candles, calculated), from, timeframe, market.digits),
+      drawn, chartId: drawnOn?.id ?? null, note: isLate ? `Your drawings only count from ${day(countsFrom)}, when the first of them could have been drawn. To use them before that too, choose “The whole test” under Your drawings.` : null,
+      setup, drawing: calculated, recipe, market, timeframe, candles, result: runStrategy(fitted, candles, signalsFor(fitted, candles, calculated, drawn), from, timeframe, market.digits),
       leftOut: reading?.recipeId === recipe.id ? [...reading.untestable, ...reading.skipped.map(s => `“${s}”`)] : [],
     });
   });
@@ -261,8 +290,8 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
 
             {isEditing ? (
               <div className="mt-4">
-                <Signals recipe={recipe} title="Rules" hint="These changes are for this test only. Your indicator stays as it is." headings={{ buy: 'Buy when', sell: 'Sell when' }} onChange={next => change({ signals: next.signals })} />
-                <div className="mt-5"><Signals recipe={{ ...recipe, signals: fitted.exits }} title="Closing rules" hint="Optional. These close a trade before its stop or target." headings={EXIT_HEADINGS} onChange={next => change({ exits: next.signals })} /></div>
+                <Signals recipe={recipe} title="Rules" hint="These changes are for this test only. Your indicator stays as it is." headings={{ buy: 'Buy when', sell: 'Sell when' }} drawn={ruleKinds} onChange={next => change({ signals: next.signals })} />
+                <div className="mt-5"><Signals recipe={{ ...recipe, signals: fitted.exits }} title="Closing rules" hint="Optional. These close a trade before its stop or target." headings={EXIT_HEADINGS} drawn={ruleKinds} onChange={next => change({ exits: next.signals })} /></div>
                 <div className="flex gap-2 mt-3">
                   <button type="button" onClick={() => setIsEditing(false)} className="replay-button">Done</button>
                   {setup.signals && <button type="button" onClick={() => change({ signals: null })} className="maker-link">Undo my changes</button>}
@@ -287,6 +316,27 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
               <button type="button" onClick={showTrades} disabled={isBusy || (needsKey && !key.trim())} className="replay-button"><CandlestickChart className="w-4 h-4" /> {examples.length === 0 ? `Show ${EXAMPLES_NEEDED} trades` : 'Show more trades'}</button>
               {examples.length > 0 && <button type="button" onClick={() => keepExamples([])} className="maker-link">Start over</button>}
             </div>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold text-zinc-100">Your drawings</h3>
+            {drawnOn && kinds.length > 0 ? (
+              <>
+                <p className="text-xs text-zinc-500">{drawnRefs.length > 0 ? `This strategy trades on your drawings on ${market.pair}.` : `The test can trade on what you drew on ${market.pair}.`}</p>
+                <div className="maker-option">
+                  <span className="mr-auto">Drawn on</span>
+                  <select aria-label="Chart with your drawings" value={drawnOn.id} onChange={e => change({ chartId: e.target.value })} className="maker-select strategy-unit">{drawnCharts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+                </div>
+                <div className="maker-option">
+                  <span className="mr-auto">They count</span>
+                  <select aria-label="When your drawings count" value={setup.isDrawnAlways ? 'always' : 'known'} onChange={e => change({ isDrawnAlways: e.target.value === 'always' })} className="maker-select strategy-unit">
+                    <option value="known">After they form</option><option value="always">The whole test</option>
+                  </select>
+                </div>
+                {setup.isDrawnAlways && <p className="text-xs text-amber-400">The test then knows your levels before price made them, so the result looks better than it would have been.</p>}
+                {drawnRefs.length === 0 && <button type="button" onClick={tradeDrawings} className="replay-button"><Pencil className="w-4 h-4" /> Trade my drawings</button>}
+              </>
+            ) : <p className="text-xs text-zinc-500">Draw lines, levels, boxes, Fib levels, pitchforks, chart patterns or freehand on {market.pair} in Chart replay or on the live chart, and the test can trade on them.</p>}
           </div>
 
           <div className="space-y-3">
@@ -324,6 +374,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
                 }}
               >
                 <option value="range">× average candle</option><option value="percent">% from entry</option><option value="pips">pips or points</option><option value="swing">candles’ low or high</option>
+                {(kinds.length > 0 || fitted.stopRef?.startsWith('drawn-')) && <optgroup label="Your drawings">{[...new Set(['drawn-stop.any', ...(fitted.stopRef?.startsWith('drawn-') ? [fitted.stopRef] : [])])].map(r => <option key={r} value={r}>{r.endsWith('.any') ? 'my drawing' : `my ${r.split('.').slice(1).join('.').replace('fib', 'Fib ').trim()}`}</option>)}</optgroup>}
                 {stopLines.length > 0 && <optgroup label="On a line">{stopLines.map(r => <option key={r} value={r}>{refName(recipe, r)}</option>)}</optgroup>}
               </select>
             </div>
@@ -378,6 +429,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
         {run
           ? (
             <div key={runs.current} ref={results} className="strategy-results">
+              {run.note && <p className="strategy-reading" role="status">{run.note}</p>}
               {run.result.trades.length > 0 && <TestPlayer run={run} isLight={isLight} winColor={winColor} lossColor={lossColor} onFinish={showFigures} />}
               {(isWatched || run.result.trades.length === 0) && <Results run={run} isOutdated={isOutdated} onKeep={keepTest} onSaveAsSystem={saveAsSystem} />}
             </div>
@@ -396,7 +448,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
 
       {making && (
         <IndicatorMaker
-          initial={null} active={NO_INDICATORS} candles={making} digits={market.digits} seconds={timeframe.seconds} pair={market.pair} isLight={isLight} winColor={winColor} lossColor={lossColor}
+          initial={null} active={NO_INDICATORS} drawings={drawnOn?.drawings} candles={making} digits={market.digits} seconds={timeframe.seconds} pair={market.pair} isLight={isLight} winColor={winColor} lossColor={lossColor}
           onSave={made => { addRecipe(made); setMaking(null); }} onClose={() => setMaking(null)}
         />
       )}

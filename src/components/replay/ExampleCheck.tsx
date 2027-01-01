@@ -4,6 +4,7 @@ import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { applySuggestion, compareExamples, Comparison, Example, RuleCheck, Suggestion, withoutRule, withStopLine } from '../../replay/examples';
 import { findMarket, findTimeframe } from '../../replay/markets';
 import { loadBefore, PriceError } from '../../replay/prices';
+import { drawnChart, readCharts } from '../../replay/savedCharts';
 import { Recipe } from '../../replay/recipe';
 import { StrategySetup } from '../../replay/strategy';
 
@@ -41,7 +42,7 @@ export const ExampleCheck: React.FC<ExampleCheckProps> = ({ examples, recipe, re
 
   useEffect(() => {
     let isStale = false;
-    compareExamples(examples, recipe, setup, recipes, pricesOf, loadIndicator).then(next => { if (!isStale) { setComparison(next); setError(''); } }).catch(e => {
+    compareExamples(examples, recipe, setup, recipes, pricesOf, loadIndicator, id => drawnChart(readCharts(), id, setup.chartId)?.drawings ?? []).then(next => { if (!isStale) { setComparison(next); setError(''); } }).catch(e => {
       if (isStale) return;
       if (!(e instanceof PriceError)) console.error('The example trades could not be compared', e);
       setError(e instanceof PriceError ? e.message : 'Your trades could not be compared with these rules.');
