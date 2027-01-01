@@ -27,6 +27,15 @@ const load = <T,>(key: string): T | null => {
   }
 };
 
+const readConnection = (): BybitConnection | null => {
+  const saved = load<BybitConnection>(CONNECTION_KEY);
+  return saved?.apiKey && saved.region && typeof saved.syncFrom === 'number' ? saved : null;
+};
+const readDeleted = (): string[] => {
+  const saved = load<unknown>(DELETED_KEY);
+  return Array.isArray(saved) ? saved.filter(key => typeof key === 'string') : [];
+};
+
 /** Whether broker connections are shown and used. Off at first, unless one was already set up before there was a switch. */
 export const readBrokerSwitch = (): boolean => {
   const saved = localStorage.getItem(SWITCH_KEY);
@@ -37,7 +46,7 @@ export const saveBrokerSwitch = (isOn: boolean): void => saveSetting(SWITCH_KEY,
 /** Remembers trades the trader deleted, so the next sync does not bring them back. */
 export const rememberDeleted = (trades: LiveTrade[]): void => {
   const keys = trades.flatMap(({ broker }) => (broker?.name === 'Bybit' ? [broker.key] : []));
-  if (keys.length > 0) saveSetting(DELETED_KEY, JSON.stringify([...new Set([...(load<string[]>(DELETED_KEY) ?? []), ...keys])]));
+  if (keys.length > 0) saveSetting(DELETED_KEY, JSON.stringify([...new Set([...readDeleted(), ...keys])]));
 };
 
 export interface BybitSync {
@@ -52,7 +61,7 @@ export interface BybitSync {
 }
 
 export function useBybitSync(liveTrades: LiveTrade[], onChange: (trades: LiveTrade[]) => void, isOn: boolean): BybitSync {
-  const [connection, setConnection] = useState(() => load<BybitConnection>(CONNECTION_KEY));
+  const [connection, setConnection] = useState(() => readConnection());
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -83,7 +92,7 @@ export function useBybitSync(liveTrades: LiveTrade[], onChange: (trades: LiveTra
       if (target.lastSync && current.current?.apiKey !== target.apiKey) return;
 
       const { trades, startedEarlier, openSince } = buildTrades(history);
-      const deleted = new Set(load<string[]>(DELETED_KEY) ?? []);
+      const deleted = new Set(readDeleted());
       const file: BrokerFile = {
         format: 'Bybit', trades: trades.filter(t => !deleted.has(t.key)), currency: 'USD', unreadable: 0, dateOrderUnclear: false,
       };

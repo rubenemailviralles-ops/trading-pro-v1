@@ -1,3 +1,5 @@
+import { mergeChanges } from './merge';
+
 /**
  * Persistence for the app's saved data.
  *
@@ -5,6 +7,9 @@
  * because embedded screenshots quickly outgrow localStorage's ~5 MB cap. Small
  * settings stay in localStorage. No save failure is swallowed: failed keys are
  * tracked and shown by <SaveStatusBanner />.
+ *
+ * The app can be open in several tabs. Each record has a number that goes up with every save, so a tab notices
+ * that another one saved in the meantime, and then joins both changes instead of writing over them.
  *
  * Call loadAppData() once before rendering. After that readData() is synchronous.
  */
@@ -23,6 +28,7 @@ export interface SaveStatus {
 }
 
 const cache = new Map<DataKey, unknown>();
+const onDisk = new Map<DataKey, { value: unknown; revision: number }>(); // as this tab last read or wrote it
 const unsaved = new Set<DataKey>(); // changed since the last write started
 const failed = new Map<string, unknown>(); // values that could not be written
 const listeners = new Set<() => void>();
@@ -54,15 +60,24 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
-async function dbRead(): Promise<Map<DataKey, unknown>> {
+const revisionKey = (key: DataKey) => `${key}:revision`;
+
+/** Reads what is stored, leaving out the records that are still as this tab knows them. */
+async function dbRead(): Promise<Map<DataKey, { value: unknown; revision: number }>> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
-    const found = new Map<DataKey, unknown>();
+    const found = new Map<DataKey, { value: unknown; revision: number }>();
     const tx = db.transaction(STORE, 'readonly');
+    const store = tx.objectStore(STORE);
     DATA_KEYS.forEach(key => {
-      const request = tx.objectStore(STORE).get(key);
-      request.onsuccess = () => {
-        if (request.result !== undefined) found.set(key, request.result);
+      const counter = store.get(revisionKey(key));
+      counter.onsuccess = () => {
+        const revision = counter.result ?? 0;
+        if (onDisk.has(key) && onDisk.get(key)!.revision === revision) return;
+        const request = store.get(key);
+        request.onsuccess = () => {
+          if (request.result !== undefined) found.set(key, { value: request.result, revision });
+        };
       };
     });
     tx.oncomplete = () => resolve(found);
@@ -70,16 +85,82 @@ async function dbRead(): Promise<Map<DataKey, unknown>> {
   });
 }
 
-/** Writes all entries in one transaction; resolves only once it is committed. */
+/** Writes all entries in one transaction, joined with what other tabs saved. Resolves once it is committed. */
 async function dbWrite(entries: [DataKey, unknown][]): Promise<void> {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
+  const written = new Map<DataKey, { value: unknown; revision: number }>();
+  await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error ?? new Error('Save was aborted'));
-    entries.forEach(([key, value]) => tx.objectStore(STORE).put(value, key));
+    entries.forEach(([key, value]) => {
+      const known = onDisk.get(key);
+      const put = (next: unknown, revision: number) => {
+        try {
+          store.put(next, key);
+          store.put(revision, revisionKey(key));
+          written.set(key, { value: next, revision });
+        } catch (e) {
+          reject(e);
+          tx.abort();
+        }
+      };
+      const counter = store.get(revisionKey(key));
+      counter.onsuccess = () => {
+        const revision = counter.result ?? 0;
+        if (revision === (known?.revision ?? 0)) return put(value, revision + 1);
+        const request = store.get(key);
+        request.onsuccess = () => put(request.result === undefined ? value : mergeChanges(known?.value, value, request.result), revision + 1);
+      };
+    });
+  });
+  written.forEach((saved, key) => {
+    const sent = entries.find(([name]) => name === key)![1];
+    onDisk.set(key, saved);
+    if (saved.value !== sent) takeOver(key, sent, saved.value);
+  });
+  channel?.postMessage('saved');
+}
+
+// --- Other tabs --------------------------------------------------------------
+
+type DataListener = (before: unknown, after: unknown) => void;
+const dataListeners = new Map<DataKey, Set<DataListener>>();
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(DB_NAME);
+
+/** Calls back when another tab changed a record. Changes made since `before` have to be joined with `after`. */
+export function onOtherTab<T>(key: DataKey, listener: (before: T, after: T) => void): () => void {
+  const all = dataListeners.get(key) ?? new Set();
+  dataListeners.set(key, all.add(listener as DataListener));
+  return () => { all.delete(listener as DataListener); };
+}
+
+/** Brings another tab's changes into this one, keeping what changed here since `before`. */
+function takeOver(key: DataKey, before: unknown, after: unknown) {
+  const current = cache.get(key);
+  const next = mergeChanges(before, current, after);
+  cache.set(key, next);
+  dataListeners.get(key)?.forEach(listener => listener(current, next));
+}
+
+/** Looks for changes that other tabs saved. */
+async function readOtherTabs(): Promise<void> {
+  if (backend !== 'indexedDB' || onDisk.size === 0) return;
+  while (draining) await draining; // a save joins them by itself
+  const changed = await dbRead();
+  changed.forEach((stored, key) => {
+    const known = onDisk.get(key);
+    if (known && known.revision >= stored.revision) return; // saved here while reading
+    onDisk.set(key, stored);
+    takeOver(key, known?.value, stored.value);
   });
 }
+
+const lookAtOtherTabs = () => { readOtherTabs().catch(e => console.error('Could not read the changes of another tab', e)); };
+channel?.addEventListener('message', lookAtOtherTabs);
+// A tab that slept in the background may have missed the message
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lookAtOtherTabs(); });
 
 // --- Loading and migration ---------------------------------------------------
 
@@ -100,7 +181,7 @@ function readLegacy(): Map<DataKey, unknown> {
 
 /** Loads saved data, moving it from localStorage to IndexedDB on first run. */
 export async function loadAppData(): Promise<void> {
-  let stored: Map<DataKey, unknown>;
+  let stored: Awaited<ReturnType<typeof dbRead>>;
   try {
     stored = await dbRead();
   } catch (e) {
@@ -111,7 +192,10 @@ export async function loadAppData(): Promise<void> {
     return;
   }
 
-  stored.forEach((value, key) => cache.set(key, value));
+  stored.forEach((saved, key) => {
+    onDisk.set(key, saved);
+    cache.set(key, saved.value);
+  });
   const toMigrate = [...readLegacy()].filter(([key]) => !stored.has(key));
   toMigrate.forEach(([key, value]) => cache.set(key, value));
 
@@ -188,6 +272,22 @@ async function drain(): Promise<void> {
     const took = performance.now() - startedAt;
     if (unsaved.size === 1 && unsaved.has(key) && took > 20) await pause(Math.min(MAX_PAUSE_MS, took * 5));
   }
+}
+
+/** A saved setting that is a list of values by name. Empty when there is none or it is damaged. */
+export function readRecord<T>(key: string): Record<string, T> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '{}');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved as Record<string, T> : {};
+  } catch {
+    return {};
+  }
+}
+
+/** A saved number, or the usual one when there is none or it is damaged. */
+export function readNumber(key: string, usual: number): number {
+  const number = parseFloat(localStorage.getItem(key) ?? '');
+  return Number.isFinite(number) ? number : usual;
 }
 
 /** Saves a small setting to localStorage without ever throwing. */

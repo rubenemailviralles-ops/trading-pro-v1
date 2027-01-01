@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { scoreTrades, TradeScore } from './analytics';
+import { nextTradeNumber, scoreTrades, TradeScore } from './analytics';
 import { saveSetting } from './storage';
 import { LiveTrade, TradingSystem } from './types';
 
@@ -36,7 +36,7 @@ export const systemResults = (trades: LiveTrade[], systems: TradingSystem[]): Sy
 export const replaceTrade = (trades: LiveTrade[], next: LiveTrade): LiveTrade[] => trades.map(t => {
   if (t.id !== next.id) return t;
   if (t.systemId === next.systemId) return next;
-  return { ...next, tradeNumber: trades.filter(other => other.systemId === next.systemId).length + 1 };
+  return { ...next, tradeNumber: nextTradeNumber(trades, next.systemId) };
 });
 
 const readChoice = (): { view?: string; tradeSystemId?: string } => {

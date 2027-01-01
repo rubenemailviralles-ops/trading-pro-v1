@@ -35,7 +35,9 @@ it('keeps the trades of deleted systems within reach', () => {
 });
 
 it('gives a trade that moves the next number in its new system', () => {
-  expect(replaceTrade(trades, { ...trades[3], systemId: 'a' })[3]).toMatchObject({ systemId: 'a', tradeNumber: 4 });
+  // Number 2 was deleted, and 3 and 4 are still there
+  const numbered = trades.map((t, i) => ({ ...t, tradeNumber: [1, 3, 4, 1][i] }));
+  expect(replaceTrade(numbered, { ...numbered[3], systemId: 'a' })[3]).toMatchObject({ systemId: 'a', tradeNumber: 5 });
   expect(replaceTrade(trades, { ...trades[3], tradeNumber: 7 })[3].tradeNumber).toBe(7);
 });
 
