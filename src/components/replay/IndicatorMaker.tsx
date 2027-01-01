@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, Eye, EyeOff, Layers, Plus, Trash2, Wand2, X } from 'lucide-react';
 import { describeToRecipe } from '../../replay/describe';
+import { DRAWN_ACTIONS, isDrawn } from '../../replay/drawn';
 import { ModalPortal } from '../ModalPortal';
 import { Candle } from '../../replay/engine';
 import { ActiveIndicator } from '../../replay/indicators';
@@ -363,11 +364,11 @@ const Bands: React.FC<StepProps> = ({ recipe, onChange }) => {
 
 const SIGNAL_HEADINGS = { buy: 'Buy when', sell: 'Sell when' };
 
-export const Signals: React.FC<StepProps & { title?: string; hint?: string; headings?: typeof SIGNAL_HEADINGS }> = ({ recipe, onChange, headings, title = 'Buy and sell signals', hint = 'An arrow appears on the candle where all of the rules come true.' }) => {
+export const Signals: React.FC<StepProps & { title?: string; hint?: string; headings?: typeof SIGNAL_HEADINGS; drawn?: string[] }> = ({ recipe, onChange, headings, drawn = [], title = 'Buy and sell signals', hint = 'An arrow appears on the candle where all of the rules come true.' }) => {
   // Price alone is enough for a strategy, but not for an indicator
   if (recipe.parts.length === 0 && !headings) return null;
   const used = [...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]).filter((r): r is Ref => typeof r === 'string' && isExtra(r));
-  const refs = [...new Set([...refsOf(recipe), ...EXTRAS, ...used])];
+  const refs = [...new Set([...refsOf(recipe), ...EXTRAS, ...drawn.flatMap(kind => DRAWN_ACTIONS.map(action => `drawn-${action}.${kind}`)), ...used])];
   const isHappening = (ref: Ref) => { const part = partOf(recipe, ref); return isEvent(ref) || Boolean(part && isPattern(part)); };
   const suggest = (side: Side): Rule => {
     const used = recipe.signals[side].map(r => r.left);
@@ -400,7 +401,7 @@ export const Signals: React.FC<StepProps & { title?: string; hint?: string; head
                   <RefSelect recipe={recipe} refs={refs} value={rule.left} label={`${side} rule ${i + 1}: line`} onChange={left => {
                     setRule(i, isHappening(left) ? { ...rule, left, test: 'appears', right: 0 } : { ...rule, left, test: rule.test === 'appears' ? 'rising' : rule.test });
                   }} />
-                  {isPatternRule ? <span className="text-[13px] text-zinc-400">appears</span> : (
+                  {isPatternRule ? !isDrawn(rule.left) && <span className="text-[13px] text-zinc-400">appears</span> : (
                     <select aria-label={`${side} rule ${i + 1}: test`} value={rule.test} onChange={e => setRule(i, { ...rule, test: e.target.value as Test })} className="maker-select">
                       {Object.entries(TESTS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                     </select>

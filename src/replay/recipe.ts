@@ -1,5 +1,6 @@
 import type { Bar, IndicatorResult, PlotConfig } from 'oakscriptjs';
 import type { RenderableIndicator } from 'lightweight-charts-indicators/render';
+import { drawnName, drawnValues, isDrawn, Piece } from './drawn';
 import { Candle, groupCandles } from './engine';
 import { INDICATORS, IndicatorEntry } from './catalogue';
 import { TIMEFRAMES } from './markets';
@@ -172,11 +173,12 @@ export const removePiece = (recipe: Recipe, key: string): Recipe =>
  * seconds of longer candles that they are worked out on. */
 const EXTRA = /^(?:(highest|lowest|volavg)@([1-9]\d{0,2})|(dayhigh|daylow|gap-up|gap-down|impulse-up|impulse-down))(?:~(\d+))?$/;
 export const sizeOfExtra = (ref: Ref): number => Number(EXTRA.exec(ref)?.[4] ?? 0);
-export const isExtra = (ref: Ref): boolean => EXTRA.test(ref);
-export const isEvent = (ref: Ref): boolean => /^(gap|impulse)-/.test(ref);
+export const isExtra = (ref: Ref): boolean => EXTRA.test(ref) || isDrawn(ref);
+export const isEvent = (ref: Ref): boolean => /^(gap|impulse|drawn)-/.test(ref);
 export const EXTRAS: Ref[] = ['highest@1', 'lowest@1', 'highest@20', 'lowest@20', 'dayhigh', 'daylow', 'volavg@20', 'gap-up', 'gap-down', 'impulse-up', 'impulse-down'];
 
 const extraName = (ref: Ref): string => {
+  if (isDrawn(ref)) return drawnName(ref);
   const [, kind, count, , size] = EXTRA.exec(ref)!;
   if (size) return `${TIMEFRAMES.find(t => t.seconds === Number(size))?.label ?? ''} ${extraName(ref.replace(/~.*/, '')).replace(/^./, c => c.toLowerCase())}`.trim();
   if (kind === 'volavg') return `Average volume of ${count} candles`;
@@ -240,9 +242,9 @@ const extraValues = (ref: Ref, candles: Candle[]): number[] => {
   });
 };
 
-/** Works out the values that these rules need and that no indicator gives. */
-export const addExtras = (values: Record<Ref, number[]>, candles: Candle[], refs: (Ref | number | null | undefined)[]) => {
-  refs.forEach(ref => { if (typeof ref === 'string' && isExtra(ref) && !values[ref]) values[ref] = extraValues(ref, candles); });
+/** Works out the values that these rules need and that no indicator gives. Rules on drawings need those too. */
+export const addExtras = (values: Record<Ref, number[]>, candles: Candle[], refs: (Ref | number | null | undefined)[], drawn: Piece[] = []) => {
+  refs.forEach(ref => { if (typeof ref === 'string' && isExtra(ref) && !values[ref]) values[ref] = isDrawn(ref) ? drawnValues(ref, candles, drawn) : extraValues(ref, candles); });
 };
 
 const splitRef = (ref: Ref) => ref.split(':') as [string, string | undefined];
@@ -279,7 +281,7 @@ export const refName = (recipe: Recipe, ref: Ref): string => {
 
 export const ruleText = (recipe: Recipe, { left, test, right, within }: Rule): string => {
   const recently = within ? ` in the last ${within} candles` : '';
-  if (test === 'appears') return `${refName(recipe, left)} appears${recently}`;
+  if (test === 'appears') return `${refName(recipe, left)}${isDrawn(left) ? '' : ' appears'}${recently}`;
   const start = `${refName(recipe, left)} ${TESTS[test]}`;
   return (needsRight(test) ? `${start} ${typeof right === 'number' ? right : refName(recipe, right)}` : start) + recently;
 };
@@ -367,7 +369,7 @@ const findSet = (rules: Rule[], values: Record<Ref, number[]>, count: number): n
 };
 
 /** Works out all lines, colours and signals from the candles given, and nothing after them. */
-export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds: number, context: Record<string, unknown>, load: Load): Promise<RecipeDrawing> => {
+export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds: number, context: Record<string, unknown>, load: Load, drawn: Piece[] = []): Promise<RecipeDrawing> => {
   const values: Record<Ref, number[]> = {
     close: candles.map(c => c.close), open: candles.map(c => c.open), high: candles.map(c => c.high), low: candles.map(c => c.low), volume: candles.map(c => c.volume),
   };
@@ -421,7 +423,7 @@ export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds
     });
   });
 
-  addExtras(values, candles, [...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]));
+  addExtras(values, candles, [...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]), drawn);
   return drawRecipe(recipe, candles, values);
 };
 

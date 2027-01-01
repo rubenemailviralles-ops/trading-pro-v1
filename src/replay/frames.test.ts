@@ -82,7 +82,7 @@ describe('a strategy on several candle sizes', () => {
     const result = runStrategy(full, candles, signalsFor(full, candles, drawing), candles[50].time, timeframe, 2);
     const placed = placeTrades(result.trades, candles, M5);
     expect(placed.length).toBeGreaterThan(2);
-    const tell = storyTeller({ setup: full, recipe: tested, market: findMarket('btc'), timeframe, candles, values: drawing.values });
+    const tell = storyTeller({ setup: full, recipe: tested, market: findMarket('btc'), timeframe, candles, values: drawing.values, drawn: [] });
     placed.forEach(({ trade, opened, closed }) => {
       const story = tell(trade, opened, closed);
       expect(story.signal).toBe(opened - 1);

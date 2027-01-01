@@ -1,11 +1,12 @@
 import React, { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, SkipForward, X } from 'lucide-react';
 import { useChartLook } from '../../replay/chartLook';
+import { Piece, piecesOf } from '../../replay/drawn';
 import { Candle } from '../../replay/engine';
 import { MOST_FRAMES, sizesOf, viewsOf } from '../../replay/frames';
 import { Market, Timeframe, TIMEFRAMES } from '../../replay/markets';
 import { partName, Recipe, RecipeDrawing } from '../../replay/recipe';
-import { chartsOf, openChart, useChartStore } from '../../replay/savedCharts';
+import { chartsOf, useChartStore } from '../../replay/savedCharts';
 import { storyTeller, Teller } from '../../replay/story';
 import { fitSetup, reasonText, StrategyResult, StrategySetup } from '../../replay/strategy';
 import { offsetText, zonedText } from '../../replay/timezone';
@@ -13,7 +14,7 @@ import { saveSetting } from '../../storage';
 import { signedR, toneOf } from '../shell/Today';
 import { useFullScreen } from '../../hooks/useFullScreen';
 import { SpeedSlider } from './SpeedSlider';
-import { TestChart, TestChartHandle } from './TestChart';
+import { drawnAt, Sketch, TestChart, TestChartHandle } from './TestChart';
 import { Toggle } from './IndicatorSettings';
 import { closedBy, indexAt, newestTrade, PlacedTrade, placeTrades } from './tradeZones';
 
@@ -30,7 +31,7 @@ const readSpeed = () => {
 };
 
 interface TestPlayerProps {
-  run: { setup: StrategySetup; recipe: Recipe; market: Market; timeframe: Timeframe; candles: Candle[]; result: StrategyResult; drawing: RecipeDrawing };
+  run: { setup: StrategySetup; recipe: Recipe; market: Market; timeframe: Timeframe; candles: Candle[]; result: StrategyResult; drawing: RecipeDrawing; drawn: Piece[]; chartId: string | null };
   isLight: boolean;
   winColor: string;
   lossColor: string;
@@ -39,20 +40,29 @@ interface TestPlayerProps {
 
 /** Plays a test on the chart, candle by candle, at the speed that the user sets. */
 export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, lossColor, onFinish }) => {
-  const { setup, recipe, market, timeframe, candles, result, drawing } = run;
+  const { setup, recipe, market, timeframe, candles, result, drawing, drawn, chartId } = run;
   const { timezone } = useChartLook();
   const placed = useMemo(() => placeTrades(result.trades, candles, timeframe.seconds), [result, candles, timeframe]);
   const first = useMemo(() => Math.max(1, indexAt(candles, result.from)), [candles, result.from]);
   const fitted = useMemo(() => fitSetup(setup, recipe), [setup, recipe]);
-  const tell = useMemo(() => storyTeller({ setup: fitted, recipe, market, timeframe, candles, values: drawing.values }), [fitted, recipe, market, timeframe, candles, drawing]);
+  const tell = useMemo(() => storyTeller({ setup: fitted, recipe, market, timeframe, candles, values: drawing.values, drawn }), [fitted, recipe, market, timeframe, candles, drawing, drawn]);
   /** Every candle size that the strategy looks at, at the same moment */
   const [sizes, setSizes] = useState<Timeframe[]>(() => sizesOf(recipe, [...recipe.signals.buy, ...recipe.signals.sell, ...fitted.exits.buy, ...fitted.exits.sell], timeframe));
   const views = useMemo(() => viewsOf(recipe, drawing, candles, sizes), [recipe, drawing, candles, sizes]);
   const addable = TIMEFRAMES.filter(t => t.seconds > timeframe.seconds && !sizes.some(s => s.id === t.id) && candles.length * timeframe.seconds > t.seconds * 10);
   const store = useChartStore();
   const saved = chartsOf(store, market.id).filter(c => c.drawings.length > 0);
-  const [sketchId, setSketchId] = useState(() => (openChart(store, 'replay', market.id) ?? openChart(store, 'live', market.id))?.id ?? '');
-  const sketches = saved.find(c => c.id === sketchId)?.drawings ?? null;
+  const [sketchId, setSketchId] = useState(chartId ?? '');
+  const sketched = saved.find(c => c.id === sketchId)?.drawings ?? null;
+  const sketches = useMemo((): Sketch[] | null => {
+    if (!sketched) return null;
+    const known = new Map<string, number>();
+    piecesOf(sketched, candles, timeframe.seconds, setup.isDrawnAlways).forEach(p => known.set(p.id, Math.min(known.get(p.id) ?? Infinity, p.from)));
+    return sketched.map(drawing => {
+      const from = known.get((drawing as { id: string }).id);
+      return { drawing, from: from === undefined ? drawnAt(drawing) : from >= candles.length ? Infinity : candles[from].time };
+    });
+  }, [sketched, candles, timeframe, setup.isDrawnAlways]);
   const charts = useRef<(TestChartHandle | null)[]>([]);
   const drawAll = useCallback((known: number, playing: boolean) => charts.current.forEach(c => c?.draw(known, playing)), []);
   const [pauses, setPauses] = useState(() => localStorage.getItem(PAUSES_SETTING) === '1');

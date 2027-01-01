@@ -149,7 +149,7 @@ export class TradeZones implements ISeriesPrimitive<Time> {
         c.setLineDash([5, 3]);
         c.beginPath();
         c.moveTo(from, y(mark.price));
-        c.lineTo(to, y(mark.price));
+        c.lineTo(to, y(mark.endPrice ?? mark.price));
         c.stroke();
         c.setLineDash([]);
         top = mark.tone === 'down' ? y(mark.price) + 18 : y(mark.price);

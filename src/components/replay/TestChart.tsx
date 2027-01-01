@@ -18,6 +18,9 @@ const PLAYING_CANDLES = 420; // on the chart while it runs, whatever the speed, 
 const STILL_CANDLES = 1500; // loaded around what is in view, and more as the user scrolls
 const EDGE = 40; // candles from the end of those
 
+/** One of the user's drawings, and the moment from which it is shown */
+export interface Sketch { drawing: unknown; from: number }
+
 export interface TestChartHandle {
   /** Shows the test up to this many candles. Standing still, there is more to scroll back through. */
   draw: (count: number, isPlaying: boolean) => void;
@@ -37,7 +40,7 @@ interface TestChartProps {
   placed: PlacedTrade[];
   tell: Teller;
   /** The user's own drawings, as they were saved */
-  sketches: unknown[] | null;
+  sketches: Sketch[] | null;
   digits: number;
   isLight: boolean;
   winColor: string;
@@ -54,7 +57,7 @@ const cut = (result: IndicatorResult, from: number, to: number): IndicatorResult
 } as IndicatorResult);
 
 /** When price reached the last point of a drawing. */
-const drawnAt = (drawing: unknown): number => {
+export const drawnAt = (drawing: unknown): number => {
   const times = ((drawing as { points?: { time: number }[] }).points ?? []).map(p => Number(p.time)).filter(Number.isFinite);
   return times.length === 0 ? 0 : Math.max(...times);
 };
@@ -136,7 +139,7 @@ export const TestChart: React.FC<TestChartProps> = ({ base, baseSeconds, frame: 
     let sketched = -1;
     const sketch = (until: number) => {
       if (!pen) return;
-      const known = sketches!.filter(d => drawnAt(d) <= until);
+      const known = sketches!.filter(s => s.from <= until).map(s => s.drawing);
       if (known.length === sketched) return;
       sketched = known.length;
       pen.importJSON(JSON.stringify(known));

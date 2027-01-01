@@ -1,3 +1,4 @@
+import { drawnNoun, isDrawn, Piece, piecesAt } from './drawn';
 import { Candle } from './engine';
 import { Frame, frameOf, isWhole, placeOn, sizeOfRule, startOf } from './frames';
 import { Market, Timeframe, TIMEFRAMES } from './markets';
@@ -10,7 +11,7 @@ export type Mark = {
   seconds: number;
 } & (
   | { kind: 'box'; from: number; to: number; low: number; high: number; label: string; tone: 'up' | 'down' | 'plain' }
-  | { kind: 'line'; from: number; to: number; price: number; label: string; tone: 'up' | 'down' | 'plain' }
+  | { kind: 'line'; from: number; to: number; price: number; /** Where it ends, for a line that is not level */ endPrice?: number; label: string; tone: 'up' | 'down' | 'plain' }
   | { kind: 'dot'; at: number; price: number }
 );
 
@@ -27,7 +28,7 @@ export interface Story {
   exit: string;
 }
 
-interface Told { setup: StrategySetup; recipe: Recipe; market: Market; timeframe: Timeframe; candles: Candle[]; values: Record<Ref, number[]> }
+interface Told { setup: StrategySetup; recipe: Recipe; market: Market; timeframe: Timeframe; candles: Candle[]; values: Record<Ref, number[]>; drawn: Piece[] }
 
 /** Candles that a pattern is made of. */
 const patternCandles = (indicator: string) => (/three|morning|evening|abandoned|tri-?star|tasuki/.test(indicator) ? 3 : /engulfing|harami|piercing|dark-cloud|tweezer|window|kicking|on-neck/.test(indicator) ? 2 : 1);
@@ -39,7 +40,7 @@ const range = (candles: Candle[], from: number, to: number) => {
 const lowerFirst = (text: string) => text.replace(/^(Price|Open|High|Low|Volume|Highest|Lowest|Previous|Yesterday|Average|Bullish|Bearish)\b/, w => w.toLowerCase());
 
 /** Tells the story of each trade of a test when it is asked for, as there can be thousands. */
-export const storyTeller = ({ setup, recipe, market, timeframe, candles, values }: Told) => {
+export const storyTeller = ({ setup, recipe, market, timeframe, candles, values, drawn }: Told) => {
   const frames = new Map<number, Frame>();
   const frameFor = (seconds: number) => {
     const size = Math.max(seconds, timeframe.seconds);
@@ -64,6 +65,15 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values 
     const marks: Mark[] = [];
     [rule.left, rule.right].forEach(ref => {
       if (typeof ref !== 'string') return;
+      if (isDrawn(ref)) {
+        piecesAt(ref, drawn, candles, at).forEach(piece => {
+          const from = Math.min(piece.start, at);
+          const mark = { seconds: Infinity, from, to: signal, label: piece.name, tone: 'plain' as const };
+          const [low, high] = [piece.low(at), piece.high(at)];
+          marks.push(high > low ? { ...mark, kind: 'box', low, high } : { ...mark, kind: 'line', price: piece.low(from), endPrice: piece.low(signal) });
+        });
+        return;
+      }
       const part = partOf(recipe, ref);
       const frame = frameFor(sizeOfExtra(ref) || part?.timeframe || 0);
       const own = placeOn(frame, at);
@@ -112,7 +122,9 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values 
     const lines = met.map(rule => {
       const back = at - metAt(rule, at)!;
       const size = TIMEFRAMES.find(t => t.seconds === sizeOfRule(recipe, rule));
-      const text = ruleText(recipe, { ...rule, within: undefined });
+      const names = isDrawn(rule.left) ? [...new Set(piecesAt(rule.left, drawn, candles, metAt(rule, at)!).map(p => p.name.replace(/^(Trend line|Ray|Extended line|Line|Trend angle|Arrow|Channel|Level|Box)$/, n => n.toLowerCase())))] : [];
+      const rough = ruleText(recipe, { ...rule, within: undefined });
+      const text = names.length > 0 ? rough.replace(drawnNoun(rule.left), `your ${names.join(' and your ')}`) : rough;
       return `${text}${size && !text.includes(size.label) ? ` on the ${size.label}` : ''}${back > 0 ? `, ${back} ${back === 1 ? 'candle' : 'candles'} earlier` : ''}`;
     });
     return { marks, lines };
