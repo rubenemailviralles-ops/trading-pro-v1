@@ -39,7 +39,7 @@ export const saveBrokerSwitch = (isOn: boolean): void => saveSetting(SWITCH_KEY,
 
 // --- Deleted trades ------------------------------------------------------------------
 
-const readDeleted = (): string[] => {
+export const readDeleted = (): string[] => {
   const saved = load(DELETED_KEY);
   return Array.isArray(saved) ? saved.filter(key => typeof key === 'string') : [];
 };
@@ -49,7 +49,7 @@ const momentOf = (broker: BrokerId, market: string, direction: string, openedAt:
 /** Remembers trades the trader deleted, so the next sync does not bring them back. */
 export const rememberDeleted = (trades: LiveTrade[]): void => {
   const keys = trades.flatMap(({ broker, direction }) => {
-    if (!broker || !/^(binance|okx|bybit|gate|oanda):/.test(broker.key)) return [];
+    if (!broker || !/^(binance|okx|bybit|gate|oanda|mt\d+):/.test(broker.key)) return [];
     const { live } = broker;
     return live ? [broker.key, momentOf(live.broker ?? 'bybit', live.symbol, direction, live.openedAt)] : [broker.key];
   });
