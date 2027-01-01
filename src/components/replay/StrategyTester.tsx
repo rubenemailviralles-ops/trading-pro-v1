@@ -381,7 +381,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
               >
                 <option value="range">× average candle</option><option value="percent">% from entry</option><option value="pips">pips or points</option><option value="swing">candles’ low or high</option>
                 {(kinds.length > 0 || fitted.stopRef?.startsWith('drawn-')) && <optgroup label="Your drawings">{[...new Set(['drawn-stop.any', ...(fitted.stopRef?.startsWith('drawn-') ? [fitted.stopRef] : [])])].map(r => <option key={r} value={r}>{r.endsWith('.any') ? 'my drawing' : `my ${r.split('.').slice(1).join('.').replace('fib', 'Fib ').trim()}`}</option>)}</optgroup>}
-                {stopLines.length > 0 && <optgroup label="On a line">{stopLines.map(r => <option key={r} value={r}>{refName(recipe, r)}</option>)}</optgroup>}
+                {stopLines.length > 0 && <optgroup label="On a line">{stopLines.map(r => <option key={r} value={r}>{r.startsWith('stop-of') ? 'past what gave the signal' : refName(recipe, r)}</option>)}</optgroup>}
               </select>
             </div>
             <div className="maker-option">
@@ -400,7 +400,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
               <span className="mr-auto">Close a part first</span>
               {setup.partR !== null && (
                 <>
-                  <NumberField label="Part to close in percent" className="maker-number" value={setup.partPct} min={1} max={99} isWhole onChange={partPct => change({ partPct })} /><span>% at</span>
+                  <NumberField label="Part to close in percent" className="maker-number" value={setup.partPct} min={1} max={99} isWhole onChange={partPct => change({ partPct })} /><span className="whitespace-nowrap">% at</span>
                   <NumberField label="Close the part at, R" className="maker-number" value={setup.partR} min={0.05} max={100} isWhole={false} onChange={partR => change({ partR })} /><span>R</span>
                 </>
               )}
