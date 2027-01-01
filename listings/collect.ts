@@ -117,7 +117,7 @@ const binance = await tryTo('Binance', async (): Promise<ListedRow[]> => {
     const ticker = base.slice(0, -1);
     const plain = base.replace(/^(1000|1M)(?=[A-Z])/, '');
     const nameOf = (key: string) => labels.map(l => l.names.get(key)).find(Boolean);
-    const name = isToken ? SHARE_NAMES[base] ?? shareName.get(ticker) ?? fundName.get(ticker) ?? known?.[1] ?? ticker : nameOf(base) ?? nameOf(plain) ?? known?.[1] ?? base;
+    const name = isToken ? SHARE_NAMES[base] ?? nameOf(base)?.replace(/\s*[(（]bStocks.*$/, '') ?? shareName.get(ticker) ?? fundName.get(ticker) ?? known?.[1] ?? ticker : nameOf(base) ?? nameOf(plain) ?? known?.[1] ?? base;
     const category = isToken ? (fundName.has(ticker) && !shareName.has(ticker) ? 'funds' : 'stocks') : memes.includes(base) || memes.includes(plain) ? 'memes' : 'crypto';
     rows.push([base, name, digits, known?.[3] ?? firstDays.get(base)!, category]);
   }
