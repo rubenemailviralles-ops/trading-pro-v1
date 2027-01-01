@@ -33,6 +33,10 @@ const SHAPES: Record<string, [up: string, down: string]> = {
   harmonic: ['completes', 'completes'],
   retest: ['Price breaks above and comes back to', 'Price breaks below and comes back to'],
   swings: ['Price makes higher highs and higher lows', 'Price makes lower highs and lower lows'],
+  star: ['Morning star', 'Evening star'],
+  pin: ['Bullish pin bar', 'Bearish pin bar'],
+  soldiers: ['Three white soldiers', 'Three black crows'],
+  cross: ['Bullish harami cross', 'Bearish harami cross'],
   hafull: ['Green Heikin Ashi candle without a lower wick', 'Red Heikin Ashi candle without an upper wick'],
 };
 const EVENTS = new RegExp(`^(?:find-(${Object.keys(SHAPES).join('|')})-(up|down)(?:\\.([\\w.-]+?))?|is-(inside|outside|narrow)(?:@(\\d{1,3}))?|(streak|hastreak|closes)-(up|down)@(\\d{1,2})|at-time\\.(\\d{1,4})\\.([\\w/+-]+))$`);
@@ -52,6 +56,9 @@ export const isFound = (ref: string): boolean => {
   return NEEDS_INNER.test(own) ? inner !== null && EVENTS.test(own) : inner === null && (EVENTS.test(own) || PRICES.test(own) || MEASURES.test(own));
 };
 /** Something that is so or not, rather than a number */
+/** What can be picked from a menu. Words can ask for more. */
+export const MENU_SHAPES: string[] = ['double', 'shoulders', 'triangle', 'flag', 'wedge', 'block', 'zone', 'gapback', 'fib', 'linebreak', 'linebounce', 'swings', 'pin', 'star', 'soldiers'].flatMap(shape => [`find-${shape}-up`, `find-${shape}-down`]);
+
 export const isHappening = (ref: string): boolean => EVENTS.test(split(ref).own);
 /** Stays so for a while, unlike an event */
 export const isLasting = (ref: string): boolean => /^(?:find-(?:swings-(?:up|down)(?!\.)|hafull)|streak|hastreak|closes|is)-/.test(ref);
@@ -375,7 +382,7 @@ const bottoms = (t: Tools, count: number): Found[] => {
       if (neck - Math.max(first.price, last.price) < usual[last.i] * 2.5) continue;
       const at = firstAbove(t, last.known, last.i + Math.max(20, last.i - first.i), () => neck, () => floor);
       if (at < 0) continue;
-      return [{ at, stop: floor - usual[at] * ROOM, goal: neck + (neck - floor), shapes: [level(neck, first.i, at, 'Neckline'), { from: first.i, to: last.i, low: floor, high: neck, label: count === 3 ? 'Triple' : 'Double' }] }];
+      return [{ at, stop: floor - usual[at] * ROOM, goal: neck + (neck - floor), shapes: [level(neck, first.i, at, ''), { from: first.i, to: last.i, low: floor, high: neck, label: count === 3 ? 'Triple' : 'Double' }] }];
     }
     return [];
   });
@@ -565,6 +572,34 @@ const retests = ({ c, usual }: Tools, levels: number[], isMoving: boolean): Foun
   return found;
 };
 
+/**
+ * Candle patterns that by the book need price to open away from the last close. Most markets here never stop trading,
+ * so that the shape of the candles has to do without.
+ */
+const candlePatterns = ({ c, usual }: Tools, shape: string, param: string | undefined): Found[] => c.flatMap((k, i): Found[] => {
+  if (i < 14) return [];
+  const found = (count: number): Found[] => {
+    const low = lowestSince(c, i - count + 1, i);
+    return [{ at: i, stop: low - usual[i] * ROOM, shapes: [{ from: i - count + 1, to: i, low, high: highestSince(c, i - count + 1, i), label: '' }] }];
+  };
+  const body = (n: number) => c[n].close - c[n].open;
+  const size = (n: number) => c[n].high - c[n].low;
+  if (shape === 'star') {
+    // A clear candle down, a small one at its end, and one up that closes past the middle of the first
+    const [first, star] = [i - 2, i - 1];
+    const isSmall = Math.abs(body(star)) <= (param === 'doji' ? size(star) * 0.1 : -body(first) * 0.35);
+    return -body(first) >= usual[first] * 0.5 && isSmall && Math.max(c[star].open, c[star].close) <= c[first].close - body(first) * 0.4 && body(i) > 0 && k.close > (c[first].open + c[first].close) / 2 ? found(3) : [];
+  }
+  // A long wick under a small body at the top of the candle
+  if (shape === 'pin') return size(i) >= usual[i] * 0.8 && Math.min(k.open, k.close) - k.low >= size(i) * 0.6 && k.high - Math.max(k.open, k.close) <= size(i) * 0.25 ? found(1) : [];
+  if (shape === 'soldiers') {
+    return [i - 2, i - 1, i].every(n => body(n) >= usual[n] * 0.4 && body(n) >= size(n) * 0.5 && c[n].high - c[n].close <= size(n) * 0.3
+      && (n === i - 2 || (c[n].close > c[n - 1].close && c[n].open >= c[n - 1].open && c[n].open <= c[n - 1].close + usual[n] * 0.1))) ? found(3) : [];
+  }
+  // A doji inside the body of a clear candle down
+  return -body(i - 1) >= usual[i - 1] * 0.7 && Math.abs(body(i)) <= size(i) * 0.1 && size(i) <= -body(i - 1) && Math.max(k.open, k.close) < c[i - 1].open && Math.min(k.open, k.close) >= c[i - 1].close ? found(2) : [];
+});
+
 /** All of one kind in these candles. `inner` are the values of the ref that it is about. */
 export const findAll = (ref: string, candles: Candle[], inner?: number[]): Found[] => {
   const { own, inner: innerRef } = split(ref);
@@ -597,6 +632,7 @@ export const findAll = (ref: string, candles: Candle[], inner?: number[]): Found
       case 'wedge': return wedges(t, own2(param) ?? 'any');
       case 'flag': return flags(t);
       case 'cup': return cups(t);
+      case 'pin': case 'star': case 'soldiers': case 'cross': return candlePatterns(t, shape, param);
       case 'div': return lines ? divergences(t, lines, false) : [];
       case 'hidden': return lines ? divergences(t, lines, true) : [];
       case 'harmonic': return harmonics(t, param ?? 'any');

@@ -196,8 +196,8 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Stop 2 average candles away',
   ]],
   ['Donchian breakout: buy when price breaks the upper donchian 20, sell when price breaks the lower donchian 20, trailing stop of 2 atr', [
-    'Buy when price crosses above DC 20, Upper',
-    'Sell when price crosses below DC 20, Lower',
+    'Buy when price crosses above the DC 20, Upper one candle earlier',
+    'Sell when price crosses below the DC 20, Lower one candle earlier',
     'Stop 2 average candles away',
     'Stop trails 1R behind',
   ]],
@@ -257,9 +257,9 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Risk 1%',
   ]],
   ['Long entry: 8 EMA > 21 EMA, price pulls back to 21 EMA, bullish pin bar. Short entry: 8 EMA < 21 EMA, price pulls back to 21 EMA, bearish pin bar. Stop under pin bar. Target 2x risk.', [
-    'Buy when EMA 8 is above EMA 21 and low is below EMA 21 and price is above EMA 21 and Hammer (bullish) appears',
-    'Sell when EMA 8 is below EMA 21 and high is above EMA 21 and price is below EMA 21 and Shooting star (bearish) appears',
-    'Stop beyond the candle that gave the signal',
+    'Buy when EMA 8 is above EMA 21 and low is below EMA 21 and price is above EMA 21 and bullish pin bar',
+    'Sell when EMA 8 is below EMA 21 and high is above EMA 21 and price is below EMA 21 and bearish pin bar',
+    'Stop on the far side of what gave the signal',
     'Target 2R',
   ]],
   ['buy when volume is higher than average and the candle closes above the previous candle high', [
@@ -410,8 +410,8 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Stop 2 average candles away',
   ]],
   ['morning star at the lower bollinger band = buy, evening star at the upper bollinger band = sell', [
-    'Buy when Morning star (bullish) appears and low is below BB 20, Lower',
-    'Sell when Evening star (bearish) appears and high is above BB 20, Upper',
+    'Buy when Morning star and low is below BB 20, Lower',
+    'Sell when Evening star and high is above BB 20, Upper',
     'Stop 2 average candles away',
     'Target 2R',
     'Close on the opposite signal',

@@ -72,6 +72,15 @@ export const readIdeas = (source: string, { zone, isCrypto, line }: Around): Ide
   // --- Words for the same thing ---
   take(/\b(?:goes|moves|turns?|changes?|switch(?:es)?|flips?|crosses)?\s*from (?:red to green|bearish to bullish)\b/g, () => ' turns green ');
   take(/\b(?:goes|moves|turns?|changes?|switch(?:es)?|flips?|crosses)?\s*from (?:green to red|bullish to bearish)\b/g, () => ' turns red ');
+  if (!/\d ?(?:-|period|day|candle)? ?(?:ema|sma|ma|moving|exponential|simple)|\b(?:ema|sma|ma|averages?) ?\(?\d/.test(text)) {
+    take(/\b(?:on|at|after|(?:when |if )?there(?: is|'s)|(?:when |if )?i see) (?:an? |the )?(?:bullish |bearish )?(?:(simple|exponential) )?(moving averages?|ma|ema|sma)(?: indicator)? cross(?:over|es)?s?\b/g, (kind, name) => {
+      assume('I used averages of 9 and 21 candles for the crossover, as you named none.');
+      const line = name === 'ema' || kind === 'exponential' ? 'ema' : 'sma';
+      return ` when 9 ${line} crosses 21 ${line} `;
+    });
+  }
+  take(/\b(above|over|below|under) (?:an? |the )?(green|bullish|red|bearish) (?:ichimoku )?(?:cloud|kumo)\b/g, (where, color) => `${where} the cloud and @kumo_is_${/green|bull/.test(color) ? 'green' : 'red'}@ `);
+  take(/\b(?:the )?(?:future )?(?:ichimoku )?(?:cloud|kumo) (?:(is|are)\b ?)?(?:(turns?|flips?|changes?(?: to)?|twists?) )?(?:to )?(green|bullish|rising|red|bearish|falling)\b/g, (_is, turns, color) => ` @kumo_${turns ? 'turns' : 'is'}_${/green|bull|ris/.test(color) ? 'green' : 'red'}@ `);
   take(/\b(?:(?:flips?|turns?|changes?|switch(?:es)?)(?: to)?|(?:gives?|shows?|prints?|says?|signals?)|is (?:in|on))(?: an?)? (buy|long|sell|short)(?: signals?| mode)?\b/g, way => (/buy|long/.test(way) ? ' turns green ' : ' turns red '));
   take(/\b(?:goes|moves|turns|changes|crosses|flips)?\s*from negative to positive\b/g, () => ' crosses above zero ');
   take(/\b(?:goes|moves|turns|changes|crosses|flips)?\s*from positive to negative\b/g, () => ' crosses below zero ');
@@ -229,6 +238,7 @@ export const readIdeas = (source: string, { zone, isCrypto, line }: Around): Ide
   const NECK = String.raw`(?:(?:the |its |a )?neck ?lines?(?: of)? )?`;
   const LINE = String.raw`(?:'?s)?(?: patterns?| formations?)?(?:'?s)?(?: neck ?lines?)?`;
   take(String.raw`\b${NECK}(?:an? |the )?${ADJECTIVES}(double|triple) (bottoms?|tops?)${LINE}\b`, (count, end) => idea(count, end.startsWith('bottom') ? 'up' : 'down'));
+  take(/\b(?:an? |the )?(?:(bullish|bearish|green|red) )?(?:pin ?bars?|rejection candles?)\b/g, way => idea('pin', /bull|green/.test(way) ? 'up' : way ? 'down' : undefined));
   take(String.raw`\b${NECK}(?:an? |the )?(w|m)[- ](?:patterns?|formations?|shapes?)\b`, letter => idea('double', letter === 'w' ? 'up' : 'down'));
   take(String.raw`\b${NECK}(?:an? |the )?${ADJECTIVES}(inversed?|inverted|reversed?|bullish|upside[- ]down)? ?(?:head (?:and|&|n) shoulders?|h&s)${LINE}\b`, way => idea('shoulders', way ? 'up' : 'down'));
   take(String.raw`\b(?:an? |the )?${ADJECTIVES}(bullish |bearish |bull |bear )?(?:flag|pennant)s?(?: patterns?)?\b`, way => idea('flag', isUpWord(way.trim())));
@@ -347,6 +357,8 @@ export const IDEA_NOTES: Record<string, string> = {
   triple: 'I trade a triple top or bottom when a candle closes past its neckline.',
   shoulders: 'I trade head and shoulders when a candle closes past the neckline.',
   div: 'A divergence counts 3 candles after its second turn, when that turn is clear.', hidden: 'A divergence counts 3 candles after its second turn, when that turn is clear.',
+  pin: 'I read a pin bar as a candle with a wick of at least 60% of its height, and little wick on the other side.',
+  star: 'I read stars, soldiers and crows from the shape of the candles alone, as price hardly ever jumps between two candles in these markets.', soldiers: 'I read stars, soldiers and crows from the shape of the candles alone, as price hardly ever jumps between two candles in these markets.',
   harmonic: 'I trade a harmonic pattern 3 candles after its last point, when that turn is clear.',
   retest: 'I trade a retest when price comes back to the broken level within 50 candles and closes on the right side of it.',
 };

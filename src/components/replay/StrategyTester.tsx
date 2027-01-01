@@ -118,7 +118,11 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
   const kinds = drawnOn ? drawnKinds(drawnOn.drawings) : [];
   const drawnRefs = drawnIn(fitted, recipe);
   const ruleKinds = drawnMenu(drawnOn?.drawings);
-  const stopLines = useMemo(() => refsOf(recipe).filter(r => isOnPrice(recipe, r) && !['open', 'high', 'low', 'close'].includes(r)), [recipe]);
+  const stopLines = useMemo(() => {
+    const lines = refsOf(recipe).filter(r => isOnPrice(recipe, r) && !['open', 'high', 'low', 'close'].includes(r));
+    // A stop that was described can be on a level that is no line of the indicator
+    return setup.stopRef && !setup.stopRef.startsWith('drawn-') && !lines.includes(setup.stopRef) ? [...lines, setup.stopRef] : lines;
+  }, [recipe, setup.stopRef]);
   const isOutdated = run !== null && (run.setup !== setup || run.recipe !== recipe);
 
   const change = (next: Partial<StrategySetup>) => {
@@ -198,7 +202,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     setProgress('Loading prices…');
     const now = Date.now() / 1000;
     const from = Math.max(now - setup.days * 86400, Date.parse(market.since) / 1000);
-    const warmUp = warmUpCandles(recipe, market, timeframe) * timeframe.seconds;
+    const warmUp = warmUpCandles(recipe, market, timeframe, fitted) * timeframe.seconds;
     const candles = await loadRange(market, timeframe, Math.floor(from - warmUp), share => setProgress(`Loading prices… ${Math.round(share * 100)}%`));
     if (candles.filter(c => c.time >= from).length < 50) throw new PriceError('There are not enough prices for this test. Pick a longer period.');
     setProgress('Testing…');
@@ -391,6 +395,16 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
                 </>
               )}
               <Toggle label="Use a take profit" checked={setup.targetR !== null} onChange={isOn => change(isOn ? { targetR: 2, targetKind: 'R' } : { targetR: null })} />
+            </div>
+            <div className="maker-option">
+              <span className="mr-auto">Close a part first</span>
+              {setup.partR !== null && (
+                <>
+                  <NumberField label="Part to close in percent" className="maker-number" value={setup.partPct} min={1} max={99} isWhole onChange={partPct => change({ partPct })} /><span>% at</span>
+                  <NumberField label="Close the part at, R" className="maker-number" value={setup.partR} min={0.05} max={100} isWhole={false} onChange={partR => change({ partR })} /><span>R</span>
+                </>
+              )}
+              <Toggle label="Close a part first" checked={setup.partR !== null} onChange={isOn => change({ partR: isOn ? 1 : null })} />
             </div>
             <OptionalR label="Move stop to break even at" value={setup.breakEvenR} fallback={1} onChange={breakEvenR => change({ breakEvenR })} />
             <OptionalR label="Trailing stop" value={setup.trailR} fallback={1} onChange={trailR => change({ trailR })} />

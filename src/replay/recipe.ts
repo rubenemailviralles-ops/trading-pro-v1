@@ -246,7 +246,7 @@ const extraValues = (ref: Ref, candles: Candle[], inner: (ref: Ref) => number[])
 /** Works out the values that these rules need and that no indicator gives. Rules on drawings need those too. */
 export const addExtras = (values: Record<Ref, number[]>, candles: Candle[], refs: (Ref | number | null | undefined)[], drawn: Piece[] = []) => {
   const valueOf = (ref: Ref): number[] => {
-    if (!values[ref]) values[ref] = isDrawn(ref) ? drawnValues(ref, candles, drawn) : isExtra(ref) ? extraValues(ref, candles, valueOf) : candles.map(() => NaN);
+    if (!values[ref]) values[ref] = isDrawn(ref) ? drawnValues(ref, candles, drawn) : isExtra(ref) || ref in PRICES ? extraValues(ref, candles, valueOf) : candles.map(() => NaN);
     return values[ref];
   };
   refs.forEach(ref => { if (typeof ref === 'string' && isExtra(ref)) valueOf(ref); });
@@ -309,9 +309,12 @@ export const ruleText = (recipe: Recipe, { left, test, right, within }: Rule): s
   return (needsRight(test) ? `${start} ${typeof right === 'number' ? right : refName(recipe, right)}` : start) + recently;
 };
 
+/** Names of prices and highs need no capital in the middle of a sentence. */
+export const midSentence = (text: string): string => text.replace(/\b(Price|Open|High|Low|Volume|Highest high|Lowest low|Previous candle|Yesterday|Average volume|Bullish|Bearish|Last week|Last month|Today|This week|Daily pivot|Green|Red|Narrowest|Inside|Outside|Hidden|It is|The|Size|Middle|One range|Range of|Distance|Opening gap)(?=’| |$)/g, word => word.toLowerCase());
+
 /** All rules of a side as one sentence. Names of prices and highs need no capital in the middle of it. */
 export const rulesText = (recipe: Recipe, rules: Rule[]): string => setsOf(rules)
-  .map(set => set.map(r => ruleText(recipe, r).replace(/\b(Price|Open|High|Low|Volume|Highest high|Lowest low|Previous candle|Yesterday|Average volume|Bullish|Bearish|Last week|Last month|Today|This week|Daily pivot|Green|Red|Narrowest|Inside|Outside|Hidden|It is|The|Size|Middle|One range|Range of|Distance|Opening gap)(?=’| |$)/g, word => word.toLowerCase())).join(' and ')).join(', or ');
+  .map(set => set.map(r => midSentence(ruleText(recipe, r))).join(' and ')).join(', or ');
 
 /** How the lines are drawn, apart from their values. The two sides of a two-colour band take its colours. */
 const isRibbon = (band: Band) => band.up !== band.down;
@@ -349,7 +352,17 @@ const lastClosed = (candles: Candle[], seconds: number, longer: Candle[], timefr
   });
 };
 
-const testRule = ({ test, right }: Rule, left: number[], other: number[], i: number): boolean => {
+/** Longer candles keep one value over many chart candles. They rise or fall against the value before that one. */
+const heldBefore = (line: number[]): number[] => {
+  let before = NaN;
+  return line.map((v, i) => {
+    if (i > 0 && v !== line[i - 1]) before = line[i - 1];
+    return before;
+  });
+};
+const beforeRef = (ref: Ref) => `before|${ref}`;
+
+const testRule = ({ test, right }: Rule, left: number[], other: number[], i: number, held?: number[]): boolean => {
   if (test === 'appears') return left[i] === 1;
   const [a, b, pa, pb] = [left[i], other[i], left[i - 1], other[i - 1]];
   if (!Number.isFinite(a) || (needsRight(test) && (right === undefined || !Number.isFinite(b)))) return false;
@@ -358,8 +371,8 @@ const testRule = ({ test, right }: Rule, left: number[], other: number[], i: num
     case 'below': return a < b;
     case 'crosses-above': return a > b && pa <= pb;
     case 'crosses-below': return a < b && pa >= pb;
-    case 'rising': return a > pa;
-    case 'falling': return a < pa;
+    case 'rising': return a > (held ? held[i] : pa);
+    case 'falling': return a < (held ? held[i] : pa);
   }
 };
 
@@ -373,8 +386,9 @@ export const findSignals = (rules: Rule[], values: Record<Ref, number[]>, count:
 export const truthOf = (rule: Rule, values: Record<Ref, number[]>, count: number): boolean[] => {
   const left = values[rule.left] ?? [];
   const right = typeof rule.right === 'number' ? Array<number>(count).fill(rule.right) : values[rule.right] ?? [];
+  const held = rule.test !== 'rising' && rule.test !== 'falling' ? undefined : values[beforeRef(rule.left)] ?? (sizeOfExtra(rule.left) ? heldBefore(left) : undefined);
   return Array.from({ length: count }, (_, i) => {
-    for (let back = 0; back <= Math.min(rule.within ?? 0, i); back++) if (testRule(rule, left, right, i - back)) return true;
+    for (let back = 0; back <= Math.min(rule.within ?? 0, i); back++) if (testRule(rule, left, right, i - back, held)) return true;
     return false;
   });
 };
@@ -433,7 +447,7 @@ export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds
       const isNew = closed.map((j, i) => i === 0 || j !== closed[i - 1]);
       lines = lines.map(line => closed.map((j, i) => (j < 0 ? NaN : isPattern(part) && !isNew[i] ? 0 : line[j])));
     }
-    outputs.forEach(({ id }, i) => { values[`${part.key}:${id}`] = lines[i]; });
+    outputs.forEach(({ id }, i) => { values[`${part.key}:${id}`] = lines[i]; if (isLonger) values[beforeRef(`${part.key}:${id}`)] = heldBefore(lines[i]); });
   }));
 
   recipe.mixes.forEach(({ key, left, right, kind }) => {
