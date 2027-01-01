@@ -1,0 +1,308 @@
+/* The welcome for new users, their first steps, and the mark on sample trades */
+
+.welcome {
+  display: flex;
+  flex-direction: column;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(60rem 26rem at 50% -6rem, color-mix(in oklab, var(--accent) 14%, transparent), transparent),
+    var(--app-bg);
+}
+
+.welcome-bar {
+  display: flex;
+  min-height: 2.75rem;
+  width: 100%;
+}
+
+.welcome-plain {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding: 0 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--color-zinc-400);
+  cursor: pointer;
+}
+
+.welcome-plain:hover { color: var(--color-zinc-100); }
+
+.welcome-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 30rem;
+  margin: auto;
+  text-align: center;
+}
+
+.welcome-page h2 {
+  margin-top: 1.25rem;
+  font-size: clamp(1.375rem, 5vw, 1.75rem);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
+  color: var(--color-zinc-100);
+}
+
+.welcome-lead {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-wrap: balance;
+  color: var(--color-zinc-400);
+}
+
+.welcome-choices {
+  display: grid;
+  gap: 0.625rem;
+  width: 100%;
+  margin-top: 1.5rem;
+}
+
+.welcome-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.875rem;
+  background-color: var(--color-zinc-900);
+  text-align: left;
+  cursor: pointer;
+}
+
+.welcome-choice:hover { border-color: var(--accent-ink); }
+
+.welcome :is(button, input):focus-visible,
+.first-steps button:focus-visible,
+.sample-note button:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+.welcome-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.625rem;
+  background-color: color-mix(in oklab, var(--accent) 14%, transparent);
+  color: var(--accent-ink);
+}
+
+.welcome-icon svg { width: 1.25rem; height: 1.25rem; }
+
+.welcome-candles { width: 11rem; }
+.welcome-candles g { transform-box: fill-box; transform-origin: bottom; animation: candle-grow 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) backwards; }
+.welcome-candles line { stroke-width: 1.5; }
+.welcome-candles .is-up { fill: var(--win-color); stroke: var(--win-color); }
+.welcome-candles .is-down { fill: var(--loss-color); stroke: var(--loss-color); }
+
+@keyframes candle-grow {
+  from { opacity: 0; transform: scaleY(0); }
+}
+
+.welcome-name {
+  display: grid;
+  gap: 1rem;
+  width: 100%;
+  max-width: 24rem;
+  margin-top: 1.5rem;
+}
+
+.welcome-name input {
+  width: 100%;
+  height: 3rem;
+  padding: 0 1rem;
+  border: 1px solid var(--color-zinc-700);
+  border-radius: 0.625rem;
+  background-color: var(--color-zinc-950);
+  font-size: 1rem;
+  text-align: center;
+  color: var(--color-zinc-100);
+}
+
+.welcome-idea {
+  height: 2.25rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  color: var(--color-zinc-300);
+  cursor: pointer;
+}
+
+.welcome-idea[aria-pressed="true"] { border-color: var(--accent-ink); color: var(--accent-ink); }
+
+/* First steps */
+.first-steps {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 1rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--color-zinc-800));
+  border-radius: 0.75rem;
+  background-color: var(--color-zinc-900);
+  text-align: left;
+}
+
+.first-steps header { display: flex; align-items: center; gap: 0.75rem; }
+
+.first-steps-candles { display: flex; align-items: flex-end; gap: 3px; height: 1.75rem; }
+
+.first-steps-candles i {
+  width: 6px;
+  border-radius: 2px;
+  background-color: var(--color-zinc-700);
+  transition: background-color 0.3s;
+}
+
+.first-steps-candles i.is-up {
+  background-color: var(--win-color);
+  transform-origin: bottom;
+  animation: candle-grow 0.45s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.first-steps ol { display: grid; gap: 0.25rem; margin-top: 0.625rem; }
+
+.first-steps li button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid transparent;
+  border-radius: 0.625rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.first-steps li button.is-next {
+  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+  background-color: color-mix(in oklab, var(--accent) 9%, transparent);
+}
+
+.first-steps li button:disabled { cursor: default; opacity: 0.6; }
+
+.first-steps-tick {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--color-zinc-600);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-zinc-300);
+}
+
+.first-steps-tick.is-done { border-color: var(--win-color); background-color: var(--win-color); color: var(--app-bg); }
+
+.first-steps-text { display: none; margin-top: 0.125rem; font-size: 0.75rem; line-height: 1.4; color: var(--color-zinc-400); }
+.first-steps .is-next .first-steps-text { display: block; }
+
+/* On wider screens the steps stand next to each other, with room for every text */
+@media (min-width: 640px) {
+  .first-steps ol { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  .first-steps li button { align-items: flex-start; height: 100%; border-color: var(--color-zinc-800); }
+  .first-steps-text { display: block; }
+}
+
+@media (min-width: 1280px) {
+  .first-steps ol { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.first-steps-party { position: absolute; inset: 0; pointer-events: none; }
+
+.first-steps-party i {
+  position: absolute;
+  top: 0;
+  width: 5px;
+  height: 12px;
+  border-radius: 2px;
+  background-color: var(--win-color);
+  opacity: 0;
+  animation: party-fall 1.4s ease-in;
+}
+
+.first-steps-party i:nth-child(3n) { background-color: var(--accent); }
+.first-steps-party i:nth-child(5n) { background-color: #e9bd5b; }
+
+@keyframes party-fall {
+  from { opacity: 1; transform: translateY(-1rem); }
+  to { opacity: 0; transform: translateY(6rem) rotate(260deg); }
+}
+
+/* Samples */
+.sample-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.625rem 1rem;
+  border: 1px solid color-mix(in oklab, #f59e0b 45%, transparent);
+  border-radius: 0.75rem;
+  background-color: color-mix(in oklab, #f59e0b 9%, transparent);
+  font-size: 0.8125rem;
+  text-align: left;
+  color: var(--color-zinc-300);
+}
+
+.sample-note > svg { color: #f59e0b; }
+.sample-note p { flex: 1 1 14rem; }
+.sample-note b { font-weight: 600; color: var(--color-zinc-100); }
+
+.sample-note button {
+  height: 2.5rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--color-zinc-700);
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-zinc-100);
+  cursor: pointer;
+}
+
+.sample-badge {
+  display: inline-block;
+  flex-shrink: 0;
+  margin-right: 0.375rem;
+  padding: 0 0.375rem;
+  border-radius: 0.25rem;
+  background-color: color-mix(in oklab, #f59e0b 18%, transparent);
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.125rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #fbbf24;
+}
+
+/* Day mode */
+.theme-light .welcome { --app-bg: #f8fafc; }
+.theme-light :is(.welcome-choice, .first-steps) { border-color: #e2e8f0; background-color: #ffffff; }
+.theme-light .welcome-name input { border-color: #cbd5e1; background-color: #ffffff; color: #0f172a; }
+.theme-light :is(.welcome-page h2, .sample-note b, .sample-note button) { color: #0f172a; }
+.theme-light :is(.welcome-lead, .welcome-idea, .welcome-plain, .first-steps-text, .first-steps-tick, .sample-note) { color: #475569; }
+.theme-light :is(.welcome-idea, .first-steps-tick, .sample-note button, .first-steps li button:not(.is-next)) { border-color: #cbd5e1; }
+.theme-light .first-steps-candles i:not(.is-up) { background-color: #cbd5e1; }
+.theme-light .first-steps-tick.is-done { border-color: var(--win-color); color: #ffffff; }
+.theme-light .welcome-idea[aria-pressed="true"] { border-color: var(--accent-ink); color: var(--accent-ink); }
+.theme-light .welcome-choice:hover { border-color: var(--accent-ink); }
+.theme-light .sample-badge { color: #92400e; }
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-candles g, .first-steps-candles i.is-up, .first-steps-party i { animation: none; }
+}
