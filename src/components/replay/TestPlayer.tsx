@@ -8,6 +8,7 @@ import { reasonText, StrategyResult } from '../../replay/strategy';
 import { offsetText, zonedText } from '../../replay/timezone';
 import { saveSetting } from '../../storage';
 import { signedR, toneOf } from '../shell/Today';
+import { useFullScreen } from '../../hooks/useFullScreen';
 import { SpeedSlider } from './SpeedSlider';
 import { TestChart, TestChartHandle } from './TestChart';
 import { closedBy, indexAt, PlacedTrade, placeTrades } from './tradeZones';
@@ -39,6 +40,7 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
   const chart = useRef<TestChartHandle>(null);
   const clock = useRef<HTMLParagraphElement>(null);
   const panel = useRef<HTMLElement>(null);
+  const full = useFullScreen(panel);
   const bar = useRef<HTMLDivElement>(null);
   /** How many candles have been played. It changes far more often than React should draw. */
   const count = useRef(first);
@@ -90,6 +92,14 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
     return () => cancelAnimationFrame(frame);
   }, [isPlaying, candles, finish, tell]);
 
+  const { isFull, leave } = full;
+  useEffect(() => {
+    if (!isFull) return;
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') leave(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFull, leave]);
+
   const changeSpeed = (next: number) => {
     speedNow.current = next;
     setSpeed(next);
@@ -112,7 +122,7 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
 
   return (
     <>
-      <section ref={panel} className="panel replay-main test-player" aria-label="The test on the chart">
+      <section ref={panel} className={`panel replay-main test-player ${full.isFull ? 'is-focused' : ''}`} aria-label="The test on the chart">
         <div>
           <header>
             <div className="mr-auto min-w-0">
@@ -122,7 +132,7 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
             {chosen && <p className="text-xs text-zinc-400"><span className={chosen.trade.position.direction === 'long' ? 'text-emerald-400' : 'text-rose-400'}>{chosen.trade.position.direction === 'long' ? 'Buy' : 'Sell'}</span> at <span className="figure">{chosen.trade.position.entry.toFixed(market.digits)}</span>, closed at <span className="figure">{chosen.trade.exit.price.toFixed(market.digits)}</span></p>}
           </header>
           <div className="test-stage">
-            <TestChart ref={chart} candles={candles} drawing={drawing} recipe={recipe} placed={placed} digits={market.digits} seconds={timeframe.seconds} isLight={isLight} winColor={winColor} lossColor={lossColor} />
+            <TestChart ref={chart} candles={candles} drawing={drawing} recipe={recipe} placed={placed} digits={market.digits} seconds={timeframe.seconds} isLight={isLight} winColor={winColor} lossColor={lossColor} full={full} />
           </div>
           <div className="test-progress" aria-hidden="true"><div ref={bar} /></div>
           <div className="replay-transport test-transport">

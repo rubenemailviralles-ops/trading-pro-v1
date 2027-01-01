@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AreaSeries, AutoscaleInfo, BarSeries, CandlestickSeries, ColorType, createChartEx, DeepPartial, TimeScaleOptions, createSeriesMarkers, CrosshairMode, HistogramSeries, IChartApi, ISeriesApi,
-  ISeriesMarkersPluginApi, LineSeries, LineStyle, PriceScaleMode, SeriesMarker, UTCTimestamp,
+  ISeriesMarkersPluginApi, LineSeries, LineStyle, MismatchDirection, PriceScaleMode, SeriesMarker, UTCTimestamp,
 } from 'lightweight-charts';
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { IndicatorRenderer } from 'lightweight-charts-indicators/render';
@@ -14,6 +14,9 @@ import { NewsEvent } from '../../news/types';
 import { nameOf } from '../../news/news';
 import { calculateRecipe, drawsOnPrice, Recipe, RecipeDrawing } from '../../replay/recipe';
 import { NewsMark, NewsMarks, placeNews } from './newsMarks';
+import { FullScreen } from '../../hooks/useFullScreen';
+import { ChartControls } from './ChartControls';
+import { ChartMoves, freeMoves, samePlace, START_PLACE } from './chartMoves';
 
 export type LevelName = 'stop' | 'target';
 
@@ -57,9 +60,18 @@ interface ReplayChartProps {
   news?: NewsEvent[];
   /** The last candle is still forming */
   isLive?: boolean;
+  /** In a replay each new candle brings the chart back to the price, and starting to play centers it at once */
+  replay?: { isPlaying: boolean };
+  /** Names of indicators, laid over the part of the chart that they are drawn in: one with its own part, or all others */
+  legend?: (which: { only: string } | { except: string[] }) => React.ReactNode;
+  full?: FullScreen;
+  /** Asked for when the user nears the oldest candle */
+  onNeedOlder?: () => void;
 }
 
 const NO_NEWS: NewsEvent[] = [];
+const OLDER_WITHIN = 40; // candles from the oldest one
+const VALUES_SHOWN = 4;
 const asBar = (c: Candle): Bar => ({ ...c, time: c.time as Bar['time'] });
 const asPoint = (c: Candle) => ({ time: c.time as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close });
 const asValue = (c: Candle) => ({ time: c.time as UTCTimestamp, value: c.close });
@@ -84,6 +96,40 @@ const Countdown: React.FC<{ until: number }> = ({ until }) => {
 const formatVolume = (v: number) => Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(v);
 const chartTimeframe = (seconds: number) => (seconds >= 86400 ? '1D' : String(seconds / 60));
 
+/** The place of a candle in the list, or -1. */
+export const indexOfTime = (candles: Candle[], time: number): number => {
+  let [low, high] = [0, candles.length - 1];
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (candles[middle].time === time) return middle;
+    if (candles[middle].time < time) low = middle + 1; else high = middle - 1;
+  }
+  return -1;
+};
+
+interface PricesProps { candles: Candle[]; digits: number; up: string; down: string; listen: React.RefObject<((time: number | null) => void) | null> }
+
+/** The prices of the candle under the pointer. On its own, so that moving the pointer does not draw the whole chart again. */
+const Prices: React.FC<PricesProps> = ({ candles, digits, up, down, listen }) => {
+  const [hovered, setHovered] = useState<number | null>(null);
+  useEffect(() => {
+    listen.current = setHovered;
+    return () => { listen.current = null; };
+  }, [listen]);
+  const shown = (hovered !== null && candles[indexOfTime(candles, hovered)]) || candles[candles.length - 1];
+  const change = ((shown.close - shown.open) / shown.open) * 100;
+  const tone = change >= 0 ? up : down;
+  return (
+    <>
+      {([['O', shown.open], ['H', shown.high], ['L', shown.low], ['C', shown.close]] as const).map(([name, price]) => (
+        <span key={name}>{name} <span style={{ color: tone }}>{price.toFixed(digits)}</span></span>
+      ))}
+      <span className="hidden sm:inline" style={{ color: tone }}>{change >= 0 ? '+' : ''}{change.toFixed(2)}%</span>
+      {shown.volume > 0 && <span className="hidden sm:inline">Vol {formatVolume(shown.volume)}</span>}
+    </>
+  );
+};
+
 export const ReplayChart: React.FC<ReplayChartProps> = props => {
   const { type, timezone } = useChartLook();
   // Other candles get a new chart too: indicators follow a moment later, and until then their old times would push the candles aside
@@ -91,7 +137,7 @@ export const ReplayChart: React.FC<ReplayChartProps> = props => {
 };
 
 const ChartOfKind: React.FC<ReplayChartProps> = ({
-  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, onReady, news = NO_NEWS, isLive = false,
+  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, onReady, news = NO_NEWS, isLive = false, replay, legend, full, onNeedOlder,
 }) => {
   const look = useChartLook();
   const kind = seriesKind(look.type);
@@ -110,7 +156,15 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
   levelsRef.current = levels;
   const secondsRef = useRef(seconds);
   secondsRef.current = seconds;
-  const [hovered, setHovered] = useState<number | null>(null);
+  const hover = useRef<((time: number | null) => void) | null>(null);
+  const moves = useRef<ChartMoves | null>(null);
+  const [place, setPlace] = useState(START_PLACE);
+  const now = useRef({ isLog: look.isLog, isFull: false, candles, digits, onNeedOlder });
+  now.current = { isLog: look.isLog, isFull: Boolean(full?.isFull), candles, digits, onNeedOlder };
+  const legendRef = useRef(legend);
+  legendRef.current = legend;
+  const paneLegends = useRef(new Map<number, HTMLDivElement>());
+  const frame = useRef<HTMLDivElement>(null);
   const newsLayer = useRef<NewsMarks | null>(null);
   const [pointed, setPointed] = useState<NewsMark | null>(null);
 
@@ -121,7 +175,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
     const isIntraday = () => secondsRef.current < 86400;
     const { timeFormatter, tickMarkFormatter } = zonedFormats(look.timezone, isIntraday);
     // The type of createChartEx leaves out the formatter, which the time scale does use
-    const timeScale: DeepPartial<TimeScaleOptions> = { tickMarkFormatter, timeVisible: true, secondsVisible: false, rightOffset: 12, barSpacing: 9, minBarSpacing: 1.5 };
+    const timeScale: DeepPartial<TimeScaleOptions> = { tickMarkFormatter, timeVisible: true, secondsVisible: false, rightOffset: 12, barSpacing: 9, minBarSpacing: 0.4, enableConflation: true };
     const created = createChartEx(host.current!, zonedScale(look.timezone, isIntraday), {
       localization: { timeFormatter },
       autoSize: true,
@@ -135,7 +189,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
       },
       crosshair: { mode: CrosshairMode.Normal },
       timeScale: timeScale as object,
-      // Lets a finger scroll the page past the chart
+      // Lets a finger scroll the page past the chart. The moves switch this on while the chart fills the screen.
       handleScroll: { vertTouchDrag: false },
     }) as IChartApi;
     const candleSeries = created.addSeries(SERIES[kind] as typeof CandlestickSeries, {
@@ -159,23 +213,39 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
     series.current = candleSeries;
     volume.current = volumeSeries;
     markerLayer.current = createSeriesMarkers(candleSeries, []);
+    // Before the drawings, which hold the chart still while one is dragged
+    const moving = freeMoves(created, candleSeries, host.current!, { isLog: () => now.current.isLog, isFull: () => now.current.isFull });
+    moves.current = moving;
     const release = onReady?.(created, candleSeries);
     const newsMarks = new NewsMarks();
     candleSeries.attachPrimitive(newsMarks);
     newsLayer.current = newsMarks;
     const point = ({ point: at }: { point?: { x: number } }) => setPointed(at ? newsMarks.at(at.x) : null);
     created.subscribeCrosshairMove(param => {
-      setHovered(typeof param.time === 'number' ? param.time : null);
+      hover.current?.(typeof param.time === 'number' ? param.time : null);
+      showValues(typeof param.time === 'number' && param.logical !== undefined ? param.logical : null);
       if (param.sourceEvent) point(param); // not when prices move under a pointer that rests, or after a finger lifts
     });
     created.subscribeClick(point);
+    created.timeScale().subscribeVisibleLogicalRangeChange(range => { if (range && range.from < OLDER_WITHIN) now.current.onNeedOlder?.(); });
 
     // The trade levels are page elements, so they can be dragged. The chart has no event for every
     // change of its price scale, so their position is read on each frame.
-    let frame = 0;
+    let nextFrame = 0;
     const placeLevels = () => {
       const paneHeight = created.panes()[0]?.getHeight() ?? 0;
       const axisWidth = candleSeries.priceScale().width();
+      const at = moving.place();
+      setPlace(old => samePlace(old, at));
+      if (paneLegends.current.size > 0) {
+        let top = 0;
+        created.panes().forEach((pane, i) => {
+          const element = paneLegends.current.get(i);
+          const transform = `translateY(${top}px)`;
+          if (element && element.style.transform !== transform) element.style.transform = transform;
+          top += pane.getHeight() + 1; // and the line between them
+        });
+      }
       levelsRef.current.forEach(({ name, price }) => {
         const element = lineElements.current.get(name);
         if (!element) return;
@@ -185,13 +255,15 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
         element.style.right = `${axisWidth}px`;
         if (isVisible) element.style.transform = `translateY(${y}px)`;
       });
-      frame = requestAnimationFrame(placeLevels);
+      nextFrame = requestAnimationFrame(placeLevels);
     };
-    frame = requestAnimationFrame(placeLevels);
+    nextFrame = requestAnimationFrame(placeLevels);
 
     return () => {
-      cancelAnimationFrame(frame);
+      cancelAnimationFrame(nextFrame);
       release?.();
+      moving.release();
+      moves.current = null;
       renderers.current.clear();
       drawn.current = { viewKey: '', candles: [] };
       created.remove();
@@ -235,16 +307,17 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
   useLayoutEffect(() => {
     const asVolume = (c: Candle) => ({ time: c.time as UTCTimestamp, value: c.volume, color: `${c.close >= c.open ? colors.up : colors.down}40` });
     const before = drawn.current;
-    const points = (look.type === 'heikin' ? heikinAshi(candles) : candles).map(isBars ? asPoint : asValue);
+    const asSeries = isBars ? asPoint : asValue;
+    const source = look.type === 'heikin' ? heikinAshi(candles) : candles;
     const isContinuation = before.viewKey === viewKey && before.candles.length > 0 && candles.length >= before.candles.length
       && candles.length - before.candles.length < 50 && candles[0].time === before.candles[0].time;
     if (isContinuation) {
       candles.slice(before.candles.length - 1).forEach((c, i) => {
-        series.current!.update(points[before.candles.length - 1 + i]);
+        series.current!.update(asSeries(source[before.candles.length - 1 + i]));
         if (c.volume > 0) volume.current!.update(asVolume(c));
       });
     } else {
-      series.current!.setData(points);
+      series.current!.setData((source as Candle[]).map(asSeries as typeof asPoint));
       volume.current!.setData(candles.filter(c => c.volume > 0).map(asVolume)); // forex has no volume
       if (before.viewKey !== viewKey) {
         const isNarrow = host.current!.clientWidth < 640;
@@ -252,8 +325,19 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
         series.current!.priceScale().applyOptions({ autoScale: true });
       }
     }
+    // New candles in a replay bring back a chart that was moved away while it stood still
+    if (replay && isContinuation && candles.length > before.candles.length) moves.current?.follow(candles.length, candles[candles.length - 1].close);
     drawn.current = { viewKey, candles };
   }, [viewKey, candles, look, isLightApp, winColor, lossColor]);
+
+  // Playing starts with the price in the middle of things
+  const isPlaying = Boolean(replay?.isPlaying);
+  useEffect(() => {
+    if (!isPlaying) return;
+    const { candles: shown } = now.current;
+    moves.current?.fitPrice();
+    moves.current?.follow(shown.length, shown[shown.length - 1].close);
+  }, [isPlaying]);
 
   // Fits the price scale to the levels when a trade is started, but not while one is being dragged
   const levelNames = levels.map(l => l.name).join();
@@ -331,6 +415,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
           layer.renderer.render(drawing.entry, drawing.result, bars, { reuseSeries: true, lastValueVisible: !drawing.entry.overlay, autoscale: false });
           if (isNewPane) sizePanes();
           onRecipeDrawn?.(drawing);
+          showValues(null);
           onIndicatorFailed(key, false);
           return;
         }
@@ -343,6 +428,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
           inputs: values, plots, reuseSeries: true, lastValueVisible: !entry.overlay, autoscale: false,
         });
         if (isNewPane) sizePanes();
+        showValues(null);
         onIndicatorFailed(key, false);
       } catch (e) {
         if (isStale) return;
@@ -353,6 +439,30 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
     }));
     return () => { isStale = true; };
   }, [layout, indicators, recipes, candles, seconds, pair, digits, isLight, colors.background, onIndicatorFailed, onRecipeDrawn]);
+
+  /** Writes the values of the indicators beside their names: at a candle, or the newest ones. */
+  const showValues = (at: number | null) => {
+    if (!legendRef.current) return;
+    frame.current?.querySelectorAll<HTMLElement>('[data-values]').forEach(element => {
+      const layer = renderers.current.get(element.dataset.values!);
+      const entry = layer && findIndicator(layer.id);
+      const isInPrices = !layer || isOverlay(layer.id);
+      const parts = (layer?.renderer.series() ?? []).slice(0, entry?.plotConfig.length ?? VALUES_SHOWN).flatMap(s => {
+        const options = s.options() as { visible?: boolean; color?: string };
+        if (options.visible === false) return [];
+        const point = s.dataByIndex(at ?? now.current.candles.length - 1, at === null ? MismatchDirection.NearestLeft : undefined) as { value?: number; color?: string } | null;
+        if (typeof point?.value !== 'number' || !Number.isFinite(point.value)) return [];
+        const { value } = point;
+        return [{ text: isInPrices ? value.toFixed(now.current.digits) : Math.abs(value) >= 100_000 ? formatVolume(value) : value.toFixed(Math.abs(value) < 0.1 && value !== 0 ? now.current.digits : 2), color: point.color ?? options.color ?? '' }];
+      }).slice(0, VALUES_SHOWN);
+      element.replaceChildren(...parts.map(({ text, color }) => {
+        const part = document.createElement('span');
+        part.textContent = text;
+        part.style.color = color;
+        return part;
+      }));
+    });
+  };
 
   /** Prices keep most of the height, however many indicators sit below them. */
   const sizePanes = () => {
@@ -380,28 +490,34 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
     handle.addEventListener('pointercancel', stop);
   };
 
-  const shown = (hovered !== null && candles.find(c => c.time === hovered)) || candles[candles.length - 1];
-  const change = ((shown.close - shown.open) / shown.open) * 100;
-  const tone = change >= 0 ? colors.up : colors.down;
+  // Indicators with their own part of the chart are named there. Those that are hidden stay with the prices.
+  const inPanes = legend ? indicators.filter(({ id }) => (findIndicator(id) || findRecipe(id, recipes)) && !isOverlay(id)) : [];
 
   return (
     <div
+      ref={frame}
       className="replay-chart relative w-full h-full overflow-hidden"
       style={{ background: look.backgroundEnd ? `linear-gradient(${colors.background}, ${look.backgroundEnd})` : look.background || undefined }}
     >
       {look.hasWatermark && <div className="replay-watermark" style={{ color: colors.text }} aria-hidden="true">{pair}</div>}
       <div ref={host} className="absolute inset-0" />
 
-      <div className="replay-ohlc pointer-events-none absolute top-2 left-3 right-20 z-10 flex flex-wrap gap-x-3 text-[11px] tabular-nums" style={{ color: colors.text }}>
-        {look.hasPrices && <>
-          {([['O', shown.open], ['H', shown.high], ['L', shown.low], ['C', shown.close]] as const).map(([name, price]) => (
-            <span key={name}>{name} <span style={{ color: tone }}>{price.toFixed(digits)}</span></span>
-          ))}
-          <span className="hidden sm:inline" style={{ color: tone }}>{change >= 0 ? '+' : ''}{change.toFixed(2)}%</span>
-          {shown.volume > 0 && <span className="hidden sm:inline">Vol {formatVolume(shown.volume)}</span>}
-        </>}
+      <div className="chart-legend" style={{ color: colors.text, right: place.axisWidth + 8, '--behind': colors.background } as React.CSSProperties}>
+      <div className="replay-ohlc flex flex-wrap gap-x-3 text-[11px] tabular-nums">
+        {look.hasPrices && <Prices candles={candles} digits={digits} up={colors.up} down={colors.down} listen={hover} />}
         {isLive && look.hasCountdown && <Countdown until={candles[candles.length - 1].time + seconds} />}
       </div>
+        {legend?.({ except: inPanes.map(i => i.key) })}
+      </div>
+      {legend && inPanes.map(({ key }, i) => (
+        <div
+          key={key} className="chart-legend is-pane" style={{ color: colors.text, right: place.axisWidth + 8, '--behind': colors.background } as React.CSSProperties}
+          ref={element => { if (element) paneLegends.current.set(i + 1, element); else paneLegends.current.delete(i + 1); }}
+        >
+          {legend({ only: key })}
+        </div>
+      ))}
+      {(legend || full) && <ChartControls moves={moves} place={place} full={full} />}
 
       {pointed && (
         <div role="status" className="news-tip">

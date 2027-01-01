@@ -3,7 +3,7 @@ import { IChartApi, ISeriesApi, LineStyle } from 'lightweight-charts';
 import { DrawingManager } from 'lightweight-charts-drawing';
 import { resolveLook, useChartLook } from '../../replay/chartLook';
 import { Candle } from '../../replay/engine';
-import { readIndicators, readRecipes } from '../../replay/indicators';
+import { readIndicators, readRecipes, shownIndicators } from '../../replay/indicators';
 import { openedAt } from '../../replay/live';
 import { Market, Timeframe } from '../../replay/markets';
 import { loadBefore, loadLatest } from '../../replay/prices';
@@ -95,7 +95,7 @@ interface StudioProps extends Omit<SnapshotCameraProps, 'job' | 'onDone'> {
 const Studio: React.FC<StudioProps> = ({ trade, kind, at, market, timeframe, candles, step = 0, place = 'live' as Place, onPicture, isLight, winColor, lossColor }) => {
   const look = useChartLook();
   const [recipes] = useState(readRecipes);
-  const [indicators] = useState(() => readIndicators(recipes));
+  const [indicators] = useState(() => shownIndicators(readIndicators(recipes)));
   const colors = resolveLook(look, { isLight, winColor, lossColor });
   const chart = useRef<IChartApi | null>(null);
   const waiting = useRef(new Set(indicators.map(i => i.key)));
