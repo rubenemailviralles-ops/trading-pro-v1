@@ -4,6 +4,7 @@ import { LiveTrade, TradingSystem } from '../../types';
 import { computeOutcomeAndR } from '../../outcome';
 import { SetupChecklist } from '../SetupChecklist';
 import { NewsWarning } from '../NewsWarning';
+import { nextTradeNumber } from '../../liveSystems';
 import { currenciesOf, eventsFor } from '../../news/news';
 import { useNews } from '../../news/useNews';
 import { averageRange, Candle, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, Position, rMultiple, trailAfterMove, trailWithout } from '../../replay/engine';
@@ -329,7 +330,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
     const trade: LiveTrade = {
       id: `live-${Math.random().toString(36).slice(2, 11)}`,
       systemId: newTradeSystem.id,
-      tradeNumber: liveTrades.filter(t => t.systemId === newTradeSystem.id).length + 1,
+      tradeNumber: nextTradeNumber(liveTrades, newTradeSystem.id),
       pair: market.pair, direction, entryPrice: round(entry), stopLoss: round(stop), takeProfit: round(target),
       status: 'active', notes: notes.trim(), date: at.slice(0, 10), time: at.slice(11, 16), tags: [],
       // Rules nobody looked at are unknown, not broken
@@ -367,7 +368,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
     const trade: LiveTrade = {
       id: `live-${Math.random().toString(36).slice(2, 11)}`,
       systemId: newTradeSystem.id,
-      tradeNumber: liveTrades.filter(t => t.systemId === newTradeSystem.id).length + 1,
+      tradeNumber: nextTradeNumber(liveTrades, newTradeSystem.id),
       pair: market.pair,
       direction: draft.direction,
       entryPrice: entryOf(draft, price),

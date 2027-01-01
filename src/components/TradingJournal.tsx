@@ -3,6 +3,7 @@ import { LiveTrade, TradingSystem, JournalEntry } from '../types';
 import { TradeSnapshots } from './TradeSnapshots';
 import { flush, onOtherTab, readData, saveData } from '../storage';
 import { mergeChanges } from '../merge';
+import { checkJournals } from '../checkData';
 import { 
   Calendar as CalendarIcon, 
   ChevronLeft, 
@@ -103,7 +104,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
 
   // Store of all journals (keyed by date string YYYY-MM-DD)
   const [journals, setJournals] = useState<Record<string, JournalEntry>>(
-    () => readData<Record<string, JournalEntry>>('trading_journals_data') ?? {}
+    () => checkJournals(readData('trading_journals_data'))
   );
   
   useEffect(() => onOtherTab<Record<string, JournalEntry>>('trading_journals_data', (before, after) => {

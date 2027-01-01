@@ -367,7 +367,7 @@ describe('the app open in two tabs', () => {
       expect(journals).toContain('From this tab');
     });
     expect((await readSaved('live_trades_data') as LiveTrade[]).map(t => t.id)).toEqual(['other-live', 'Mine-live']);
-    fireEvent.click(screen.getByText('Live'));
-    expect((await screen.findAllByText('GBP/JPY')).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText('Notes'));
+    expect((await screen.findAllByText(/GBP\/JPY/)).length).toBeGreaterThan(0);
   });
 });

@@ -7,6 +7,7 @@ import { Plus, Play, TrendingUp, TrendingDown, Clock, HelpCircle, Archive, Trash
 import { computeOutcomeAndR } from '../outcome';
 import { ModalPortal } from './ModalPortal';
 import { sortChronologically } from '../analytics';
+import { nextTradeNumber } from '../liveSystems';
 import { PerformanceBreakdown } from './PerformanceBreakdown';
 import { PositionSizer } from './PositionSizer';
 import { NewsWarning } from './NewsWarning';
@@ -515,6 +516,15 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
       return;
     }
 
+    const problem = parsedEntry === parsedSL ? 'The stop loss is at the entry, so there is no risk to measure the result by.'
+      : parsedTP !== undefined && (direction === 'long' ? parsedTP <= parsedEntry : parsedTP >= parsedEntry)
+        ? `The take profit of a ${direction} trade must be ${direction === 'long' ? 'above' : 'below'} the entry.` : null;
+    if (problem) {
+      setFormError(problem);
+      setTimeout(() => setFormError(null), 4050);
+      return;
+    }
+
     const parsedTags = formTags.trim() !== '' 
       ? formTags.split(',').map(s => s.trim()).filter(s => s.length > 0) 
       : [];
@@ -522,7 +532,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
     const newTrade: LiveTrade = {
       id: `live-${Math.random().toString(36).substr(2, 9)}`,
       systemId: activeSystemId,
-      tradeNumber: liveTrades.filter(t => t.systemId === activeSystemId).length + 1,
+      tradeNumber: nextTradeNumber(liveTrades, activeSystemId),
       pair: pair.trim().toUpperCase() || 'EUR/USD',
       direction,
       entryPrice: parsedEntry,

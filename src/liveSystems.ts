@@ -32,11 +32,15 @@ export const systemResults = (trades: LiveTrade[], systems: TradingSystem[]): Sy
   return deleted.open + deleted.trades > 0 ? [...rows, deleted] : rows;
 };
 
+/** One more than the highest number in the system, so a deleted trade's number never ends up on two others. */
+export const nextTradeNumber = (trades: LiveTrade[], systemId: string): number =>
+  trades.reduce((highest, t) => t.systemId === systemId ? Math.max(highest, t.tradeNumber) : highest, 0) + 1;
+
 /** Saves a trade's changes. A trade that moves to another system gets the next number there. */
 export const replaceTrade = (trades: LiveTrade[], next: LiveTrade): LiveTrade[] => trades.map(t => {
   if (t.id !== next.id) return t;
   if (t.systemId === next.systemId) return next;
-  return { ...next, tradeNumber: trades.filter(other => other.systemId === next.systemId).length + 1 };
+  return { ...next, tradeNumber: nextTradeNumber(trades, next.systemId) };
 });
 
 const readChoice = (): { view?: string; tradeSystemId?: string } => {

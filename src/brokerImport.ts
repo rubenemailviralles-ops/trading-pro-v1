@@ -1,4 +1,5 @@
 import { LiveTrade, LiveTradeStatus } from './types';
+import { nextTradeNumber } from './liveSystems';
 
 /** A finished trade as the broker reports it. Times are the broker's own clock, held as if they were UTC. */
 export interface BrokerTrade {
@@ -443,7 +444,7 @@ export function planImport(file: BrokerFile, journal: LiveTrade[], settings: Imp
 /** The journal after importing the chosen rows. Trades logged by hand keep their notes, tags and system. */
 export function applyImport(journal: LiveTrade[], chosen: ImportRow[], systemId: string): LiveTrade[] {
   const closed = new Map(chosen.filter(row => row.kind === 'closes').map(row => [row.trade.id, row.trade]));
-  let tradeNumber = journal.filter(t => t.systemId === systemId).length;
+  let tradeNumber = nextTradeNumber(journal, systemId) - 1;
   const added = chosen.filter(row => row.kind !== 'closes').reverse()
     .map(row => ({ ...row.trade, systemId, tradeNumber: ++tradeNumber }));
   return [...added.reverse(), ...journal.map(t => closed.get(t.id) ?? t)];
