@@ -135,6 +135,6 @@ export const randomStart = (market: Market, timeframe: Timeframe, now = Date.now
   let start = earliest + Math.random() * Math.max(0, latest - earliest);
   const weekday = new Date(start * 1000).getUTCDay();
   if (weekday === 0) start += day;
-  if (weekday === 6) start -= day;
+  if (weekday === 6) start += start - day < earliest ? 2 * day : -day; // a new market may have no Friday before it
   return Math.floor(start / timeframe.seconds) * timeframe.seconds;
 };

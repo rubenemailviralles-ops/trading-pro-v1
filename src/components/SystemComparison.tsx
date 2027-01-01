@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { TradingSystem, BacktestTrade } from '../types';
+import { factorText, profitFactorOf } from '../analytics';
 import { 
   GitCompare, 
   Activity, 
@@ -141,7 +142,7 @@ const computeStats = (trades: BacktestTrade[]): SystemStats => {
   const total = filledTrades.length;
   const winRate = (wins / total) * 100;
   const avgR = sumR / total;
-  const profitFactor = lossRSum === 0 ? winRSum : winRSum / lossRSum;
+  const profitFactor = profitFactorOf(winRSum, lossRSum);
 
   return {
     total,
@@ -381,8 +382,7 @@ export const SystemComparisonSelector: React.FC<SystemComparisonSelectorProps> =
                     if (isSelected) {
                       setSelectedSystemIds(prev => prev.filter(id => id !== system.id));
                     } else {
-                      if (selectedSystemIds.length >= 4) return;
-                      setSelectedSystemIds(prev => [...prev, system.id]);
+                      setSelectedSystemIds(prev => prev.length >= SYSTEM_COLORS.length || prev.includes(system.id) ? prev : [...prev, system.id]);
                     }
                   }}
                   className={`p-3.5 rounded-xl border transition-all duration-200 cursor-pointer select-none flex flex-col justify-between h-[95px] ${
@@ -544,7 +544,7 @@ export const SystemPerformanceMatrix: React.FC<SystemPerformanceMatrixProps> = (
                 <td className="p-4 text-zinc-200 text-left font-sans text-xs">Profit Factor</td>
                 {systemsStats.map(({ stats }, idx) => (
                   <td key={idx} className="p-4 text-center text-xs text-zinc-200">
-                    {stats.profitFactor.toFixed(2)}
+                    {factorText(stats.profitFactor)}
                   </td>
                 ))}
               </tr>

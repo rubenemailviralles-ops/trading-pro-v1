@@ -341,3 +341,51 @@ describe('clearing live trades', () => {
     expect(JSON.parse(localStorage.getItem('broker_deleted_trades')!)).toEqual(['bybit:closed']);
   });
 });
+
+describe('the app open in two tabs', () => {
+  // Loads the storage code a second time, as another tab would
+  const openOtherTab = async () => {
+    vi.resetModules();
+    const storage = await import('./storage');
+    await storage.loadAppData();
+    return storage;
+  };
+
+  it('keeps the trades and journal of both tabs, and shows them in the open one', async () => {
+    saveToBrowser(makeVault('Mine'));
+    await openApp();
+    const other = await openOtherTab();
+    other.saveData('live_trades_data', [{ ...makeLiveTrade('other-live', 'Mine-system'), pair: 'GBP/JPY' }, ...other.readData<LiveTrade[]>('live_trades_data')!]);
+    other.saveData('trading_journals_data', { ...other.readData<object>('trading_journals_data'), ...{ '2026-05-03': { ...makeJournals('From the other tab')['2026-05-02'], date: '2026-05-03' } } });
+    expect(await other.flush()).toBe(true);
+
+    fireEvent.click(screen.getByText('Journal'));
+    fireEvent.change(await screen.findByPlaceholderText(/^Log sleep quality/), { target: { value: 'From this tab' } });
+    await waitFor(async () => {
+      const journals = JSON.stringify(await readSaved('trading_journals_data'));
+      expect(journals).toContain('From the other tab');
+      expect(journals).toContain('From this tab');
+    });
+    expect((await readSaved('live_trades_data') as LiveTrade[]).map(t => t.id)).toEqual(['other-live', 'Mine-live']);
+    fireEvent.click(screen.getByText('Notes'));
+    expect((await screen.findAllByText(/GBP\/JPY/)).length).toBeGreaterThan(0);
+  });
+});
+
+describe('files that are not a good backup', () => {
+  it('changes nothing for a file of something else, and repairs damaged records of a real one', async () => {
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    const mine = makeVault('Mine');
+    saveToBrowser(mine);
+    await openApp();
+    uploadBackup('{"hello": 1}');
+    await waitFor(() => expect(alert).toHaveBeenCalledWith(expect.stringContaining('not a backup')));
+    expect(await readSaved('live_trades_data')).toEqual(mine.liveTrades);
+
+    fireEvent.change(screen.getByLabelText(/Restore JSON/), { target: { files: [new File([JSON.stringify({ systems: [null, { ...mine.systems[0], backtests: null }], liveTrades: [null, { id: 'x', pair: null }] })], 'b.json')] } });
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('Backup restored successfully!'));
+    expect(await readSaved('trading_systems_data')).toEqual([{ ...mine.systems[0], backtests: [] }]);
+    await openApp(); // used to leave an empty page
+    expect(screen.getAllByText(/Mine system/).length).toBeGreaterThan(0);
+  });
+});

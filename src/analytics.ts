@@ -75,6 +75,14 @@ export const scoreTrades = (closed: LiveTrade[]): TradeScore => {
   };
 };
 
+/** One more than the highest number in the system, so a deleted trade's number never ends up on two others. */
+export const nextTradeNumber = (trades: LiveTrade[], systemId: string): number =>
+  trades.reduce((highest, t) => t.systemId === systemId ? Math.max(highest, t.tradeNumber) : highest, 0) + 1;
+
+/** What was won for each R lost. Endless when nothing was lost. */
+export const profitFactorOf = (won: number, lost: number): number => (lost > 0 ? won / lost : won > 0 ? Infinity : 0);
+export const factorText = (factor: number): string => (factor === Infinity ? 'No losses' : factor.toFixed(2));
+
 /**
  * Groups closed trades and scores each group, best net R first. A trade with
  * several tags or mistakes counts once in each of those groups.

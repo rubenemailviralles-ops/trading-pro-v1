@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isPairOf, marketOf } from './live';
 import { CATEGORIES, findMarket, findTimeframe, MARKETS, TIMEFRAMES } from './markets';
 import { randomStart } from './prices';
@@ -24,8 +24,10 @@ describe('markets', () => {
 
   it('starts a random replay inside the history of every market', () => {
     const now = Date.UTC(2026, 11, 29) / 1000;
-    for (const market of MARKETS) for (const timeframe of TIMEFRAMES) {
+    for (const share of [0, 0.5, 0.999999]) for (const market of MARKETS) for (const timeframe of TIMEFRAMES) {
+      const random = vi.spyOn(Math, 'random').mockReturnValue(share);
       const start = randomStart(market, timeframe, now);
+      random.mockRestore();
       expect(start).toBeGreaterThan(Date.parse(market.since) / 1000);
       expect(start).toBeLessThan(now);
     }

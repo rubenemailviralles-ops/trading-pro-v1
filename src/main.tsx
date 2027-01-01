@@ -1,9 +1,21 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
-import {loadAppData} from './storage';
+import {CrashGuard} from './components/CrashGuard';
+import {loadAppData, readData} from './storage';
 import './index.css';
 import './polish.css';
+
+/** A backup that Settings can restore, for when the app itself no longer opens. */
+const downloadData = () => {
+  const data = {
+    systems: readData('trading_systems_data'), liveTrades: readData('live_trades_data'), journals: readData('trading_journals_data'),
+  };
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type: 'application/json'}));
+  link.download = 'trading_vault_rescue.json';
+  link.click();
+};
 
 const root = createRoot(document.getElementById('root')!);
 
@@ -16,7 +28,9 @@ const fontReady = Promise.race([
 Promise.all([loadAppData(), fontReady]).then(
   () => root.render(
     <StrictMode>
-      <App />
+      <CrashGuard name="The app" actions={<button type="button" className="replay-button" onClick={downloadData}>Download my data</button>}>
+        <App />
+      </CrashGuard>
     </StrictMode>,
   ),
   (error) => {

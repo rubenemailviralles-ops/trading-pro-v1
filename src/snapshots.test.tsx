@@ -123,6 +123,7 @@ it('writes only the newest version while a large journal is edited quickly, and 
   let writes = 0;
   const put = IDBObjectStore.prototype.put;
   const slow = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args: any) {
+    if (args[1] !== 'live_trades_data') return put.apply(this as any, args); // the small number that counts the saves
     writes++;
     const until = performance.now() + 60; // a journal with many pictures
     while (performance.now() < until) { /* copying */ }

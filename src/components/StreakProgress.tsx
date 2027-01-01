@@ -55,7 +55,7 @@ export const StreakProgress: React.FC<StreakProgressProps> = ({ trades, maxCount
         </div>
 
         {isCollapsed && (
-          <div className="flex items-center gap-3 text-[10.5px] font-mono text-zinc-400">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] font-mono text-zinc-400">
             <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Wins: <strong>{counts.w}</strong></span>
             <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Losses: <strong>{counts.l}</strong></span>
             <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-zinc-500"></span> BE: <strong>{counts.b}</strong></span>
