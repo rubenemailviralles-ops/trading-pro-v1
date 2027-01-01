@@ -1,3 +1,4 @@
+import type { HistoryTrade } from './history';
 import { Broker, BrokerError, BrokerSession, number, OpenPosition, plain, TradeKey } from './broker';
 import { ask, Params, parse, toQuery } from './http';
 
@@ -10,6 +11,7 @@ const DEMO = 'https://api-fxpractice.oanda.com';
 interface Trade {
   id: string;
   instrument: string;
+  price: string;
   openTime: string;
   initialUnits: string;
   currentUnits: string;
@@ -31,6 +33,9 @@ const explain = (status: number, { errorMessage, errorCode, orderRejectTransacti
   if (reason === 'INSUFFICIENT_MARGIN') return 'There is not enough free balance on OANDA for this trade.';
   return `OANDA answered: ${errorMessage || reason || `error ${status}`}`;
 };
+
+/** A trade that was open for longer than this before the last sync can be missed. */
+const KEPT_OPEN_MS = 90 * 86_400_000;
 
 const directionOf = (units: string) => (number(units) < 0 ? 'short' : 'long');
 
@@ -143,6 +148,33 @@ async function open({ account, apiKey, accountId }: TradeKey): Promise<BrokerSes
       const held = number(trade.financing) + number(trade.dividendAdjustment); // the cost of keeping it overnight
       return { size: Math.abs(number(trade.initialUnits)), price: number(trade.averageClosePrice), profit: number(trade.realizedPL) + held, fees: -held, at: Date.parse(trade.closeTime!) };
     },
+
+    // Every OANDA token can trade, so there is nothing to refuse
+    checkImport: async () => { await call('GET', `${home}/summary`); },
+
+    readHistory: async (since, _until, onProgress) => {
+      const { account: { currency } } = await call<{ account: { currency: string } }>('GET', `${home}/summary`);
+      const rows: Trade[] = [];
+      // Sorted by when they were opened, so a page further is read in case an older trade was closed only now
+      for (let beforeID: string | undefined; ;) {
+        const { trades } = await call<{ trades: Trade[] }>('GET', `${home}/trades`, { state: 'CLOSED', count: 500, beforeID });
+        rows.push(...trades);
+        const last = trades.at(-1);
+        if (!last || trades.length < 500 || Date.parse(last.openTime) < since - KEPT_OPEN_MS) break;
+        beforeID = last.id;
+      }
+      onProgress?.(1);
+      const trades = rows.filter(t => t.closeTime && Date.parse(t.closeTime) >= since).map((t): HistoryTrade => {
+        const held = number(t.financing) + number(t.dividendAdjustment);
+        const direction = directionOf(t.initialUnits);
+        return {
+          key: `oanda:${t.instrument}:${direction}:${t.id}`, market: t.instrument, symbol: t.instrument.replace('_', '/'), direction, volume: Math.abs(number(t.initialUnits)),
+          entryPrice: number(t.price), exitPrice: number(t.averageClosePrice), stopLoss: number(t.stopLossOrder?.price) || undefined, takeProfit: number(t.takeProfitOrder?.price) || undefined,
+          openedAt: Date.parse(t.openTime), closedAt: Date.parse(t.closeTime!), timesAreUtc: true, profit: Number((number(t.realizedPL) + held).toFixed(2)), fees: Number((-held).toFixed(4)),
+        };
+      });
+      return { trades, startedEarlier: 0, currency };
+    },
   };
 }
 
@@ -159,4 +191,6 @@ export const oanda: Broker = {
     real: ['Log in to your OANDA account.', 'Choose Manage API Access and generate a token.', 'Paste the token here.'],
   },
   seesWithdrawals: { demo: true, real: true },
+  historyDays: 365,
+  importSteps: ['Log in to your OANDA account.', 'Choose Manage API Access and generate a token. OANDA has no read-only tokens, but the app uses this one only to read.', 'Paste the token here.'],
 };

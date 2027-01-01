@@ -1,5 +1,6 @@
 import { AccountRules, Broker, BrokerError, BrokerSession, number, OpenPosition, TradeKey } from './broker';
 import { HeldExit, stopOf, swapExits, targetOf } from './exits';
+import { findStop, HistoryTrade, joinFills, PlacedStop, roundPrice, splitFills } from './history';
 import { ask, Params, parse, signHex, toQuery } from './http';
 
 // USDT futures on Binance. https://developers.binance.com/docs/derivatives/usds-margined-futures
@@ -17,14 +18,19 @@ const explain = (code: number, message: string): string => {
     case -2019: return 'There is not enough free balance on Binance for this trade.';
     case -4061: return 'Binance is in Hedge Mode. Switch the futures position mode to One-way first.';
     case -2021: return 'The price is already past this level, so Binance did not accept it.';
+    case -1003: return 'Binance was asked too often and wants a break. Try again in a few minutes.';
     default: return `Binance answered: ${message || `error ${code}`}`;
   }
 };
 /** Binance gave up on these itself, so the order may have gone through all the same. */
 const UNSURE = [-1000, -1006, -1007];
 
-interface Trade { orderId: number; side: string; price: string; qty: string; quoteQty: string; realizedPnl: string; commission: string; commissionAsset: string; time: number }
-interface Algo { algoId: number; orderType: string; triggerPrice: string; reduceOnly: boolean; closePosition: boolean }
+interface Trade { id: number; symbol: string; positionSide?: string; orderId: number; side: string; price: string; qty: string; quoteQty: string; realizedPnl: string; commission: string; commissionAsset: string; time: number }
+interface Algo { algoId: number; orderType: string; symbol: string; side: string; createTime: number; triggerPrice: string; reduceOnly: boolean; closePosition: boolean }
+
+interface Rights { enableWithdrawals: boolean; enableInternalTransfer: boolean; permitsUniversalTransfer: boolean; enableFutures: boolean; enableSpotAndMarginTrading?: boolean }
+const canMoveMoney = (rights: Rights) => rights.enableWithdrawals || rights.enableInternalTransfer || rights.permitsUniversalTransfer;
+const pause = () => new Promise(resolve => setTimeout(resolve, 150));
 
 async function open({ account, apiKey, key }: TradeKey): Promise<BrokerSession> {
   const api = account === 'demo' ? DEMO : REAL;
@@ -54,14 +60,21 @@ async function open({ account, apiKey, key }: TradeKey): Promise<BrokerSession> 
     call('POST', '/fapi/v1/algoOrder', {
       algoType: 'CONDITIONAL', symbol, side: closing, type: kind === 'stop' ? 'STOP_MARKET' : 'TAKE_PROFIT_MARKET', quantity, triggerPrice: price, reduceOnly: 'true',
     });
+  /** The fees of a fill. Those paid in BNB are not in the account's currency, so they are worked out at the standard rate. */
+  const feeOf = (t: Trade) => (/^USD/.test(t.commissionAsset) ? number(t.commission) : number(t.quoteQty) * STANDARD_FEE);
   const readRaw = (symbol: string) => call<{ symbol: string; positionAmt: string }[]>('GET', '/fapi/v3/positionRisk', { symbol });
+
+  const readRights = () => call<Rights>('GET', '/sapi/v1/account/apiRestrictions', {}, 'https://api.binance.com');
+  /** What is held in each market, below zero for a short. In Hedge Mode a market has one entry for each side. */
+  const readHeld = async () => new Map((await call<{ symbol: string; positionSide?: string; positionAmt: string }[]>('GET', '/fapi/v3/positionRisk'))
+    .filter(p => number(p.positionAmt) !== 0).map(p => [`${p.symbol}/${p.positionSide ?? 'BOTH'}`, number(p.positionAmt)]));
 
   return {
     check: async () => {
       if (account === 'real') {
         // Demo keys have no such list, and there is nothing to take out
-        const rights = await call<{ enableWithdrawals: boolean; enableInternalTransfer: boolean; permitsUniversalTransfer: boolean; enableFutures: boolean }>('GET', '/sapi/v1/account/apiRestrictions', {}, 'https://api.binance.com');
-        if (rights.enableWithdrawals || rights.enableInternalTransfer || rights.permitsUniversalTransfer) {
+        const rights = await readRights();
+        if (canMoveMoney(rights)) {
           throw new BrokerError('This key can move money out of your account. Create one without withdrawals and transfers.', 'can-withdraw');
         }
         if (!rights.enableFutures) throw new BrokerError('This key cannot place trades. Allow Futures for it on Binance.', 'cannot-trade');
@@ -161,10 +174,89 @@ async function open({ account, apiKey, key }: TradeKey): Promise<BrokerSession> 
       if (exits.length === 0) return null;
       const sum = (list: Trade[], pick: (trade: Trade) => number) => list.reduce((total, trade) => total + pick(trade), 0);
       const size = sum(exits, t => number(t.qty));
-      // Fees paid in BNB are not in the account's currency, so those are worked out at the standard rate
-      const fees = sum(trades, t => (/^USD/.test(t.commissionAsset) ? number(t.commission) : number(t.quoteQty) * STANDARD_FEE));
+      const fees = sum(trades, feeOf);
       await heldExits(symbol).then(held => cancelExits(held.map(h => h.id))).catch(() => undefined);
       return { size, price: sum(exits, t => number(t.price) * number(t.qty)) / size, profit: sum(exits, t => number(t.realizedPnl)) - fees, fees, at: Math.max(...exits.map(t => t.time)) };
+    },
+
+    checkImport: async () => {
+      const rights = await readRights();
+      if (canMoveMoney(rights)) throw new BrokerError('This key can move money out of your account. Create one with only Reading allowed.', 'can-withdraw');
+      if (rights.enableFutures || rights.enableSpotAndMarginTrading) throw new BrokerError('This key can place trades. For your safety, create one with only Reading allowed.', 'can-trade');
+      await readHeld();
+    },
+
+    readHistory: async (since, until, onProgress) => {
+      // Trades can only be asked for one market at a time, so the account's ledger tells which markets there were
+      const markets = new Set<string>();
+      for (let start = since; start < until;) {
+        const rows = await call<{ symbol: string; time: number }[]>('GET', '/fapi/v1/income', { startTime: start, endTime: until, limit: 1000 });
+        rows.forEach(row => { if (row.symbol) markets.add(row.symbol); });
+        if (rows.length < 1000) break;
+        start = Math.max(...rows.map(row => row.time), start) + 1;
+      }
+      const before = await readHeld();
+      before.forEach((_size, book) => markets.add(book.split('/')[0]));
+
+      const weeks: [number, number][] = [];
+      for (let start = since; start < until; start += 7 * DAY) weeks.push([start, Math.min(start + 7 * DAY - 1, until)]);
+      const all: Trade[] = [];
+      let done = 0;
+      for (const symbol of markets) {
+        for (const [from, to] of weeks) {
+          for (let start = from; start <= to;) {
+            const rows = await call<Trade[]>('GET', '/fapi/v1/userTrades', { symbol, startTime: start, endTime: to, limit: 1000 });
+            all.push(...rows);
+            if (rows.length < 1000) break;
+            start = Math.max(...rows.map(row => row.time), start); // several can share a moment, and doubles are dropped below
+            if (rows.every(row => row.time === start)) break;
+          }
+          onProgress?.((++done / (markets.size * weeks.length)) * 0.8);
+          if (markets.size * weeks.length > 30) await pause(); // stays well below what Binance allows in a minute
+        }
+      }
+      const held = await readHeld();
+      if (held.size !== before.size || [...held].some(([book, size]) => before.get(book) !== size)) {
+        throw new BrokerError('A trade was opened or closed on Binance while the app was reading. It tries again soon.', 'moved');
+      }
+
+      const books = new Map<string, Trade[]>();
+      new Map(all.map(t => [`${t.symbol}/${t.id}`, t])).forEach(t => {
+        const book = `${t.symbol}/${t.positionSide ?? 'BOTH'}`;
+        books.set(book, [...books.get(book) ?? [], t]);
+      });
+      let startedEarlier = 0;
+      let openSince: number | undefined;
+      const trades: HistoryTrade[] = [];
+      books.forEach((list, book) => {
+        const fills = list.sort((a, b) => a.time - b.time || a.id - b.id).map(t => ({
+          symbol: t.symbol, side: t.side === 'BUY' ? 'Buy' as const : 'Sell' as const, orderId: String(t.orderId), price: number(t.price), size: number(t.qty), at: t.time, profit: number(t.realizedPnl), fee: feeOf(t),
+        }));
+        const split = splitFills(fills, held.get(book) ?? 0);
+        const joined = joinFills(split.fills);
+        startedEarlier += split.startedEarlier;
+        if (joined.openSince) openSince = Math.min(openSince ?? Infinity, joined.openSince);
+        trades.push(...joined.finished.map(p => ({
+          key: `binance:${p.symbol}:${p.direction}:${[...p.openOrders][0]}`, market: p.symbol, symbol: p.symbol, direction: p.direction, volume: roundPrice(p.opened),
+          entryPrice: roundPrice(p.openedValue / p.opened), exitPrice: roundPrice(p.closedValue / p.closed), openedAt: p.openedAt, closedAt: p.closedAt, timesAreUtc: true,
+          profit: Number((p.profit - p.fees).toFixed(2)), fees: Number(p.fees.toFixed(4)),
+        })));
+      });
+
+      // Only the weeks in which a trade was opened can hold its first stop
+      const stops: PlacedStop[] = [];
+      const asked = new Map<string, [string, number, number]>();
+      trades.forEach(t => weeks.filter(([from, to]) => to >= t.openedAt - 5000 && from <= t.closedAt).slice(0, 2).forEach(([from, to]) => asked.set(`${t.market}/${from}`, [t.market, from, to])));
+      for (const [symbol, startTime, endTime] of asked.values()) {
+        // A trade without its stop is still worth having
+        const rows = await call<Algo[]>('GET', '/fapi/v1/allAlgoOrders', { symbol, startTime, endTime, limit: 1000 }).catch(() => []);
+        stops.push(...rows.filter(o => /^STOP(_MARKET)?$/.test(o.orderType) && (o.reduceOnly || o.closePosition)).map(o => ({
+          market: o.symbol, direction: o.side === 'SELL' ? 'long' as const : 'short' as const, price: number(o.triggerPrice), at: o.createTime,
+        })));
+        if (asked.size > 30) await pause();
+      }
+      onProgress?.(1);
+      return { trades: trades.map(t => ({ ...t, ...findStop(stops, t) })), startedEarlier, openSince, currency: 'USDT' };
     },
   };
 }
@@ -180,4 +272,6 @@ export const binance: Broker = {
     real: ['Open API Management on Binance and create a system-generated key.', 'Allow Reading and Futures only. Leave withdrawals and transfers off, or the app will refuse it.', 'Paste the key and its secret here.'],
   },
   seesWithdrawals: { demo: true, real: true },
+  historyDays: 89, // Binance keeps three months
+  importSteps: ['Open API Management on Binance and create a system-generated key.', 'Leave only Reading ticked, with no IP restriction.', 'Paste the key and its secret here.'],
 };

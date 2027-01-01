@@ -43,7 +43,7 @@ import { LANGUAGES, getTranslation } from './translations';
 import { ChartNewsSetting } from './components/ChartNewsSetting';
 import { keepSnapshots, readSnapshotSwitch, saveSnapshotSwitch } from './snapshots';
 import { useSnapshots } from './useSnapshots';
-import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } from './bybitSync';
+import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBrokerSync } from './brokerSync';
 import { replaceTrade, tradesOfSystem, useLiveSystem } from './liveSystems';
 import { SystemResults } from './components/SystemResults';
 import { useLossLimit } from './lossLimit';
@@ -439,7 +439,7 @@ export default function App() {
     tradesBefore.current = liveTrades.length;
     setShowNewTrade(true);
   };
-  const [showBrokerImport, setShowBrokerImport] = useState(false);
+  const [showBrokerImport, setShowBrokerImport] = useState<false | 'import' | 'trade'>(false);
   // Only the grip starts a drag, so text inside panels can still be selected
   const [grabbedBlockId, setGrabbedBlockId] = useState<string | null>(null);
 
@@ -905,11 +905,18 @@ export default function App() {
     setHasBrokers(isOn);
     saveBrokerSwitch(isOn);
   };
-  const bybit = useBybitSync(liveTrades, setLiveTrades, hasBrokers);
   const today = useLossLimit(liveTrades, redLimit, riskPerTrade);
   const lockedBy = today.isLocked ? today.message : null;
   const openCount = liveTrades.filter(t => t.status === 'active').length;
   const trading = useBrokerTrading(liveTrades, setLiveTrades, hasBrokers, lockedBy);
+  const [importedNote, setImportedNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!importedNote) return;
+    const timer = setTimeout(() => setImportedNote(null), 8000);
+    return () => clearTimeout(timer);
+  }, [importedNote]);
+  const tellImported = (count: number, source: string) => setImportedNote(`${count} ${count === 1 ? 'trade' : 'trades'} imported from ${source}.`);
+  const brokerSync = useBrokerSync({ liveTrades, onChange: setLiveTrades, systems, isOn: hasBrokers, tradeKeys: trading.keys, onImported: tellImported });
 
   const [takesSnapshots, setTakesSnapshots] = useState(readSnapshotSwitch);
   const switchSnapshots = (isOn: boolean) => {
@@ -972,7 +979,8 @@ export default function App() {
     setSystems(prev => prev.map(s => s.id === systemId ? { ...s, rules } : s));
   }, []);
 
-  const openBrokerImport = useCallback(() => setShowBrokerImport(true), []);
+  const openBrokerImport = useCallback(() => setShowBrokerImport('import'), []);
+  const openBrokerTrading = useCallback(() => setShowBrokerImport('trade'), []);
 
   // Charts and statistics follow the trades a moment later, so typing stays responsive
   const deferredLiveTrades = useDeferredValue(liveTrades);
@@ -1453,7 +1461,7 @@ export default function App() {
         trading={hasBrokers ? trading : null}
         lockedBy={lockedBy}
         riskPerTrade={riskPerTrade === '' ? 1 : riskPerTrade}
-        onOpenBrokers={openBrokerImport}
+        onOpenBrokers={openBrokerTrading}
         onMarketChange={setChartPair}
         systemId={liveSystem.tradeSystemId}
         onSystemChange={liveSystem.setTradeSystemId}
@@ -1739,9 +1747,9 @@ export default function App() {
         />
       )}
 
-      {hasBrokers && bybit.message && !showBrokerImport && (
+      {importedNote && !showBrokerImport && (
         <p role="status" className="fixed inset-x-4 bottom-20 lg:bottom-6 z-40 mx-auto w-fit max-w-sm px-4 py-3 rounded-lg border border-zinc-700 bg-zinc-900 text-xs text-zinc-100 shadow-2xl">
-          {bybit.message}
+          {importedNote}
         </p>
       )}
 
@@ -1764,9 +1772,10 @@ export default function App() {
             systems={systems}
             liveTrades={liveTrades}
             onChange={setLiveTrades}
-            bybit={bybit}
+            sync={brokerSync}
             trading={trading}
             hasConnections={hasBrokers}
+            isForTrading={showBrokerImport === 'trade'}
             onClose={() => setShowBrokerImport(false)}
           />
         </Suspense></CrashGuard>
@@ -2110,7 +2119,7 @@ export default function App() {
                 <div className="flex items-center justify-between gap-4 p-3 rounded-xl border border-zinc-800">
                   <span>
                     <span className="block text-[13px] font-semibold text-zinc-100">Connect a broker</span>
-                    <span className="block text-xs text-zinc-500">Place trades with the broker you choose, and import trades from Bybit. Turning this off hides it and pauses your connections. Trades that are open at a broker stay open.</span>
+                    <span className="block text-xs text-zinc-500">Place trades with the broker you choose, and import the trades you close there. Turning this off hides it and pauses your connections. Trades that are open at a broker stay open.</span>
                   </span>
                   <button type="button" role="switch" aria-label="Broker connections" aria-checked={hasBrokers} onClick={() => switchBrokers(!hasBrokers)} className="replay-switch shrink-0"><span /></button>
                 </div>

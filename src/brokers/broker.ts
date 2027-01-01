@@ -1,4 +1,5 @@
 import { checkLevels, Direction } from '../replay/engine';
+import type { ReadHistory } from './history';
 
 // What every broker has in common. Each broker has a file of its own next to this one, and brokers/index.ts lists them.
 
@@ -123,6 +124,10 @@ export interface BrokerSession {
   closePosition: (position: OpenPosition) => Promise<unknown>;
   /** What the broker has written down about the exits of a trade since it opened. */
   readClosing: (symbol: string, direction: Direction, openedAt: number) => Promise<Closing | null>;
+  /** Refuses a key that cannot be used for importing only, as far as the broker lets the app see that. */
+  checkImport: () => Promise<void>;
+  /** Every trade that was closed in a period, in all markets and wherever it was placed. */
+  readHistory: ReadHistory;
 }
 
 export interface Broker {
@@ -148,6 +153,10 @@ export interface Broker {
   canTrail: boolean;
   /** What a trade costs there without a discount, for the app to show. */
   standardFee: string;
+  /** How far back its history can be read. */
+  historyDays: number;
+  /** How to make a key that can only read. */
+  importSteps: string[];
   open: (key: TradeKey) => Promise<BrokerSession>;
 }
 
