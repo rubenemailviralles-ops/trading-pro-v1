@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { TradingSystem, BacktestTrade } from '../types';
+import { detectColumns, isDayFirst, parseDate, parseNumber, parseSpreadsheetText, parseTime } from '../spreadsheet';
 import { 
   X, 
   FileSpreadsheet, 
@@ -17,208 +18,6 @@ import {
   FileText,
   Database
 } from 'lucide-react';
-
-// Help parsing spreadsheet tabular data (TSV, or CSV with quotes handling)
-function parseSpreadsheetText(text: string): string[][] {
-  const lines = text.split(/\r?\n/);
-  return lines
-    .map(line => {
-      if (line.includes('\t')) {
-        return line.split('\t');
-      } else {
-        const result: string[] = [];
-        let cur = '';
-        let insideQuote = false;
-        for (let i = 0; i < line.length; i++) {
-          const char = line[i];
-          if (char === '"') {
-            insideQuote = !insideQuote;
-          } else if (char === ',' && !insideQuote) {
-            result.push(cur.trim());
-            cur = '';
-          } else {
-            cur += char;
-          }
-        }
-        result.push(cur.trim());
-        return result;
-      }
-    })
-    .map(row => row.map(cell => cell.replace(/^"(.*)"$/, '$1').trim()))
-    .filter(row => row.length > 0 && row.some(cell => cell.length > 0));
-}
-
-// Format various date layouts to YYYY-MM-DD so HTML inputs display it correctly
-function formatToHTMLDate(val: string): string {
-  if (!val) return '';
-  const clean = val.trim();
-  
-  // Extract date part if mixed with time (e.g., "2026-06-12 14:35:00" or "06/12/2026 14:35")
-  let dateCandidate = clean;
-  if ((clean.includes('-') || clean.includes('/')) && (clean.includes(' ') || clean.includes('T'))) {
-    dateCandidate = clean.split(/[\sT]/)[0];
-  }
-  
-  if (/^\d{4}-\d{2}-\d{2}$/.test(dateCandidate)) {
-    return dateCandidate;
-  }
-  
-  const parts = dateCandidate.split(/[-/._]/);
-  if (parts.length === 3) {
-    let y = '';
-    let m = '';
-    let d = '';
-    
-    if (parts[0].length === 4) {
-      y = parts[0];
-      m = parts[1].padStart(2, '0');
-      d = parts[2].padStart(2, '0');
-    } else if (parts[2].length === 4) {
-      y = parts[2];
-      const p0 = parseInt(parts[0], 10);
-      if (p0 > 12) {
-        d = parts[0].padStart(2, '0');
-        m = parts[1].padStart(2, '0');
-      } else {
-        m = parts[0].padStart(2, '0');
-        d = parts[1].padStart(2, '0');
-      }
-    } else if (parts[2].length === 2) {
-      const yearPrefix = parseInt(parts[2], 10) > 50 ? '19' : '20';
-      y = yearPrefix + parts[2];
-      const p0 = parseInt(parts[0], 10);
-      if (p0 > 12) {
-        d = parts[0].padStart(2, '0');
-        m = parts[1].padStart(2, '0');
-      } else {
-        m = parts[0].padStart(2, '0');
-        d = parts[1].padStart(2, '0');
-      }
-    }
-    
-    if (y && m && d) {
-      if (!isNaN(Number(y)) && !isNaN(Number(m)) && !isNaN(Number(d))) {
-        return `${y}-${m}-${d}`;
-      }
-    }
-  }
-
-  try {
-    const dObj = new Date(clean);
-    if (!isNaN(dObj.getTime())) {
-      const year = dObj.getFullYear();
-      const month = String(dObj.getMonth() + 1).padStart(2, '0');
-      const day = String(dObj.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
-    }
-  } catch (e) {
-    // Ignore
-  }
-
-  return '';
-}
-
-// Format hours:minutes to standard HH:MM style so HTML inputs can parse it
-function formatToHTMLTime(val: string): string {
-  if (!val) return '';
-  const clean = val.trim().toUpperCase();
-  
-  // Use a highly robust regex to find a time pattern anywhere in the string.
-  // This extracts times from ISO strings ("2026-06-12T14:35:00Z"), Excel timestamps ("06/12/2026 14:35"),
-  // AM/PM strings ("2:35 PM" or "02:35PM"), and standard 24-hr times ("14:35:00").
-  const timeMatch = clean.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?(\s*[AP]M)?/);
-  if (timeMatch) {
-    let hours = parseInt(timeMatch[1], 10);
-    const minutes = timeMatch[2];
-    const ampm = timeMatch[4] ? timeMatch[4].trim() : '';
-    
-    if (ampm === 'PM' && hours < 12) hours += 12;
-    if (ampm === 'AM' && hours === 12) hours = 0;
-    
-    if (hours >= 0 && hours < 24) {
-      return `${String(hours).padStart(2, '0')}:${minutes}`;
-    }
-  }
-  
-  // Fallback to searching loose decimal times (e.g. "14.35")
-  const looseMatch = clean.match(/(\d{1,2})[.:](\d{2})/);
-  if (looseMatch) {
-    const hours = parseInt(looseMatch[1], 10);
-    const minutes = looseMatch[2];
-    if (hours >= 0 && hours < 24) {
-      return `${String(hours).padStart(2, '0')}:${minutes}`;
-    }
-  }
-  
-  return '';
-}
-
-// Auto detect column map suggestions
-const detectMappings = (headers: string[]): Record<string, number> => {
-  const mappings: Record<string, number> = {};
-  
-  // Find combined timestamp index first
-  let combinedIndex = -1;
-  headers.forEach((h, index) => {
-    const clean = h.trim().toLowerCase();
-    if (clean.includes('timestamp') || clean.includes('datetime') || clean.includes('date_time') || clean.includes('date/time') || clean.includes('created') || clean.includes('entered')) {
-      combinedIndex = index;
-    }
-  });
-  
-  headers.forEach((h, index) => {
-    const clean = h.trim().toLowerCase();
-    
-    if (clean.includes('num') || clean.includes('id') || clean === '#' || clean.includes('index')) {
-      mappings['tradeNumber'] = index;
-    } else if (clean.includes('pair') || clean.includes('symbol') || clean.includes('ticker') || clean.includes('asset') || clean.includes('coin') || clean.includes('currency')) {
-      mappings['pair'] = index;
-    } else if (clean.includes('direction') || clean.includes('type') || clean.includes('side') || clean === 'l/s' || clean.includes('long') || clean.includes('short')) {
-      mappings['direction'] = index;
-    } else if (clean.includes('entry') || clean.includes('buy price') || clean.includes('in price')) {
-      mappings['entryPrice'] = index;
-    } else if (clean.includes('stop') || clean.includes('sl') || clean.includes('stop loss') || clean.includes('invalid')) {
-      mappings['stopLoss'] = index;
-    } else if (clean.includes('exit') || clean.includes('sell price') || clean.includes('out price') || clean.includes('close price')) {
-      mappings['exitPrice'] = index;
-    } else if (clean.includes('outcome') || clean.includes('result') || clean.includes('status') || clean.includes('won/lost') || clean.includes('win/loss')) {
-      mappings['outcome'] = index;
-    } else if (clean === 'r' || clean.includes('r-multiple') || clean.includes('rmultiple') || clean.includes('r multiple') || clean.includes('r ratio') || clean.includes('multiple') || clean.includes('return')) {
-      mappings['rMultiple'] = index;
-    } else if (clean.includes('date') || clean.includes('day') || (clean.includes('created') && !clean.includes('time'))) {
-      if (!clean.includes('time') || clean.includes('date')) {
-        mappings['date'] = index;
-      }
-    } else if (clean.includes('time') || clean.includes('hour')) {
-      mappings['time'] = index;
-    } else if (clean.includes('duration') || clean.includes('hold') || clean.includes('time held') || clean.includes('mins')) {
-      mappings['duration'] = index;
-    } else if (clean.includes('note') || clean.includes('comment') || clean.includes('journal') || clean.includes('desc')) {
-      mappings['notes'] = index;
-    }
-  });
-  
-  // If date or time were not mapped, but we found a combined timestamp, use it as fallback!
-  if (combinedIndex !== -1) {
-    if (mappings['date'] === undefined || mappings['date'] === -1) {
-      mappings['date'] = combinedIndex;
-    }
-    if (mappings['time'] === undefined || mappings['time'] === -1) {
-      mappings['time'] = combinedIndex;
-    }
-  }
-
-  // Fallback 'time' to copy the 'date' column index if 'time' remains unmapped.
-  // This automatically captures combined timestamps in "Date" columns while keeping
-  // robust parsing active.
-  if (mappings['time'] === undefined || mappings['time'] === -1) {
-    if (mappings['date'] !== undefined && mappings['date'] !== -1) {
-      mappings['time'] = mappings['date'];
-    }
-  }
-  
-  return mappings;
-};
 
 const parseDirection = (val: string | undefined): 'long' | 'short' | undefined => {
   if (!val) return undefined;
@@ -465,7 +264,7 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
         }
 
         setParsedRows(rows);
-        const autoMaps = detectMappings(rows[0]);
+        const autoMaps = detectColumns(rows[0]);
         setColumnMappings({
           pair: autoMaps['pair'] ?? -1,
           direction: autoMaps['direction'] ?? -1,
@@ -507,7 +306,7 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
       setSystemNameInput("Custom Pasted System");
     }
 
-    const autoMaps = detectMappings(rows[0]);
+    const autoMaps = detectColumns(rows[0]);
     setColumnMappings({
       pair: autoMaps['pair'] ?? -1,
       direction: autoMaps['direction'] ?? -1,
@@ -567,7 +366,7 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
         setSystemNameInput("Shared Google Sheet System");
       }
 
-      const autoMaps = detectMappings(rows[0]);
+      const autoMaps = detectColumns(rows[0]);
       setColumnMappings({
         pair: autoMaps['pair'] ?? -1,
         direction: autoMaps['direction'] ?? -1,
@@ -595,6 +394,7 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
     // Process ALL rows starting from header offset
     const startIndex = hasHeader ? 1 : 0;
     const importedList: BacktestTrade[] = [];
+    const dayFirst = isDayFirst(parsedRows.slice(startIndex).map(row => row[columnMappings.date] ?? ''));
     const baseLength = (isNewSystemCreation || mergeOption === 'replace') ? 0 : existingTrades.length;
 
     for (let i = startIndex; i < parsedRows.length; i++) {
@@ -611,23 +411,17 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
 
       let entryPriceVal: number | '' = '';
       if (columnMappings.entryPrice !== -1 && row[columnMappings.entryPrice]) {
-        const clean = row[columnMappings.entryPrice].replace(/[^0-9.-]/g, '');
-        const parsed = parseFloat(clean);
-        if (!isNaN(parsed)) entryPriceVal = parsed;
+        entryPriceVal = parseNumber(row[columnMappings.entryPrice]);
       }
 
       let stopLossVal: number | '' = '';
       if (columnMappings.stopLoss !== -1 && row[columnMappings.stopLoss]) {
-        const clean = row[columnMappings.stopLoss].replace(/[^0-9.-]/g, '');
-        const parsed = parseFloat(clean);
-        if (!isNaN(parsed)) stopLossVal = parsed;
+        stopLossVal = parseNumber(row[columnMappings.stopLoss]);
       }
 
       let exitPriceVal: number | '' = '';
       if (columnMappings.exitPrice !== -1 && row[columnMappings.exitPrice]) {
-        const clean = row[columnMappings.exitPrice].replace(/[^0-9.-]/g, '');
-        const parsed = parseFloat(clean);
-        if (!isNaN(parsed)) exitPriceVal = parsed;
+        exitPriceVal = parseNumber(row[columnMappings.exitPrice]);
       }
 
       const outcomeRaw = columnMappings.outcome !== -1 && row[columnMappings.outcome] ? row[columnMappings.outcome] : '';
@@ -635,18 +429,16 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
 
       let rMultipleVal: number | '' = '';
       if (columnMappings.rMultiple !== -1 && row[columnMappings.rMultiple]) {
-        const clean = row[columnMappings.rMultiple].replace(/[^0-9.-]/g, '');
-        const parsed = parseFloat(clean);
-        if (!isNaN(parsed)) rMultipleVal = parsed;
+        rMultipleVal = parseNumber(row[columnMappings.rMultiple]);
       }
 
       // Notes, Date, and Time
       const notesVal = columnMappings.notes !== -1 && row[columnMappings.notes] ? row[columnMappings.notes].trim() : '';
       const dateRaw = columnMappings.date !== -1 && row[columnMappings.date] ? row[columnMappings.date].trim() : '';
-      const dateVal = formatToHTMLDate(dateRaw); // Convert to input-supported YYYY-MM-DD format!
+      const dateVal = parseDate(dateRaw, dayFirst); // Convert to input-supported YYYY-MM-DD format!
 
       const timeRaw = columnMappings.time !== -1 && row[columnMappings.time] ? row[columnMappings.time].trim() : '';
-      const timeVal = formatToHTMLTime(timeRaw); // Convert to input-supported HH:MM 24-hr format!
+      const timeVal = parseTime(timeRaw); // Convert to input-supported HH:MM 24-hr format!
 
       let durationVal: number | '' = '';
       if (columnMappings.duration !== -1 && row[columnMappings.duration]) {

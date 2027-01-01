@@ -49,7 +49,10 @@ import { SystemResults } from './components/SystemResults';
 import { useLossLimit } from './lossLimit';
 import { useBrokerTrading } from './useBrokerTrading';
 import { REVIEWS_KEY } from './reviewStore';
-import { flush, readData, saveData, saveSetting } from './storage';
+import { flush, onOtherTab, readData, readNumber, saveData, saveSetting } from './storage';
+import { mergeChanges } from './merge';
+import { checkJournals, checkLiveTrades, checkSystems } from './checkData';
+import { CrashGuard } from './components/CrashGuard';
 import { onOpenMarket, rememberMarket, takeStartMarket } from './alerts/openMarket';
 import { AlertGate } from './components/AlertGate';
 import { addNote, liveNotesNeeded, NotesNeeded, showNote } from './components/NotesNeeded';
@@ -283,9 +286,9 @@ const SAMPLE_LOSS_R: Record<string, number> = {
 
 /** Reads saved systems before the first render, so the dashboard is only drawn once. */
 const loadSystems = (): TradingSystem[] => {
-  const stored = readData<TradingSystem[]>('trading_systems_data');
+  const stored = checkSystems(readData('trading_systems_data'));
   // Samples are only for an empty store: saved systems are kept even when they have no backtests yet
-  if (!Array.isArray(stored) || stored.length === 0) return INITIAL_SYSTEMS;
+  if (stored.length === 0) return INITIAL_SYSTEMS;
   try {
     return stored.map(system => {
       const lossR = SAMPLE_LOSS_R[system.name];
@@ -309,7 +312,7 @@ export default function App() {
   // App state
   const [systems, setSystems] = useState<TradingSystem[]>(loadSystems);
   const [selectedSystemId, setSelectedSystemId] = useState<string>(() => systems[0].id);
-  const [liveTrades, setLiveTrades] = useState<LiveTrade[]>(() => readData<LiveTrade[]>('live_trades_data') ?? []);
+  const [liveTrades, setLiveTrades] = useState<LiveTrade[]>(() => checkLiveTrades(readData('live_trades_data')));
   
   // Modals / Editors state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -378,7 +381,7 @@ export default function App() {
         if (parsed && Array.isArray(parsed) && parsed.length > 0) {
           // Merge saved with DEFAULT_BLOCKS to support seamless upgrades
           // Remove legacy blocks if they exist to prevent confusion
-          let merged = parsed.filter((p: any) => p.id !== 'equity' && p.id !== 'heatmap' && p.id !== 'live-summary-cards' && p.id !== 'live-equity');
+          let merged = parsed.filter((p: any) => typeof p?.id === 'string' && p.id !== 'equity' && p.id !== 'heatmap' && p.id !== 'live-summary-cards' && p.id !== 'live-equity');
           let updated = parsed.length !== merged.length;
 
           // Force update metrics name if it is legacy "System Details"
@@ -571,30 +574,9 @@ export default function App() {
   const [winColor, setWinColor] = useState<string>(() => localStorage.getItem('setting_winColor') || '#10b981');
   const [lossColor, setLossColor] = useState<string>(() => localStorage.getItem('setting_lossColor') || '#f43f5e');
   const [accentColor, setAccentColor] = useState<string>(() => localStorage.getItem('setting_accentColor') || ACCENTS[0].color);
-  const [yellowLimit, setYellowLimit] = useState<number | ''>(() => {
-    try {
-      const saved = localStorage.getItem('live_yellow_limit');
-      return saved ? parseFloat(saved) : 2.0;
-    } catch {
-      return 2.0;
-    }
-  });
-  const [redLimit, setRedLimit] = useState<number | ''>(() => {
-    try {
-      const saved = localStorage.getItem('live_red_limit');
-      return saved ? parseFloat(saved) : 5.0;
-    } catch {
-      return 5.0;
-    }
-  });
-  const [riskPerTrade, setRiskPerTrade] = useState<number | ''>(() => {
-    try {
-      const saved = localStorage.getItem('live_risk_per_trade');
-      return saved ? parseFloat(saved) : 1.0;
-    } catch {
-      return 1.0;
-    }
-  });
+  const [yellowLimit, setYellowLimit] = useState<number | ''>(() => readNumber('live_yellow_limit', 2.0));
+  const [redLimit, setRedLimit] = useState<number | ''>(() => readNumber('live_red_limit', 5.0));
+  const [riskPerTrade, setRiskPerTrade] = useState<number | ''>(() => readNumber('live_risk_per_trade', 1.0));
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [langSearch, setLangSearch] = useState<string>('');
 
@@ -608,6 +590,16 @@ export default function App() {
   useEffect(() => {
     saveData('live_trades_data', liveTrades);
   }, [liveTrades]);
+
+  // The same app can be open in another tab
+  useEffect(() => {
+    const join = <T,>(before: T, after: T) => (current: T) => mergeChanges(before, current, after);
+    const stops = [
+      onOtherTab<TradingSystem[]>('trading_systems_data', (before, after) => setSystems(join(before, after))),
+      onOtherTab<LiveTrade[]>('live_trades_data', (before, after) => setLiveTrades(join(before, after))),
+    ];
+    return () => stops.forEach(stop => stop());
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(downloadTabs, 2500);
@@ -722,16 +714,25 @@ export default function App() {
     reader.onload = async (e) => {
       try {
         const data = JSON.parse(e.target?.result as string);
-        if (data.systems && Array.isArray(data.systems)) {
-          setSystems(data.systems);
-          saveData('trading_systems_data', data.systems);
+        const restored = {
+          systems: checkSystems(data.systems),
+          liveTrades: checkLiveTrades(data.liveTrades),
+          journals: checkJournals(data.journals),
+        };
+        if (restored.systems.length === 0 && !Array.isArray(data.liveTrades) && Object.keys(restored.journals).length === 0) {
+          alert("This is not a backup of this app, so nothing was changed.");
+          return;
         }
-        if (data.liveTrades && Array.isArray(data.liveTrades)) {
-          setLiveTrades(data.liveTrades);
-          saveData('live_trades_data', data.liveTrades);
+        if (restored.systems.length > 0) {
+          setSystems(restored.systems);
+          saveData('trading_systems_data', restored.systems);
+        }
+        if (Array.isArray(data.liveTrades)) {
+          setLiveTrades(restored.liveTrades);
+          saveData('live_trades_data', restored.liveTrades);
         }
         if (data.journals) {
-          saveData('trading_journals_data', data.journals);
+          saveData('trading_journals_data', restored.journals);
         }
         if (data.settings) {
           (['theme', 'lang', 'winColor', 'lossColor', 'accentColor'] as const).forEach(name => {
@@ -796,7 +797,7 @@ export default function App() {
         trade.exitPrice ? trade.exitPrice.toString() : '',
         trade.date || '',
         trade.time || '',
-        (trade.notes || '').replace(/"/g, '""')
+        trade.notes || ''
       ]);
     });
 
@@ -816,7 +817,7 @@ export default function App() {
           trade.exitPrice !== undefined && trade.exitPrice !== '' ? trade.exitPrice.toString() : '',
           trade.date || '',
           trade.time || '',
-          (trade.notes || '').replace(/"/g, '""')
+          trade.notes || ''
         ]);
       });
     });
@@ -860,6 +861,7 @@ export default function App() {
     }
     const remaining = systems.filter(s => s.id !== id);
     setSystems(remaining);
+    setSelectedSystemIds(ids => ids.filter(selected => selected !== id)); // or it keeps one of the four places in Compare
     setSelectedSystemId(remaining[0] ? remaining[0].id : '');
     setDeletingSystemId(null);
   };
@@ -1437,7 +1439,7 @@ export default function App() {
   };
 
   const renderLiveChart = () => (
-    <Suspense fallback={<p className="grid place-items-center h-96 text-sm text-zinc-500">Loading…</p>}>
+    <CrashGuard name="This page" resetKey={`${activeTab} ${backtestSubTab}`}><Suspense fallback={<p className="grid place-items-center h-96 text-sm text-zinc-500">Loading…</p>}>
       <LiveChart
         systems={systems}
         liveTrades={liveTrades}
@@ -1456,7 +1458,7 @@ export default function App() {
         systemId={liveSystem.tradeSystemId}
         onSystemChange={liveSystem.setTradeSystemId}
       />
-    </Suspense>
+    </Suspense></CrashGuard>
   );
 
   const renderLiveBlockContent = (blockId: string) => {
@@ -1584,7 +1586,7 @@ export default function App() {
         })}
       </div>
       {activeTab === 'backtesting' && backtestSubTab === 'replay' && systems.length > 0 && (
-        <Suspense fallback={<p className="p-8 text-center text-sm text-zinc-500">Loading…</p>}>
+        <CrashGuard name="This page" resetKey={`${activeTab} ${backtestSubTab}`}><Suspense fallback={<p className="p-8 text-center text-sm text-zinc-500">Loading…</p>}>
           <ChartReplay
             systems={systems}
             activeSystemId={activeSystem.id}
@@ -1595,17 +1597,17 @@ export default function App() {
             onUpdateTrade={handleUpdateReplayTrade}
             onRemoveTrade={handleRemoveReplayTrade}
           />
-        </Suspense>
+        </Suspense></CrashGuard>
       )}
       {activeTab === 'backtesting' && backtestSubTab === 'strategy' && (
-        <Suspense fallback={<p className="p-8 text-center text-sm text-zinc-500">Loading…</p>}>
+        <CrashGuard name="This page" resetKey={`${activeTab} ${backtestSubTab}`}><Suspense fallback={<p className="p-8 text-center text-sm text-zinc-500">Loading…</p>}>
           <StrategyTester
             isLight={theme === 'light'}
             winColor={winColor}
             lossColor={lossColor}
             onSaveSystem={system => { handleAddSystem(system); setBacktestSubTab('individual'); }}
           />
-        </Suspense>
+        </Suspense></CrashGuard>
       )}
     </>);
   };
@@ -1655,7 +1657,7 @@ export default function App() {
       <main className="flex-grow p-4 md:p-6 lg:p-5 max-w-[2200px] w-full mx-auto min-h-[75vh]">
         {(activeTab === 'backtesting' || activeTab === 'live') && renderDashboard()}
 
-        <Suspense fallback={<p className="p-8 text-center text-sm text-zinc-500">Loading…</p>}>
+        <CrashGuard name="This page" resetKey={`${activeTab} ${backtestSubTab}`}><Suspense fallback={<p className="p-8 text-center text-sm text-zinc-500">Loading…</p>}>
         {activeTab === 'notes' && (
           <TradingNotesCenter 
             systems={systems} 
@@ -1679,7 +1681,7 @@ export default function App() {
           />
         )}
 
-        </Suspense>
+        </Suspense></CrashGuard>
       </main>
 
       {/* 4. Footer Section */}
@@ -1702,7 +1704,7 @@ export default function App() {
       )}
 
       {showNewTrade && (
-        <Suspense fallback={null}>
+        <CrashGuard name="This window"><Suspense fallback={null}>
         <LiveTradesTracker
           onlyBlockId="new-trade-form"
           systems={systems}
@@ -1726,7 +1728,7 @@ export default function App() {
             if (liveTrades.length > tradesBefore.current) setActiveTab('live');
           }}
         />
-        </Suspense>
+        </Suspense></CrashGuard>
       )}
 
       {/* 5. Add System Modal Overlay */}
@@ -1751,13 +1753,13 @@ export default function App() {
       )}
 
       {snapshots.job && (
-        <Suspense fallback={null}>
+        <CrashGuard name="This window"><Suspense fallback={null}>
           <SnapshotCamera key={snapshots.job.id} job={snapshots.job} isLight={theme === 'light'} winColor={winColor} lossColor={lossColor} onDone={snapshots.finish} />
-        </Suspense>
+        </Suspense></CrashGuard>
       )}
 
       {showBrokerImport && (
-        <Suspense fallback={null}>
+        <CrashGuard name="This window"><Suspense fallback={null}>
           <BrokerImportModal
             systems={systems}
             liveTrades={liveTrades}
@@ -1767,11 +1769,11 @@ export default function App() {
             hasConnections={hasBrokers}
             onClose={() => setShowBrokerImport(false)}
           />
-        </Suspense>
+        </Suspense></CrashGuard>
       )}
 
       {showImportSidebarModal && (
-        <Suspense fallback={null}>
+        <CrashGuard name="This window"><Suspense fallback={null}>
         <ImportSpreadsheetModal
           onClose={() => setShowImportSidebarModal(false)}
           targetSystem={activeSystem}
@@ -1779,7 +1781,7 @@ export default function App() {
           onUpdateExistingTrades={handleUpdateBacktests}
           existingTrades={activeSystem?.backtests || []}
         />
-        </Suspense>
+        </Suspense></CrashGuard>
       )}
 
       {/* Dynamic Layout Customization Modal */}
@@ -2006,9 +2008,9 @@ export default function App() {
       )}
 
       {showChartLook && (
-        <Suspense fallback={null}>
+        <CrashGuard name="This window"><Suspense fallback={null}>
           <ChartLookDialog isLight={theme === 'light'} winColor={winColor} lossColor={lossColor} onClose={() => setShowChartLook(false)} />
-        </Suspense>
+        </Suspense></CrashGuard>
       )}
 
       {/* 6. Settings Popup Modal */}

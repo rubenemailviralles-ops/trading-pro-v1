@@ -6,6 +6,7 @@ import {
 } from '../review';
 import { getApiKey, isAiOn, loadReviews, saveReview, setAiOn, setApiKey, WrittenReview } from '../reviewStore';
 import { readData } from '../storage';
+import { checkJournals } from '../checkData';
 import { signedR, toneOf } from './shell/Today';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -213,7 +214,7 @@ const AiPanel: React.FC<AiPanelProps> = ({ review, systems, language, written, o
   const [isWriting, setIsWriting] = useState(false);
   const [error, setError] = useState('');
   const facts = useMemo(
-    () => reviewFacts(review, systems, readData<Record<string, JournalEntry>>('trading_journals_data') ?? {}),
+    () => reviewFacts(review, systems, checkJournals(readData('trading_journals_data'))),
     [review, systems],
   );
   const isOutdated = written !== undefined && written.fingerprint !== fingerprint(facts);

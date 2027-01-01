@@ -1,4 +1,5 @@
 import React, { startTransition, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CrashGuard } from './CrashGuard';
 
 // Panels waiting to be drawn, in the order they should appear
 const waiting: { rank: number; draw: () => void }[] = [];
@@ -58,7 +59,7 @@ export const StagedPanel: React.FC<StagedPanelProps> = ({ id, rank, children }) 
   return (
     <>
       <span ref={marker} hidden />
-      {isDrawn ? <Suspense fallback={placeholder}>{children}</Suspense> : placeholder}
+      {isDrawn ? <CrashGuard name="This panel"><Suspense fallback={placeholder}>{children}</Suspense></CrashGuard> : placeholder}
     </>
   );
 };

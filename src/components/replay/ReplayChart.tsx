@@ -303,6 +303,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
       release?.();
       moving.release();
       moves.current = null;
+      renderers.current.forEach(({ renderer }) => renderer.clear()); // tables are laid out a frame later, when the chart is gone
       renderers.current.clear();
       drawn.current = { viewKey: '', candles: [] };
       created.remove();
