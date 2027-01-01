@@ -18,8 +18,9 @@ import { NewsMark, NewsMarks, placeNews } from './newsMarks';
 import { FullScreen } from '../../hooks/useFullScreen';
 import { ChartControls } from './ChartControls';
 import { ChartLink, LinkedPoint } from './chartLink';
+import { endOf, listenForPick, placeCut, placeOfMoment, Picking } from './rewind';
 import { closesBeside, lastUpTo } from '../../replay/compare';
-import { ChartMoves, freeMoves, samePlace, START_PLACE } from './chartMoves';
+import { ChartMoves, freeMoves, samePlace, Span, spanBack, START_PLACE } from './chartMoves';
 
 export type LevelName = 'stop' | 'target';
 
@@ -65,8 +66,10 @@ interface ReplayChartProps {
   news?: NewsEvent[];
   /** The last candle is still forming */
   isLive?: boolean;
-  /** In a replay each new candle brings the chart back to the price, and starting to play centers it at once */
+  /** In a replay new candles appear where the user put the newest one, and bring it back when it was out of view */
   replay?: { isPlaying: boolean };
+  /** While the user picks the candle to go back to, and the moment that the replay has reached */
+  picking?: Picking & { clock: number };
   /** Names of indicators, laid over the part of the chart that they are drawn in: one with its own part, or all others */
   legend?: (which: { only: string } | { except: string[] }) => React.ReactNode;
   full?: FullScreen;
@@ -145,13 +148,18 @@ const Prices: React.FC<PricesProps> = ({ candles, digits, up, down, listen }) =>
   );
 };
 
+/** What a chart showed when it went, for the one that takes its place after going back in time */
+interface Kept { pair: string; seconds: number; first: number; newest: number; span: Span }
+
 export const ReplayChart: React.FC<ReplayChartProps> = props => {
   const { type, timezone } = useChartLook();
   // Other candles get a new chart too: indicators follow a moment later, and until then their old times would push the candles aside
-  return <ChartOfKind key={`${seriesKind(type)}-${timezone}-${props.viewKey}`} {...props} />;
+  const kept = useRef<Kept | null>(null);
+  return <ChartOfKind key={`${seriesKind(type)}-${timezone}-${props.viewKey}`} kept={kept} {...props} />;
 };
 
-const ChartOfKind: React.FC<ReplayChartProps> = ({
+const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | null> }> = ({
+  kept, picking,
   viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, drawings = NO_DRAWINGS, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, onReady, news = NO_NEWS, isLive = false, replay, legend, full, onNeedOlder, compare, link,
 }) => {
   const look = useChartLook();
@@ -174,8 +182,9 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
   const hover = useRef<((time: number | null) => void) | null>(null);
   const moves = useRef<ChartMoves | null>(null);
   const [place, setPlace] = useState(START_PLACE);
-  const now = useRef({ isLog: look.isLog, isFull: false, candles, digits, onNeedOlder });
-  now.current = { isLog: look.isLog, isFull: Boolean(full?.isFull), candles, digits, onNeedOlder };
+  const now = useRef({ isLog: look.isLog, isFull: false, candles, digits, onNeedOlder, picking });
+  now.current = { isLog: look.isLog, isFull: Boolean(full?.isFull), candles, digits, onNeedOlder, picking };
+  const cut = useRef<HTMLDivElement>(null);
   const legendRef = useRef(legend);
   legendRef.current = legend;
   const paneLegends = useRef(new Map<number, HTMLDivElement>());
@@ -245,6 +254,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
       if (param.sourceEvent) point(param); // not when prices move under a pointer that rests, or after a finger lifts
     });
     created.subscribeClick(point);
+    const stopPicking = listenForPick(created, host.current!, () => now.current.picking, i => endOf(now.current.candles, i, secondsRef.current, now.current.picking!.clock));
     created.timeScale().subscribeVisibleLogicalRangeChange(range => { if (range && range.from < OLDER_WITHIN) now.current.onNeedOlder?.(); });
 
     const tellLink = (time: number | null, y?: number) => link?.tell(showLinked, { time, price: y === undefined ? null : candleSeries.coordinateToPrice(y), pair });
@@ -275,6 +285,8 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
       const at = moving.place();
       setPlace(old => samePlace(old, at));
       placeCompared();
+      const cutAt = now.current.picking?.picker.at ?? null;
+      placeCut(cut.current, created, cutAt === null ? null : placeOfMoment(now.current.candles, cutAt, secondsRef.current), axisWidth);
       if (paneLegends.current.size > 0) {
         let top = 0;
         created.panes().forEach((pane, i) => {
@@ -300,6 +312,10 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
     return () => {
       cancelAnimationFrame(nextFrame);
       unlink?.();
+      stopPicking();
+      const span = moving.span();
+      const { candles: own } = now.current;
+      if (span) kept.current = { pair, seconds: secondsRef.current, first: own[0].time, newest: own[own.length - 1].time, span };
       release?.();
       moving.release();
       moves.current = null;
@@ -350,6 +366,9 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
     const before = drawn.current;
     const asSeries = isBars ? asPoint : asValue;
     const source = look.type === 'heikin' ? heikinAshi(candles) : candles;
+    const newest = candles[candles.length - 1];
+    const isPlayedOn = Boolean(replay) && before.viewKey === viewKey && before.candles.length > 0 && newest?.time > before.candles[before.candles.length - 1].time;
+    const span = isPlayedOn ? moves.current?.span() : null;
     const isContinuation = before.viewKey === viewKey && before.candles.length > 0 && candles.length >= before.candles.length
       && candles.length - before.candles.length < 50 && candles[0].time === before.candles[0].time;
     if (isContinuation) {
@@ -362,12 +381,14 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
       volume.current!.setData(candles.filter(c => c.volume > 0).map(asVolume)); // forex has no volume
       if (before.viewKey !== viewKey) {
         const isNarrow = host.current!.clientWidth < 640;
-        chart.current!.timeScale().setVisibleLogicalRange({ from: candles.length - (isNarrow ? 55 : 130), to: candles.length + (isNarrow ? 6 : 12) });
+        const was = kept.current;
+        const isEarlier = replay && was && was.pair === pair && was.seconds === seconds && was.first === candles[0].time && was.newest > newest.time;
+        chart.current!.timeScale().setVisibleLogicalRange((isEarlier && spanBack(was.span, candles.length)) || { from: candles.length - (isNarrow ? 55 : 130), to: candles.length + (isNarrow ? 6 : 12) });
         series.current!.priceScale().applyOptions({ autoScale: true });
       }
     }
-    // New candles in a replay bring back a chart that was moved away while it stood still
-    if (replay && isContinuation && candles.length > before.candles.length) moves.current?.follow(candles.length, candles[candles.length - 1].close);
+    // New candles in a replay appear where the user put the newest one
+    if (isPlayedOn) moves.current?.follow(candles.length, newest.close, span, before.candles.length);
     drawn.current = { viewKey, candles };
   }, [viewKey, candles, look, isLightApp, winColor, lossColor]);
 
@@ -420,13 +441,14 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
     other.textContent = isKnown ? asPercent(end / start - 1) : '';
   };
 
-  // Playing starts with the price in the middle of things
+  // Playing starts from where the user put the chart, unless the newest price is out of view
   const isPlaying = Boolean(replay?.isPlaying);
   useEffect(() => {
     if (!isPlaying) return;
     const { candles: shown } = now.current;
-    moves.current?.fitPrice();
-    moves.current?.follow(shown.length, shown[shown.length - 1].close);
+    const { close } = shown[shown.length - 1];
+    moves.current?.ready(shown.length, close);
+    moves.current?.follow(shown.length, close);
   }, [isPlaying]);
 
   // Fits the price scale to the levels when a trade is started, but not while one is being dragged
@@ -591,6 +613,7 @@ const ChartOfKind: React.FC<ReplayChartProps> = ({
     >
       {look.hasWatermark && <div className="replay-watermark" style={{ color: colors.text }} aria-hidden="true">{pair}</div>}
       <div ref={host} className="absolute inset-0" />
+      {picking && <div ref={cut} className="rewind-cut" style={{ '--behind': colors.background, visibility: 'hidden' } as React.CSSProperties} aria-hidden="true" />}
 
       <div className="chart-legend" style={{ color: colors.text, right: place.axisWidth + 8, '--behind': colors.background } as React.CSSProperties}>
       <div className="replay-ohlc flex flex-wrap gap-x-3 text-[11px] tabular-nums">
