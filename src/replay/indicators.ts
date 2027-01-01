@@ -13,7 +13,11 @@ export interface ActiveIndicator {
   id: string;
   inputs: Record<string, unknown>;
   plots: Record<string, PlotOverride>;
+  /** Kept with its settings, but not drawn */
+  isHidden?: boolean;
 }
+
+export const shownIndicators = (indicators: ActiveIndicator[]) => indicators.filter(i => !i.isHidden);
 
 export const INDICATORS_SETTING = 'replay_indicators';
 export const RECIPES_SETTING = 'replay_own_indicators';

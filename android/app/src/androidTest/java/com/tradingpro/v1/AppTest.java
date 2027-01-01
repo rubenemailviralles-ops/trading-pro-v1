@@ -196,6 +196,11 @@ public class AppTest {
                     new ByteArrayInputStream(candles.getBytes(StandardCharsets.UTF_8)));
         };
         try {
+            // While starting, just after its first draw, the app writes its own list of open trades. That would wipe
+            // the trade below, so wait for the other thing that it writes in that same step.
+            js("window.beforeReload = true; localStorage.removeItem('setting_theme'); location.reload()");
+            waitFor("window.beforeReload === undefined && localStorage.getItem('setting_theme') !== null");
+            waitForPage();
             js("(() => {"
                     + "const line = {id: 'line', kind: 'horizontal-line', points: [{time: 1700000000, price: 105}], style: {color: '#ffffff', width: 1}};"
                     + "localStorage.setItem('saved_charts', JSON.stringify({charts: [{id: 'chart', name: 'Test', marketId: 'eth', drawings: [line], updatedAt: 1}], open: {}}));"

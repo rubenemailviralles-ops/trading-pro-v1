@@ -1,17 +1,22 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Palette, Settings2, Sigma, Wand2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, Eye, EyeOff, Palette, Settings, Sigma, Wand2, X } from 'lucide-react';
 import { Candle } from '../../replay/engine';
-import { ActiveIndicator, findIndicator, findRecipe, inputSummary, newIndicator, readIndicators, readRecipes, saveIndicators, saveRecipes } from '../../replay/indicators';
+import { ActiveIndicator, findIndicator, findRecipe, inputSummary, newIndicator, readIndicators, readRecipes, saveIndicators, saveRecipes, shownIndicators } from '../../replay/indicators';
+import { saveSetting } from '../../storage';
 import { copyRecipe, MICHAELS_BANDS, partName, Recipe } from '../../replay/recipe';
 import { ChartLookDialog } from './ChartLookDialog';
 import { IndicatorMaker } from './IndicatorMaker';
 import { IndicatorPicker } from './IndicatorPicker';
 import { IndicatorSettings } from './IndicatorSettings';
 
+const FOLDED_SETTING = 'chart_names_folded';
+
 /** The indicators on the chart and the user's own ones. The replay and the live chart share them. */
 export const useIndicatorTools = (onOpenMaker?: () => void) => {
   const [recipes, setRecipes] = useState<Recipe[]>(readRecipes);
   const [indicators, setIndicators] = useState<ActiveIndicator[]>(() => readIndicators(recipes));
+  /** Those that are drawn. The chart draws again for a new list, so it stays the same between changes. */
+  const shown = useMemo(() => shownIndicators(indicators), [indicators]);
   const [failed, setFailed] = useState<string[]>([]);
   const [isPicking, setIsPicking] = useState(false);
   const [editedKey, setEditedKey] = useState<string | null>(null);
@@ -19,6 +24,9 @@ export const useIndicatorTools = (onOpenMaker?: () => void) => {
   const [making, setMaking] = useState<Recipe | null>();
 
   const [isStyling, setIsStyling] = useState(false);
+  /** The names on the chart are folded away */
+  const [isFolded, setIsFolded] = useState(() => localStorage.getItem(FOLDED_SETTING) === '1');
+  useEffect(() => saveSetting(FOLDED_SETTING, isFolded ? '1' : '0'), [isFolded]);
 
   useEffect(() => saveIndicators(indicators), [indicators]);
   useEffect(() => saveRecipes(recipes), [recipes]);
@@ -38,8 +46,8 @@ export const useIndicatorTools = (onOpenMaker?: () => void) => {
   }, []);
 
   return {
-    recipes, indicators, setIndicators, failed, markFailed, isPicking, setIsPicking, editedKey, setEditedKey, making, setMaking,
-    openMaker, saveRecipe, deleteRecipe, isStyling, setIsStyling, isDialogOpen: isStyling || isPicking || editedKey !== null || making !== undefined,
+    recipes, indicators, shown, setIndicators, failed, markFailed, isPicking, setIsPicking, editedKey, setEditedKey, making, setMaking,
+    openMaker, saveRecipe, deleteRecipe, isFolded, setIsFolded, isStyling, setIsStyling, isDialogOpen: isStyling || isPicking || editedKey !== null || making !== undefined,
   };
 };
 
@@ -53,40 +61,58 @@ export const IndicatorButtons: React.FC<{ tools: Tools }> = ({ tools }) => (
   </>
 );
 
-/** What is on the chart, each with its settings and a button to take it off. */
-export const IndicatorChips: React.FC<{ tools: Tools }> = ({ tools: { indicators, setIndicators, recipes, failed, openMaker, setEditedKey } }) => {
+/** What is on the chart. Beside each name are buttons to hide it, change its settings and take it off. */
+export const IndicatorChips: React.FC<{ tools: Tools; only?: string; except?: string[] }> = ({ tools: { indicators: all, setIndicators, recipes, failed, openMaker, setEditedKey, isFolded, setIsFolded }, only, except }) => {
+  const indicators = all.filter(i => (only ? i.key === only : !except?.includes(i.key)));
   if (indicators.length === 0) return null;
+  const canFold = !only && indicators.length > 1;
+  const chip = (i: ActiveIndicator, look: { name: string; label: React.ReactNode; color?: string; about: string; onSettings: () => void }) => {
+    const hasFailed = !i.isHidden && failed.includes(i.key);
+    const settings = `${look.name} settings`;
+    const visibility = `${i.isHidden ? 'Show' : 'Hide'} ${look.name}`;
+    const remove = `Remove ${look.name}`;
+    return (
+      <li key={i.key} className={`${hasFailed ? 'has-failed' : ''} ${i.isHidden ? 'is-hidden' : ''}`}>
+        <button type="button" className="is-name" onClick={look.onSettings} title={hasFailed ? 'Could not be drawn with these settings' : look.about}>
+          <i style={{ background: look.color && look.color !== 'transparent' ? look.color : 'var(--color-zinc-500)' }} />
+          {look.label}
+        </button>
+        <span className="chip-values" data-values={i.key} />
+        <button type="button" aria-label={visibility} title={visibility} onClick={() => setIndicators(list => list.map(x => (x.key === i.key ? { ...x, isHidden: !x.isHidden } : x)))}>
+          {i.isHidden ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+        </button>
+        <button type="button" aria-label={settings} title={settings} onClick={look.onSettings}><Settings className="w-3.5 h-3.5" /></button>
+        <button type="button" aria-label={remove} title={remove} onClick={() => setIndicators(list => list.filter(x => x.key !== i.key))}><X className="w-3.5 h-3.5" /></button>
+      </li>
+    );
+  };
   return (
     <ul className="replay-active" aria-label="Indicators on the chart">
-      {indicators.map(i => {
+      {(canFold && isFolded ? [] : indicators).map(i => {
         const recipe = findRecipe(i.id, recipes);
         if (recipe) {
-          return (
-            <li key={i.key} className={failed.includes(i.key) ? 'has-failed' : ''}>
-              <button type="button" onClick={() => openMaker(recipe.id === MICHAELS_BANDS.recipe.id ? copyRecipe(recipe, 'My bands') : recipe)} title={failed.includes(i.key) ? 'Could not be drawn' : recipe.parts.map(partName).join(', ')}>
-                <i style={{ background: recipe.bands[0]?.up ?? 'var(--color-zinc-500)' }} />
-                {recipe.name}
-                <Settings2 className="w-3 h-3 text-zinc-500" />
-              </button>
-              <button type="button" aria-label={`Remove ${recipe.name}`} onClick={() => setIndicators(list => list.filter(x => x.key !== i.key))}><X className="w-3 h-3" /></button>
-            </li>
-          );
+          return chip(i, {
+            name: recipe.name, label: recipe.name, color: recipe.bands[0]?.up, about: recipe.parts.map(partName).join(', '),
+            onSettings: () => openMaker(recipe.id === MICHAELS_BANDS.recipe.id ? copyRecipe(recipe, 'My bands') : recipe),
+          });
         }
         const entry = findIndicator(i.id);
         if (!entry) return null;
-        const color = i.plots[entry.plotConfig[0]?.id]?.color ?? entry.plotConfig[0]?.color;
         const summary = inputSummary(entry, i.inputs);
-        return (
-          <li key={i.key} className={failed.includes(i.key) ? 'has-failed' : ''}>
-            <button type="button" onClick={() => setEditedKey(i.key)} title={failed.includes(i.key) ? 'Could not be drawn with these settings' : `${entry.name} settings`}>
-              <i style={{ background: color && color !== 'transparent' ? color : 'var(--color-zinc-500)' }} />
-              {entry.shortName}{summary && <span className="text-zinc-500 tabular-nums">{summary}</span>}
-              <Settings2 className="w-3 h-3 text-zinc-500" />
-            </button>
-            <button type="button" aria-label={`Remove ${entry.name}`} onClick={() => setIndicators(list => list.filter(x => x.key !== i.key))}><X className="w-3 h-3" /></button>
-          </li>
-        );
+        return chip(i, {
+          name: summary ? `${entry.name} ${summary}` : entry.name, about: entry.name,
+          label: <>{entry.shortName}{summary && <span className="text-zinc-500 tabular-nums">{summary}</span>}</>,
+          color: i.plots[entry.plotConfig[0]?.id]?.color ?? entry.plotConfig[0]?.color,
+          onSettings: () => setEditedKey(i.key),
+        });
       })}
+      {canFold && (
+        <li className="is-fold">
+          <button type="button" aria-expanded={!isFolded} onClick={() => setIsFolded(!isFolded)} aria-label={isFolded ? `Show ${indicators.length} indicator names` : 'Fold the indicator names away'} title={isFolded ? 'Show the indicator names' : 'Fold the names away'}>
+            {isFolded ? <><ChevronDown className="w-3.5 h-3.5" />{indicators.length}</> : <ChevronUp className="w-3.5 h-3.5" />}
+          </button>
+        </li>
+      )}
     </ul>
   );
 };
