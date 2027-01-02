@@ -83,7 +83,9 @@ export const plainer = (text, code) => {
 const COMMERCE = {
   es: /\b(?:comercio|negociación)\b/giu, pt: /\b(?:comércio|negociação)(?!\p{L})/giu, it: /\b(?:commercio|negoziazione)\b/giu, fr: /\b(?:commerce|négociation)\b/giu, ca: /\b(?:comerç|negociació)(?!\p{L})/giu, gl: /\b(?:comercio|negociación)\b/giu,
 };
+const SWAPS = { ja: ['貿易', '取引'], zh: ['贸易', '交易'], 'zh-Hant': ['貿易', '交易'], ko: ['무역', '거래'] };
 export const inTradersWords = (translated, code, text) => {
+  if (SWAPS[code]) return translated.replaceAll(...SWAPS[code]);
   // A trade is not all of trading
   if (code === 'de' && /\btrades?\b/i.test(text) && !/\btrading\b/i.test(text)) return translated.replace(/\bHandel\b/g, 'Trade').replace(/\bHandels\b/g, 'Trades');
   if (!COMMERCE[code]) return translated;
