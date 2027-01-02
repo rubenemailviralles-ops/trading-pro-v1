@@ -79,7 +79,7 @@ const amount = (text, code) => {
 };
 
 /** Everyday words that the translator gets right without a sentence around them. */
-const PLAIN = new Set(`Filters|Intensity|Legend|Range|Adjust|Samples|Weekday|Compare|Notification|Passphrase|Funding|Connecting|Reconnecting|Checking|Timeframe|Statistics|Distance|Angle|Labels|Preview|Thickness|Comment|Icon|Icons|Currencies|Copper|Platinum|Wheat|Corn|Soybeans|Median|Metric|Curve|Ellipse|Flag|Cycles|Double|Triple|Local|Opening|Closing|Testing|Comparing|Loading|Focus|Yesterday|Tomorrow|Welcome|Continue|Skip|Next|Back|Finish|Question|Answer|Level|Goal|London|Tokyo|Sydney|Chicago|Toronto|Moscow|Dubai|Mumbai|Auckland|Johannesburg|Nairobi|Karachi|Lagos|Rapid|Normal|Prolonged|Moderate|Momentum|Midnight|Neon|Violet|Butterfly|Crab|Bat|Highlighter|Eurozone|Minimum`.split('|').map(w => w.toLowerCase()));
+const PLAIN = new Set(`Overview|Details|Everything|Filters|Intensity|Legend|Range|Adjust|Samples|Weekday|Compare|Notification|Passphrase|Funding|Connecting|Reconnecting|Checking|Timeframe|Statistics|Distance|Angle|Labels|Preview|Thickness|Comment|Icon|Icons|Currencies|Copper|Platinum|Wheat|Corn|Soybeans|Median|Metric|Curve|Ellipse|Flag|Cycles|Double|Triple|Local|Opening|Closing|Testing|Comparing|Loading|Focus|Yesterday|Tomorrow|Welcome|Continue|Skip|Next|Back|Finish|Question|Answer|Level|Goal|London|Tokyo|Sydney|Chicago|Toronto|Moscow|Dubai|Mumbai|Auckland|Johannesburg|Nairobi|Karachi|Lagos|Rapid|Normal|Prolonged|Moderate|Momentum|Midnight|Neon|Violet|Butterfly|Crab|Bat|Highlighter|Eurozone|Minimum`.split('|').map(w => w.toLowerCase()));
 
 // ---- The translator ----
 
