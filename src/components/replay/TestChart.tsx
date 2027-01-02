@@ -11,7 +11,8 @@ import { drawsOnPrice, Recipe, RecipeDrawing } from '../../replay/recipe';
 import { zonedFormats, zonedScale, zoneOf } from '../../replay/timezone';
 import { FullScreen } from '../../hooks/useFullScreen';
 import { ChartControls } from './ChartControls';
-import { ChartMoves, freeMoves, samePlace, START_PLACE } from './chartMoves';
+import { ChartMoves, freeMoves, roomAfter, samePlace, spanAt, spanBack, START_PLACE } from './chartMoves';
+import { endOf, listenForPick, placeCut, placeOfMoment, Picking } from './rewind';
 import { PlacedTrade, TradeZones } from './tradeZones';
 
 const PLAYING_CANDLES = 420; // on the chart while it runs, whatever the speed, so that a fast run costs no more than a slow one
@@ -46,11 +47,13 @@ interface TestChartProps {
   winColor: string;
   lossColor: string;
   full?: FullScreen;
+  /** While the user picks the candle to go back to */
+  picking?: Picking;
   ref: React.Ref<TestChartHandle>;
 }
 
 /** The part of an indicator's result that belongs to these candles. All its values were worked out one per candle. */
-const cut = (result: IndicatorResult, from: number, to: number): IndicatorResult => ({
+const cutResult = (result: IndicatorResult, from: number, to: number): IndicatorResult => ({
   ...result, markers: [],
   plots: Object.fromEntries(Object.entries(result.plots).map(([id, values]) => [id, values.slice(from, to)])),
   fills: result.fills?.map(f => ({ ...f, colors: f.colors?.slice(from, to) })),
@@ -66,7 +69,7 @@ export const drawnAt = (drawing: unknown): number => {
  * The chart on which a test is played. It is drawn directly instead of through React, and only ever holds a few hundred
  * candles, so each frame takes the same short time at any speed.
  */
-export const TestChart: React.FC<TestChartProps> = ({ base, baseSeconds, frame: size, drawing, recipe, placed, tell, sketches, digits, isLight, winColor, lossColor, full, ref }) => {
+export const TestChart: React.FC<TestChartProps> = ({ base, baseSeconds, frame: size, drawing, recipe, placed, tell, sketches, digits, isLight, winColor, lossColor, full, picking, ref }) => {
   const { candles, seconds } = size;
   const look = useChartLook();
   const host = useRef<HTMLDivElement>(null);
@@ -75,6 +78,9 @@ export const TestChart: React.FC<TestChartProps> = ({ base, baseSeconds, frame: 
   const [place, setPlace] = useState(START_PLACE);
   /** The candles played so far. When standing still, those on the chart can end before that. */
   const played = useRef({ count: 0, isPlaying: false });
+  const pickingNow = useRef(picking);
+  pickingNow.current = picking;
+  const cut = useRef<HTMLDivElement>(null);
   const isFull = useRef(false);
   isFull.current = Boolean(full?.isFull);
   const last = useRef<{ from: number; count: number; range?: { from: number; to: number } }>({ from: 0, count: 0 });
@@ -168,7 +174,7 @@ export const TestChart: React.FC<TestChartProps> = ({ base, baseSeconds, frame: 
         volume?.setData([...volumes!.slice(from, count - 1), volumeNow!]);
         // A line on longer candles has no value until the candle closes
         const closed = forming ? count - 1 : count;
-        indicator?.render(drawing.entry, cut(drawing.result, from, closed), bars.slice(from, closed), { reuseSeries: true, lastValueVisible: hasPane, autoscale: false });
+        indicator?.render(drawing.entry, cutResult(drawing.result, from, closed), bars.slice(from, closed), { reuseSeries: true, lastValueVisible: hasPane, autoscale: false });
       }
       shown = { from, count };
       if (!isSized && chart.panes().length > 1) {
@@ -208,10 +214,14 @@ export const TestChart: React.FC<TestChartProps> = ({ base, baseSeconds, frame: 
       const until = Math.min(count, Math.max(1, Math.ceil(right) + STILL_CANDLES));
       draw(Math.max(0, Math.min(until - 1, Math.floor(left) - STILL_CANDLES)), until, { from: left, to: right });
     };
+    const clock = () => (played.current.count > 0 ? base[played.current.count - 1].time + baseSeconds : 0);
+    const stopPicking = listenForPick(chart, host.current!, () => pickingNow.current, i => endOf(candles, last.current.from + i, seconds, clock()));
     let frame = 0;
     const watch = () => {
       if (settling > 0) settling--; else more();
       const at = moving.place();
+      const cutAt = pickingNow.current?.picker.at ?? null;
+      placeCut(cut.current, chart, cutAt === null ? null : placeOfMoment(candles, cutAt, seconds) - last.current.from, at.axisWidth);
       setPlace(old => samePlace(old, at));
       frame = requestAnimationFrame(watch);
     };
@@ -222,6 +232,7 @@ export const TestChart: React.FC<TestChartProps> = ({ base, baseSeconds, frame: 
       const visible = chart.timeScale().getVisibleLogicalRange();
       if (visible && last.current.count > 0) last.current.range = { from: visible.from + last.current.from, to: visible.to + last.current.from };
       cancelAnimationFrame(frame);
+      stopPicking();
       moving.release();
       pen?.destroy();
       moves.current = null;
@@ -238,15 +249,20 @@ export const TestChart: React.FC<TestChartProps> = ({ base, baseSeconds, frame: 
         const count = countOn(size, known);
         const { chart, draw, zones } = live.current;
         zones.set({ chosen: null });
-        // Keeps the zoom that the user chose
+        // Keeps the zoom that the user chose, and the newest candle where the user put it
         const visible = last.current.count > 0 ? chart.timeScale().getVisibleLogicalRange() : null;
         const width = visible ? Math.min(PLAYING_CANDLES, Math.max(20, visible.to - visible.from)) : isNarrow() ? 60 : 150;
-        const room = Math.max(2, width * 0.1);
-        // Pressing play fits the prices, and from then on a stretch by the user is kept
-        if (isPlaying && !played.current.isPlaying) moves.current?.fitPrice();
+        const before = visible && { from: visible.from + last.current.from, to: visible.to + last.current.from };
+        const countBefore = countOn(size, played.current.count);
+        const { close } = base[known - 1];
+        if (isPlaying && !played.current.isPlaying) {
+          if (before && roomAfter(before, countBefore) === null) moves.current?.fitPrice();
+          else moves.current?.ready(last.current.count - last.current.from, close);
+        }
+        const back = before && known < played.current.count ? spanBack(before, count) : null;
         played.current = { count: known, isPlaying };
-        draw(Math.max(0, count - (isPlaying ? PLAYING_CANDLES + 20 : STILL_CANDLES)), count, { from: count - width + room, to: count + room });
-        if (isPlaying) moves.current?.follow(last.current.count - last.current.from, base[known - 1].close);
+        draw(Math.max(0, count - (isPlaying ? PLAYING_CANDLES + 20 : STILL_CANDLES)), count, back ?? spanAt(before, countBefore, count, width));
+        if (isPlaying) moves.current?.follow(last.current.count - last.current.from, close);
       },
       focus: (item, known) => {
         if (!live.current) return;
@@ -268,6 +284,7 @@ export const TestChart: React.FC<TestChartProps> = ({ base, baseSeconds, frame: 
   return (
     <>
       <div ref={host} className="absolute inset-0" />
+      {picking && <div ref={cut} className="rewind-cut" style={{ '--behind': ready.colors.background, visibility: 'hidden' } as React.CSSProperties} aria-hidden="true" />}
       <ChartControls moves={moves} place={place} full={full} />
     </>
   );

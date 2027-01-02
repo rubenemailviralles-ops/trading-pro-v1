@@ -9,6 +9,7 @@ import type { ChartAlerts } from '../../alerts/useChartAlerts';
 import { Drawings, tradeOf, withTarget } from '../../replay/useDrawings';
 import { ReplayDialog } from './IndicatorPicker';
 import { ColorField, NumberField, Toggle } from './IndicatorSettings';
+import { ToolIcon } from './ToolIcon';
 
 export type DrawnTrade = NonNullable<ReturnType<typeof tradeOf>>;
 
@@ -93,7 +94,7 @@ export const DrawingBar: React.FC<{ drawings: Drawings }> = ({ drawings }) => {
                 </div>
               ) : section.tools.map(([kind, name]) => (
                 <button key={kind} type="button" role="menuitem" className={tool === kind || prefs.recent[group.id] === kind ? 'is-recent' : ''} onClick={() => start(kind, group.id)}>
-                  <span>{name}</span>{KEY_OF[kind] && <kbd>{KEY_OF[kind]}</kbd>}
+                  <ToolIcon kind={kind} /><span>{name}</span>{KEY_OF[kind] && <kbd>{KEY_OF[kind]}</kbd>}
                 </button>
               ))}
             </section>

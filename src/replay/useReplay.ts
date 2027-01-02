@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BacktestTrade } from '../types';
 import { saveSetting } from '../storage';
+import { lastUpTo } from './compare';
 import { Candle, checkExit, Exit, followPrice, groupCandles, Position, raiseStop, toBacktestTrade } from './engine';
 import { findMarket, findTimeframe, Market, Timeframe } from './markets';
 import { loadAfter, loadBefore, PriceError } from './prices';
 import { Moves, movesOf, movesOnClose, stopSteps } from './trails';
 
 export const SESSION_SETTING = 'replay_session';
+const ENOUGH_BEFORE = 100; // candles left to see what led to a moment that the user goes back to
 const LOAD_AHEAD = 250; // fetch more once fewer hidden candles than this are left
 
 interface SavedSession {
@@ -240,6 +242,29 @@ export const useReplay = (onTradeClosed: OnTradeClosed, stop: () => void, settin
     setSaved(next);
   }, [session, setting]);
 
+  /**
+   * Goes back to an earlier moment, and says whether that worked. A trade that was opened by then goes on with its first
+   * stop, as how it was moved later is not known yet. One that was opened after it never happened.
+   */
+  const rewind = async (moment: number, isKept: (tradeId: string) => boolean): Promise<boolean> => {
+    const current = latest.current;
+    if (!current) return true;
+    const tradeIds = current.tradeIds.filter(isKept);
+    // A market that was closed can still stand before that moment
+    if (momentOf(current) <= moment) { update({ ...current, tradeIds }); return true; }
+    const { candles, timeframe, view, market, systemId } = current;
+    const position = current.position && current.position.openedAt < moment ? { ...current.position, stop: current.position.initialStop } : null;
+    const shown = lastUpTo(candles, moment - timeframe.seconds) + 1;
+    const isLonger = view.timeframe.seconds > timeframe.seconds;
+    if (shown > 0 && candles[shown - 1].time >= view.from && (isLonger ? view.older.length : shown) >= ENOUGH_BEFORE) {
+      update({ ...current, shown, position, tradeIds, run: ++startCount.current });
+      setError(null);
+      return true;
+    }
+    await begin({ market, timeframe, systemId, time: moment, view: view.timeframe }, { position, tradeIds });
+    return latest.current !== null && momentOf(latest.current) <= moment;
+  };
+
   const openTrade = (direction: Position['direction'], stop: number, target: number | null, moves: Moves) => {
     const current = latest.current;
     if (!current || current.position) return;
@@ -284,6 +309,6 @@ export const useReplay = (onTradeClosed: OnTradeClosed, stop: () => void, settin
   };
 
   return {
-    session, saved, isLoading, error, latest, begin, resume, revealOne, openTrade, moveLevels, closeTrade, leave, forget, addTrades, loadMore, changeTimeframe,
+    session, saved, isLoading, error, latest, begin, resume, revealOne, openTrade, moveLevels, closeTrade, rewind, leave, forget, addTrades, loadMore, changeTimeframe,
   };
 };

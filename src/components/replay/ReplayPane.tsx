@@ -17,6 +17,7 @@ import { IndicatorChips, Tools } from './IndicatorTools';
 import { draftLevels, positionLevels } from './levels';
 import { MarketPicker } from './MarketPicker';
 import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
+import { Picking } from './rewind';
 import { Draft } from './TradeTicket';
 
 const ReplayCamera = lazy(() => import('./SnapshotCamera').then(m => ({ default: m.ReplayCamera })));
@@ -158,12 +159,13 @@ interface PaneChartProps {
   lossColor: string;
   full?: FullScreen;
   link: ChartLink;
+  picking?: Picking & { clock: number };
   /** In the middle of a chart without prices: that they are loading, or what went wrong */
   children?: React.ReactNode;
 }
 
 /** The chart itself, with its drawings. */
-export const PaneChart: React.FC<PaneChartProps> = ({ pane, isPlaying, isLight, winColor, lossColor, full, link, children }) => {
+export const PaneChart: React.FC<PaneChartProps> = ({ pane, isPlaying, isLight, winColor, lossColor, full, link, picking, children }) => {
   const { session, market, candles, digits, view, levels, markers, tools, drawings, position, compare, compared } = pane;
   const playing = useMemo(() => ({ isPlaying }), [isPlaying]);
   if (!session || !market) return <div className="replay-stage grid place-items-center p-4 text-center">{children}</div>;
@@ -173,7 +175,7 @@ export const PaneChart: React.FC<PaneChartProps> = ({ pane, isPlaying, isLight, 
         viewKey={`${market.id}-${view}-${session.run}`} onReady={drawings.attach}
         candles={candles} digits={digits} seconds={view} pair={market.pair} levels={levels} markers={markers} indicators={tools.shown} recipes={tools.recipes} drawings={drawings.chart?.drawings}
         isLight={isLight} winColor={winColor} lossColor={lossColor} onMoveLevel={pane.moveLevel} onRemoveLevel={pane.removeLevel} onIndicatorFailed={tools.markFailed}
-        replay={playing} legend={which => <IndicatorChips tools={tools} {...which} />} full={full} link={link}
+        replay={playing} legend={which => <IndicatorChips tools={tools} {...which} />} full={full} link={link} picking={picking}
         compare={compare.market ? { pair: compare.market.pair, candles: compared.candles, onRemove: () => compare.choose(null) } : undefined}
       />
       <DrawingLayer drawings={drawings} digits={digits} onTrade={position ? undefined : pane.takeDrawnTrade} />

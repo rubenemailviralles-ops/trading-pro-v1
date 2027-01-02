@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Columns2, Dices, Maximize2, Minimize2, Pause, Play, SkipForward, Trash2, X } from 'lucide-react';
+import { Check, Columns2, Dices, Maximize2, Minimize2, Pause, Play, Rewind, SkipForward, Trash2, X } from 'lucide-react';
 import { hasLargeStorage } from '../../storage';
 import { readSnapshotSwitch } from '../../snapshots';
 import { BacktestTrade, TradingSystem } from '../../types';
@@ -21,6 +21,8 @@ import { CompareButton } from './CompareTools';
 import { DrawButton, DrawingBar } from './DrawingLayer';
 import { IndicatorButtons, IndicatorDialogs, useIndicatorTools } from './IndicatorTools';
 import { Opening, PaneCamera, PaneChart, PaneHeader, Picture, useReplayPane } from './ReplayPane';
+import { createPicker, endBeside } from './rewind';
+import { RewindBar } from './RewindBar';
 import { ReplayStart } from './ReplayStart';
 import { SpeedSlider } from './SpeedSlider';
 import { useFullScreen } from '../../hooks/useFullScreen';
@@ -53,6 +55,8 @@ export interface Lesson {
 const formatMoment = (seconds: number, zone: string) => zonedText(seconds, zone, {
   weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
 });
+
+const closedAt = (t: BacktestTrade) => Date.parse(`${t.date}T${t.time}:00Z`) / 1000 + Number(t.duration || 0) * 60;
 
 export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemId, isLight, winColor, lossColor, onLogTrade, onUpdateTrade, onRemoveTrade, lesson }) => {
   /** Finished trades that still need a picture, for each chart */
@@ -150,7 +154,47 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
   const anotherDay = () => { panes[0].setDraft(null); if (lesson) void replays.begin({ market: lesson.market, timeframe: lesson.timeframe, systemId: 'lesson', time: randomStart(lesson.market, lesson.timeframe) }); };
   useEffect(anotherDay, []);
 
+  const [picker] = useState(createPicker);
+  const [isPicking, setIsPicking] = useState(false);
+  /** What going back did to the trades, and those that can be put back in the log */
+  const [rewound, setRewound] = useState<{ text: string; systemId: string; trades: BacktestTrade[]; examples: Example[] } | null>(null);
+  const startPicking = () => {
+    setIsPlaying(false);
+    setNotice(null);
+    setRewound(null);
+    panes.forEach(p => p.drawings.setTool(null));
+    picker.put(null);
+    setIsPicking(true);
+  };
+  const rewindTo = async (at: number) => {
+    setIsPicking(false);
+    if (!session || at >= clock) return;
+    const examples = (lesson?.examples ?? []).filter(e => trades.some(t => t.id === e.id) && e.exit.time > at);
+    const undone = trades.filter(t => closedAt(t) > at);
+    const ids = new Set(undone.map(t => t.id));
+    const open = panes.flatMap(p => p.position ?? []);
+    panes.forEach(p => p.setDraft(null));
+    if (!await replays.rewind(at, id => !ids.has(id))) return; // the chart says what went wrong
+    const cancelled = open.filter(p => p.openedAt >= at).length;
+    if (cancelled > 0) opening.current = null;
+    setToPicture(list => list.filter(p => !ids.has(p.trade.id)));
+    undone.forEach(t => { if (lesson) lesson.onDelete(t.id); else onRemoveTrade(session.systemId, t.id); closeToast(`trade-${t.id}`); });
+    const text = [
+      undone.length > 0 && `${undone.length === 1 ? 'The trade that closed' : `The ${undone.length} trades that closed`} after this point ${undone.length === 1 ? 'was' : 'were'} taken out of your ${lesson ? 'examples' : 'log'}.`,
+      cancelled > 0 && `Your open ${cancelled === 1 ? 'trade was' : 'trades were'} cancelled, as you opened ${cancelled === 1 ? 'it' : 'them'} later.`,
+      open.length > cancelled && `Your open ${open.length - cancelled === 1 ? 'trade goes' : 'trades go'} on with the first stop.`,
+    ].filter(Boolean).join(' ');
+    if (text) setRewound({ text, systemId: session.systemId, trades: lesson ? [] : undone, examples });
+  };
+  const putBack = () => {
+    rewound?.trades.forEach(t => { onLogTrade(rewound.systemId, t); closeToast(`trade-${t.id}`); });
+    rewound?.examples.forEach(e => lesson?.onExample(e));
+    setRewound(null);
+  };
+
   const leave = () => {
+    setIsPicking(false);
+    setRewound(null);
     panes.forEach(p => p.setDraft(null));
     setNotice(null);
     setChosen(0);
@@ -261,7 +305,7 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
                     onPointerDownCapture={() => select(slot)} onFocusCapture={() => select(slot)}
                   >
                     {isSplit && <PaneHeader pane={pane} market={market} viewId={view.id} number={i + 1} isLoading={isLoading} onMarket={id => changeMarket(slot, id)} onTimeframe={id => changeTimeframe(slot, findTimeframe(id))} onClose={slot === 0 ? undefined : () => closeChart(slot)} />}
-                    <PaneChart pane={pane} isPlaying={isPlaying} full={slot === 0 ? full : undefined} link={link} {...app}>
+                    <PaneChart pane={pane} isPlaying={isPlaying} full={slot === 0 ? full : undefined} link={link} picking={isPicking ? { picker, onPick: at => void rewindTo(at), clock } : undefined} {...app}>
                       {problem && !charts[slot].isLoading ? (
                         <div className="space-y-3">
                           <p role="alert" className="text-[13px] text-zinc-300">{market.pair}: {problem.message}</p>
@@ -277,7 +321,14 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
           </div>
           <ChartFooter drawings={drawings} pair={shownOn(selected).market.pair} />
 
-          <div className="replay-transport">
+          {isPicking && (
+            <RewindBar
+              picker={picker} onPick={at => void rewindTo(at)} onCancel={() => setIsPicking(false)} format={at => formatMoment(at, timezone)}
+              beside={(at, by) => (active.candles.length > 0 ? endBeside(active.candles, at ?? clock, active.view, by, clock) : clock)}
+            />
+          )}
+          {!isPicking && <div className="replay-transport">
+            <button type="button" onClick={startPicking} disabled={isLoading || !isReady} className="replay-button rewind-button" aria-label="Rewind" title="Pick an earlier candle on the chart and go on from there"><Rewind className="w-4 h-4" /><span className="hidden sm:inline">Rewind</span></button>
             <button type="button" onClick={() => setIsPlaying(!isPlaying)} disabled={isFinished || !isReady} className="replay-play" aria-label={isPlaying ? 'Pause' : 'Play'} title={`${isPlaying ? 'Pause' : 'Play'} (Space)`}>
               {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 translate-x-px" />}
             </button>
@@ -291,7 +342,13 @@ export const ChartReplay: React.FC<ChartReplayProps> = ({ systems, activeSystemI
               </label>
             )}
             <SpeedSlider speed={speed} min={SLOWEST} max={FASTEST} onChange={setSpeed} />
-          </div>
+          </div>}
+          {rewound && (
+            <p role="status" className="px-4 pb-3 text-xs text-zinc-400">
+              {rewound.text}
+              {rewound.trades.length + rewound.examples.length > 0 && <> <button type="button" onClick={putBack} className="underline cursor-pointer text-zinc-200">Put {rewound.trades.length + rewound.examples.length === 1 ? 'it' : 'them'} back</button></>}
+            </p>
+          )}
           {(notice || failed || comparisonError || isFinished) && (
             <p role="alert" className="px-4 pb-3 text-xs text-rose-400">
               {notice ?? (failed
