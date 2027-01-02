@@ -7,7 +7,8 @@ import {indicatorPlugin} from './indicatorPlugin';
 export default defineConfig(() => {
   return {
     base: '/trading-pro-v1/',
-    plugins: [react(), tailwindcss(), indicatorPlugin()],
+    // Every element goes through src/i18n, which translates its texts
+    plugins: [react({jsxImportSource: path.resolve(__dirname, 'src/i18n')}), tailwindcss(), indicatorPlugin()],
     // The second page has no screen: the Android app runs it to check price alerts while it is closed
     build: {rollupOptions: {input: ['index.html', 'alerts.html']}},
     resolve: {

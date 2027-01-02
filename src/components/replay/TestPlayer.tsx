@@ -20,6 +20,7 @@ import { lastUpTo } from '../../replay/compare';
 import { drawnAt, Sketch, TestChart, TestChartHandle } from './TestChart';
 import { Toggle } from './IndicatorSettings';
 import { closedBy, indexAt, newestTrade, PlacedTrade, placeTrades } from './tradeZones';
+import { localeOr } from '../../i18n';
 
 const SPEED_SETTING = 'strategy_speed';
 const PAUSES_SETTING = 'strategy_pauses';
@@ -350,7 +351,7 @@ const Numbers: React.FC<NumbersProps> = memo(({ placed, count, jumps, isPlaying,
   );
 });
 
-const moment = (seconds: number) => new Date(seconds * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+const moment = (seconds: number) => new Date(seconds * 1000).toLocaleString(localeOr('en-GB'), { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
 
 const TradeRow: React.FC<{ item: PlacedTrade; number: number; isChosen: boolean; onChoose: (trade: PlacedTrade) => void }> = memo(({ item, number, isChosen, onChoose }) => {
   const { trade } = item;

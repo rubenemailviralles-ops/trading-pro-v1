@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { tr } from './i18n';
 
 /** A message over the page that stays until it was read. */
 export interface Toast { id: string; title: string; text: string; button: string; onPress: () => void }
@@ -16,7 +17,7 @@ export const useToasts = () => useSyncExternalStore(notify => { listeners.add(no
 export const notifySystem = ({ id, title, text, onPress }: Toast) => {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   try {
-    const shown = new Notification(title, { body: text, tag: id, icon: document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')?.href });
+    const shown = new Notification(tr(title), { body: tr(text), tag: id, icon: document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')?.href });
     shown.onclick = () => { window.focus(); onPress(); closeToast(id); shown.close(); };
   } catch { /* browsers on phones have no such notifications, so the message on the page has to do */ }
 };

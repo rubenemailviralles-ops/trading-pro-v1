@@ -1,5 +1,6 @@
 import React from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { tr } from '../i18n';
 
 /** How many wins and losses closed within each length of time. */
 export const DurationChart: React.FC<{ data: { name: string; wins: number; losses: number }[] }> = ({ data }) => (
@@ -27,9 +28,9 @@ export const DurationChart: React.FC<{ data: { name: string; wins: number; losse
           contentStyle={{ backgroundColor: '#09090b', borderColor: '#272712', borderRadius: '12px', fontSize: '11px', fontFamily: 'inherit', color: '#f4f4f5' }}
           formatter={(value: any, name: any) => {
             const label = name === 'wins' ? 'Wins Closed' : 'Losses Closed';
-            return [value, label];
+            return [value, tr(label)];
           }}
-          labelFormatter={(label) => `Interval: ${label}`}
+          labelFormatter={(label) => tr(`Interval: ${label}`)}
         />
         <Legend 
           verticalAlign="top" 

@@ -1,3 +1,4 @@
+import { localeOr } from '../../i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Search, Sparkles } from 'lucide-react';
 import { keepMarket, loadLongLists, useMarketLists } from '../../markets/finder';
@@ -22,7 +23,7 @@ export const CategoryTabs: React.FC<CategoryTabsProps> = props => (
   </div>
 );
 
-const dayText = (day: string) => new Date(day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const dayText = (day: string) => new Date(day).toLocaleDateString(localeOr('en-GB'), { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const SHORT = 12; // of each kind, before one kind is chosen
 const PAGE = 120;
 const textOf = new WeakMap<Market, string>();

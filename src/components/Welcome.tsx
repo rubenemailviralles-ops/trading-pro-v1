@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Compass, Database, Download, FileSpreadsheet, Sprout, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Compass, Database, Download, FileSpreadsheet, Languages, Sprout, X } from 'lucide-react';
 import { Welcoming } from '../useWelcome';
+import { LanguageSelect } from './LanguagePicker';
 import '../welcome.css';
 
 // Top and height of each candle in the picture, and whether it rises
@@ -54,7 +55,7 @@ export const Welcome: React.FC<WelcomeProps> = ({ welcome, onImportBroker, onImp
     if (e.key === 'Escape' && canClose) setPage(null);
     if (e.key !== 'Tab') return;
     // The app behind is covered, so the focus stays in here
-    const stops = screen.current!.querySelectorAll<HTMLElement>('button:not(:disabled), input:not([type="file"])');
+    const stops = screen.current!.querySelectorAll<HTMLElement>('button:not(:disabled), select, input:not([type="file"])');
     const [first, last] = [stops[0], stops[stops.length - 1]];
     const from = document.activeElement;
     if (e.shiftKey ? from === first || from === screen.current : from === last) {
@@ -74,6 +75,7 @@ export const Welcome: React.FC<WelcomeProps> = ({ welcome, onImportBroker, onImp
         {page !== 'start' && (
           <button type="button" className="welcome-plain" onClick={() => setPage('start')}><ArrowLeft className="w-4 h-4" />Back</button>
         )}
+        {page === 'start' && <label className="welcome-plain"><Languages className="w-4 h-4" /><LanguageSelect /></label>}
         {canClose && (
           <button type="button" className="welcome-plain ml-auto" aria-label="Close" onClick={() => setPage(null)}><X className="w-5 h-5" /></button>
         )}
