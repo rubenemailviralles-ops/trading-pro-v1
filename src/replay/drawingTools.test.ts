@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { factoryStyleFor } from 'lightweight-charts-drawing';
+import { GLYPHS } from '../components/replay/ToolIcon';
 import { TOOL_GROUPS, TOOL_KEYS, TOOL_NAMES } from './drawingTools';
 import { baseFor, findTimeframe } from './markets';
 
@@ -9,6 +10,12 @@ describe('drawing tools', () => {
     expect(new Set(kinds).size).toBe(kinds.length);
     kinds.forEach(kind => expect(factoryStyleFor(kind)).toBeTruthy());
     Object.values(TOOL_KEYS).forEach(({ tool }) => expect(TOOL_NAMES[tool]).toBeTruthy());
+  });
+
+  it('gives each tool an icon of its own', () => {
+    const icons = Object.keys(TOOL_NAMES).map(kind => JSON.stringify(GLYPHS[kind as keyof typeof GLYPHS]));
+    expect(icons).not.toContain(undefined);
+    expect(new Set(icons).size).toBe(icons.length);
   });
 });
 
