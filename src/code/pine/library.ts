@@ -699,7 +699,7 @@ export const variable = (e: Engine, name: string): Variable | null => {
   return null;
 };
 
-const OLD_CALLS: Record<string, string> = { study: 'indicator', tostring: 'str.tostring', tonumber: 'str.tonumber', sum: 'math.sum' };
+const OLD_CALLS: Record<string, string> = { study: 'indicator', tostring: 'str.tostring', tonumber: 'str.tonumber', sum: 'math.sum', max: 'math.max', min: 'math.min' };
 const resolve = (name: string, version: number): Builtin | undefined => {
   const found = library.get(name);
   if (found || (version >= 5 && !OLD_CALLS[name]) || name.includes('.')) return found;

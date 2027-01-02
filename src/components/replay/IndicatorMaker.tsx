@@ -55,7 +55,7 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
   const [way, setWay] = useState<Way>('words');
   /** The code of an indicator that is already there is open */
   const [isCoding, setIsCoding] = useState(false);
-  const [found, setFound] = useState<{ text: string; candles: number } | null>(null);
+  const [found, setFound] = useState<{ text: string; candles: number; inputs: unknown } | null>(null);
 
   const isChanged = recipe !== null && recipe !== initial && (recipe.parts.length + recipe.mixes.length > 0 || drawnRefs(recipe).length > 0);
   const leave = useCallback(() => { if (isChanged) setIsLeaving(true); else onClose(); }, [isChanged, onClose]);
@@ -73,8 +73,9 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
   };
   const codePart = recipe ? codePartOf(recipe) : undefined;
   const readCode = ({ source, result, candles: on }: ReadCode) => {
-    start(recipeOfCode(source, result, on, recipe));
-    setFound({ text: foundIn(result), candles: on.length });
+    const made = recipeOfCode(source, result, on, recipe);
+    start(made);
+    setFound({ text: foundIn(result), candles: on.length, inputs: codePartOf(made)!.inputs });
     setIsCoding(false);
   };
   const codeForm = (
@@ -183,7 +184,7 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
             </section>
 
             <div className="maker-steps">
-              {codePart && <CodeReport code={codePart.code} found={found} onEdit={() => setIsCoding(true)} />}
+              {codePart && <CodeReport code={codePart.code} found={found?.inputs === codePart.inputs ? found : null} onEdit={() => setIsCoding(true)} />}
               {skipped.length > 0 && (
                 <p role="alert" className="maker-note">
                   <span>I didn’t understand {skipped.map(s => `“${s}”`).join(', ')}. The rest is below, and you can add what’s missing by hand.</span>

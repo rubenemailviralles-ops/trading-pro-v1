@@ -76,7 +76,9 @@ const TYPES: Record<CodeInput['kind'], string> = { int: 'int', float: 'float', b
 export const codeEntry = (code: PartCode): IndicatorEntry => {
   const inputConfig = code.inputs.map(i => ({ id: i.id, type: TYPES[i.kind], title: i.title, defval: i.value, options: i.options, min: i.min, max: i.max }));
   const overlay = code.lines.every(l => l.onPrice || (l.isHidden && l.id !== DRAWN_ONLY));
-  const plotConfig = code.lines.map((l): PlotConfig => ({ id: l.id, title: l.title, color: l.color, style: l.style, lineWidth: l.width, offset: l.shift || undefined, display: l.isHidden ? 'none' : 'all' }));
+  // Where a line has no value, TradingView draws on to the next one. The others leave a gap.
+  const isBroken = code.language !== 'pine';
+  const plotConfig = code.lines.map((l): PlotConfig => ({ id: l.id, title: l.title, color: l.color, style: isBroken && (l.style === 'line' || l.style === 'stepline') ? `${l.style}br` : l.style, lineWidth: l.width, offset: l.shift || undefined, display: l.isHidden ? 'none' : 'all' }));
   return {
     id: codeId(code), name: code.name, shortName: code.name, description: `Your own code in ${languageOf(code.language).short}.`, category: 'Your code', group: 'custom', overlay,
     metadata: { title: code.name, shortTitle: code.name, overlay }, inputConfig, defaultInputs: Object.fromEntries(code.inputs.map(i => [i.id, i.value])), plotConfig, hlineConfig: [], fillConfig: [],
