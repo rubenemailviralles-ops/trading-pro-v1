@@ -80,9 +80,9 @@ it('shows everything on one page', async () => {
   expect(await screen.findByText('+2.00R')).toBeTruthy();
   expect(screen.getByText('3.00% above')).toBeTruthy();
   expect(screen.queryByText('50.00% above')).toBeNull();
-  fireEvent.click(screen.getByText('Show 1 alert further away'));
+  fireEvent.click(screen.getByText('Show the alert that is further away'));
   expect(screen.getByText('50.00% above')).toBeTruthy();
-  expect(screen.getByText(/There is room for 3 losses of 1% after that/)).toBeTruthy();
+  expect(screen.getByText(/After that there is room for 3 more losses of 1%/)).toBeTruthy();
   expect(screen.getByText('Today’s news')).toBeTruthy();
 
   fireEvent.change(screen.getByLabelText('Your focus this week', { selector: 'input' }), { target: { value: 'Be patient' } });
@@ -91,6 +91,6 @@ it('shows everything on one page', async () => {
   expect(readFocus()[weekOf(new Date())]).toBe('Be patient');
 
   rerender(page(0));
-  fireEvent.click(screen.getByText('Set one'));
+  fireEvent.click(screen.getByText('Set a limit'));
   expect(openSettings).toHaveBeenCalled();
 });

@@ -9,17 +9,28 @@ import { signedR, toneOf } from './shell/Today';
 type Direction = LiveTrade['direction'];
 const OUTCOMES = { won: 'win', lost: 'loss', breakeven: 'breakeven', active: 'breakeven' } as const;
 
+/** Whole sentences, so that each can be translated. */
+const openingOf = (pair: string, isBuy: boolean, { session, trades: { length: count } }: SimilarTrades) => {
+  if (count === 1) {
+    if (session) return isBuy ? `Your last ${pair} buy trade in the ${session} session:` : `Your last ${pair} sell trade in the ${session} session:`;
+    return isBuy ? `Your last ${pair} buy trade at any time of day:` : `Your last ${pair} sell trade at any time of day:`;
+  }
+  if (session) return isBuy ? `Your last ${count} ${pair} buy trades in the ${session} session:` : `Your last ${count} ${pair} sell trades in the ${session} session:`;
+  return isBuy ? `Your last ${count} ${pair} buy trades at any time of day:` : `Your last ${count} ${pair} sell trades at any time of day:`;
+};
+
 const Sentence: React.FC<{ pair: string; direction: Direction; found: SimilarTrades }> = ({ pair, direction, found }) => {
   const count = found.trades.length;
-  const side = direction === 'long' ? 'buy' : 'sell';
-  if (count === 0) return <p>You have no closed {pair} {side}s yet.</p>;
+  const isBuy = direction === 'long';
+  const noR = count - found.knownR;
+  if (count === 0) return <p>{isBuy ? `You have no closed ${pair} buy trades yet.` : `You have no closed ${pair} sell trades yet.`}</p>;
   return (
     <p>
-      Your last {count === 1 ? '' : `${count} `}{pair} {side}{count === 1 ? '' : 's'} {found.session ? `in the ${found.session} session` : 'at any time of day'}:{' '}
-      <b className="tabular-nums text-zinc-100">{Math.round(found.winRate)}% won</b>
+      <span>{openingOf(pair, isBuy, found)}</span>{' '}
+      <b className="tabular-nums text-zinc-100">{Math.round(found.winRate)}% were winners</b>
       {found.knownR > 0 && <>, <b className={`tabular-nums ${toneOf(found.totalR)}`}>{signedR(found.totalR)}</b></>}.
-      {found.knownR > 0 && found.knownR < count && ` ${count - found.knownR} of them had no stop, so ${count - found.knownR === 1 ? 'its' : 'their'} R is not counted.`}
-      {count < ENOUGH && ' Too few to say much.'}
+      {found.knownR > 0 && noR > 0 && <>{' '}<span>{noR === 1 ? '1 of them had no stop, so its R is not counted.' : `${noR} of them had no stop, so their R is not counted.`}</span></>}
+      {count < ENOUGH && <>{' '}<span>Too few to say much.</span></>}
     </p>
   );
 };
@@ -51,7 +62,7 @@ export const SimilarTradesCheck: React.FC<SimilarTradesCheckProps> = ({ trades, 
       {isLosing && (
         <div role="status" className="news-close">
           <TriangleAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <div><strong>Trades like this have lost you money</strong></div>
+          <div><strong>Trades like this lost you money</strong></div>
         </div>
       )}
       {!direction && sides.every(s => s.found.trades.length === 0)
@@ -63,7 +74,7 @@ export const SimilarTradesCheck: React.FC<SimilarTradesCheckProps> = ({ trades, 
           bars={only.trades.filter(t => t.rMultiple !== undefined).map(t => ({ id: t.id, outcome: OUTCOMES[t.status], r: t.rMultiple!, title: `${t.date}: ${signedR(t.rMultiple!)}` }))}
         />
       )}
-      {only?.mistake && <p>Most common mistake: {only.mistake.label}, {only.mistake.count} times.</p>}
+      {only?.mistake && <p><span>Most common mistake:</span> <span translate="no">{only.mistake.label}</span>, <span>{`${only.mistake.count} times`}</span>.</p>}
     </section>
   );
 };

@@ -83,7 +83,7 @@ export function MobileNav<Tab extends string>({ items, activeTab, onSelectTab, o
       data-tab={tab}
       aria-current={activeTab === tab ? 'page' : undefined}
       onClick={() => onSelectTab(tab)}
-      className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-1 text-[11px] cursor-pointer ${
+      className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-1 ${items.length > 5 ? 'text-[10px] tracking-tight' : 'text-[11px]'} cursor-pointer ${
         activeTab === tab ? 'is-active text-zinc-100 font-semibold' : 'text-zinc-500'
       }`}
     >

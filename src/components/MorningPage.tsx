@@ -15,6 +15,7 @@ import { useChartLook } from '../replay/chartLook';
 import { rMultiple } from '../replay/engine';
 import { marketOf, toPosition } from '../replay/live';
 import { findMarket, findTimeframe, Market, MARKETS } from '../replay/markets';
+import { localeOr } from '../i18n';
 import { offsetText, zonedText } from '../replay/timezone';
 import { loadReviews } from '../reviewStore';
 import type { LiveTrade, TradingSystem } from '../types';
@@ -22,7 +23,6 @@ import { clockOf } from './NewsWarning';
 import { signedR, toneOf } from './shell/Today';
 
 const HOUR = findTimeframe('1h');
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 const percent = (value: number) => `${Number(value.toFixed(1))}%`;
 const jobFor = (market: Market): PriceJob => ({ key: market.id, market, timeframe: HOUR });
 const scaleKey = (alert: LineAlert) => `${alert.id}-${alert.armedAt}`;
@@ -54,8 +54,8 @@ const Focus: React.FC<{ week: string; trades: LiveTrade[]; systems: TradingSyste
     <Section title="Your focus this week">
       {!isWriting ? (
         <div className="flex items-baseline justify-between gap-4">
-          <p className="text-lg leading-snug font-semibold text-zinc-100 whitespace-pre-wrap break-words min-w-0">{text}</p>
-          <button type="button" onClick={() => setDraft(text)} className="morning-link">Change</button>
+          <p translate="no" className="text-lg leading-snug font-semibold text-zinc-100 whitespace-pre-wrap break-words min-w-0">{text}</p>
+          <button type="button" onClick={() => setDraft(text)} className="morning-link">Change your focus</button>
         </div>
       ) : (
         <form className="space-y-3" onSubmit={e => { e.preventDefault(); keep(draft ?? ''); }}>
@@ -74,7 +74,7 @@ const Focus: React.FC<{ week: string; trades: LiveTrade[]; systems: TradingSyste
             <div className="space-y-2">
               <p className="text-xs text-zinc-500">Ideas from your last weeks</p>
               <ul className="flex flex-wrap gap-2">
-                {ideas.map(idea => <li key={idea} className="max-w-full"><button type="button" onClick={() => keep(idea)} className="morning-idea">{idea}</button></li>)}
+                {ideas.map(idea => <li key={idea} className="max-w-full"><button type="button" onClick={() => keep(idea)} translate="no" className="morning-idea">{idea}</button></li>)}
               </ul>
             </div>
           )}
@@ -87,25 +87,27 @@ const Focus: React.FC<{ week: string; trades: LiveTrade[]; systems: TradingSyste
 const RoomLeft: React.FC<{ today: LossLimit; open: LiveTrade[]; limit: number; riskPerTrade: number; onOpenSettings: () => void }> = ({ today, open, limit, riskPerTrade, onOpenSettings }) => {
   const room = roomLeft(open, limit, today.usedLimit, riskPerTrade);
   return (
-    <Section title="Room before your loss limit" note={limit > 0 ? `Limit ${percent(limit)} a day` : undefined}>
+    <Section title="What you can still lose today" note={limit > 0 ? `Limit ${percent(limit)} a day` : undefined}>
       {limit <= 0 ? (
-        <Empty>You have no daily loss limit. <button type="button" onClick={onOpenSettings} className="morning-link">Set one</button></Empty>
+        <Empty>You have no daily loss limit. <button type="button" onClick={onOpenSettings} className="morning-link">Set a limit</button></Empty>
       ) : today.isLocked ? (
         <p role="status" className="text-[13px] font-semibold text-rose-400">{today.message}</p>
       ) : (
         <>
-          <p className="text-2xl font-semibold tabular-nums text-zinc-100">{percent(room.left)} <span className="text-[13px] font-normal text-zinc-400">left today</span></p>
+          <p className="text-2xl font-semibold tabular-nums text-zinc-100">{percent(room.left)} <span className="text-[13px] font-normal text-zinc-400">before your loss limit</span></p>
           <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden" aria-hidden="true"><div className="h-full bg-rose-500" style={{ width: `${today.usedLimit * 100}%` }} /></div>
           <p className="text-[13px] text-zinc-400">
-            {room.atRisk > 0 && `Your open trades could still lose ${percent(room.atRisk)}. `}
-            {riskPerTrade > 0 && (room.losses === 0
-              ? `There is no room for a new trade that risks ${percent(riskPerTrade)}.`
-              : `There is room for ${room.losses} ${room.losses === 1 ? 'loss' : 'losses'} of ${percent(riskPerTrade)}${room.atRisk > 0 ? ' after that' : ''}.`)}
-            {room.unknown > 0 && ` ${plural(room.unknown, 'open trade')} without a stop ${room.unknown === 1 ? 'is' : 'are'} not counted.`}
+            {room.atRisk > 0 && <span>Your open trades could still lose {percent(room.atRisk)}.</span>}{' '}
+            {room.losses === 0
+              ? <span>There is no room for a new trade that risks {percent(riskPerTrade)}.</span>
+              : <span>{room.atRisk > 0
+                ? (room.losses === 1 ? `After that there is room for 1 more loss of ${percent(riskPerTrade)}.` : `After that there is room for ${room.losses} more losses of ${percent(riskPerTrade)}.`)
+                : (room.losses === 1 ? `There is room for 1 loss of ${percent(riskPerTrade)}.` : `There is room for ${room.losses} losses of ${percent(riskPerTrade)}.`)}</span>}{' '}
+            {room.unknown > 0 && <span>{room.unknown === 1 ? '1 open trade without a stop is not counted.' : `${room.unknown} open trades without a stop are not counted.`}</span>}
           </p>
         </>
       )}
-      {today.closedCount > 0 && <p className="text-xs text-zinc-500">{plural(today.closedCount, 'trade')} closed today, <span className={toneOf(today.resultR)}>{signedR(today.resultR)}</span></p>}
+      {today.closedCount > 0 && <p className="text-xs text-zinc-500"><span>{`Trades closed today: ${today.closedCount}`}</span>, <span className={toneOf(today.resultR)}>{signedR(today.resultR)}</span></p>}
     </Section>
   );
 };
@@ -129,7 +131,7 @@ const News: React.FC<{ currencies: string[]; now: number }> = ({ currencies, now
               <li key={key(e)} className={wait <= -JUST_NOW ? 'is-past' : ''}>
                 <span className="w-12 shrink-0 tabular-nums text-zinc-400">{zonedText(e.time, timezone, { hour: '2-digit', minute: '2-digit' })}</span>
                 <span className="mr-auto min-w-0 break-words text-zinc-100">{nameOf(e)}</span>
-                <span className={`shrink-0 tabular-nums ${isClose ? 'font-semibold text-amber-400' : 'text-zinc-400'}`}>{e.isAbout ? 'around then' : waitText(wait)}</span>
+                <span className={`shrink-0 tabular-nums ${isClose ? 'font-semibold text-amber-400' : 'text-zinc-400'}`}>{e.isAbout ? 'about this time' : waitText(wait)}</span>
               </li>
             );
           })}
@@ -137,9 +139,9 @@ const News: React.FC<{ currencies: string[]; now: number }> = ({ currencies, now
       ) : <Empty>No big news is listed for today.</Empty>}
       {next && <p className="text-xs text-zinc-500">After today: {nameOf(next)}, {zonedText(next.time, timezone, { weekday: 'short', day: 'numeric', month: 'short' })} {clockOf(next, timezone)}.</p>}
       <p className="text-xs text-zinc-500">
-        {currencies.length > 0 ? `News for ${new Intl.ListFormat('en-GB').format(currencies)}, from the markets you trade.` : 'News for every listed currency.'}
+        {currencies.length > 0 ? `News for ${new Intl.ListFormat(localeOr('en-GB')).format(currencies)}, from the markets you trade.` : 'News for every listed currency.'}
       </p>
-      {gaps.length > 0 && <p className="text-xs text-amber-400">{gaps.length === 1 ? gaps[0].text : `Some ${new Intl.ListFormat('en-GB').format([...new Set(gaps.map(g => g.currency))])} news dates are old or missing`}. Check a news calendar too.</p>}
+      {gaps.length > 0 && <p className="text-xs text-amber-400">{gaps.length === 1 ? gaps[0].text : `Some ${new Intl.ListFormat(localeOr('en-GB')).format([...new Set(gaps.map(g => g.currency))])} news dates are old or missing`}. Check a news calendar too.</p>}
     </Section>
   );
 };
@@ -159,10 +161,10 @@ const OpenTrades: React.FC<{ open: LiveTrade[]; systems: TradingSystem[]; prices
           return (
             <li key={t.id}>
               <button type="button" disabled={!market} onClick={() => openMarket(market!.id)} className="morning-row">
-                <span className={`w-9 shrink-0 text-left ${t.direction === 'long' ? 'text-emerald-400' : 'text-rose-400'}`}>{t.direction === 'long' ? 'Buy' : 'Sell'}</span>
-                <span className="mr-auto min-w-0 text-left">
+                <span className={`w-9 shrink-0 text-start ${t.direction === 'long' ? 'text-emerald-400' : 'text-rose-400'}`}>{t.direction === 'long' ? 'Buy' : 'Sell'}</span>
+                <span className="mr-auto min-w-0 text-start">
                   <span className="block truncate text-zinc-100">{t.pair}</span>
-                  <span className="block text-xs text-zinc-500 break-words">{why ?? system}</span>
+                  <span translate={why ? undefined : 'no'} className="block text-xs text-zinc-500 break-words">{why ?? system}</span>
                 </span>
                 {r !== null && <b className={`shrink-0 tabular-nums ${toneOf(r)}`}>{signedR(r)}</b>}
               </button>
@@ -195,25 +197,25 @@ const Alerts: React.FC<{ alerts: LineAlert[]; signalCount: number; prices: Recor
   const shown = showsAll ? rows : close;
   const hidden = rows.length - close.length;
   return (
-    <Section title="Alerts close to price" note={rows.length > 0 ? 'Within a usual day’s move' : undefined}>
+    <Section title="Alerts close to price" note={rows.length > 0 ? 'Within a normal day’s price range' : undefined}>
       {shown.length > 0 && (
         <ul className="morning-rows">
           {shown.map(({ alert, market, distance, problem }) => (
             <li key={alert.id}>
               <button type="button" onClick={() => openMarket(market.id)} className="morning-row">
-                <span className="mr-auto min-w-0 text-left">
+                <span className="mr-auto min-w-0 text-start">
                   <span className="block truncate text-zinc-100">{alertPlace(alert)}</span>
-                  <span className="block text-xs text-zinc-500 break-words">{alertTitle(alert)}{distance?.name && `, ${distance.name}`}{distance ? ` at ${distance.price.toFixed(market.digits)}` : `. ${problem ?? 'Loading the price…'}`}</span>
+                  <span className="block text-xs text-zinc-500 break-words"><span>{alertTitle(alert)}</span>{distance?.name && <>, <span>{distance.name}</span></>}{distance ? <>: <span>{distance.price.toFixed(market.digits)}</span></> : <>. <span>{problem ?? 'Loading the price…'}</span></>}</span>
                 </span>
-                {distance && <span className={`shrink-0 tabular-nums ${distance.isClose ? 'font-semibold text-amber-400' : 'text-zinc-400'}`}>{distance.percent.toFixed(2)}% {distance.isAbove ? 'above' : 'below'}</span>}
+                {distance && <span className={`shrink-0 tabular-nums ${distance.isClose ? 'font-semibold text-amber-400' : 'text-zinc-400'}`}>{distance.isAbove ? `${distance.percent.toFixed(2)}% above` : `${distance.percent.toFixed(2)}% below`}</span>}
               </button>
             </li>
           ))}
         </ul>
       )}
       {rows.length === 0 ? <Empty>You have no price alerts on your drawings. Make one from a drawing on the live chart.</Empty> : close.length === 0 && !showsAll && <Empty>No alert is close to the price.</Empty>}
-      {hidden > 0 && <button type="button" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)} className="morning-link">{showsAll ? 'Show close ones only' : `Show ${plural(hidden, 'alert')} further away`}</button>}
-      {signalCount > 0 && <p className="text-xs text-zinc-500">{plural(signalCount, 'indicator alert')} {signalCount === 1 ? 'is' : 'are'} on too. Those wait for a signal, not a price.</p>}
+      {hidden > 0 && <button type="button" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)} className="morning-link">{showsAll ? 'Show only the nearest alerts' : hidden === 1 ? 'Show the alert that is further away' : `Show the ${hidden} alerts that are further away`}</button>}
+      {signalCount > 0 && <p className="text-xs text-zinc-500">{signalCount === 1 ? '1 indicator alert is on too. It waits for a signal, not a price.' : `${signalCount} indicator alerts are on too. They wait for a signal, not a price.`}</p>}
     </Section>
   );
 };
@@ -253,7 +255,7 @@ export const MorningPage: React.FC<MorningPageProps> = ({ trades, systems, today
     <div className="morning-page">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold text-zinc-100">{clock.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
+          <h2 className="text-xl font-semibold text-zinc-100">{clock.toLocaleDateString(localeOr('en-GB'), { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
           <p className="text-[13px] text-zinc-400">A quick look before you trade.</p>
         </div>
         <button type="button" onClick={onStart} className="replay-button is-strong">Go to live trades <ArrowRight className="w-4 h-4" /></button>

@@ -38,13 +38,13 @@ it('does not count an unknown R as zero, or warn about it', () => {
 
 it('warns before a trade that usually loses, and never claims much from a few', () => {
   const { rerender, container } = render(<SimilarTradesCheck trades={many(6, { mistakes: ['Entered early'] })} pair="XAU/USD" direction="long" time="17:00" />);
-  expect(container.textContent).toContain('Trades like this have lost you money');
-  expect(container.textContent).toContain('Your last 6 XAU/USD buys in the New York session: 0% won, -6.00R.');
+  expect(container.textContent).toContain('Trades like this lost you money');
+  expect(container.textContent).toContain('Your last 6 XAU/USD buy trades in the New York session: 0% were winners, -6.00R.');
   expect(container.textContent).toContain('Most common mistake: Entered early, 6 times.');
   rerender(<SimilarTradesCheck trades={many(1)} pair="XAU/USD" direction="long" time="17:00" />);
-  expect(container.textContent).toBe('Your last XAU/USD buy in the New York session: 0% won, -1.00R. Too few to say much.');
+  expect(container.textContent).toBe('Your last XAU/USD buy trade in the New York session: 0% were winners, -1.00R. Too few to say much.');
   rerender(<SimilarTradesCheck trades={many(6)} pair="XAU/USD" direction={null} time="17:00" />);
-  expect(container.textContent).toContain('You have no closed XAU/USD sells yet.');
+  expect(container.textContent).toContain('You have no closed XAU/USD sell trades yet.');
   rerender(<SimilarTradesCheck trades={[]} pair="XAU/USD" direction={null} time="17:00" />);
   expect(container.textContent).toContain('nothing to compare with');
 });

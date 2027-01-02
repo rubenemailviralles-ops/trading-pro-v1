@@ -20,6 +20,7 @@ import {
   CartesianGrid,
   Tooltip
 } from 'recharts';
+import { tr } from '../i18n';
 
 interface BaseCompProps {
   isCollapsed: boolean;
@@ -705,7 +706,7 @@ export const CumulativeEquityOverlay: React.FC<CumulativeEquityOverlayProps> = (
                     fontSize={11} 
                     fontFamily="inherit" 
                     tickLine={false}
-                    label={{ value: 'R Accumulation', angle: -90, position: 'insideLeft', offset: -2, style: { fill: '#71717a', fontSize: 10, fontFamily: 'inherit' } }}
+                    label={{ value: tr('R Accumulation'), angle: -90, position: 'insideLeft', offset: -2, style: { fill: '#71717a', fontSize: 10, fontFamily: 'inherit' } }}
                   />
                   <Tooltip 
                     contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '12px', fontSize: '11px', fontFamily: 'inherit', color: '#f4f4f5' }}
@@ -1211,7 +1212,7 @@ export const MonteCarloPathsChart: React.FC<MonteCarloPathsChartProps> = ({
                   domain={['auto', 'auto']}
                 />
                 <Tooltip 
-                  formatter={(value: any) => [`$${Number(value).toLocaleString()}`, 'Simulation Balance']}
+                  formatter={(value: any) => [`$${Number(value).toLocaleString()}`, tr('Simulation Balance')]}
                   contentStyle={{ backgroundColor: '#09090b', borderColor: '#27272a', borderRadius: '12px', fontSize: '11px', fontFamily: 'inherit', color: '#f4f4f5' }}
                 />
 

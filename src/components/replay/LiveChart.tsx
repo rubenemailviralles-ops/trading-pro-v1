@@ -8,7 +8,8 @@ import { SimilarTradesCheck } from '../SimilarTradesCheck';
 import { nextTradeNumber } from '../../analytics';
 import { currenciesOf, eventsFor } from '../../news/news';
 import { useNews } from '../../news/useNews';
-import { averageRange, Candle, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, Position, rMultiple, trailAfterMove, trailWithout } from '../../replay/engine';
+import { averageRange, Candle, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, movesAfterMove, Position, raiseStop, rMultiple } from '../../replay/engine';
+import { keptMoves, Moves, movesOf, movesWithout, NO_MOVES, planMoves } from '../../replay/trails';
 import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
 import { advance, drawnStart, isPairOf, marketOf, openedAt, pricesBetween, pricesSince, Progress, toPosition } from '../../replay/live';
 import { findMarket, findTimeframe, MARKETS, TIMEFRAMES } from '../../replay/markets';
@@ -23,10 +24,13 @@ import { brokerOf } from '../../brokers';
 import { connectionOf } from '../../brokers/keys';
 import { saveSetting } from '../../storage';
 import { BrokerTrading, ExitChange, homeOf } from '../../useBrokerTrading';
+import { CloseOrders } from '../../useCloseOrders';
+import { closeOf } from '../../candleClock';
 import { signedR, toneOf } from '../shell/Today';
 import { AlertButton, AlertsDialog } from './AlertsDialog';
 import { BrokerOrderDetails, useBrokerOrder } from './BrokerOrder';
 import { ChartFooter, TradePanelButton } from './ChartFooter';
+import { CloseSwitch, WaitingTrade } from './CloseTrade';
 import { CompareButton } from './CompareTools';
 import { useFullScreen } from '../../hooks/useFullScreen';
 import { DrawButton, DrawingBar, DrawingLayer, DrawnTrade, useDrawingKeys } from './DrawingLayer';
@@ -36,13 +40,14 @@ import { MarketPicker } from './MarketPicker';
 import { createLink } from './chartLink';
 import { LivePane, LivePaneHeader, NoPrices, PaneComparison, useLivePane } from './LivePane';
 import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
+import { tr } from '../../i18n';
 import { Draft, entryOf, TradeTicket } from './TradeTicket';
 
 const VIEW_SETTING = 'live_chart';
 const SAVE_DRAG_MS = 300;
 const ASK_AGAIN_MS = { binance: 10_000, twelvedata: 60_000 };
 
-type Levels = Pick<Position, 'stop' | 'target' | 'trailR'>;
+type Levels = Pick<Position, 'stop' | 'target'> & Moves;
 
 interface LiveChartProps {
   systems: TradingSystem[];
@@ -56,6 +61,8 @@ interface LiveChartProps {
   onUpdateSystemRules: (systemId: string, rules: string[]) => void;
   /** Null while broker connections are switched off. */
   trading: BrokerTrading | null;
+  /** The trade that waits for its candle to close */
+  closeOrders: CloseOrders;
   /** Why no new trade may be sent to a broker, or null when it may. */
   lockedBy: string | null;
   riskPerTrade: number;
@@ -74,7 +81,7 @@ const SEND_TO: [SendTo, string][] = [['journal', 'Journal'], ['demo', 'Demo'], [
 const NO_LEVELS: Level[] = [];
 const NO_MARKERS: ChartMarker[] = [];
 
-const readView = (): { marketId?: string; timeframeId?: string; others?: ({ marketId: string; timeframeId: string } | null)[]; isJournalOnly?: boolean; sendTo?: SendTo } => {
+const readView = (): { marketId?: string; timeframeId?: string; others?: ({ marketId: string; timeframeId: string } | null)[]; isJournalOnly?: boolean; sendTo?: SendTo; isAtClose?: boolean } => {
   try {
     return JSON.parse(localStorage.getItem(VIEW_SETTING) ?? '{}') ?? {};
   } catch {
@@ -90,7 +97,7 @@ const messageOf = (e: unknown) => {
 };
 const sideName = (direction: Direction) => (direction === 'long' ? 'Buy' : 'Sell');
 
-export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLight, winColor, lossColor, onAddLiveTrade, onUpdateLiveTrade, onDeleteLiveTrade, onUpdateSystemRules, trading, lockedBy, riskPerTrade, onOpenBrokers, onMarketChange, systemId, onSystemChange }) => {
+export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLight, winColor, lossColor, onAddLiveTrade, onUpdateLiveTrade, onDeleteLiveTrade, onUpdateSystemRules, trading, closeOrders, lockedBy, riskPerTrade, onOpenBrokers, onMarketChange, systemId, onSystemChange }) => {
   const openTrades = useMemo(() => liveTrades.filter(t => t.status === 'active'), [liveTrades]);
   const [saved] = useState(readView);
   /** What each place for a chart shows. The first always has something. */
@@ -110,10 +117,12 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   const newTradeSystem = systems.find(s => s.id === systemId) ?? systems[0];
   // Starts on demo. Real is only ever chosen by hand, and only for as long as the app stays open.
   const [sendTo, setSendTo] = useState<SendTo>(saved.sendTo ?? (saved.isJournalOnly ? 'journal' : 'demo'));
+  /** New trades wait until the candle on the chart closes */
+  const [isAtClose, setIsAtClose] = useState(saved.isAtClose === true);
   useEffect(() => {
     const [first, ...others] = shown.map(s => s && { marketId: s.market.id, timeframeId: s.view.id });
-    saveSetting(VIEW_SETTING, JSON.stringify({ ...first, others, sendTo: sendTo === 'real' ? 'demo' : sendTo }));
-  }, [shown, sendTo]);
+    saveSetting(VIEW_SETTING, JSON.stringify({ ...first, others, sendTo: sendTo === 'real' ? 'demo' : sendTo, isAtClose }));
+  }, [shown, sendTo, isAtClose]);
 
   useEffect(() => onMarketChange?.(market.pair), [market.pair, onMarketChange]);
 
@@ -171,8 +180,10 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       const checked = watch && tradeProgress[trade.id]?.key === watch.key ? tradeProgress[trade.id].position : null;
       const old = tracked.current.get(trade.id);
       const isOnBroker = Boolean(trade.broker?.live);
+      // A stop that follows whole candles is moved by those checks
+      const ahead = old?.key === key && checked ? raiseStop(old.position, checked.stop) : old?.position;
       const result = old?.key === key && before
-        ? advance(old.position, pricesBetween(before, candles, now), digits)
+        ? advance(ahead!, pricesBetween(before, candles, now), digits)
         : isOnBroker ? advance(position, pricesSince(candles, trade.chart?.since ?? position.openedAt, now), digits) : { position: checked ?? position, hit: null };
       // A broker closes its own trades, at its own prices. Here the line of a trailing stop is only an estimate.
       if (isOnBroker) {
@@ -215,8 +226,8 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
     }
     setMoving(null);
     if (!change) return;
-    const { stop, target, trailR } = change.levels;
-    onUpdateLiveTrade({ ...change.trade, takeProfit: target ?? undefined, chart: { stop, trailR: trailR ?? undefined, since: nowSeconds(), marketId: change.trade.chart?.marketId } });
+    const { stop, target } = change.levels;
+    onUpdateLiveTrade({ ...change.trade, takeProfit: target ?? undefined, chart: { stop, ...keptMoves(change.levels), since: nowSeconds(), marketId: change.trade.chart?.marketId } });
   }, [onUpdateLiveTrade]);
   saveLevelsRef.current = saveLevels;
   useEffect(() => saveLevels, [saveLevels]);
@@ -226,8 +237,8 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
 
   const moveLevels = (change: Partial<Levels>) => {
     if (!selected || !position) return;
-    const { stop, target, trailR } = { ...position, ...change };
-    pending.current = { trade: selected, levels: { stop, target, trailR }, change: { ...pending.current?.change, ...change } };
+    const levels = { ...position, ...change };
+    pending.current = { trade: selected, levels: { stop: levels.stop, target: levels.target, trail: null, breakEvenR: null, ...movesOf(levels) }, change: { ...pending.current?.change, ...change } };
     setMoving(pending.current);
     clearTimeout(timer.current);
     timer.current = setTimeout(saveLevels, SAVE_DRAG_MS);
@@ -261,6 +272,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
     direction: draft.direction, stop: parseFloat(draft.stop), target: draft.target.trim() === '' ? null : parseFloat(draft.target), riskPercent: parseFloat(risk),
   } : null;
   const brokerOrder = useBrokerOrder(trading, connectionOf(chosen?.id ?? 'bybit', target ?? 'demo'), symbol, orderPlan);
+  const { waiting } = closeOrders;
   const isDemo = target === 'demo';
   /** Real money needs a press on the button itself, so no stray key can send an order. */
   const isRealOrder = goesToBroker && !isDemo;
@@ -291,6 +303,9 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   const ticketBroker = liveTrade ? brokerOf(liveTrade.broker ?? 'bybit') : goesToBroker ? chosen! : null;
   const fixedStopAt = ticketBroker && !ticketBroker.canTrail ? ticketBroker.name : undefined;
 
+  /** A broker only knows a stop at a distance */
+  const ticketPlan = ticketBroker ? { targetR: plan.targetR, trailR: fixedStopAt ? null : plan.trailR } : plan;
+
   const usualRisk = () => Math.max(averageRange(candles) * 1.5, 2 / 10 ** digits);
   const pick = (direction: Direction) => {
     const side = direction === 'long' ? 1 : -1;
@@ -303,7 +318,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
     setClosing(null);
     setClosed(null);
     setDraft({
-      direction, entry: '', trailR: targetR === null ? trailWithout(null, newPlan) : newPlan.trailR,
+      direction, entry: '', ...planMoves(newPlan, timeframe.seconds),
       stop: (price - side * risk).toFixed(digits),
       target: targetR === null ? '' : (price + side * risk * targetR).toFixed(digits),
     });
@@ -316,7 +331,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
     setClosing(null);
     setClosed(null);
     // The broker fills at its own price of that moment
-    setDraft({ direction, entry: goesToBroker ? '' : entry.toFixed(digits), stop: stop.toFixed(digits), target: target.toFixed(digits), trailR: null });
+    setDraft({ direction, entry: goesToBroker || isAtClose ? '' : entry.toFixed(digits), stop: stop.toFixed(digits), target: target === null ? '' : target.toFixed(digits), ...(target === null ? planMoves(plan, timeframe.seconds) : NO_MOVES) });
     drawings.setTool(null);
   };
 
@@ -332,11 +347,11 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       id: `live-${Math.random().toString(36).slice(2, 11)}`,
       systemId: newTradeSystem.id,
       tradeNumber: nextTradeNumber(liveTrades, newTradeSystem.id),
-      pair: market.pair, direction, entryPrice: round(entry), stopLoss: round(stop), takeProfit: round(target),
+      pair: market.pair, direction, entryPrice: round(entry), stopLoss: round(stop), takeProfit: target === null ? undefined : round(target),
       status: 'active', notes: notes.trim(), date: at.slice(0, 10), time: at.slice(11, 16), tags: [],
       // Rules nobody looked at are unknown, not broken
       ...(checkedRules.length > 0 ? { rulesFollowed: rules.filter(r => checkedRules.includes(r)), rulesBroken: rules.filter(r => !checkedRules.includes(r)) } : {}),
-      chart: { stop: round(stop), since, marketId: market.id },
+      chart: { stop: round(stop), ...(target === null ? keptMoves(planMoves(plan, timeframe.seconds)) : {}), since, marketId: market.id },
     };
     if (trade.stopLoss === trade.entryPrice) {
       setOrderProblem('The stop is at the entry. Make the drawing a little taller first.');
@@ -372,7 +387,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       tradeNumber: nextTradeNumber(liveTrades, newTradeSystem.id),
       pair: market.pair,
       direction: draft.direction,
-      entryPrice: entryOf(draft, price),
+      entryPrice: isAtClose ? price : entryOf(draft, price),
       stopLoss: stop,
       takeProfit: draft.target.trim() === '' ? undefined : parseFloat(draft.target),
       status: 'active',
@@ -381,7 +396,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       time: now.toISOString().slice(11, 16),
       tags: [],
       ...(rules.length > 0 ? { rulesFollowed: rules.filter(r => checkedRules.includes(r)), rulesBroken: rules.filter(r => !checkedRules.includes(r)) } : {}),
-      chart: { stop, trailR: fixedStopAt ? undefined : draft.trailR ?? undefined, since: nowSeconds(), marketId: market.id },
+      chart: { stop, ...(fixedStopAt ? {} : keptMoves(goesToBroker ? { trailR: draft.trailR } : draft)), since: nowSeconds(), marketId: market.id },
     };
     const finish = () => {
       setPicked(trade.id);
@@ -389,6 +404,22 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       setNotes('');
       setCheckedRules([]);
     };
+    if (isAtClose) {
+      const closesAt = last && closeOf(last.time, timeframe.seconds);
+      if (waiting || (orderPlan && (!brokerOrder.order || lockedBy))) return;
+      if (!closesAt) {
+        setOrderProblem('This market is closed, so there is no candle to wait for.');
+        return;
+      }
+      setOrderProblem(null);
+      closeOrders.arm({
+        trade: isDemo && orderPlan ? { ...trade, tags: [`${chosen!.name} demo`] } : trade, market, timeframe, closesAt,
+        broker: orderPlan ? { connection: connectionOf(chosen!.id, target!), symbol: symbol!, plan: orderPlan } : undefined,
+      });
+      if (!orderPlan) alerts.askForTrades();
+      finish();
+      return;
+    }
     if (orderPlan) {
       if (!brokerOrder.order || trading!.isBusy || lockedBy) return;
       setOrderProblem(null);
@@ -424,17 +455,25 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   };
 
   // --- What the chart shows ---
+  /** The lines of a trade that waits for the close. They stay as they were set. */
+  const waitingHere = useMemo((): Level[] | null => {
+    if (waiting?.market.id !== market.id) return null;
+    const { direction, stopLoss, takeProfit, chart } = waiting.trade;
+    const entry = waiting.reference ?? price;
+    return draftLevels({ direction, stop: String(stopLoss), target: takeProfit === undefined ? '' : String(takeProfit), ...movesOf(chart ?? {}) }, entry).map(l => ({ ...l, isDraggable: false, canRemove: false }));
+  }, [waiting, market.id, price]);
   const levels = useMemo((): Level[] => {
+    if (!selected && !draft && waitingHere) return waitingHere;
     if (!selected) return draft ? draftLevels(draft, entryOf(draft, price)) : [];
     if (position) return positionLevels(position);
     return [{ name: 'entry', price: selected.entryPrice, label: selected.direction === 'long' ? 'Bought' : 'Sold', isDraggable: false }];
-  }, [selected, position, draft, price]);
+  }, [selected, position, draft, price, waitingHere]);
 
   const moveLevel = (name: LevelName, value: number) => {
     if (selected && position) {
       const next = { stop: position.stop, target: position.target, [name]: value };
       if (checkLevels(position.direction, price, next.stop, next.target) !== null) return;
-      moveLevels({ [name]: value, ...(name === 'stop' ? { trailR: trailAfterMove(position, price, value) } : {}) });
+      moveLevels({ [name]: value, ...(name === 'stop' ? movesAfterMove(position, price, value) : {}) });
     } else {
       setDraft(current => current && { ...current, [name]: value.toFixed(digits) });
     }
@@ -442,8 +481,8 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
 
   const removeLevel = (name: LevelName) => {
     if (name !== 'target') return;
-    if (selected) moveLevels({ target: null, trailR: trailWithout(position?.trailR ?? null, plan) });
-    else setDraft(current => current && { ...current, target: '', trailR: trailWithout(current.trailR, plan) });
+    if (selected) moveLevels({ target: null, ...(fixedStopAt || !position ? {} : movesWithout(position, ticketPlan, timeframe.seconds)) });
+    else setDraft(current => current && { ...current, target: '', ...movesWithout(current, ticketPlan, timeframe.seconds) });
   };
 
   /** Backtest trades of the chosen system, to see where they were on the live charts */
@@ -457,7 +496,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       if (opened < firstTime) return [];
       const entry = { time: candleOf(opened), direction: t.direction, text: '' };
       if (t.status === 'active' || t.duration === undefined) return [entry];
-      return [entry, { time: candleOf(opened + t.duration * 60), direction: t.direction, text: t.rMultiple === undefined ? 'Closed' : signedR(t.rMultiple), isExit: true }];
+      return [entry, { time: candleOf(opened + t.duration * 60), direction: t.direction, text: t.rMultiple === undefined ? tr('Closed') : signedR(t.rMultiple), isExit: true }];
     });
     if (!showsTests) return ownTrades;
     return [...ownTrades, ...(tests ?? []).filter(t => t.date && t.time && t.direction && t.pair && isPairOf(market!, t.pair)).flatMap((t): ChartMarker[] => {
@@ -676,6 +715,8 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
           {last && newTradeSystem && <NewsWarning pair={market.pair} />}
           {last && newTradeSystem && !selected && <SimilarTradesCheck trades={liveTrades} pair={market.pair} direction={draft?.direction ?? null} />}
 
+          {waiting && <WaitingTrade waiting={waiting} onCancel={closeOrders.cancel} />}
+
           {orderProblem && <p role="alert" className="p-3 rounded-lg border border-rose-500 text-xs leading-relaxed text-rose-400">{orderProblem}</p>}
 
           {!last ? <p className="text-xs text-zinc-500">You can add trades here once prices have loaded.</p> : selected && liveTrade && isManaged && isClosing ? (
@@ -746,17 +787,18 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
                 </div>
               )}
               {!selected && lockedBy && <p role="status" className="live-real">{goesToBroker ? `${lockedBy} You can still change and close open trades.` : 'You reached your daily loss limit, so trading is over for today. Only log a trade here that you already made.'}</p>}
+              {!selected && last && <CloseSwitch isOn={isAtClose} onChange={setIsAtClose} timeframe={timeframe} lastOpened={last.time} to={goesToBroker ? chosen!.name : null} />}
               <TradeTicket
                 key={selected?.id ?? 'new'}
-                price={price} digits={digits} draft={selected || !draft ? null : goesToBroker ? { ...draft, entry: '' } : draft} position={selected ? position : null} plan={plan} systemName={ticketSystem?.name} onSavePlan={savePlan}
+                price={price} digits={digits} draft={selected || !draft ? null : goesToBroker ? { ...draft, entry: '', trail: null, breakEvenR: null } : isAtClose ? { ...draft, entry: '' } : draft} position={selected ? position : null} plan={ticketPlan} seconds={timeframe.seconds} trailedBy={ticketBroker?.name} systemName={ticketSystem?.name} onSavePlan={savePlan}
                 onDraft={next => { setDraft(next); if (!next) setPicked(null); }} onPick={pick} onPlace={place} onMoveLevels={levels => moveLevels(fixedStopAt ? { ...levels, trailR: null } : levels)}
-                fixedStopAt={fixedStopAt} onClose={() => setClosing({ id: selected!.id, price: price.toFixed(digits) })}
+                isAtClose={isAtClose} fixedStopAt={fixedStopAt} onClose={() => setClosing({ id: selected!.id, price: price.toFixed(digits) })}
                 order={orderPlan ? {
-                  label: lockedBy ? 'Locked until tomorrow' : trading!.isBusy ? `Sending to ${chosen!.name}…` : `${sideName(orderPlan.direction)} ${isDemo ? `on ${chosen!.name} demo` : 'with real money'}${brokerOrder.order ? `, risk ${money(brokerOrder.order.loss, brokerOrder.quote?.currency)}` : ''}`,
+                  label: lockedBy ? 'Locked until tomorrow' : trading!.isBusy ? `Sending to ${chosen!.name}…` : isAtClose && waiting ? 'Another trade is waiting' : isAtClose ? `${sideName(orderPlan.direction)} at close ${isDemo ? `on ${chosen!.name} demo` : 'with real money'}` : `${sideName(orderPlan.direction)} ${isDemo ? `on ${chosen!.name} demo` : 'with real money'}${brokerOrder.order ? `, risk ${money(brokerOrder.order.loss, brokerOrder.quote?.currency)}` : ''}`,
                   isManual: isRealOrder,
-                  isReady: brokerOrder.order !== null && !trading!.isBusy && !lockedBy,
+                  isReady: brokerOrder.order !== null && !trading!.isBusy && !lockedBy && !(isAtClose && waiting),
                   details: <BrokerOrderDetails broker={chosen!} state={brokerOrder} risk={risk} onRisk={setRisk} />,
-                } : undefined}
+                } : isAtClose && draft ? { label: waiting ? 'Another trade is waiting' : `Add ${sideName(draft.direction).toLowerCase()} trade at close`, isManual: false, isReady: !waiting, details: null } : undefined}
               >
                 {newTradeFields}
               </TradeTicket>

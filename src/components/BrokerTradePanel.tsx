@@ -4,34 +4,26 @@ import { BROKERS, brokerOf } from '../brokers';
 import { Broker, BrokerError, BrokerId, TradeAccount } from '../brokers/broker';
 import { connectionOf, partsOf } from '../brokers/keys';
 import { BrokerTrading } from '../useBrokerTrading';
-import { field, Labelled, primary } from './BybitPanel';
+import { CredentialFields, field, Labelled, primary, useCredentials } from './BrokerFields';
 
 /** Connects the key that places trades in one account. */
 const TradeAccountPanel: React.FC<{ trading: BrokerTrading; broker: Broker; account: TradeAccount }> = ({ trading, broker, account }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [region, setRegion] = useState(Object.keys(broker.regions)[0]);
-  const [apiKey, setApiKey] = useState('');
-  const [secret, setSecret] = useState('');
-  const [passphrase, setPassphrase] = useState('');
-  const [accountId, setAccountId] = useState('');
+  const form = useCredentials(broker);
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { name, labels } = broker;
   const isReal = account === 'real';
   const connection = connectionOf(broker.id, account);
   const isConnected = trading.connected.has(connection);
-  const hasRegions = Object.keys(broker.regions).length > 1 && (isReal || broker.demoHasRegions);
-  const isComplete = apiKey.trim() && (!labels.secret || secret.trim()) && (!labels.passphrase || passphrase);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setIsConnecting(true);
     try {
-      await trading.connect(broker.id, account, { region, apiKey: apiKey.trim(), secret: secret.trim(), passphrase, accountId: accountId.trim() });
-      setApiKey('');
-      setSecret('');
-      setPassphrase('');
+      await trading.connect(broker.id, account, form.credentials);
+      form.clear();
       setIsOpen(false);
     } catch (failure) {
       if (!(failure instanceof BrokerError)) console.error('Connecting to a broker failed', failure);
@@ -71,31 +63,7 @@ const TradeAccountPanel: React.FC<{ trading: BrokerTrading; broker: Broker; acco
           </ol>
           <a href={broker.keyPage[account]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-zinc-200 underline underline-offset-4">Open {name} <ExternalLink className="w-3 h-3" /></a>
           <div className="grid sm:grid-cols-2 gap-4">
-            {hasRegions && (
-              <Labelled label={`${name} region`}>
-                <select value={region} onChange={e => setRegion(e.target.value)} className={field}>
-                  {Object.keys(broker.regions).map(id => <option key={id} value={id}>{broker.regions[id].name}</option>)}
-                </select>
-              </Labelled>
-            )}
-            <Labelled label={`${isReal ? 'Real' : 'Demo'} ${labels.apiKey}`}>
-              <input type={labels.secret ? 'text' : 'password'} value={apiKey} onChange={e => setApiKey(e.target.value)} autoComplete="off" spellCheck={false} className={field} />
-            </Labelled>
-            {labels.secret && (
-              <Labelled label={`${isReal ? 'Real' : 'Demo'} ${labels.secret}`}>
-                <input type="password" value={secret} onChange={e => setSecret(e.target.value)} autoComplete="off" className={field} />
-              </Labelled>
-            )}
-            {labels.passphrase && (
-              <Labelled label={labels.passphrase}>
-                <input type="password" value={passphrase} onChange={e => setPassphrase(e.target.value)} autoComplete="off" className={field} />
-              </Labelled>
-            )}
-            {labels.accountId && (
-              <Labelled label={labels.accountId}>
-                <input type="text" value={accountId} onChange={e => setAccountId(e.target.value)} autoComplete="off" spellCheck={false} className={field} />
-              </Labelled>
-            )}
+            <CredentialFields broker={broker} form={form} prefix={isReal ? 'Real ' : 'Demo '} hasRegions={isReal || broker.demoHasRegions} />
           </div>
           {error && <p role="alert" className="text-xs text-rose-400 leading-relaxed">{error}</p>}
           <p className="text-xs text-zinc-500 leading-relaxed">
@@ -103,7 +71,7 @@ const TradeAccountPanel: React.FC<{ trading: BrokerTrading; broker: Broker; acco
               ? 'The secret is locked into this device: the app can sign orders with it, but nobody can read it back. It is left out of backups.'
               : 'The token stays on this device, is left out of backups and is sent only to the broker. Do not connect it on a device that others use.'}
           </p>
-          <button type="submit" disabled={isConnecting || !isComplete} className={primary}>{isConnecting ? 'Connecting' : isReal ? 'Connect real account' : 'Connect'}</button>
+          <button type="submit" disabled={isConnecting || !form.isComplete} className={primary}>{isConnecting ? 'Connecting' : isReal ? 'Connect real account' : 'Connect'}</button>
         </form>
       )}
     </div>

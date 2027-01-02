@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { parseDrawings, type Drawing } from 'lightweight-charts-drawing';
 import type { Candle } from '../replay/engine';
-import { TOOL_NAMES } from '../replay/drawingTools';
+import { toolName } from '../replay/drawingTools';
 import { findRecipe, RECIPES_SETTING } from '../replay/indicators';
 import { cleanRecipes, drawnRefs, type Recipe, type Side } from '../replay/recipe';
-import { findMarket, findTimeframe, MARKETS } from '../replay/markets';
+import { findMarket, findTimeframe, isMarketId } from '../replay/markets';
 import { drawnKinds, drawnNoun, drawnSince, hasDrawn } from '../replay/drawn';
 import { CHARTS_SETTING, drawnChart, parseCharts } from '../replay/savedCharts';
 import { saveSetting } from '../storage';
@@ -60,7 +60,7 @@ const readJson = (key: string): unknown => {
 };
 
 export const parseAlerts = (saved: unknown): PriceAlert[] => (Array.isArray(saved) ? saved : []).filter((a): a is PriceAlert =>
-  a && typeof a.id === 'string' && MARKETS.some(m => m.id === a.marketId) && typeof a.timeframeId === 'string' && typeof a.armedAt === 'number'
+  a && typeof a.id === 'string' && isMarketId(a.marketId) && typeof a.timeframeId === 'string' && typeof a.armedAt === 'number'
   && ((a.kind === 'line' && typeof a.chartId === 'string' && typeof a.drawingId === 'string')
     || (a.kind === 'signal' && typeof a.recipeId === 'string' && ['buy', 'sell', 'both'].includes(a.side))));
 
@@ -123,7 +123,7 @@ export const alertTitle = (alert: PriceAlert): string => {
     return `${recipeOf(alert)?.name ?? 'Your indicator'}, ${side === 'both' ? 'buy and sell' : side}`;
   }
   const drawing = drawingOf(alert);
-  return (drawing && TOOL_NAMES[drawing.kind]) ?? 'Drawing';
+  return (drawing && toolName(drawing)) ?? 'Drawing';
 };
 
 export const alertPlace = (alert: PriceAlert) => `${findMarket(alert.marketId).pair}${alert.kind === 'signal' ? ` ${findTimeframe(alert.timeframeId).label}` : ''}`;

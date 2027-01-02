@@ -1,0 +1,18 @@
+//@version=4
+study("UT Bot", overlay=true)
+a = input(1, title="Key Value")
+c = input(10, title="ATR Period")
+xATR = atr(c)
+nLoss = a * xATR
+src = close
+xATRTrailingStop = 0.0
+xATRTrailingStop := iff(src > nz(xATRTrailingStop[1], 0) and src[1] > nz(xATRTrailingStop[1], 0), max(nz(xATRTrailingStop[1]), src - nLoss), iff(src < nz(xATRTrailingStop[1], 0) and src[1] < nz(xATRTrailingStop[1], 0), min(nz(xATRTrailingStop[1]), src + nLoss), iff(src > nz(xATRTrailingStop[1], 0), src - nLoss, src + nLoss)))
+ema1 = ema(src, 1)
+above = crossover(ema1, xATRTrailingStop)
+below = crossover(xATRTrailingStop, ema1)
+buy = src > xATRTrailingStop and above
+sell = src < xATRTrailingStop and below
+plot(xATRTrailingStop, "Trail", color=src > xATRTrailingStop ? color.green : color.red)
+bgcolor(src > xATRTrailingStop ? color.new(color.green, 92) : color.new(color.red, 92))
+plotshape(buy, title="Buy", text='Buy', style=shape.labelup, location=location.belowbar, color=color.green, textcolor=color.white, size=size.tiny)
+plotshape(sell, title="Sell", text='Sell', style=shape.labeldown, location=location.abovebar, color=color.red, textcolor=color.white, size=size.tiny)

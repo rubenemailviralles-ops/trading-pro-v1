@@ -5,6 +5,7 @@ import type { NewsEvent, NewsFile } from '../news/types';
 import { Candle, rMultiple } from '../replay/engine';
 import { toPosition } from '../replay/live';
 import { zonedText } from '../replay/timezone';
+import { tr } from '../i18n';
 import { addDays, buildReview, weekStartOf } from '../review';
 import type { WrittenReview } from '../reviewStore';
 import type { LiveTrade, TradingSystem } from '../types';
@@ -15,12 +16,15 @@ export const weekOf = (now: Date): string => weekStartOf(localDay(now))!;
 
 // --- Focus for the week ---------------------------------------------------------
 
-/** Ideas to choose from: last week's focus, what the weekly review wrote, and the mistakes that keep coming back. */
+/**
+ * Ideas to choose from: last week's focus, what the weekly review wrote, and the mistakes that keep coming back.
+ * They are in the user's language, as the one they pick becomes their own text.
+ */
 export const focusIdeas = (trades: LiveTrade[], systems: TradingSystem[], reviews: Record<string, WrittenReview>, week: string): string[] => {
   const last = addDays(week, -7);
   const written = reviews[last]?.text?.focus;
   const habits = buildReview(trades, systems, last).habits.slice(0, 2)
-    .map(h => (h.kind === 'rule' ? `Only trade when this rule is met: ${h.label}` : `Avoid this mistake: ${h.label}`));
+    .map(h => (h.kind === 'rule' ? tr(`Take a trade only when this rule is met: ${h.label}`) : tr(`Avoid this mistake: ${h.label}`)));
   return [...new Set([readFocus()[last], ...(Array.isArray(written) ? written : []), ...habits])].filter((t): t is string => typeof t === 'string' && t !== '').slice(0, 4);
 };
 
