@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
+import type { IChartApi, ISeriesApi, Logical, SeriesType } from 'lightweight-charts';
 import { Drawing, DrawingManager, DrawingKind, DrawingStyle, factoryStyleFor, MagnetMode, setDefaultStyleOverride, TableCellRef } from 'lightweight-charts-drawing';
 import { saveSetting } from '../storage';
 import { Candle } from './engine';
@@ -11,6 +11,8 @@ const PREFS_SETTING = 'drawing_prefs';
 const STYLES_SETTING = 'drawing_styles';
 const SAVE_MS = 300;
 const UNDO_STEPS = 60;
+const HOLD_MS = 500; // a finger that rests this long on a take profit removes it
+const STEADY = 10; // pixels
 
 interface Prefs {
   isBarShown: boolean;
@@ -182,11 +184,69 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
     created.on('tableEdit', (d, cell, box) => setEditing({
       id: d.id, x: box.left, y: box.top, isNew: false, text: d.style.tableCells?.[cell[0]]?.[cell[1]] ?? '', cell: { ref: cell, width: box.width, height: box.height },
     }));
+    /** The long or short position whose take profit is at this point of the screen */
+    const targetAt = ({ clientX, clientY }: MouseEvent): Drawing | undefined => {
+      const box = api.chartElement().getBoundingClientRect();
+      const [x, y] = [clientX - box.left, clientY - box.top];
+      const bars = data.current.candles;
+      const last = bars.length - 1;
+      const placeOf = (time: number) => {
+        const size = bars[last].time - bars[last - 1].time;
+        const at = time > bars[last].time ? last + (time - bars[last].time) / size : bars.findIndex(c => c.time >= time);
+        return api.timeScale().logicalToCoordinate(at as Logical) ?? NaN;
+      };
+      if (last < 1 || created.tool() !== null || !created.drawingsVisible()) return undefined;
+      return created.drawings().slice().reverse().find(d => {
+        const trade = tradeOf(d);
+        if (!trade || trade.target === null || d.locked || d.hidden || d.points.length < 2) return false;
+        const [from, to] = d.points.slice(0, 2).map(p => placeOf(Number(p.time)));
+        const [entry, target] = [trade.entry, trade.target].map(price => Number(series.priceToCoordinate(price)));
+        const up = Math.sign(entry - target);
+        // Its words are just past the line
+        return x >= Math.min(from, to) - 6 && x <= Math.max(from, to) + 6 && (entry - y) * up > 6 && (y - target) * up > -26;
+      });
+    };
+    const dropTarget = (id: string) => {
+      const drawing = created.get(id);
+      if (!drawing || !tradeOf(drawing)?.target) return;
+      created.update(withTarget(drawing, false));
+      created.select([id]);
+    };
+    const gestures = new AbortController();
+    let hold: { id: string; x: number; y: number; isDone: boolean; timer: ReturnType<typeof setTimeout> } | null = null;
+    const endHold = () => {
+      if (!hold) return;
+      const { id, isDone, timer } = hold;
+      clearTimeout(timer);
+      hold = null;
+      // The finger may have moved a little, which puts the drawing back as it was when it was touched
+      if (isDone) setTimeout(() => dropTarget(id));
+    };
+    const listen = <K extends keyof WindowEventMap>(on: Window | HTMLElement, name: K, tell: (e: WindowEventMap[K]) => void) =>
+      on.addEventListener(name, tell as EventListener, { capture: true, signal: gestures.signal });
+    listen(api.chartElement(), 'contextmenu', e => {
+      const drawing = targetAt(e);
+      if (!drawing && !hold) return;
+      e.preventDefault();
+      if (drawing && !hold) dropTarget(drawing.id);
+    });
+    listen(api.chartElement(), 'pointerdown', e => {
+      endHold();
+      const drawing = e.pointerType !== 'mouse' && e.isPrimary ? targetAt(e) : undefined;
+      if (!drawing) return;
+      const { id } = drawing;
+      hold = { id, x: e.clientX, y: e.clientY, isDone: false, timer: setTimeout(() => { if (hold) hold.isDone = true; dropTarget(id); }, HOLD_MS) };
+    });
+    listen(window, 'pointermove', e => { if (hold && !hold.isDone && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > STEADY) endHold(); });
+    listen(window, 'pointerup', endHold);
+    listen(window, 'pointercancel', endHold);
     setIsVisible(true);
     setToolState(null);
     isErasing.current = false;
     loadOpen();
     return () => {
+      gestures.abort();
+      clearTimeout(hold?.timer);
       flush();
       created.destroy();
       if (manager.current === created) manager.current = null;
@@ -294,14 +354,15 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
     toggleLocked: () => { each(d => ({ ...d, locked: !isLocked })); setIsLocked(!isLocked); },
     /** Uses this look for every new drawing of its kind. */
     keepStyle: (d: Drawing) => {
-      const { text: _text, stopLevel: _stop, profitLevel: _target, tableCells: _cells, angle: _angle, ...style } = d.style;
+      const { text: _text, stopLevel: _stop, profitLevel: _target, tableCells: _cells, angle: _angle, ...style } = d.style.profitLevel === 0 ? withTarget(d, true).style : d.style;
       saveSetting(STYLES_SETTING, JSON.stringify({ ...readStyles(), [d.kind]: style }));
     },
     resetStyle: (d: Drawing) => {
       const { [d.kind]: _own, ...rest } = readStyles();
       saveSetting(STYLES_SETTING, JSON.stringify(rest));
       const { text, stopLevel, profitLevel, tableCells, angle } = d.style;
-      change({ ...d, style: { ...factoryStyleFor(d.kind), ...JSON.parse(JSON.stringify({ text, stopLevel, profitLevel, tableCells, angle })) } });
+      const next = { ...d, style: { ...factoryStyleFor(d.kind), ...JSON.parse(JSON.stringify({ text, stopLevel, profitLevel, tableCells, angle })) } };
+      change(profitLevel === 0 ? withTarget(next, false) : next);
     },
     startText: (d: Drawing) => setEditing({ id: d.id, x: 40, y: 60, isNew: false, text: d.text ?? '' }),
     finishText: (text: string | null) => {
@@ -337,12 +398,25 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
 
 export type Drawings = ReturnType<typeof useDrawings>;
 
-/** The prices of a long or short position drawing, to trade it as drawn. */
-export const tradeOf = (d: Drawing): { direction: 'long' | 'short'; entry: number; stop: number; target: number; drawing: Drawing } | null => {
-  if (d.kind !== 'long-position' && d.kind !== 'short-position') return null;
+const isTrade = (d: Drawing) => d.kind === 'long-position' || d.kind === 'short-position';
+
+/** What the drawing says about its take profit, which means nothing once that is gone */
+const TARGET_STATS = ['tpPriceOffset', 'tpPercentOffset', 'tpTickOffset', 'tpAmount', 'tpPL', 'openClosePL', 'riskRewardRatio'] as const;
+
+/** A long or short position with or without its take profit. Without one, its profit area has no height. */
+export const withTarget = (d: Drawing, isOn: boolean): Drawing => {
+  const { profitLevel: _old, positionStats, ...style } = d.style;
+  const stats = Object.fromEntries(Object.entries(positionStats ?? {}).filter(([name]) => !(TARGET_STATS as readonly string[]).includes(name)));
+  const own = isOn ? { ...stats, tpTickOffset: false, tpAmount: false, tpPL: true } : { ...stats, ...Object.fromEntries(TARGET_STATS.map(name => [name, false])) };
+  return { ...d, style: { ...style, positionStats: own, profitLevel: isOn ? (style.stopLevel ?? 0) * 2 : 0 } } as Drawing;
+};
+
+/** The prices of a long or short position drawing, to trade it as drawn. The target is null once it was taken away. */
+export const tradeOf = (d: Drawing): { direction: 'long' | 'short'; entry: number; stop: number; target: number | null; drawing: Drawing } | null => {
+  if (!isTrade(d)) return null;
   const { stopLevel, profitLevel } = d.style;
-  if (!stopLevel || !profitLevel) return null;
+  if (!stopLevel || profitLevel === undefined) return null;
   const entry = d.points[0].price;
   const side = d.kind === 'long-position' ? 1 : -1;
-  return { direction: side === 1 ? 'long' : 'short', entry, stop: entry - side * stopLevel, target: entry + side * profitLevel, drawing: d };
+  return { direction: side === 1 ? 'long' : 'short', entry, stop: entry - side * stopLevel, target: profitLevel > 0 ? entry + side * profitLevel : null, drawing: d };
 };
