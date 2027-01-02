@@ -1735,8 +1735,32 @@ describe('The ICT, liquidity and Real World indicators by their names', () => {
   it.each([
     ['Buy when liquidity channels gives a buy signal, sell when it gives a sell signal', ['Liquidity channels 10: sell-side liquidity is taken and price closes back', 'Liquidity channels 10: buy-side liquidity is taken and price closes back']],
     ['Buy when the ICT indicator gives a buy signal. Sell when it gives a sell signal', ['ICT 5: market structure shifts up', 'ICT 5: market structure shifts down']],
+    ['Buy when the chart patterns indicator gives a buy signal, sell when it gives a sell signal', ['Chart patterns 5: price breaks out of a pattern upwards', 'Chart patterns 5: price breaks out of a pattern downwards']],
+    ['Buy when Waddah Attar gives a buy signal', ['Explosion 20: an up move beyond the explosion line and the dead zone', '']],
     ['Buy on unicorn model buy signal', ['Unicorn 3: price returns to a bullish unicorn', '']],
     ['When Michael’s bands turn green buy, when they turn red sell', ['EMA 12 crosses above EMA 21', 'EMA 12 crosses below EMA 21']],
     ['Buy when WaveTrend gives a buy signal, sell when it gives a sell signal', ['Wave trend 10: buy signal', 'Wave trend 10: sell signal']],
   ])('%s', (text, expected) => expect(sides(text)).toEqual(expected));
+});
+
+describe('The classic indicators by their names', () => {
+  it.each([
+    ['Buy when the demarker gives a buy signal', 'own-demarker'],
+    ['Buy when price closes above the vidya', 'own-vidya'],
+    ['Buy when the impulse pip indicator gives a buy signal', 'own-impulse-moves'],
+    ['Buy when the accelerator oscillator crosses above 0', 'own-accelerator'],
+    ['Buy when the knoxville divergence gives a buy signal', 'own-knoxville'],
+    ['Buy when price closes above the upper STARC band', 'own-starc'],
+    ['Buy when the disparity index is above 2', 'own-disparity'],
+    ['Buy when the NR7 gives a buy signal', 'own-narrow-range'],
+    ['Buy when the natr is above 1 and the vhf is rising', 'own-normalized-range', 'own-vertical-horizontal'],
+  ])('reads "%s"', (text, ...ids) => {
+    const { recipe, skipped } = readStrategy(text, findMarket('btc'), 'UTC');
+    expect(skipped).toEqual([]);
+    expect(recipe.parts.map(p => p.indicator)).toEqual(expect.arrayContaining(ids));
+  });
+  it('leaves everyday words alone', () => {
+    for (const text of ['Buy when the slope of the 50 ema is rising', 'Buy after an impulse move when rsi crosses above 50', 'Buy when the average price of 20 candles is rising'])
+      expect(readStrategy(text, findMarket('btc'), 'UTC').recipe.parts.filter(p => /^own-(slope|impulse|typical)/.test(p.indicator))).toEqual([]);
+  });
 });

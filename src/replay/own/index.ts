@@ -2,7 +2,10 @@ import { registerIndicator } from 'lightweight-charts-indicators/loader';
 import type { IndicatorRegistryEntry } from 'lightweight-charts-indicators';
 import { calculateOwn, inputsOf, Own, OwnEvent } from './kit';
 import type { OpenEvent } from '../open';
+import { BOOKER } from './booker';
 import { CAMPUS } from './campus';
+import { CLASSICS } from './classics';
+import { COMMUNITY } from './community';
 import { ICT } from './ict';
 import { LEVELS } from './levels';
 import { LIQUIDITY } from './liquidity';
@@ -11,7 +14,7 @@ import { STRUCTURE } from './structure';
 import { TREND } from './trend';
 import { VOLUME } from './volume';
 
-export const OWN: Own[] = [...TREND, ...MOMENTUM, ...VOLUME, ...STRUCTURE, ...LEVELS, ...ICT, ...LIQUIDITY, ...CAMPUS];
+export const OWN: Own[] = [...TREND, ...MOMENTUM, ...VOLUME, ...STRUCTURE, ...LEVELS, ...ICT, ...LIQUIDITY, ...CAMPUS, ...COMMUNITY, ...BOOKER, ...CLASSICS];
 
 /** What an indicator of the app can say on top of those of the library */
 export interface Extras {
