@@ -6,6 +6,7 @@ import {CrashGuard} from './components/CrashGuard';
 import {loadAppData, readData} from './storage';
 import './index.css';
 import './polish.css';
+import './account.css';
 import './iphone.css';
 import {prepareIphone} from './iphone';
 
