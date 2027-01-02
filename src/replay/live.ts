@@ -1,18 +1,27 @@
 import { LiveTrade } from '../types';
 import { Candle, checkExit, Exit, followPrice, Position } from './engine';
-import { Market, MARKETS } from './markets';
+import { knownMarkets, Market } from './markets';
 
 const plain = (pair: string) => pair.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^XBT/, 'BTC').replace(/^GOLD/, 'XAUUSD');
 
 /** Whether a logged pair is this market. Brokers write it in many ways, such as BTCUSDT, EUR/USD, EURUSD.m or AAPL.US. */
 export const isPairOf = (market: Market, pair: string) => {
+  // Some coins are not written in our letters
+  if (/[^\x00-\x7f]/.test(market.pair)) return pair.toUpperCase().replace('/', '').startsWith(market.pair.replace('/', ''));
   if (market.pair.includes('/')) return plain(pair).startsWith(plain(market.pair));
   // A share has a short name that other names can start with, so only an ending such as .US may follow it
   const written = pair.trim().toUpperCase();
   return written === market.pair || plain(pair) === `${market.pair}BUSDT` || /^[.\s]/.test(written.slice(market.pair.length)) && written.startsWith(market.pair);
 };
 
-export const marketOf = (pair: string): Market | undefined => MARKETS.find(m => isPairOf(m, pair));
+let remembered = new Map<string, Market | undefined>();
+let rememberedFor: readonly Market[] = [];
+export const marketOf = (pair: string): Market | undefined => {
+  const known = knownMarkets();
+  if (known !== rememberedFor || remembered.size > 2000) [remembered, rememberedFor] = [new Map(), known];
+  if (!remembered.has(pair)) remembered.set(pair, known.find(m => isPairOf(m, pair)));
+  return remembered.get(pair);
+};
 
 /** When a logged trade was opened, in UTC seconds. */
 export const openedAt = (trade: Pick<LiveTrade, 'date' | 'time'>): number =>
