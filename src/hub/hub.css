@@ -270,6 +270,7 @@ button.hub-person { cursor: pointer; }
   .hub-track { grid-column: 2 / -1; grid-row: 2; }
   .hub-head .hub-button span { display: none; }
   .hub-only-wide, .hub .hub-table .is-extra { display: none; }
+  .hub .hub-table :is(th, td) { padding-inline: 0.25rem; font-size: 0.8125rem; }
   /* The list of a phone stays clear of the keyboard, as its bottom bar goes away while writing */
   .app-shell:has(.hub-write textarea:focus) .hub-frame { height: calc(100dvh - 3.5rem); }
 }
