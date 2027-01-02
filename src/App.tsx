@@ -52,6 +52,7 @@ import { useLossLimit } from './lossLimit';
 import { useBrokerTrading } from './useBrokerTrading';
 import { useCloseOrders } from './useCloseOrders';
 import { REVIEWS_KEY } from './reviewStore';
+import { QUESTIONS_KEY } from './questionStore';
 import { flush, onOtherTab, readData, readNumber, saveData, saveSetting } from './storage';
 import { mergeChanges } from './merge';
 import { checkJournals, checkLiveTrades, checkSystems } from './checkData';
@@ -106,14 +107,14 @@ const StrategyTester = lazy(() => import('./components/replay/StrategyTester').t
 const ChartReplay = lazy(() => import('./components/replay/ChartReplay').then(m => ({ default: m.ChartReplay })));
 const journal = () => import('./components/TradingJournal');
 const TradingJournal = lazy(() => journal().then(m => ({ default: m.TradingJournal })));
-const weeklyReview = () => import('./components/WeeklyReview');
-const WeeklyReview = lazy(() => weeklyReview().then(m => ({ default: m.WeeklyReview })));
+const reviewPage = () => import('./components/ReviewPage');
+const ReviewPage = lazy(() => reviewPage().then(m => ({ default: m.ReviewPage })));
 const AccountPage = lazy(() => import('./components/AccountPage').then(m => ({ default: m.AccountPage })));
 
 /** Downloads the other tabs while the app is idle, so they open at once. Skipped when the user saves data. */
 const downloadTabs = async () => {
   if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
-  for (const load of [liveChart, liveTracker, notesCenter, journal, weeklyReview]) {
+  for (const load of [liveChart, liveTracker, notesCenter, journal, reviewPage]) {
     try {
       await load();
     } catch {
@@ -301,7 +302,8 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'drawing_prefs',
   'price_alerts',
   'drawing_styles',
-  REVIEWS_KEY
+  REVIEWS_KEY,
+  QUESTIONS_KEY
 ];
 
 // The sample systems use fixed losses, which older saves may not have. Sample trades have no prices,
@@ -1711,7 +1713,7 @@ export default function App() {
     { tab: 'live' as const, label: 'Live trades', icon: <Zap className="w-4 h-4 shrink-0" /> },
     { tab: 'notes' as const, label: 'Trade notes', icon: <Notebook className="w-4 h-4 shrink-0" /> },
     { tab: 'journal' as const, label: 'Daily journal', icon: <BookOpen className="w-4 h-4 shrink-0" /> },
-    { tab: 'review' as const, label: 'Weekly review', icon: <CalendarCheck className="w-4 h-4 shrink-0" /> },
+    { tab: 'review' as const, label: 'Review', icon: <CalendarCheck className="w-4 h-4 shrink-0" /> },
     ...(hasAccount ? [{ tab: 'account' as const, label: 'Account', icon: <Wallet className="w-4 h-4 shrink-0" /> }] : []),
   ];
 
@@ -1773,7 +1775,7 @@ export default function App() {
         )}
 
         {activeTab === 'review' && (
-          <WeeklyReview
+          <ReviewPage
             trades={deferredLiveTrades}
             systems={deferredSystems}
             language={LANGUAGES.find(l => l.code === lang)?.name ?? 'English'}

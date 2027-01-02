@@ -145,8 +145,8 @@ const Setups: React.FC<{ setups: Setup[]; written?: WrittenReview }> = ({ setups
   );
 };
 
-const Switch: React.FC<{ on: boolean; onChange: (on: boolean) => void }> = ({ on, onChange }) => (
-  <button type="button" role="switch" aria-checked={on} aria-label="AI review" onClick={() => onChange(!on)} className="flex items-center gap-2 text-xs text-zinc-400 cursor-pointer">
+export const Switch: React.FC<{ on: boolean; label?: string; onChange: (on: boolean) => void }> = ({ on, label = 'AI review', onChange }) => (
+  <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className="flex items-center gap-2 text-xs text-zinc-400 cursor-pointer">
     {on ? 'On' : 'Off'}
     <span className={`review-switch ${on ? 'review-switch-on' : ''}`} />
   </button>
