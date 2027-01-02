@@ -44,6 +44,12 @@ const LISTS: Record<string, string[]> = {
     'own-ict-power-of-three', 'own-ict-judas', 'own-ict-daily-bias', 'own-ict-opening-gaps', 'own-ict-projections', 'own-ict-quarters', 'own-ict-macros', 'own-ict-candle-range', 'own-ict-displacement', 'own-ict-volume-imbalance', 'own-ict-ipda', 'own-structure', 'own-discount', 'own-false-break', 'own-previous-levels',
     'own-liquidity-clusters', 'own-trend-channels', 'own-liquidation-levels',
   ],
+  'The classics': [
+    'sma', 'ema', 'rsi', 'macd', 'bb', 'stoch', 'atr', 'adx', 'own-demarker', 'own-accelerator', 'own-gator', 'own-market-facilitation', 'own-chaos-bands', 'own-swing-index', 'own-accumulative-swing', 'own-gann-hilo', 'own-impulse-moves', 'own-narrow-range', 'own-year-range',
+    'own-starc', 'own-acceleration-bands', 'own-price-channel', 'own-average-channel', 'own-error-bands', 'own-projection-bands', 'own-vidya', 'own-frama', 'own-triangular', 'own-zlema', 'own-instant-trend', 'own-decycler', 'own-super-smoother', 'own-hamming', 'own-rainbow', 'own-typical-price', 'own-ttm-trend',
+    'own-disparity', 'own-pretty-good', 'own-qstick', 'own-zero-lag-macd', 'own-volume-macd', 'own-derivative', 'own-cyber-cycle', 'own-roofing', 'own-gravity', 'own-random-walk', 'own-intraday-momentum', 'own-dynamic-momentum', 'own-relative-momentum', 'own-double-stochastic', 'own-psychological-line', 'own-trend-intensity', 'own-percent-rank', 'own-inertia', 'own-fractal-efficiency', 'own-slope', 'own-r-squared',
+    'own-intraday-intensity', 'own-williams-ad', 'own-trade-volume', 'own-volume-zone', 'own-volume-change', 'own-chaikin-volatility', 'own-vertical-horizontal', 'own-ravi', 'own-gopalakrishnan', 'own-thermometer', 'own-range-volatility', 'own-normalized-range',
+  ],
   // The 10 most viewed and then the 10 most trusted of each, from public sources
   YouTube: [
     'all-patterns', 'own-chart-patterns', 'macd', 'own-false-break', 'own-supply-demand', 'support-resistance-channels', 'auto-fib-retracement', 'own-five-ema', 'own-smart-money', 'bb',

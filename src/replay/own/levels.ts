@@ -35,7 +35,7 @@ export const spansOf = (p: Prices, zone: string, from: number, to: number) => {
 };
 
 /** Highs, lows and opens of the days, weeks or months before. The first one in sight may be cut off, so it is left out. */
-const periodsOf = (p: Prices, keyOf: (seconds: number) => number) => {
+export const periodsOf = (p: Prices, keyOf: (seconds: number) => number) => {
   const lines = { high: empty(p.n), low: empty(p.n), open: empty(p.n), close: empty(p.n) };
   let [isWhole, high, low, open] = [false, NaN, NaN, NaN];
   let before = { high: NaN, low: NaN, close: NaN };
@@ -53,9 +53,9 @@ const periodsOf = (p: Prices, keyOf: (seconds: number) => number) => {
   }
   return lines;
 };
-const dayOf = (seconds: number) => Math.floor(seconds / 86400);
-const weekOf = (seconds: number) => Math.floor((dayOf(seconds) + 3) / 7); // from Monday on
-const monthOf = (seconds: number) => { const date = new Date(seconds * 1000); return date.getUTCFullYear() * 12 + date.getUTCMonth(); };
+export const dayOf = (seconds: number) => Math.floor(seconds / 86400);
+export const weekOf = (seconds: number) => Math.floor((dayOf(seconds) + 3) / 7); // from Monday on
+export const monthOf = (seconds: number) => { const date = new Date(seconds * 1000); return date.getUTCFullYear() * 12 + date.getUTCMonth(); };
 
 export const LEVELS: Own[] = [
   {
