@@ -61,13 +61,14 @@ export function parse<T>(name: string, { status, text }: Answer): T {
 const encoder = new TextEncoder();
 
 /** The secret as a key that can sign but never be read back, not even by this app. */
-export const toSigningKey = (secret: string, hash: 'SHA-256' | 'SHA-512' = 'SHA-256'): Promise<CryptoKey> =>
-  crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash }, false, ['sign']);
+export const toSigningKey = (secret: string, hash: 'SHA-256' | 'SHA-512' = 'SHA-256', isBase64 = false): Promise<CryptoKey> =>
+  crypto.subtle.importKey('raw', isBase64 ? Uint8Array.from(atob(secret), c => c.charCodeAt(0)) : encoder.encode(secret), { name: 'HMAC', hash }, false, ['sign']);
 
 const toHex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 export const signHex = async (key: CryptoKey, message: string): Promise<string> => toHex(await crypto.subtle.sign('HMAC', key, encoder.encode(message)));
-export const signBase64 = async (key: CryptoKey, message: string): Promise<string> =>
-  btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(message)))));
+export const signBase64 = async (key: CryptoKey, message: string | ArrayBuffer): Promise<string> =>
+  btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('HMAC', key, typeof message === 'string' ? encoder.encode(message) : message))));
+export const sha256 = (message: string): Promise<ArrayBuffer> => crypto.subtle.digest('SHA-256', encoder.encode(message));
 export const sha512Hex = async (message: string): Promise<string> => toHex(await crypto.subtle.digest('SHA-512', encoder.encode(message)));
 
 export type Params = Record<string, string | number | undefined>;
