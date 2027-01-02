@@ -10,7 +10,7 @@ import { ActiveIndicator, readRecipes, saveRecipes } from '../../replay/indicato
 import { findMarket, findTimeframe, Market, Timeframe, TIMEFRAMES } from '../../replay/markets';
 import { loadBefore, loadRange, PriceError, readPriceKey, savePriceKey } from '../../replay/prices';
 import { chartsOf, drawnChart, useChartStore } from '../../replay/savedCharts';
-import { calculateRecipe, emptyRecipe, isOnPrice, Recipe, RecipeDrawing, refName, refsOf, rulesText, Side, TEMPLATES } from '../../replay/recipe';
+import { calculateRecipe, emptyRecipe, eventsOf, isOnPrice, isPattern, Recipe, RecipeDrawing, refName, refsOf, rulesText, Side, singleRecipe, SINGLES, TEMPLATES } from '../../replay/recipe';
 import {
   defaultCost, describedSetup, drawnIn, fitSetup, hoursText, judge, KeptTest, nearestPeriod, periodsFor, readStrategies, runStrategy, saveStrategies, SESSIONS, setupLines, signalsFor, StrategyResult, StrategySetup, toBacktests, TradingHours, warmUpCandles, withSignals,
 } from '../../replay/strategy';
@@ -65,7 +65,7 @@ interface Reading {
   fixes: { from: string; to: string }[];
 }
 
-const findStrategy = (id: string, own: Recipe[]) => own.find(r => r.id === id) ?? TEMPLATES.find(t => t.recipe.id === id)?.recipe ?? TEMPLATES[0].recipe;
+const findStrategy = (id: string, own: Recipe[]) => own.find(r => r.id === id) ?? TEMPLATES.find(t => t.recipe.id === id)?.recipe ?? singleRecipe(id) ?? TEMPLATES[0].recipe;
 const signedPct = (n: number) => `${n > 0 ? '+' : ''}${Math.abs(n) >= 100 ? Math.round(n).toLocaleString('en') : n.toFixed(1)}%`;
 const dollars = (n: number) => `${Math.round(n) < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en')}`;
 const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString(localeOr('en-GB'), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -290,6 +290,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
               <select id="strategy-indicator" value={source.id} onChange={e => { setIsEditing(false); setReading(null); change({ recipeId: e.target.value, signals: null, exits: NO_RULES }); }} className="maker-select">
                 {recipes.length > 0 && <optgroup label="Made by you">{recipes.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>}
                 <optgroup label="Ready-made">{TEMPLATES.map(t => <option key={t.recipe.id} value={t.recipe.id}>{t.recipe.name}</option>)}</optgroup>
+                {Object.entries(SINGLES).map(([label, list]) => <optgroup key={label} label={label}>{list.map(i => <option key={i.id} value={`one-${i.id}`}>{i.name}</option>)}</optgroup>)}
               </select>
               <button type="button" onClick={openMaker} disabled={isBusy} className="replay-button">Create</button>
             </div>
@@ -307,7 +308,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
               <div className="strategy-rules">
                 <RuleLines recipe={recipe} />
                 <p className="text-xs text-zinc-500">{setupLines(fitted, recipe).join('. ')}.</p>
-                {isSuggested && hasRules && <p className="text-xs text-zinc-500">{source.name} has no signals of its own, so these are suggested.</p>}
+                {isSuggested && hasRules && <p className="text-xs text-zinc-500">{source.parts.some(p => p.indicator && !isPattern(p) && eventsOf(p.indicator).length > 0) || source.parts.every(isPattern) ? 'These are its own signals. You can change them.' : `${source.name} has no signals of its own, so these are suggested.`}</p>}
                 <button type="button" onClick={() => setIsEditing(true)} className="maker-link"><Pencil className="w-3.5 h-3.5" /> Change the rules</button>
               </div>
             )}
