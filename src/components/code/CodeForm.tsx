@@ -117,14 +117,14 @@ export const CodeForm: React.FC<CodeFormProps> = ({ initial, load, env, onRead, 
         ? <input type="text" value={otherName} maxLength={40} onChange={e => setOtherName(e.target.value)} placeholder="Which language? For example R, Lua or C++" aria-label="Name of the language" className="maker-select code-name" />
         : <KeyForm about="To translate other languages, the app needs your own Anthropic key. Anthropic sells credit from $5, and translating an indicator usually uses 5 to 20 cents." onSaved={() => setHasKey(true)} />)}
       <textarea
-        value={text} onChange={e => put(e.target.value)} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" wrap="off" rows={12} aria-label="Your code" className="code-text"
+        value={text} onChange={e => put(e.target.value)} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" wrap="off" rows={12} aria-label="Your code" dir="ltr" className="code-text"
         placeholder={known ? `Paste your code here. For example:\n\n${known.example}` : 'Paste your code here.'}
       />
       {isOdd && text.trim() && <p className="maker-note"><span>This looks like {languageOf(guess).name}.</span><button type="button" className="underline whitespace-nowrap" onClick={() => { setLanguage(guess); setIsChosen(true); setTrouble(null); }}>Use that</button></p>}
       {trouble && (
         <div role="alert" className="code-trouble">
           <strong>{trouble.title}{trouble.line ? `, line ${trouble.line}` : ''}</strong>
-          {trouble.code && <code>{trouble.code}</code>}
+          {trouble.code && <code translate="no" dir="ltr">{trouble.code}</code>}
           <p>{trouble.text}</p>
         </div>
       )}
