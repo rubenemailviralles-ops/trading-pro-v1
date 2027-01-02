@@ -58,6 +58,7 @@ import { CrashGuard } from './components/CrashGuard';
 import { onOpenMarket, rememberMarket, takeStartMarket } from './alerts/openMarket';
 import { AlertGate } from './components/AlertGate';
 import { addNote, liveNotesNeeded, NotesNeeded, showNote } from './components/NotesNeeded';
+import { NewMarkets } from './components/NewMarkets';
 import { Toasts } from './components/Toasts';
 import { signedR } from './components/shell/Today';
 import { LEVEL_NAMES } from './replay/engine';
@@ -2742,6 +2743,7 @@ export default function App() {
 
       <SaveStatusBanner onDownloadBackup={exportToJSON} />
       <AlertGate />
+      <NewMarkets />
       <Toasts />
     </div>
   );
