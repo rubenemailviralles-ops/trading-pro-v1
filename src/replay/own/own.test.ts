@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { Candle } from '../engine';
 import { findMarket, findTimeframe } from '../markets';
-import { addPart, calculateRecipe, emptyRecipe, eventsOf, linesOf, mirrorRef, PART_INDICATORS, Recipe, rulesText } from '../recipe';
+import { addPart, calculateRecipe, emptyRecipe, eventsOf, linesOf, mirrorRef, PART_INDICATORS, Recipe, rulesText, singleRecipe } from '../recipe';
 import { DEFAULT_SETUP, runStrategy, signalsFor, suggestSignals } from '../strategy';
 import { OPEN } from '../open';
 import { OWN } from '.';
@@ -91,7 +91,7 @@ describe('automatic backtesting', () => {
   it('trades every indicator in the list', async () => {
     const without: string[] = [];
     for (const { id } of PART_INDICATORS) {
-      const { ready, result } = await trade(addPart(emptyRecipe(id), id));
+      const { ready, result } = await trade(singleRecipe(`one-${id}`)!);
       expect(Number.isFinite(result.endBalance), id).toBe(true);
       expect(rulesText(ready, [...ready.signals.buy, ...ready.signals.sell]), id).not.toMatch(/undefined|Removed/);
       if (result.trades.length === 0) without.push(id);

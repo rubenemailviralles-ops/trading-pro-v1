@@ -264,10 +264,6 @@ export const OPEN: OpenIndicator[] = [
     id: 'stochastic-heat-map', name: 'Stochastic heat map', shortName: 'Heat map', category: 'Momentum', author: 'Violent', title: 'Stochastic Heat Map', licence: 'MPL',
     description: '28 stochastics in one, from fast to slow.', lines: { fast: 'Fast', slow: 'Slow' },
   },
-  {
-    id: 'ichimoku-oscillator', name: 'Ichimoku oscillator', shortName: 'Ichimoku osc', category: 'Momentum', author: 'the TradingView community', title: 'Ichimoku Oscillator', licence: 'MPL',
-    description: 'An Ichimoku cloud as one line around zero.', lines: { plot3: 'Oscillator', plot4: 'Average' }, events: shapes('triangleUp', 'triangleDown'),
-  },
   // Volume
   {
     id: 'redk-everex', name: 'Effort against result', shortName: 'EVEREX', category: 'Volume', author: 'RedKTrader', title: 'RedK Effort Versus Results Explorer', licence: 'MPL', aliases: ['everex', 'redk'],

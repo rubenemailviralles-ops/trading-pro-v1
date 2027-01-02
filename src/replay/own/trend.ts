@@ -348,7 +348,7 @@ export const TREND: Own[] = [
     id: 'own-signal-targets', name: 'Trend signals with targets', shortName: 'Signals', category: 'Trend', overlay: true, aliases: ['buy and sell signals with targets'],
     description: 'Buy and sell signals with a stop and three targets drawn for each. What many paid signal tools show.',
     inputs: [num('sensitivity', 'Distance in ATRs', 3, 0.5, 20), int('length', 'ATR length', 10), int('trend', 'Only with the trend of this EMA (0 is off)', 0, 0), num('one', 'First target, in R', 1, 0.1, 50), num('two', 'Second target, in R', 2, 0.1, 50), num('three', 'Third target, in R', 3, 0.1, 50)],
-    lines: [line('entry', 'Entry', GREY, { style: 'linebr', lineWidth: 1 }), line('stop', 'Stop', DOWN, { style: 'linebr' }), line('one', 'Target 1', UP, { style: 'linebr', lineWidth: 1 }), line('two', 'Target 2', UP, { style: 'linebr', lineWidth: 1 }), line('three', 'Target 3', UP, { style: 'linebr', lineWidth: 1 })],
+    lines: [line('entry', 'Entry', GREY, { style: 'steplinebr', lineWidth: 1 }), line('stop', 'Stop', DOWN, { style: 'steplinebr' }), line('one', 'Target 1', UP, { style: 'steplinebr', lineWidth: 1 }), line('two', 'Target 2', UP, { style: 'steplinebr', lineWidth: 1 }), line('three', 'Target 3', UP, { style: 'steplinebr', lineWidth: 1 })],
     events: SIGNALS,
     work: (p, s) => {
       const range = atr(p, s.length).map(a => a * s.sensitivity);

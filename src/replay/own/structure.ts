@@ -76,8 +76,8 @@ const zoneBoxes = (p: Prices, zones: Zone[], text: string, [up, down] = [UP, DOW
   text, textColor: z.isUp ? up : down, textSize: 'small' as const, textHAlign: 'right' as const,
 }));
 const ZONE_LINES = (name: string) => [
-  line('bullTop', `Top of the bullish ${name}`, UP, { style: 'linebr', lineWidth: 1, mirror: 'bearBottom', display: 'none' }), line('bullBottom', `Bottom of the bullish ${name}`, UP, { style: 'linebr', lineWidth: 1, mirror: 'bearTop', display: 'none' }),
-  line('bearTop', `Top of the bearish ${name}`, DOWN, { style: 'linebr', lineWidth: 1, mirror: 'bullBottom', display: 'none' }), line('bearBottom', `Bottom of the bearish ${name}`, DOWN, { style: 'linebr', lineWidth: 1, mirror: 'bullTop', display: 'none' }),
+  line('bullTop', `Top of the bullish ${name}`, UP, { style: 'steplinebr', lineWidth: 1, mirror: 'bearBottom', display: 'none' }), line('bullBottom', `Bottom of the bullish ${name}`, UP, { style: 'steplinebr', lineWidth: 1, mirror: 'bearTop', display: 'none' }),
+  line('bearTop', `Top of the bearish ${name}`, DOWN, { style: 'steplinebr', lineWidth: 1, mirror: 'bullBottom', display: 'none' }), line('bearBottom', `Bottom of the bearish ${name}`, DOWN, { style: 'steplinebr', lineWidth: 1, mirror: 'bullTop', display: 'none' }),
 ];
 
 /** The last candle against the move, before the move that broke the structure */
@@ -145,7 +145,7 @@ export const STRUCTURE: Own[] = [
     id: 'own-structure', name: 'Market structure', shortName: 'Structure', category: 'Trend', overlay: true, aliases: ['bos choch', 'bos and choch'],
     description: 'Marks breaks of structure (BOS) and changes of character (CHoCH) at swing highs and lows.',
     inputs: [int('size', 'Candles on each side of a swing', 5, 1, 100)],
-    lines: [line('high', 'Last swing high', DOWN, { style: 'linebr', lineWidth: 1, mirror: 'low', display: 'none' }), line('low', 'Last swing low', UP, { style: 'linebr', lineWidth: 1, mirror: 'high', display: 'none' })], events: STRUCTURE_EVENTS,
+    lines: [line('high', 'Last swing high', DOWN, { style: 'steplinebr', lineWidth: 1, mirror: 'low', display: 'none' }), line('low', 'Last swing low', UP, { style: 'steplinebr', lineWidth: 1, mirror: 'high', display: 'none' })], events: STRUCTURE_EVENTS,
     work: (p, { size }) => { const found = structureOf(p, size); return { lines: { high: found.high, low: found.low }, events: found.events, strokes: breakStrokes(p, found) }; },
   },
   {
@@ -174,7 +174,7 @@ export const STRUCTURE: Own[] = [
     id: 'own-liquidity', name: 'Liquidity sweeps', shortName: 'Liquidity', category: 'Trend', overlay: true, aliases: ['liquidity sweep indicator', 'liquidity grab', 'stop hunt'],
     description: 'Marks where price takes the stops beyond a swing high or low and closes back. Also finds equal highs and lows.',
     inputs: [int('size', 'Candles on each side of a swing', 5, 1, 100), num('equal', 'Equal within this many ATRs', 0.1, 0, 2, 0.05)],
-    lines: [line('above', 'Nearest untaken high', DOWN, { style: 'linebr', lineWidth: 1, linestyle: 'dotted', mirror: 'below' }), line('below', 'Nearest untaken low', UP, { style: 'linebr', lineWidth: 1, linestyle: 'dotted', mirror: 'above' })],
+    lines: [line('above', 'Nearest untaken high', DOWN, { style: 'steplinebr', lineWidth: 1, linestyle: 'dotted', mirror: 'below' }), line('below', 'Nearest untaken low', UP, { style: 'steplinebr', lineWidth: 1, linestyle: 'dotted', mirror: 'above' })],
     events: [...pair('sweep', 'Lows are swept', 'Highs are swept', 'Sweep'), { id: 'equal-down', title: 'Equal highs', mark: 'EQH' }, { id: 'equal-up', title: 'Equal lows', mark: 'EQL' }],
     work: (p, { size, equal }) => sweepsOf(p, size, equal),
   },
@@ -182,7 +182,7 @@ export const STRUCTURE: Own[] = [
     id: 'own-discount', name: 'Premium and discount', shortName: 'Premium', category: 'Channels & Bands', overlay: true, aliases: ['premium discount', 'optimal trade entry indicator'],
     description: 'Splits the last range into an expensive and a cheap half, with the optimal trade entry (OTE) zone.',
     inputs: [int('length', 'Candles in the range', 50, 5)],
-    lines: [line('high', 'Range high', DOWN, { lineWidth: 1, mirror: 'low' }), line('middle', 'Middle of the range', GREY, { lineWidth: 1 }), line('low', 'Range low', UP, { lineWidth: 1, mirror: 'high' }), line('ote62', 'OTE 62%', AMBER, { lineWidth: 1, style: 'linebr' }), line('ote79', 'OTE 79%', AMBER, { lineWidth: 1, style: 'linebr' })],
+    lines: [line('high', 'Range high', DOWN, { lineWidth: 1, mirror: 'low' }), line('middle', 'Middle of the range', GREY, { lineWidth: 1 }), line('low', 'Range low', UP, { lineWidth: 1, mirror: 'high' }), line('ote62', 'OTE 62%', AMBER, { lineWidth: 1, style: 'steplinebr' }), line('ote79', 'OTE 79%', AMBER, { lineWidth: 1, style: 'steplinebr' })],
     fills: [fill('high', 'middle', `${DOWN}10`), fill('middle', 'low', `${UP}10`), fill('ote62', 'ote79', `${AMBER}28`)], events: pair('signal', 'Price enters the OTE zone for a buy', 'Price enters the OTE zone for a sell', 'OTE'),
     work: (p, { length }) => {
       const [high, low] = [highest(p.high, length), lowest(p.low, length)];
@@ -207,7 +207,7 @@ export const STRUCTURE: Own[] = [
     id: 'own-trendlines', name: 'Automatic trendlines with breaks', shortName: 'Trendlines', category: 'Trend', overlay: true, aliases: ['trendlines with breaks', 'auto trendlines', 'trendline breakout indicator'],
     description: 'Draws falling and rising trendlines from the last swings and marks each break.',
     inputs: [int('size', 'Candles on each side of a swing', 14, 2, 200), num('slope', 'Steepness', 1, 0, 20)],
-    lines: [line('top', 'Falling trendline', DOWN, { style: 'linebr', mirror: 'bottom' }), line('bottom', 'Rising trendline', UP, { style: 'linebr', mirror: 'top' })], events: pair('signal', 'Price breaks the falling trendline', 'Price breaks the rising trendline', 'Break'),
+    lines: [line('top', 'Falling trendline', DOWN, { style: 'steplinebr', mirror: 'bottom' }), line('bottom', 'Rising trendline', UP, { style: 'steplinebr', mirror: 'top' })], events: pair('signal', 'Price breaks the falling trendline', 'Price breaks the rising trendline', 'Break'),
     work: (p, { size, slope }) => {
       const range = atr(p, size);
       const events = { 'signal-up': never(p.n), 'signal-down': never(p.n) };
@@ -231,7 +231,7 @@ export const STRUCTURE: Own[] = [
   {
     id: 'own-darvas', name: 'Darvas boxes', shortName: 'Darvas', category: 'Channels & Bands', overlay: true, aliases: ['darvas box', 'darvas'],
     description: 'Nicolas Darvas’ boxes: a high and a low that both held for three candles. Buy the break.',
-    inputs: [int('hold', 'Candles that must hold', 3, 1, 50)], lines: [line('top', 'Box top', UP, { style: 'linebr', mirror: 'bottom' }), line('bottom', 'Box bottom', DOWN, { style: 'linebr', mirror: 'top' })], events: pair('signal', 'Price breaks out of the box', 'Price falls out of the box', 'Box'),
+    inputs: [int('hold', 'Candles that must hold', 3, 1, 50)], lines: [line('top', 'Box top', UP, { style: 'steplinebr', mirror: 'bottom' }), line('bottom', 'Box bottom', DOWN, { style: 'steplinebr', mirror: 'top' })], events: pair('signal', 'Price breaks out of the box', 'Price falls out of the box', 'Box'),
     work: (p, { hold }) => {
       const [top, bottom] = [empty(p.n), empty(p.n)];
       const events = { 'signal-up': never(p.n), 'signal-down': never(p.n) };
@@ -292,7 +292,7 @@ export const STRUCTURE: Own[] = [
     description: 'Structure, order blocks, fair value gaps, sweeps and the middle of the range in one. What the paid SMC tools are built on.',
     inputs: [int('size', 'Candles on each side of a swing', 5, 1, 100), int('big', 'Same for the larger swings', 25, 2, 200), num('gap', 'Smallest gap, in ATRs', 0.5, 0, 10, 0.05)],
     lines: [
-      line('high', 'Large swing high', DOWN, { style: 'linebr', lineWidth: 1, mirror: 'low' }), line('middle', 'Middle of the swing', GREY, { style: 'linebr', lineWidth: 1, linestyle: 'dotted' }), line('low', 'Large swing low', UP, { style: 'linebr', lineWidth: 1, mirror: 'high' }),
+      line('high', 'Large swing high', DOWN, { style: 'steplinebr', lineWidth: 1, mirror: 'low' }), line('middle', 'Middle of the swing', GREY, { style: 'steplinebr', lineWidth: 1, linestyle: 'dotted' }), line('low', 'Large swing low', UP, { style: 'steplinebr', lineWidth: 1, mirror: 'high' }),
       line('trend', 'Trend of the structure', OLDER, { display: 'none' }),
     ],
     events: [...STRUCTURE_EVENTS, ...pair('block', 'Price returns to a bullish order block', 'Price returns to a bearish order block'), ...pair('gap', 'Price returns to a bullish gap', 'Price returns to a bearish gap'), ...pair('sweep', 'Lows are swept', 'Highs are swept')],

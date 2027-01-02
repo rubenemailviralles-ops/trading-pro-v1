@@ -6,7 +6,7 @@ const NEW_YORK = 'America/New_York';
 /** The sessions that day traders wait for, in minutes of New York time */
 const ZONES = [
   { id: 'asia', name: 'Asia', from: 1200, to: 1440, color: VIOLET }, { id: 'london', name: 'London', from: 120, to: 300, color: BLUE },
-  { id: 'morning', name: 'New York morning', from: 510, to: 660, color: AMBER }, { id: 'afternoon', name: 'New York afternoon', from: 810, to: 960, color: TEAL },
+  { id: 'morning', name: 'NY AM', from: 510, to: 660, color: AMBER }, { id: 'afternoon', name: 'NY PM', from: 810, to: 960, color: TEAL },
 ];
 const OPENS: Record<string, [zone: string, minute: number]> = {
   'New York stocks, 09:30': [NEW_YORK, 570], 'New York, 08:00': [NEW_YORK, 480], 'London, 08:00': ['Europe/London', 480], 'Tokyo, 09:00': ['Asia/Tokyo', 540], 'Midnight UTC': ['UTC', 0],
@@ -62,7 +62,7 @@ export const LEVELS: Own[] = [
     id: 'own-killzones', name: 'Kill zones', shortName: 'Kill zones', category: 'Trend', overlay: true, aliases: ['killzones', 'ict killzones', 'ict kill zones', 'session sweep'],
     description: 'Boxes for the Asia, London and New York sessions, their highs and lows, and a mark when one is swept.',
     inputs: [pick('show', 'Boxes', ['All', 'None'])],
-    lines: ZONES.slice(0, 3).flatMap(z => [line(`${z.id}High`, `${z.name} high`, z.color, { style: 'linebr', lineWidth: 1, mirror: `${z.id}Low` }), line(`${z.id}Low`, `${z.name} low`, z.color, { style: 'linebr', lineWidth: 1, mirror: `${z.id}High` })]),
+    lines: ZONES.slice(0, 3).flatMap(z => [line(`${z.id}High`, `${z.name} high`, z.color, { style: 'steplinebr', lineWidth: 1, mirror: `${z.id}Low` }), line(`${z.id}Low`, `${z.name} low`, z.color, { style: 'steplinebr', lineWidth: 1, mirror: `${z.id}High` })]),
     events: [{ id: 'signal-up', title: 'A session low is swept', mark: 'Sweep' }, { id: 'signal-down', title: 'A session high is swept', mark: 'Sweep' }],
     work: (p, { show }) => {
       const events = { 'signal-up': never(p.n), 'signal-down': never(p.n) };
@@ -91,8 +91,8 @@ export const LEVELS: Own[] = [
     description: 'Highs and lows of yesterday, last week and last month, and the opens of today and this week.',
     inputs: [],
     lines: [
-      line('dayHigh', 'Yesterday’s high line', BLUE, { style: 'linebr', mirror: 'dayLow' }), line('dayLow', 'Yesterday’s low line', BLUE, { style: 'linebr', mirror: 'dayHigh' }), line('weekHigh', 'Last week’s high line', AMBER, { style: 'linebr', mirror: 'weekLow' }), line('weekLow', 'Last week’s low line', AMBER, { style: 'linebr', mirror: 'weekHigh' }),
-      line('monthHigh', 'Last month’s high line', VIOLET, { style: 'linebr', mirror: 'monthLow' }), line('monthLow', 'Last month’s low line', VIOLET, { style: 'linebr', mirror: 'monthHigh' }), line('dayOpen', 'Today’s open line', GREY, { style: 'linebr', lineWidth: 1 }), line('weekOpen', 'This week’s open line', TEAL, { style: 'linebr', lineWidth: 1 }),
+      line('dayHigh', 'Yesterday’s high line', BLUE, { style: 'steplinebr', mirror: 'dayLow' }), line('dayLow', 'Yesterday’s low line', BLUE, { style: 'steplinebr', mirror: 'dayHigh' }), line('weekHigh', 'Last week’s high line', AMBER, { style: 'steplinebr', mirror: 'weekLow' }), line('weekLow', 'Last week’s low line', AMBER, { style: 'steplinebr', mirror: 'weekHigh' }),
+      line('monthHigh', 'Last month’s high line', VIOLET, { style: 'steplinebr', mirror: 'monthLow' }), line('monthLow', 'Last month’s low line', VIOLET, { style: 'steplinebr', mirror: 'monthHigh' }), line('dayOpen', 'Today’s open line', GREY, { style: 'steplinebr', lineWidth: 1 }), line('weekOpen', 'This week’s open line', TEAL, { style: 'steplinebr', lineWidth: 1 }),
     ],
     work: p => {
       const [day, week, month] = [dayOf, weekOf, monthOf].map(key => periodsOf(p, key));
@@ -103,7 +103,7 @@ export const LEVELS: Own[] = [
     id: 'own-opening-range', name: 'Opening range breakout', shortName: 'ORB', category: 'Channels & Bands', overlay: true, aliases: ['orb', 'opening range', 'initial balance'],
     description: 'The high and low of the first minutes of a session, with targets. Marks the first close beyond them.',
     inputs: [pick('opens', 'Session', Object.keys(OPENS)), int('minutes', 'Minutes', 30, 1, 600), num('target', 'Target, times the range', 1, 0.1, 20)],
-    lines: [line('high', 'Range high', UP, { style: 'linebr', mirror: 'low' }), line('low', 'Range low', DOWN, { style: 'linebr', mirror: 'high' }), line('middle', 'Middle', GREY, { style: 'linebr', lineWidth: 1 }), line('above', 'Target above', BLUE, { style: 'linebr', lineWidth: 1, mirror: 'below' }), line('below', 'Target below', BLUE, { style: 'linebr', lineWidth: 1, mirror: 'above' })],
+    lines: [line('high', 'Range high', UP, { style: 'steplinebr', mirror: 'low' }), line('low', 'Range low', DOWN, { style: 'steplinebr', mirror: 'high' }), line('middle', 'Middle', GREY, { style: 'steplinebr', lineWidth: 1 }), line('above', 'Target above', BLUE, { style: 'steplinebr', lineWidth: 1, mirror: 'below' }), line('below', 'Target below', BLUE, { style: 'steplinebr', lineWidth: 1, mirror: 'above' })],
     fills: [fill('high', 'low', `${BLUE}12`)], events: [{ id: 'signal-up', title: 'Breaks above the range', mark: 'ORB' }, { id: 'signal-down', title: 'Breaks below the range', mark: 'ORB' }],
     work: (p, { opens, minutes, target }) => {
       const [zone, from] = OPENS[opens] ?? Object.values(OPENS)[0];
@@ -124,7 +124,7 @@ export const LEVELS: Own[] = [
     id: 'own-central-pivot', name: 'Central pivot range', shortName: 'CPR', category: 'Channels & Bands', overlay: true, aliases: ['cpr'],
     description: 'Three pivot levels from yesterday’s prices with support and resistance. A narrow range often means a trending day.',
     inputs: [pick('period', 'Worked out from', ['Day', 'Week', 'Month'])],
-    lines: [line('pivot', 'Pivot', AMBER, { style: 'linebr' }), line('top', 'Top of the range', BLUE, { style: 'linebr', mirror: 'bottom' }), line('bottom', 'Bottom of the range', BLUE, { style: 'linebr', mirror: 'top' }), ...[1, 2].flatMap(k => [line(`r${k}`, `Resistance ${k}`, DOWN, { style: 'linebr', lineWidth: 1, mirror: `s${k}` }), line(`s${k}`, `Support ${k}`, UP, { style: 'linebr', lineWidth: 1, mirror: `r${k}` })])],
+    lines: [line('pivot', 'Pivot', AMBER, { style: 'steplinebr' }), line('top', 'Top of the range', BLUE, { style: 'steplinebr', mirror: 'bottom' }), line('bottom', 'Bottom of the range', BLUE, { style: 'steplinebr', mirror: 'top' }), ...[1, 2].flatMap(k => [line(`r${k}`, `Resistance ${k}`, DOWN, { style: 'steplinebr', lineWidth: 1, mirror: `s${k}` }), line(`s${k}`, `Support ${k}`, UP, { style: 'steplinebr', lineWidth: 1, mirror: `r${k}` })])],
     fills: [fill('top', 'bottom', `${BLUE}20`)],
     work: (p, { period }) => {
       const { high, low, close } = periodsOf(p, period === 'Month' ? monthOf : period === 'Week' ? weekOf : dayOf);

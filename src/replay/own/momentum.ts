@@ -219,7 +219,7 @@ export const MOMENTUM: Own[] = [
     id: 'own-nine-count', name: 'Nine and thirteen count', shortName: '9/13 count', category: 'Momentum', overlay: true, aliases: ['td sequential', 'td 9', 'demark 9', 'sequential count', 'magic nine'],
     description: 'Counts closes against the one four candles back, in the manner of Tom DeMark. Nine or thirteen warns of a turn.',
     inputs: [int('setup', 'First count', 9, 3, 30), int('countdown', 'Second count', 13, 3, 50)],
-    lines: [line('resistance', 'Resistance of the count', DOWN, { style: 'linebr', lineWidth: 1, mirror: 'support' }), line('support', 'Support of the count', UP, { style: 'linebr', lineWidth: 1, mirror: 'resistance' })],
+    lines: [line('resistance', 'Resistance of the count', DOWN, { style: 'steplinebr', lineWidth: 1, mirror: 'support' }), line('support', 'Support of the count', UP, { style: 'steplinebr', lineWidth: 1, mirror: 'resistance' })],
     events: [{ id: 'nine-up', title: 'Buy nine', mark: '9' }, { id: 'nine-down', title: 'Sell nine', mark: '9' }, { id: 'thirteen-up', title: 'Buy thirteen', mark: '13' }, { id: 'thirteen-down', title: 'Sell thirteen', mark: '13' }],
     work: (p, { setup, countdown }) => {
       const events = { 'nine-up': never(p.n), 'nine-down': never(p.n), 'thirteen-up': never(p.n), 'thirteen-down': never(p.n) };

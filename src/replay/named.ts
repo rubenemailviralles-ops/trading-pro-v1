@@ -17,7 +17,7 @@ const COMMON = new RegExp(`^(?:${[
   'smart money.*', 'smc', 'signals', 'squeeze', 'impulse', 'divergences?', 'profile', '.*volume profile', 'day profile', 'previous.*', 'pdh.*', 'opening range.*', 'orb', 'kill ?zones?', 'double.*', 'heat map', 'retests?', 'breaks? and retests?', 'support.*resistance.*',
   's/r zones', '(?:smoothed )?heikin.*', 'efficiency', 'elliott?.*', 'wyckoff', 'macro trend', 'volume trend', 'volume rsi', 'rsi lines', 'rsi tops', 'rsi divergence', 'kdj', 'ehlers', 'redk', 'harmonic.*', 'gartley', 'butterfly', 'crab', 'shark', 'cypher', 'three drives',
   'turtle soup', 'breakers?', 'breaker blocks?', 'inversion.*', 'ifvg', 'imbalances?', 'sessions?', 'asia.*', 'london.*', 'new york.*', 'equal (?:highs|lows)', 'bos', 'choch', 'mss', 'pivots?', 'ote', 'optimal trade entry', 'anchored vwap', 'gaussian', 'poc', 'value area',
-  'dev bands', 'zero lag', 'sweeps?', 'stop hunts?', 'swing stop', 'action zone', 'trend template', 'machine learning', 'money flow', 'range breakout', 'adr', 'hull', 'hull ma', 'triangle', 'supply.*', 'demand.*', 'signal targets', 'z score', 'fib.*', 'inside bars?', 'outside bars?', 'rolling vwap', 'vwap bands',
+  'dev bands', 'zero lag', 'sweeps?', 'stop hunts?', 'swing stop', 'action zone', 'trend template', 'machine learning', 'money flow', 'range breakout', 'adr', 'hull', 'hull ma', 'ema clouds?', 'triangle', 'supply.*', 'demand.*', 'signal targets', 'z score', 'fib.*', 'inside bars?', 'outside bars?', 'rolling vwap', 'vwap bands',
 ].join('|')})$`);
 
 const names = new Map<string, string>();

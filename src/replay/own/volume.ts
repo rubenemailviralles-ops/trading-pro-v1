@@ -31,7 +31,7 @@ const profileOf = (p: Prices, from: number, to: number, share: number): Profile 
   }
   return { poc: low + (peak + 0.5) * step, top: low + (b + 1) * step, bottom: low + a * step, rows, low, step };
 };
-const PROFILE_LINES = [line('poc', 'Point of control', AMBER, { style: 'linebr' }), line('top', 'Value area high', BLUE, { style: 'linebr', lineWidth: 1, mirror: 'bottom' }), line('bottom', 'Value area low', BLUE, { style: 'linebr', lineWidth: 1, mirror: 'top' })];
+const PROFILE_LINES = [line('poc', 'Point of control', AMBER, { style: 'steplinebr' }), line('top', 'Value area high', BLUE, { style: 'steplinebr', lineWidth: 1, mirror: 'bottom' }), line('bottom', 'Value area low', BLUE, { style: 'steplinebr', lineWidth: 1, mirror: 'top' })];
 
 export const VOLUME: Own[] = [
   {

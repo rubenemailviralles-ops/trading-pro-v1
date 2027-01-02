@@ -662,3 +662,12 @@ export const cleanRecipes = (saved: unknown): Recipe[] => (Array.isArray(saved) 
     mixes: list<Mix>(r.mixes), bands: list<Band>(r.bands), signals: { buy: list<Rule>(r.signals?.buy), sell: list<Rule>(r.signals?.sell) },
   })];
 });
+
+const singles = new Map<string, Recipe>();
+/** An indicator of the list as it is, to be tested without making anything first. Always the same one for an id. */
+export const singleRecipe = (id: string): Recipe | undefined => {
+  const entry = id.startsWith('one-') ? PART_INDICATORS.find(i => `one-${i.id}` === id) : undefined;
+  if (entry && !singles.has(id)) singles.set(id, build(id, entry.name, r => addPart(r, entry.id)));
+  return singles.get(id);
+};
+export const SINGLES = { 'Indicators': PART_INDICATORS.filter(i => i.group !== 'candlestick'), 'Candlestick patterns': PART_INDICATORS.filter(i => i.group === 'candlestick') };
