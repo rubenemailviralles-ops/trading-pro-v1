@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { factoryStyleFor } from 'lightweight-charts-drawing';
 import { GLYPHS } from '../components/replay/ToolIcon';
 import { TOOL_GROUPS, TOOL_KEYS, TOOL_NAMES } from './drawingTools';
+import { toolOf } from './placing';
 import { baseFor, findTimeframe } from './markets';
 
 describe('drawing tools', () => {
   it('lists each tool once, all known to the library', () => {
     const kinds = TOOL_GROUPS.flatMap(g => g.sections.flatMap(s => s.tools.map(([kind]) => kind)));
     expect(new Set(kinds).size).toBe(kinds.length);
-    kinds.forEach(kind => expect(factoryStyleFor(kind)).toBeTruthy());
+    kinds.forEach(kind => expect(factoryStyleFor(toolOf(kind))).toBeTruthy());
     Object.values(TOOL_KEYS).forEach(({ tool }) => expect(TOOL_NAMES[tool]).toBeTruthy());
   });
 
