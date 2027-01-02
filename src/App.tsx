@@ -35,7 +35,8 @@ import { ChartCandlestick,
   Rewind,
   Download,
   Upload,
-  Sparkles,
+  LayoutDashboard,
+  X,
   Eye,
   EyeOff,
   ChevronUp,
@@ -148,7 +149,7 @@ const DEFAULT_BLOCKS: BlockLayoutItem[] = [
   { id: 'backtest-selector', name: 'Results, compare, replay and test', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2, tab: 'backtesting', zone: 'top' },
   { id: 'streak', name: 'Win and loss streaks', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 3, tab: 'backtesting', zone: 'side' },
   { id: 'metrics', name: 'Filters', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 4, tab: 'backtesting', zone: 'side' },
-  { id: 'system-details', name: 'System Details', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5, tab: 'backtesting', zone: 'top' },
+  { id: 'system-details', name: 'Summary', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5, tab: 'backtesting', zone: 'top' },
   { id: 'trade-maturation', name: 'How long trades last', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 6, tab: 'backtesting', zone: 'lower' },
   { id: 'session-pace', name: 'Trades by session', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 7, tab: 'backtesting', zone: 'lower' },
   { id: 'pie', name: 'Wins and losses', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 8, tab: 'backtesting', zone: 'side' },
@@ -175,7 +176,7 @@ const DEFAULT_BLOCKS: BlockLayoutItem[] = [
   { id: 'live-breakdown', name: 'Results by Pair, Session and Mistake', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5, tab: 'live', zone: 'main' },
   { id: 'live-what-if', name: 'What if', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5.5, tab: 'live', zone: 'main' },
   { id: 'live-streak', name: 'Win and loss streaks', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 6, tab: 'live', zone: 'side' },
-  { id: 'live-system-details', name: 'System Details', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 7, tab: 'live', zone: 'top' },
+  { id: 'live-system-details', name: 'Summary', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 7, tab: 'live', zone: 'top' },
   { id: 'live-metrics', name: 'Filters', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 8, tab: 'live', zone: 'side' },
   { id: 'live-pie', name: 'Wins and losses', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 9, tab: 'live', zone: 'side' },
   { id: 'live-heatmap', name: 'Results by hour', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 10, tab: 'live', zone: 'main' },
@@ -216,10 +217,13 @@ const LEGACY_COLORS: Record<string, string> = {
 };
 
 /** Brings a layout saved by an older version up to date, keeping the user's own choices. */
-const upgradeBlock = (saved: BlockLayoutItem): BlockLayoutItem => saved.zone ? saved : {
-  ...saved,
-  zone: DEFAULT_BLOCKS.find(d => d.id === saved.id)?.zone ?? 'main',
-  color: saved.color === LEGACY_COLORS[saved.id] ? NEUTRAL_OUTLINE : saved.color,
+const upgradeBlock = (stored: BlockLayoutItem): BlockLayoutItem => {
+  const saved = { ...stored, name: DEFAULT_BLOCKS.find(d => d.id === stored.id)?.name ?? stored.name };
+  return saved.zone ? saved : {
+    ...saved,
+    zone: DEFAULT_BLOCKS.find(d => d.id === saved.id)?.zone ?? 'main',
+    color: saved.color === LEGACY_COLORS[saved.id] ? NEUTRAL_OUTLINE : saved.color,
+  };
 };
 
 /** Moves a panel to a new default place once. After that it stays wherever the user puts it. */
@@ -1131,7 +1135,7 @@ export default function App() {
                 <ChevronDown className={`w-4 h-4 transform transition-transform duration-200 ${isSystemsMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
               </button>
               <BookOpen className="w-4 h-4 text-zinc-400 group-hover/title:text-emerald-400 transition-colors" />
-              <span className="text-xs font-bold font-mono uppercase tracking-wider text-zinc-400 group-hover/title:text-zinc-200 transition-colors">Trading systems</span>
+              <h3 className="text-xs">Trading systems</h3>
             </div>
             
             <div className="flex items-center gap-1.5 shrink-0">
@@ -1147,7 +1151,7 @@ export default function App() {
               <button
                 onClick={() => setShowImportSidebarModal(true)}
                 className="flex items-center gap-1 bg-purple-950/40 hover:bg-purple-900 border border-purple-850 hover:border-purple-700 text-purple-300 font-mono text-[10px] sm:text-[11px] tracking-wide px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg transition-all cursor-pointer"
-                title="Import or Export spreadsheets and backups"
+                title="Import or export trades"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-purple-400" />
                 <span>Import/Export</span>
@@ -1228,7 +1232,7 @@ export default function App() {
                           <span className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded-md ${
                             isSelected ? 'bg-zinc-700 text-zinc-200' : 'bg-zinc-905 text-zinc-500'
                           }`}>
-                            {backtestCount} Trades
+                            {backtestCount} trades
                           </span>
                           
                           {deletingSystemId === system.id ? (
@@ -1468,7 +1472,7 @@ export default function App() {
 
     // 8. pie
     if (blockId === 'pie') {
-      return <PieChartContent key={`pie-${activeSystem.id}-${activeTab}-${backtestSubTab}`} trades={trades} title={`${activeSystem.name} Outcome Breakdown`} />;
+      return <PieChartContent key={`pie-${activeSystem.id}-${activeTab}-${backtestSubTab}`} trades={trades} title={"Wins and losses"} />;
     }
 
     // 9. equity-overlay
@@ -2001,55 +2005,25 @@ export default function App() {
 
       {/* Dynamic Layout Customization Modal */}
       {showLayoutModal && (
-        <div id="layout-customizer-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-2xl lg:max-w-4xl overflow-hidden flex flex-col shadow-2xl max-h-[90vh]">
-            
-            {/* Header */}
-            <div className="p-5 border-b border-zinc-800 flex justify-between items-center bg-zinc-950/40">
-              <div className="flex items-center gap-2.5">
-                <Sparkles className="w-5 h-5 text-emerald-400" />
-                <div>
-                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">Change the layout</h3>
-                  <p className="text-[10.5px] text-zinc-550 font-sans mt-0.5">Show, hide, move and color the panels</p>
-                </div>
+        <div id="layout-customizer-modal" className="sheet-backdrop">
+          <div className="sheet is-wide" role="dialog" aria-modal="true" aria-label="Change the layout">
+            <header className="sheet-head">
+              <LayoutDashboard />
+              <div>
+                <h3>Change the layout</h3>
+                <p>Show, hide, move and color the panels</p>
               </div>
-              <button 
-                onClick={() => setShowLayoutModal(false)}
-                className="text-zinc-500 hover:text-white font-mono text-xs uppercase px-2 py-1 rounded hover:bg-zinc-800 transition-all cursor-pointer"
-              >
-                ✕ Close
-              </button>
-            </div>
+              <button type="button" onClick={() => setShowLayoutModal(false)} className="replay-icon" aria-label="Close"><X className="w-4 h-4" /></button>
+            </header>
 
-            {/* Selector Tabs inside modal */}
-            <div className="flex bg-zinc-950/45 p-1 border-b border-zinc-800 shrink-0">
-              <button
-                type="button"
-                onClick={() => setLayoutMode('backtesting')}
-                className={`flex-1 py-1.5 text-center font-mono text-xs font-bold uppercase tracking-wider transition-all border-r border-zinc-850/50 cursor-pointer ${
-                  layoutMode === 'backtesting'
-                    ? 'bg-zinc-905 text-emerald-400 font-extrabold'
-                    : 'text-zinc-500 hover:text-zinc-305'
-                }`}
-              >
-                Backtesting
-              </button>
-              <button
-                type="button"
-                onClick={() => setLayoutMode('live')}
-                className={`flex-1 py-1.5 text-center font-mono text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                  layoutMode === 'live'
-                    ? 'bg-zinc-905 text-emerald-400 font-extrabold'
-                    : 'text-zinc-500 hover:text-zinc-305'
-                }`}
-              >
-                Live trades
-              </button>
+            <div className="sheet-tabs replay-segment">
+              <button type="button" aria-pressed={layoutMode === 'backtesting'} onClick={() => setLayoutMode('backtesting')}>Backtesting</button>
+              <button type="button" aria-pressed={layoutMode === 'live'} onClick={() => setLayoutMode('live')}>Live trades</button>
             </div>
 
             {/* Block control items list */}
-            <div className="p-5 overflow-y-auto space-y-3 flex-grow bg-zinc-955">
-              <div className="space-y-2">
+            <div className="layout-list">
+              <div>
                 {blockConfigs
                   .filter(b => b.tab === layoutMode)
                   .sort((a, b) => a.order - b.order)
@@ -2085,15 +2059,8 @@ export default function App() {
                           setDraggedModalId(null);
                           setDragOverModalId(null);
                         }}
-                        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-3.5 bg-zinc-905 border border-zinc-850/80 rounded-xl shadow-sm transition-all hover:bg-zinc-900 cursor-grab active:cursor-grabbing ${
-                          draggedModalId === block.id ? 'opacity-30 border-dashed border-emerald-500 bg-zinc-900/50' : ''
-                        } ${
-                          dragOverModalId === block.id ? 'border-emerald-500 ring-2 ring-emerald-500 scale-[1.015] z-10 bg-zinc-900' : ''
-                        }`}
-                        style={{
-                          borderColor: block.color || undefined,
-                          boxShadow: block.neon && block.color ? `0 0 10px ${block.color}40, inset 0 0 3px ${block.color}15` : undefined
-                        }}
+                        className={`layout-row ${draggedModalId === block.id ? 'is-dragged' : ''} ${dragOverModalId === block.id ? 'is-target' : ''}`}
+                        style={{ borderColor: getBlockStyle(block).borderColor, boxShadow: getBlockStyle(block).boxShadow }}
                       >
                         {/* Title and visibility switch with drag grip handle */}
                         <div className="flex items-center gap-3">
@@ -2105,10 +2072,10 @@ export default function App() {
                             onClick={() => updateBlockConfig(block.id, { visible: !block.visible })}
                             className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
                               block.visible 
-                                ? 'bg-emerald-505/10 border-emerald-900 text-emerald-400' 
+                                ? 'border-zinc-700 text-zinc-100' 
                                 : 'bg-zinc-950 border-zinc-800 text-zinc-650'
                             }`}
-                            title={block.visible ? "Hide Block" : "Show Block"}
+                            title={block.visible ? "Hide" : "Show"}
                           >
                             {block.visible ? (
                               <Eye className="w-3.5 h-3.5" />
@@ -2124,18 +2091,16 @@ export default function App() {
                         {/* Visual Customizers */}
                         <div className="flex items-center gap-3 self-end sm:self-auto">
                           {/* Colour Wheel Picker */}
-                          <div className="flex items-center gap-1.5 bg-zinc-950 px-2 py-1 rounded-lg border border-zinc-850">
-                            <span className="text-[9px] font-mono text-zinc-550 uppercase tracking-wide">Color:</span>
-                            <div className="relative w-5 h-5 rounded-full border border-zinc-705 overflow-hidden cursor-pointer bg-zinc-900">
+                          <div>
+                            <div className="relative w-6 h-6 rounded-full border border-zinc-705 overflow-hidden cursor-pointer bg-zinc-900">
                               <input 
                                 type="color"
                                 value={block.color}
                                 onChange={(e) => updateBlockConfig(block.id, { color: e.target.value })}
                                 className="absolute inset-0 w-full h-full p-0 m-0 border-0 cursor-pointer opacity-100 scale-150"
-                                title="Choose outline color using color wheel"
+                                title="Outline color" aria-label={`Outline color of ${block.name}`}
                               />
                             </div>
-                            <span className="text-[10px] font-mono text-zinc-400 uppercase">{block.color}</span>
                           </div>
 
                           <select
@@ -2173,7 +2138,7 @@ export default function App() {
                                   ? 'text-zinc-800 cursor-not-allowed opacity-20' 
                                   : 'text-zinc-455 hover:text-white transition-colors'
                               }`}
-                              title="Move block up in workstation stack"
+                              title="Move up"
                             >
                               <ChevronUp className="w-3.5 h-3.5" />
                             </button>
@@ -2186,7 +2151,7 @@ export default function App() {
                                   ? 'text-zinc-800 cursor-not-allowed opacity-20' 
                                   : 'text-zinc-455 hover:text-white transition-colors'
                               }`}
-                              title="Move block down in workstation stack"
+                              title="Move down"
                             >
                               <ChevronDown className="w-3.5 h-3.5" />
                             </button>
@@ -2200,24 +2165,10 @@ export default function App() {
               </div>
             </div>
 
-            {/* Footer */}
-            <div className="p-4 border-t border-zinc-800 flex justify-between items-center bg-zinc-950/40 shrink-0">
-              <button
-                type="button"
-                onClick={resetBlockConfigs}
-                className="px-3 py-1.5 border border-zinc-800 hover:bg-zinc-900 hover:text-white rounded-lg text-[9.5px] font-mono tracking-wider text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer uppercase font-bold"
-              >
-                Reset layout and colors
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowLayoutModal(false)}
-                className="px-4.5 py-1.5 bg-zinc-100 hover:bg-zinc-250 rounded-xl text-xs font-mono text-zinc-950 font-black transition-all cursor-pointer shadow-md uppercase tracking-wider"
-              >
-                Done
-              </button>
-            </div>
-
+            <footer className="sheet-foot">
+              <button type="button" onClick={resetBlockConfigs} className="replay-button mr-auto">Reset</button>
+              <button type="button" onClick={() => setShowLayoutModal(false)} className="replay-button is-strong">Done</button>
+            </footer>
           </div>
         </div>
       )}
@@ -2408,7 +2359,7 @@ export default function App() {
                     setShowSettingsModal(false);
                   }}
                   className="replay-button w-full"
-                  title="Configure Screen Layout, Block order, Colors, and Neon outline glow"
+                  title="Choose what each page shows"
                 >
                   <span>Change the layout</span>
                 </button>
@@ -2712,7 +2663,7 @@ export default function App() {
                       }}
                       className="flex-1 sm:flex-initial bg-zinc-800 hover:bg-zinc-750 text-zinc-200 hover:text-white border border-zinc-700 text-xs font-mono font-bold px-4 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap text-center"
                     >
-                      Add Tag
+                      Add tag
                     </button>
                     <button
                       type="button"
@@ -2747,7 +2698,7 @@ export default function App() {
               <div className="space-y-3 border-t border-zinc-800/60 pt-5">
                 <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest leading-tight flex items-center gap-1.5">
                   <Database className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Data Portability & Backup</span>
+                  <span>Save and restore</span>
                 </label>
                 <p className="text-[10px] text-zinc-500 font-sans leading-relaxed">
                   Save everything in the app to one file, or bring it back from one.

@@ -292,8 +292,8 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = ({ trades, systems, lan
         <button type="button" aria-label="Later week" disabled={index >= weeks.length - 1} onClick={() => setPicked(weeks[index + 1])} className={arrow}><ChevronRight className="w-4 h-4" /></button>
       </header>
 
-      <div className="grid gap-4 items-start lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]">
-        <section className="panel lg:col-span-2" aria-label="Results">
+      <div className="review-grid">
+        <section className="panel review-results" aria-label="Results">
           <div className="grid gap-6 md:grid-cols-2 md:items-center">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-5">
               <Figure
@@ -312,14 +312,12 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = ({ trades, systems, lan
         </section>
 
         {/* On phones a finished AI review leads; the bare switch waits below the figures */}
-        <div className={`min-w-0 lg:order-last ${written ? '' : 'order-last'}`}>
+        <div className={`review-ai ${written ? '' : 'is-last'}`}>
           <AiPanel key={review.weekStart} review={review} systems={systems} language={language} written={written} onWritten={setReviews} />
         </div>
 
-        <div className="min-w-0 space-y-4">
-          <Mistakes habits={review.habits} written={written} />
-          <Setups setups={review.setups} written={written} />
-        </div>
+        <div className="review-mistakes"><Mistakes habits={review.habits} written={written} /></div>
+        <div className="review-setups"><Setups setups={review.setups} written={written} /></div>
       </div>
     </div>
   );

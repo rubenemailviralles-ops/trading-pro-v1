@@ -1,0 +1,59 @@
+en|More|History|Learn|Look|Data|Summary|Morning|Night|Name|Import|Colors|All trades
+af|Meer|Geskiedenis|Leer|Voorkoms|Data|Opsomming|Oggend|Nag|Naam|Voer in|Kleure|Alle transaksies
+sq|Më shumë|Historiku|Mëso|Pamja|Të dhënat|Përmbledhje|Mëngjes|Natë|Emri|Importo|Ngjyrat|Të gjitha transaksionet
+ar|المزيد|السجل|تعلّم|المظهر|البيانات|الملخص|الصباح|ليل|الاسم|استيراد|الألوان|كل الصفقات
+az|Daha çox|Tarixçə|Öyrən|Görünüş|Məlumat|Xülasə|Səhər|Gecə|Ad|İdxal et|Rənglər|Bütün əməliyyatlar
+eu|Gehiago|Historia|Ikasi|Itxura|Datuak|Laburpena|Goiza|Gaua|Izena|Inportatu|Koloreak|Eragiketa guztiak
+be|Яшчэ|Гісторыя|Навучанне|Выгляд|Даныя|Зводка|Раніца|Ноч|Назва|Імпарт|Колеры|Усе здзелкі
+bn|আরও|ইতিহাস|শিখুন|চেহারা|ডেটা|সারাংশ|সকাল|রাত|নাম|আমদানি|রং|সব ট্রেড
+bs|Više|Historija|Učenje|Izgled|Podaci|Sažetak|Jutro|Noć|Naziv|Uvezi|Boje|Sve trgovine
+bg|Още|История|Учене|Изглед|Данни|Обобщение|Сутрин|Нощ|Име|Импортиране|Цветове|Всички сделки
+ca|Més|Historial|Aprèn|Aspecte|Dades|Resum|Matí|Nit|Nom|Importa|Colors|Totes les operacions
+zh|更多|历史|学习|外观|数据|摘要|早晨|夜间|名称|导入|颜色|所有交易
+zh-Hant|更多|歷史|學習|外觀|資料|摘要|早晨|夜間|名稱|匯入|顏色|所有交易
+hr|Više|Povijest|Učenje|Izgled|Podaci|Sažetak|Jutro|Noć|Naziv|Uvezi|Boje|Sve trgovine
+cs|Více|Historie|Učení|Vzhled|Data|Souhrn|Ráno|Noc|Název|Importovat|Barvy|Všechny obchody
+da|Mere|Historik|Lær|Udseende|Data|Oversigt|Morgen|Nat|Navn|Importér|Farver|Alle handler
+nl|Meer|Geschiedenis|Leren|Uiterlijk|Gegevens|Samenvatting|Ochtend|Nacht|Naam|Importeren|Kleuren|Alle trades
+et|Veel|Ajalugu|Õpi|Välimus|Andmed|Kokkuvõte|Hommik|Öö|Nimi|Impordi|Värvid|Kõik tehingud
+fi|Lisää|Historia|Opi|Ulkoasu|Tiedot|Yhteenveto|Aamu|Yö|Nimi|Tuo|Värit|Kaikki kaupat
+fr|Plus|Historique|Apprendre|Apparence|Données|Résumé|Matin|Nuit|Nom|Importer|Couleurs|Tous les trades
+gl|Máis|Historial|Aprender|Aspecto|Datos|Resumo|Mañá|Noite|Nome|Importar|Cores|Todas as operacións
+de|Mehr|Verlauf|Lernen|Aussehen|Daten|Übersicht|Morgen|Nacht|Name|Importieren|Farben|Alle Trades
+el|Περισσότερα|Ιστορικό|Μάθηση|Εμφάνιση|Δεδομένα|Σύνοψη|Πρωί|Νύχτα|Όνομα|Εισαγωγή|Χρώματα|Όλες οι συναλλαγές
+gu|વધુ|ઇતિહાસ|શીખો|દેખાવ|ડેટા|સારાંશ|સવાર|રાત|નામ|આયાત|રંગો|બધા ટ્રેડ
+he|עוד|היסטוריה|למידה|מראה|נתונים|סיכום|בוקר|לילה|שם|ייבוא|צבעים|כל העסקאות
+hi|और|इतिहास|सीखें|रूप|डेटा|सारांश|सुबह|रात|नाम|आयात|रंग|सभी ट्रेड
+hu|Több|Előzmények|Tanulás|Megjelenés|Adatok|Összegzés|Reggel|Éjszaka|Név|Importálás|Színek|Minden kötés
+is|Meira|Saga|Læra|Útlit|Gögn|Samantekt|Morgunn|Nótt|Nafn|Flytja inn|Litir|Öll viðskipti
+id|Lainnya|Riwayat|Belajar|Tampilan|Data|Ringkasan|Pagi|Malam|Nama|Impor|Warna|Semua transaksi
+it|Altro|Cronologia|Impara|Aspetto|Dati|Riepilogo|Mattina|Notte|Nome|Importa|Colori|Tutte le operazioni
+ja|その他|履歴|学習|外観|データ|概要|朝|夜|名前|インポート|色|すべての取引
+kn|ಇನ್ನಷ್ಟು|ಇತಿಹಾಸ|ಕಲಿಯಿರಿ|ನೋಟ|ಡೇಟಾ|ಸಾರಾಂಶ|ಬೆಳಿಗ್ಗೆ|ರಾತ್ರಿ|ಹೆಸರು|ಆಮದು|ಬಣ್ಣಗಳು|ಎಲ್ಲಾ ಟ್ರೇಡ್‌ಗಳು
+ko|더보기|기록|학습|모양|데이터|요약|아침|야간|이름|가져오기|색상|모든 거래
+lv|Vairāk|Vēsture|Mācīties|Izskats|Dati|Kopsavilkums|Rīts|Nakts|Nosaukums|Importēt|Krāsas|Visi darījumi
+lt|Daugiau|Istorija|Mokytis|Išvaizda|Duomenys|Santrauka|Rytas|Naktis|Pavadinimas|Importuoti|Spalvos|Visi sandoriai
+ms|Lagi|Sejarah|Belajar|Paparan|Data|Ringkasan|Pagi|Malam|Nama|Import|Warna|Semua dagangan
+ml|കൂടുതൽ|ചരിത്രം|പഠിക്കുക|രൂപം|ഡാറ്റ|സംഗ്രഹം|രാവിലെ|രാത്രി|പേര്|ഇറക്കുമതി|നിറങ്ങൾ|എല്ലാ ട്രേഡുകളും
+mr|आणखी|इतिहास|शिका|स्वरूप|डेटा|सारांश|सकाळ|रात्र|नाव|आयात|रंग|सर्व ट्रेड
+nb|Mer|Historikk|Lær|Utseende|Data|Oversikt|Morgen|Natt|Navn|Importer|Farger|Alle handler
+fa|بیشتر|تاریخچه|یادگیری|ظاهر|داده‌ها|خلاصه|صبح|شب|نام|وارد کردن|رنگ‌ها|همه معاملات
+pl|Więcej|Historia|Nauka|Wygląd|Dane|Podsumowanie|Poranek|Noc|Nazwa|Importuj|Kolory|Wszystkie transakcje
+pt|Mais|Histórico|Aprender|Aparência|Dados|Resumo|Manhã|Noite|Nome|Importar|Cores|Todas as operações
+pa|ਹੋਰ|ਇਤਿਹਾਸ|ਸਿੱਖੋ|ਦਿੱਖ|ਡਾਟਾ|ਸਾਰ|ਸਵੇਰ|ਰਾਤ|ਨਾਮ|ਆਯਾਤ|ਰੰਗ|ਸਾਰੇ ਟ੍ਰੇਡ
+ro|Mai mult|Istoric|Învață|Aspect|Date|Rezumat|Dimineață|Noapte|Nume|Importă|Culori|Toate tranzacțiile
+ru|Ещё|История|Обучение|Вид|Данные|Сводка|Утро|Ночь|Название|Импорт|Цвета|Все сделки
+sr|Више|Историја|Учење|Изглед|Подаци|Резиме|Јутро|Ноћ|Назив|Увези|Боје|Све трговине
+sk|Viac|História|Učenie|Vzhľad|Dáta|Súhrn|Ráno|Noc|Názov|Importovať|Farby|Všetky obchody
+sl|Več|Zgodovina|Učenje|Videz|Podatki|Povzetek|Jutro|Noč|Ime|Uvozi|Barve|Vsi posli
+es|Más|Historial|Aprender|Aspecto|Datos|Resumen|Mañana|Noche|Nombre|Importar|Colores|Todas las operaciones
+sv|Mer|Historik|Lär|Utseende|Data|Översikt|Morgon|Natt|Namn|Importera|Färger|Alla affärer
+tl|Higit pa|Kasaysayan|Matuto|Itsura|Data|Buod|Umaga|Gabi|Pangalan|Mag-import|Mga kulay|Lahat ng trade
+ta|மேலும்|வரலாறு|கற்றல்|தோற்றம்|தரவு|சுருக்கம்|காலை|இரவு|பெயர்|இறக்குமதி|நிறங்கள்|எல்லா வர்த்தகங்கள்
+te|మరిన్ని|చరిత్ర|నేర్చుకోండి|రూపం|డేటా|సారాంశం|ఉదయం|రాత్రి|పేరు|దిగుమతి|రంగులు|అన్ని ట్రేడ్‌లు
+th|เพิ่มเติม|ประวัติ|เรียนรู้|รูปลักษณ์|ข้อมูล|สรุป|เช้า|กลางคืน|ชื่อ|นำเข้า|สี|การเทรดทั้งหมด
+tr|Daha fazla|Geçmiş|Öğren|Görünüm|Veri|Özet|Sabah|Gece|Ad|İçe aktar|Renkler|Tüm işlemler
+uk|Більше|Історія|Навчання|Вигляд|Дані|Підсумок|Ранок|Ніч|Назва|Імпорт|Кольори|Усі угоди
+ur|مزید|تاریخ|سیکھیں|شکل|ڈیٹا|خلاصہ|صبح|رات|نام|درآمد|رنگ|تمام ٹریڈز
+ug|تېخىمۇ كۆپ|تارىخ|ئۆگىنىش|كۆرۈنۈش|سانلىق مەلۇمات|خۇلاسە|ئەتىگەن|كېچە|ئىسىم|ئەكىرىش|رەڭلەر|بارلىق سودىلار
+vi|Thêm|Lịch sử|Học|Giao diện|Dữ liệu|Tóm tắt|Buổi sáng|Ban đêm|Tên|Nhập|Màu sắc|Tất cả giao dịch

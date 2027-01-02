@@ -15,10 +15,12 @@ const Table = ({ first }: { first: BacktestTrade }) => {
   const Log = TradeLogTable as unknown as (props: object) => ReactElement;
   return <Log trades={trades} onUpdateTrades={setTrades} />;
 };
+const openRow = () => fireEvent.click(document.querySelector('.trade-row')!);
 const type = (from: string, to: string) => fireEvent.change(document.querySelector(`input[type="number"][value="${from}"]`)!, { target: { value: to } });
 
 it('keeps a closed trade a win when its stop is changed to where it was moved', () => {
   render(<Table first={{ ...row, exitPrice: 110, outcome: 'win', rMultiple: 1 }} />);
+  openRow();
   type('90', '110.5');
   expect(latest[0]).toMatchObject({ direction: 'long', outcome: 'win', stopLoss: 110.5, rMultiple: 1 });
 });

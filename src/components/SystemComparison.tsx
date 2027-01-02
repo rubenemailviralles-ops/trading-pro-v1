@@ -367,7 +367,7 @@ export const SystemComparisonSelector: React.FC<SystemComparisonSelectorProps> =
       {!isCollapsed ? (
         <div className="space-y-4">
           <p className="text-[11px] text-zinc-500 font-sans leading-relaxed">
-            Toggle checkboxes on up to 4 trading systems to cross-examine their risk profiles, compounding models, R accumulation, and probability profiles.
+            Pick up to 4 systems to see them side by side.
           </p>
 
           <div className="grid grid-cols-1 @xl:grid-cols-2 @2xl:grid-cols-4 gap-3">
@@ -395,7 +395,7 @@ export const SystemComparisonSelector: React.FC<SystemComparisonSelectorProps> =
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-0.5 truncate text-left">
                       <span className={`text-[9px] font-mono font-black tracking-widest ${isSelected ? (colorTheme?.text || 'text-purple-400') : 'text-zinc-500'}`}>
-                        {isSelected ? `SYSTEM ${String.fromCharCode(65 + sysIdx)}` : `UNSELECTED`}
+                        {isSelected ? `System ${String.fromCharCode(65 + sysIdx)}` : 'Not picked'}
                       </span>
                       <h5 className="text-[11.5px] font-mono font-bold text-zinc-200 truncate">{system.name}</h5>
                     </div>
@@ -411,7 +411,7 @@ export const SystemComparisonSelector: React.FC<SystemComparisonSelectorProps> =
                   </div>
 
                   <div className="flex justify-between items-center text-[9.5px] font-mono text-zinc-550">
-                    <span>{system.backtests?.length || 0} setups logged</span>
+                    <span>{system.backtests?.length || 0} trades</span>
                     {isSelected && (
                       <span className="font-bold uppercase tracking-wider text-[7.5px] px-1 bg-zinc-950 rounded border border-zinc-800">Selected</span>
                     )}
@@ -423,7 +423,7 @@ export const SystemComparisonSelector: React.FC<SystemComparisonSelectorProps> =
         </div>
       ) : (
         <div className="text-zinc-500 font-mono text-[10.5px] text-center py-1">
-          Selector Collapsed • {selectedSystemIds.length} systems compared
+           {selectedSystemIds.length} systems compared
         </div>
       )}
     </div>
@@ -480,7 +480,7 @@ export const SystemPerformanceMatrix: React.FC<SystemPerformanceMatrixProps> = (
           <table className="w-full text-left border-collapse font-sans">
             <thead>
               <tr className="bg-zinc-950 border-b border-zinc-850">
-                <th className="p-4 text-[10px] font-mono uppercase tracking-wider font-extrabold text-zinc-400">Performance Metric</th>
+                <th className="p-4 text-[10px] font-mono uppercase tracking-wider font-extrabold text-zinc-400">Number</th>
                 {selectedSystems.map((sys, idx) => {
                   const theme = SYSTEM_COLORS[idx];
                   return (
@@ -499,7 +499,7 @@ export const SystemPerformanceMatrix: React.FC<SystemPerformanceMatrixProps> = (
             <tbody className="divide-y divide-zinc-850/60 font-mono text-[11px] font-bold text-zinc-300">
               {/* Row: Logged Samples */}
               <tr className="hover:bg-zinc-950/20 transition-colors">
-                <td className="p-4 text-zinc-200 text-left font-sans text-xs">Logged Samples</td>
+                <td className="p-4 text-zinc-200 text-left font-sans text-xs">Closed trades</td>
                 {systemsStats.map(({ stats }, idx) => {
                   const theme = SYSTEM_COLORS[idx];
                   return (
@@ -512,7 +512,7 @@ export const SystemPerformanceMatrix: React.FC<SystemPerformanceMatrixProps> = (
 
               {/* Row: Win Rate Ratio */}
               <tr className="hover:bg-zinc-950/20 transition-colors">
-                <td className="p-4 text-zinc-200 text-left font-sans text-xs">Win Rate Ratio</td>
+                <td className="p-4 text-zinc-200 text-left font-sans text-xs">Win rate</td>
                 {systemsStats.map(({ stats }, idx) => (
                   <td key={idx} className="p-4 text-center text-xs text-zinc-200">
                     {stats.winRate.toFixed(1)}%
@@ -522,7 +522,7 @@ export const SystemPerformanceMatrix: React.FC<SystemPerformanceMatrixProps> = (
 
               {/* Row: Total R Accrued */}
               <tr className="hover:bg-zinc-950/20 transition-colors">
-                <td className="p-4 text-zinc-200 text-left font-sans text-xs">Total R Accrued</td>
+                <td className="p-4 text-zinc-200 text-left font-sans text-xs">Total R</td>
                 {systemsStats.map(({ stats }, idx) => (
                   <td key={idx} className="p-4 text-center text-xs font-black text-emerald-400">
                     {stats.totalR.toFixed(1)} R
@@ -532,7 +532,7 @@ export const SystemPerformanceMatrix: React.FC<SystemPerformanceMatrixProps> = (
 
               {/* Row: Expectancy */}
               <tr className="hover:bg-zinc-950/20 transition-colors">
-                <td className="p-4 text-zinc-200 text-left font-sans text-xs">Expectancy (E[R])</td>
+                <td className="p-4 text-zinc-200 text-left font-sans text-xs">Average trade</td>
                 {systemsStats.map(({ stats }, idx) => (
                   <td key={idx} className="p-4 text-center text-xs text-zinc-200">
                     {stats.avgR.toFixed(2)} R
@@ -542,7 +542,7 @@ export const SystemPerformanceMatrix: React.FC<SystemPerformanceMatrixProps> = (
 
               {/* Row: Profit Factor */}
               <tr className="hover:bg-zinc-950/20 transition-colors">
-                <td className="p-4 text-zinc-200 text-left font-sans text-xs">Profit Factor</td>
+                <td className="p-4 text-zinc-200 text-left font-sans text-xs">Profit factor</td>
                 {systemsStats.map(({ stats }, idx) => (
                   <td key={idx} className="p-4 text-center text-xs text-zinc-200">
                     {factorText(stats.profitFactor)}
@@ -552,7 +552,7 @@ export const SystemPerformanceMatrix: React.FC<SystemPerformanceMatrixProps> = (
 
               {/* Row: Max Win Streak */}
               <tr className="hover:bg-zinc-950/20 transition-colors">
-                <td className="p-4 text-zinc-200 text-left font-sans text-xs">Max Win Streak</td>
+                <td className="p-4 text-zinc-200 text-left font-sans text-xs">Longest win streak</td>
                 {systemsStats.map(({ stats }, idx) => (
                   <td key={idx} className="p-4 text-center text-xs text-emerald-450">
                     {stats.consecWins} W
@@ -562,7 +562,7 @@ export const SystemPerformanceMatrix: React.FC<SystemPerformanceMatrixProps> = (
 
               {/* Row: Max Loss Streak */}
               <tr className="hover:bg-zinc-950/20 transition-colors">
-                <td className="p-4 text-zinc-200 text-left font-sans text-xs">Max Loss Streak</td>
+                <td className="p-4 text-zinc-200 text-left font-sans text-xs">Longest loss streak</td>
                 {systemsStats.map(({ stats }, idx) => (
                   <td key={idx} className="p-4 text-center text-xs text-rose-400">
                     {stats.consecLosses} L
@@ -574,7 +574,7 @@ export const SystemPerformanceMatrix: React.FC<SystemPerformanceMatrixProps> = (
         </div>
       ) : (
         <div className="text-zinc-500 font-mono text-[10.5px] text-center py-3 bg-zinc-900/40">
-          Contrast Matrix Collapsed • Click header to expand metrics
+          Show the numbers
         </div>
       )}
     </div>
@@ -659,7 +659,7 @@ export const CumulativeEquityOverlay: React.FC<CumulativeEquityOverlayProps> = (
           </button>
           <TrendingUp className="w-4 h-4 text-emerald-400" />
           <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-200">
-            Compare equity curves (Accrued R)
+            Compare equity curves
           </span>
         </div>
         
@@ -684,7 +684,7 @@ export const CumulativeEquityOverlay: React.FC<CumulativeEquityOverlayProps> = (
         <>
           {chartData.length <= 1 ? (
             <div className="py-12 border border-dashed border-zinc-800 rounded-xl bg-zinc-950/20 text-center text-zinc-500 text-xs font-mono">
-              Please log trades in the backtest sheet of selected systems to compute actual equity overlay.
+              Add trades to these systems to see their curves.
             </div>
           ) : (
             <div className="w-full h-64 pr-4 pt-2">
@@ -734,12 +734,12 @@ export const CumulativeEquityOverlay: React.FC<CumulativeEquityOverlayProps> = (
           )}
           
           <p className="text-[10px] text-zinc-550 leading-relaxed font-sans text-center">
-            Accrued R represents multiple of risk size. Visually inspect volatility variance, drawdown periods, and the smooth drift of steady statistical performance.
+            R is the amount you risk on one trade. A smoother line means steadier results.
           </p>
         </>
       ) : (
         <div className="text-zinc-500 font-mono text-[10.5px] text-center py-2">
-          Equity Overlay Curve Collapsed • Compares sequential R accumulation
+          Show the equity curves
         </div>
       )}
     </div>
@@ -837,7 +837,7 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
             className="inline-flex items-center justify-center gap-2 px-3 py-1.5 text-[10px] font-mono font-bold text-purple-300 hover:text-white bg-purple-950/20 hover:bg-purple-900/20 border border-purple-500/20 hover:border-purple-500/40 rounded-xl transition-all cursor-pointer shadow-sm active:scale-95 self-start"
           >
             <RefreshCw className="w-3 h-3" />
-            <span>RE-RUN PATHS</span>
+            <span>Run again</span>
           </button>
         )}
       </div>
@@ -848,7 +848,7 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
           <div className="grid grid-cols-2 @2xl:grid-cols-3 @4xl:grid-cols-6 gap-3 text-left bg-zinc-950/30 p-3 rounded-xl border border-zinc-850/40">
             {/* Input: Starting capital */}
             <div className="space-y-1">
-              <label className="text-[9px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Starting Capital</label>
+              <label className="text-[9px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Starting balance</label>
               <div className="relative">
                 <span className="absolute left-2 top-1.5 text-[9.5px] font-mono text-zinc-550">$</span>
                 <input
@@ -876,7 +876,7 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
 
             {/* Input: Risk Per Trade % */}
             <div className="space-y-1">
-              <label className="text-[9px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Risk Per Trade</label>
+              <label className="text-[9px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Risk per trade</label>
               <div className="relative">
                 <span className="absolute right-2 top-1.5 text-[9.5px] font-mono text-zinc-550">%</span>
                 <input
@@ -904,23 +904,23 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
 
             {/* Input: Simulated Steps */}
             <div className="space-y-1">
-              <label className="text-[9px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Sequence Length</label>
+              <label className="text-[9px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Number of trades</label>
               <select
                 value={mcTradesCount}
                 onChange={(e) => setMcTradesCount(Number(e.target.value))}
                 className="w-full bg-zinc-950 px-2 py-1 text-[10.5px] font-mono font-bold border border-zinc-850 rounded-lg text-zinc-200 cursor-pointer focus:outline-none focus:border-zinc-750"
               >
-                <option value={25}>25 Trades</option>
-                <option value={50}>50 Trades</option>
-                <option value={100}>100 Trades</option>
-                <option value={200}>200 Trades</option>
-                <option value={300}>300 Trades</option>
+                <option value={25}>25 trades</option>
+                <option value={50}>50 trades</option>
+                <option value={100}>100 trades</option>
+                <option value={200}>200 trades</option>
+                <option value={300}>300 trades</option>
               </select>
             </div>
 
             {/* Input: Growth Target % */}
             <div className="space-y-1">
-              <label className="text-[9px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Growth Target</label>
+              <label className="text-[9px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Growth target</label>
               <div className="relative">
                 <span className="absolute right-2 top-1.5 text-[9.5px] font-mono text-zinc-550">%</span>
                 <input
@@ -948,7 +948,7 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
 
             {/* Input: drawdown ruin % */}
             <div className="space-y-1">
-              <label className="text-[9px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Max DD (Ruin)</label>
+              <label className="text-[9px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Biggest loss allowed</label>
               <div className="relative">
                 <span className="absolute right-2 top-1.5 text-[9.5px] font-mono text-zinc-550">%</span>
                 <input
@@ -976,14 +976,14 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
 
             {/* Input: risk compounding model */}
             <div className="space-y-1">
-              <label className="text-[9px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Risk Sizing</label>
+              <label className="text-[9px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Risk size</label>
               <select
                 value={mcRiskType}
                 onChange={(e) => setMcRiskType(e.target.value as any)}
                 className="w-full bg-zinc-950 px-2 py-1 text-[10.5px] font-mono font-bold border border-zinc-850 rounded-lg text-zinc-200 cursor-pointer focus:outline-none focus:border-zinc-750"
               >
-                <option value="compounding">Compounding %</option>
-                <option value="fixed">Constant $</option>
+                <option value="compounding">Percent of balance</option>
+                <option value="fixed">Same amount</option>
               </select>
             </div>
           </div>
@@ -1012,7 +1012,7 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
                       </div>
 
                       <div className="text-right shrink-0">
-                        <span className="text-[8px] font-mono uppercase text-zinc-500 block">Sample Source</span>
+                        <span className="text-[8px] font-mono uppercase text-zinc-500 block">Based on</span>
                         <span className="text-[9.5px] font-mono font-bold text-zinc-300">
                           {params.hasData ? `${params.sampleCount} Trades` : 'Default Spec'}
                         </span>
@@ -1022,20 +1022,20 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
                     <div className="space-y-2.5">
                       {/* Milestone hit probability */}
                       <div className="bg-zinc-950/40 border border-zinc-850/50 p-3 rounded-xl space-y-0.5">
-                        <span className="text-[8.5px] font-mono text-zinc-550 uppercase block tracking-wider font-bold">Hit Target Milestone</span>
+                        <span className="text-[8.5px] font-mono text-zinc-550 uppercase block tracking-wider font-bold">Chance of the target</span>
                         <div className="flex items-baseline gap-1">
                           <span className="text-base font-black font-mono" style={{ color: theme.stroke }}>
                             {sim.milestonePct.toFixed(1)}%
                           </span>
                         </div>
                         <p className="text-[8.5px] text-zinc-500 leading-tight font-sans">
-                          Prob. to reach ${(startBal * (1 + growthVal / 100)).toLocaleString()} checkpoint
+                          To reach ${(startBal * (1 + growthVal / 100)).toLocaleString()}
                         </p>
                       </div>
 
                       {/* Ruin / Drawdown Risk */}
                       <div className="bg-zinc-950/40 border border-zinc-850/50 p-3 rounded-xl space-y-0.5">
-                        <span className="text-[8.5px] font-mono text-zinc-550 uppercase block tracking-wider font-bold">Ruin/Drawdown Risk</span>
+                        <span className="text-[8.5px] font-mono text-zinc-550 uppercase block tracking-wider font-bold">Chance of the big loss</span>
                         <div className="flex items-baseline gap-1">
                           <span className={`text-base font-black font-mono ${sim.ruinPct > 15 ? 'text-rose-450' : sim.ruinPct > 5 ? 'text-amber-450' : 'text-emerald-450'}`}>
                             {sim.ruinPct.toFixed(1)}%
@@ -1043,14 +1043,14 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
                           {sim.ruinPct > 15 && <ShieldAlert className="w-3.5 h-3.5 text-rose-400 self-center" />}
                         </div>
                         <p className="text-[8.5px] text-zinc-500 leading-tight font-sans">
-                          Prob. to hit ${(startBal * (1 - ruinVal / 100)).toLocaleString()} red-line
+                          To fall to ${(startBal * (1 - ruinVal / 100)).toLocaleString()}
                         </p>
                       </div>
 
                       {/* Summary statistical outputs */}
                       <div className="bg-zinc-950/40 border border-zinc-850/50 p-3 rounded-xl space-y-2">
                         <div className="flex justify-between items-center pb-1.5 border-b border-zinc-900/50">
-                          <span className="text-[8.5px] font-mono text-zinc-550 uppercase tracking-wider font-bold">Net Profitable Runs</span>
+                          <span className="text-[8.5px] font-mono text-zinc-550 uppercase tracking-wider font-bold">Runs that made money</span>
                           <span className="text-[10px] font-mono font-bold" style={{ color: theme.stroke }}>
                             {sim.profitablePct.toFixed(0)}% runs
                           </span>
@@ -1058,7 +1058,7 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
                         
                         <div className="grid grid-cols-3 gap-1 text-center font-mono text-[9px]">
                           <div>
-                            <span className="text-[7.5px] text-zinc-550 uppercase block">Worst Run</span>
+                            <span className="text-[7.5px] text-zinc-550 uppercase block">Worst run</span>
                             <span className="text-rose-450 font-bold">${Math.round(sim.worstEnding).toLocaleString()}</span>
                           </div>
                           <div>
@@ -1066,7 +1066,7 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
                             <span className="text-zinc-200 font-bold">${Math.round(sim.medianEnding).toLocaleString()}</span>
                           </div>
                           <div>
-                            <span className="text-[7.5px] text-zinc-550 uppercase block">Best Run</span>
+                            <span className="text-[7.5px] text-zinc-550 uppercase block">Best run</span>
                             <span className="text-emerald-450 font-bold">${Math.round(sim.bestEnding).toLocaleString()}</span>
                           </div>
                         </div>
@@ -1075,8 +1075,8 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
                   </div>
 
                   <div className="text-[8.5px] font-mono text-zinc-500 bg-zinc-950/60 p-1.5 rounded-lg border border-zinc-900/60 flex justify-between mt-3">
-                    <span>WR: {(params.winRate * 100).toFixed(0)}%</span>
-                    <span>Avg WR: {params.avgWinR.toFixed(1)}R / -{params.avgLossR.toFixed(1)}R</span>
+                    <span>Win rate: {(params.winRate * 100).toFixed(0)}%</span>
+                    <span>Average win / loss: {params.avgWinR.toFixed(1)}R / -{params.avgLossR.toFixed(1)}R</span>
                   </div>
                 </div>
               );
@@ -1085,7 +1085,7 @@ export const MonteCarloRuinEngine: React.FC<MonteCarloRuinEngineProps> = ({
         </>
       ) : (
         <div className="text-zinc-500 font-mono text-[10.5px] text-center py-2">
-          Monte Carlo Ruin Engine Collapsed • 1,000 randomized step-trials simulated per system
+          Show the chance of a big loss
         </div>
       )}
     </div>
@@ -1240,17 +1240,17 @@ export const MonteCarloPathsChart: React.FC<MonteCarloPathsChartProps> = ({
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[9.5px] font-mono text-zinc-550 leading-none py-2 border-t border-zinc-900">
             <div className="flex items-center gap-1.5">
               <span className="w-2.5 h-1.5 border-b-2 border-dashed border-emerald-500/80 inline-block" />
-              <span>Target growth milestone level: +<strong>{mcTargetGrowth}%</strong> ($<strong>{(Number(mcStartingBalance === '' ? 10000 : mcStartingBalance) * (1 + Number(mcTargetGrowth === '' ? 20 : mcTargetGrowth) / 100)).toLocaleString()}</strong>)</span>
+              <span>Growth target: +<strong>{mcTargetGrowth}%</strong> ($<strong>{(Number(mcStartingBalance === '' ? 10000 : mcStartingBalance) * (1 + Number(mcTargetGrowth === '' ? 20 : mcTargetGrowth) / 100)).toLocaleString()}</strong>)</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="w-2.5 h-1.5 border-b-2 border-dotted border-rose-500/80 inline-block" />
-              <span>Ruin red-line limit: -<strong>{mcRuinPct}%</strong> ($<strong>{(Number(mcStartingBalance === '' ? 10000 : mcStartingBalance) * (1 - Number(mcRuinPct === '' ? 15 : mcRuinPct) / 100)).toLocaleString()}</strong>)</span>
+              <span>Biggest loss allowed: -<strong>{mcRuinPct}%</strong> ($<strong>{(Number(mcStartingBalance === '' ? 10000 : mcStartingBalance) * (1 - Number(mcRuinPct === '' ? 15 : mcRuinPct) / 100)).toLocaleString()}</strong>)</span>
             </div>
           </div>
         </>
       ) : (
         <div className="text-zinc-500 font-mono text-[10.5px] text-center py-2">
-          Simulation Paths Chart Collapsed • Visualizes sample trajectory trials
+          Show the possible futures
         </div>
       )}
     </div>
@@ -1268,11 +1268,11 @@ const FallbackSelectorMessage: React.FC<{ icon: React.ReactNode; text: string }>
           {icon}
         </div>
         <div>
-          <span className="text-[10px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Blocked Setup Panel</span>
+          <span className="text-[10px] font-mono text-zinc-500 uppercase font-black tracking-wider block">Pick a system first</span>
           <h4 className="text-[11.5px] font-mono font-bold text-zinc-400">{text}</h4>
         </div>
       </div>
-      <span className="text-[9px] font-mono text-zinc-550 bg-zinc-950 px-2 py-1 rounded border border-zinc-850 animate-pulse uppercase">Requires Selection</span>
+      <span className="text-[9px] font-mono text-zinc-550 bg-zinc-950 px-2 py-1 rounded border border-zinc-850 animate-pulse uppercase">Pick a system first</span>
     </div>
   );
 };

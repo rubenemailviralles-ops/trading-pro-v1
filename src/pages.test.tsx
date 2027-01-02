@@ -52,7 +52,7 @@ it('goes to new rows, and back a page when the last one empties', () => {
 
 it('finds trades by tag on every page', () => {
   render(<Log count={60} />);
-  fireEvent.click(screen.getByText('Select Tags'));
+  fireEvent.click(screen.getByText('Pick tags'));
   fireEvent.click(screen.getByText('Rare'));
   expect(numbers()).toEqual([60]);
 });
@@ -72,6 +72,6 @@ it('draws the first panels at once and the rest after them, in order', async () 
 it('keeps the bars of a long history wide enough to see', () => {
   const { container } = render(<StreakProgress trades={makeTrades(497)} />);
   expect(container.querySelectorAll('.result-bars > span')).toHaveLength(100);
-  expect(screen.getByTitle('Trade #497: 1R')).toBeTruthy();
+  expect(screen.getByTitle('Trade 497: 1R')).toBeTruthy();
   expect(screen.getByText(/your last 100 trades/)).toBeTruthy();
 });

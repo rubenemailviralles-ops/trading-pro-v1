@@ -4,7 +4,7 @@
 //   node scripts/translate.mjs --all es   everything again in one language
 //
 // The sentences are translated on this computer by Mozilla's free models, the ones Firefox uses, which are downloaded
-// the first time. Trading words that they get wrong come from words-1.txt and words-2.txt. To correct a translation,
+// the first time. Trading words that they get wrong come from words-1.txt to words-3.txt. To correct a translation,
 // change its line in src/i18n/langs. It stays until that language is translated again with --all.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -27,7 +27,7 @@ const writeJson = (file, list) => fs.writeFileSync(file, `[\n${list.map(t => JSO
 
 // ---- Words that were translated by hand ----
 
-const words = ['words-1.txt', 'words-2.txt'].map(name => Object.fromEntries(
+const words = ['words-1.txt', 'words-2.txt', 'words-3.txt'].map(name => Object.fromEntries(
   fs.readFileSync(path.join(HERE, name), 'utf8').trim().split('\n').map(line => { const [code, ...rest] = line.split('|'); return [code, rest]; }),
 ));
 const SAME_AS = {

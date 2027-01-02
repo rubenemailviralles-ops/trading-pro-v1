@@ -314,7 +314,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
             <button
             onClick={() => setShowImportModal(true)}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-mono transition-all duration-200 cursor-pointer select-none border-zinc-805 bg-purple-950/10 text-purple-400 hover:border-purple-800 hover:bg-purple-950/20`}
-            title="Import or Export trading logs"
+            title="Import or export trades"
           >
             <FileSpreadsheet className="w-4 h-4" />
             <span>Import/Export</span>
@@ -329,7 +329,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                   : 'border-rose-950/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
               }`}
             >
-              {confirmClearActive ? 'Confirm Clear?' : 'Clear All'}
+              {confirmClearActive ? 'Confirm Clear?' : 'Clear all'}
             </button>
           )}
 
@@ -347,7 +347,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
             {/* popup modal asks 5, 10, 25 or 100 rows */}
             {showAddPopup && (
               <div className="absolute right-0 mt-2 w-48 rounded-xl bg-zinc-950 border border-zinc-800 p-3 shadow-xl z-20 animate-in fade-in slide-in-from-top-2 duration-150">
-                <p className="text-[10px] uppercase font-bold tracking-wider font-mono text-zinc-405 mb-2">Add How Many Rows?</p>
+                <p className="text-[10px] uppercase font-bold tracking-wider font-mono text-zinc-405 mb-2">How many rows?</p>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     onClick={() => addRows(5)}
@@ -415,7 +415,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
           <div className="flex items-center gap-1.5 flex-wrap">
             <Filter className="w-3.5 h-3.5 text-zinc-400" />
             <span className="text-[10px] font-mono font-bold text-zinc-300 uppercase tracking-wider">
-              Filter trades by tags:
+              Show trades with a tag
             </span>
             {selectedTags.length > 0 && (
               <span className="bg-purple-950 text-purple-300 border border-purple-900 text-[8.5px] px-2 py-0.5 rounded-full font-mono font-bold leading-none animate-pulse">
@@ -448,8 +448,8 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
               className="px-2.5 py-1 bg-purple-600/10 hover:bg-purple-600/20 text-purple-300 hover:text-purple-250 border border-purple-500/40 hover:border-purple-500/60 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer flex items-center gap-1"
             >
               <Tag className="w-2.5 h-2.5 text-purple-400" />
-              <span>Select Tags</span>
-              <span className="bg-purple-950 text-purple-250 text-[8px] px-1 py-0.2 rounded border border-purple-900">
+              <span>Pick tags</span>
+              <span className="bg-purple-950 text-purple-300 text-[8px] px-1 py-0.2 rounded border border-purple-900">
                 {allUniqueTags.length}
               </span>
             </button>
@@ -474,10 +474,10 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
               <div className="space-y-0.5">
                 <h4 className="text-zinc-100 font-bold font-mono text-xs uppercase tracking-wider flex items-center gap-1.5">
                   <Filter className="w-4 h-4 text-purple-400" />
-                  <span>Journal Tag Filter</span>
+                  <span>Tags</span>
                 </h4>
                 <p className="text-[10px] text-zinc-500 font-sans">
-                  Choose specific tags to locate individual test setups or log categories.
+                  Show only the trades with these tags.
                 </p>
               </div>
               <button
@@ -539,7 +539,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                 disabled={selectedTags.length === 0}
                 style={{ opacity: selectedTags.length === 0 ? 0.35 : 1 }}
               >
-                Clear Filters
+                Clear filters
               </button>
               <button
                 type="button"
@@ -579,7 +579,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                 }}
                 className="mt-4 px-4 py-1.5 rounded-lg bg-zinc-805 hover:bg-zinc-750 border border-zinc-700 text-xs text-zinc-350 font-mono transition-all cursor-pointer"
               >
-                Reset Filters
+                Clear filters
               </button>
             </div>
           ) : !showsTable && (
@@ -672,7 +672,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                         />
                       </div>
                       <div>
-                        <label className="block text-[9px] font-mono uppercase tracking-wider text-zinc-500 mb-0.5">Stop Loss</label>
+                        <label className="block text-[9px] font-mono uppercase tracking-wider text-zinc-500 mb-0.5">Stop loss</label>
                         <input
                           type="number"
                           step="any"
@@ -739,7 +739,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                       </div>
 
                       <div className="col-span-full">
-                        <label className="block text-[9px] font-mono uppercase tracking-wider text-zinc-500 mb-0.5">Date, Time & Duration</label>
+                        <label className="block text-[9px] font-mono uppercase tracking-wider text-zinc-500 mb-0.5">Date, time and minutes open</label>
                         <div className="grid grid-cols-[1.3fr_1fr] gap-1.5">
                           <input
                             type="date"
@@ -768,7 +768,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
 
                     {/* Row 4: Custom Tags list & entry */}
                     <div className="border-t border-zinc-850 pt-2 flex flex-col gap-1.5">
-                      <label className="block text-[9px] font-mono uppercase tracking-wider text-zinc-500">Custom Tags</label>
+                      <label className="block text-[9px] font-mono uppercase tracking-wider text-zinc-500">Tags</label>
                       <div className="flex flex-wrap gap-1">
                         {(trade.tags || []).map(t => (
                           <span 
@@ -808,7 +808,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                       <div className="flex items-center gap-1.5">
                         <input
                           type="text"
-                          placeholder="Type tag (e.g. London Session)"
+                          placeholder="Type a tag"
                           value={rowTagInputs[trade.id] || ''}
                           onChange={(e) => setRowInputValue(trade.id, e.target.value)}
                           onKeyDown={(e) => {
@@ -845,15 +845,15 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
             <table className="w-full text-left border-collapse bg-zinc-950/40 min-w-[1100px]">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-zinc-950 border-b border-zinc-800 text-zinc-400 text-[10px] uppercase tracking-wider font-mono">
-                  <th className="py-3 px-2 w-12 text-center">Trade #</th>
+                  <th className="py-3 px-2 w-12 text-center">#</th>
                   <th className="py-3 px-2 w-28">Pair</th>
                   <th className="py-3 px-2 w-28 min-w-28 text-center">Direction</th>
                   <th className="py-3 px-2 w-28">Entry</th>
-                  <th className="py-3 px-2 w-28">Stop Loss</th>
+                  <th className="py-3 px-2 w-28">Stop loss</th>
                   <th className="py-3 px-2 w-28">Exit</th>
                   <th className="py-3 px-2 w-32">Outcome</th>
                   <th className="py-3 px-2 w-24">Total R</th>
-                  <th className="py-3 px-2 w-32">Date & Time</th>
+                  <th className="py-3 px-2 w-32">Date and time</th>
                   <th className="py-3 px-2 w-20 text-center">Duration</th>
                   <th className="py-3 px-2 w-16 text-center"></th>
                 </tr>

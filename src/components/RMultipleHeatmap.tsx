@@ -11,6 +11,7 @@ import {
   ArrowRight,
   ChevronDown
 } from 'lucide-react';
+import { dayOf } from '../words';
 import {
   ResponsiveContainer,
   LineChart,
@@ -247,14 +248,13 @@ export const HourlyHeatmapGrid: React.FC<HourlyHeatmapGridProps> = ({
             </h4>
           </div>
           <p className="text-[11px] text-zinc-550 font-sans pl-6">
-            Analyzes optimal trading windows by clustering backtest trade performance by executable hours.
+            Which hours make and lose money.
           </p>
         </div>
         {!isHeatmapMinimized && (
           <div className="flex items-center gap-2 shrink-0 flex-wrap animate-in fade-in">
             <div className="flex items-center bg-zinc-950 p-1 rounded-lg border border-zinc-800 mr-1 flex-wrap gap-0.5">
-              <span className="text-zinc-500 font-mono text-[8px] px-1 font-bold uppercase">Day:</span>
-              {['All', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(d => {
+                            {['All', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(d => {
                 const abbreviate = d === 'All' ? 'All' : d.substring(0, 3);
                 const isSelected = selectedDayFilter === d;
                 return (
@@ -263,9 +263,9 @@ export const HourlyHeatmapGrid: React.FC<HourlyHeatmapGridProps> = ({
                     type="button"
                     onClick={() => setSelectedDayFilter(d)}
                     className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold transition-all cursor-pointer ${
-                      isSelected ? 'bg-emerald-500/25 text-emerald-350 border border-emerald-500/30' : 'text-zinc-500 hover:text-zinc-300 border border-transparent'
+                      isSelected ? 'bg-zinc-800 text-zinc-100 border border-transparent' : 'text-zinc-500 hover:text-zinc-300 border border-transparent'
                     }`}
-                    title={d === 'All' ? 'Select All Days' : `Show only ${d}s`}
+                    title={d === 'All' ? 'Every day' : `Show only ${d}s`}
                   >
                     {abbreviate}
                   </button>
@@ -289,9 +289,9 @@ export const HourlyHeatmapGrid: React.FC<HourlyHeatmapGridProps> = ({
                 className={`px-2 py-1 rounded text-[9.5px] font-mono transition-all font-bold cursor-pointer ${
                   metric === 'avgDaily' ? 'bg-zinc-805 text-zinc-100 shadow text-emerald-400' : 'text-zinc-500 hover:text-zinc-300'
                 }`}
-                title="Average individual daily return over period"
+                title="Average result a day"
               >
-                Daily R/d
+                Per day
               </button>
               <button
                 type="button"
@@ -300,15 +300,15 @@ export const HourlyHeatmapGrid: React.FC<HourlyHeatmapGridProps> = ({
                   metric === 'avgTrade' ? 'bg-zinc-800 text-zinc-100 shadow' : 'text-zinc-500 hover:text-zinc-300'
                 }`}
               >
-                Trade R/t
+                Per trade
               </button>
             </div>
 
             <div className="text-[10px] font-mono text-zinc-450 bg-zinc-955 px-2.5 py-1.5 rounded-lg border border-zinc-800 flex items-center gap-1.5 shrink-0 font-medium">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-              <span>Mapped: {dualInsights ? dualInsights.mappedCount : 0} Trades</span>
+              <span>{dualInsights ? dualInsights.mappedCount : 0} trades</span>
               {hourlyData.unmappedCount > 0 && (
-                <span className="text-zinc-505">({hourlyData.unmappedCount} unmapped)</span>
+                <span className="text-zinc-505">({hourlyData.unmappedCount} without a time)</span>
               )}
             </div>
           </div>
@@ -320,13 +320,13 @@ export const HourlyHeatmapGrid: React.FC<HourlyHeatmapGridProps> = ({
           className="py-1 text-center text-zinc-550 hover:text-zinc-350 transition-colors font-mono text-[10.5px] cursor-pointer"
           onClick={() => setIsHeatmapMinimized(false)}
         >
-          Heatmap Data Collapsed • Click parent to expand
+          Show the hours
         </div>
       ) : (
         <>
           <div>
             <span className="block text-[9px] uppercase font-mono text-zinc-500 mb-3 font-bold tracking-wider">
-              24-Hour Timeline Distribution (System Local Time)
+              Each hour of the day, in your local time
             </span>
             
             <div className="grid grid-cols-4 @xl:grid-cols-6 @2xl:grid-cols-8 @4xl:grid-cols-12 gap-2">
@@ -359,13 +359,13 @@ export const HourlyHeatmapGrid: React.FC<HourlyHeatmapGridProps> = ({
                             {metric === 'total' ? (
                               `${stat.totalR >= 0 ? '+' : ''}${stat.totalR.toFixed(1)}R`
                             ) : metric === 'avgDaily' ? (
-                              `${stat.avgDailyReturn >= 0 ? '+' : ''}${stat.avgDailyReturn.toFixed(1)}R/d`
+                              `${stat.avgDailyReturn >= 0 ? '+' : ''}${stat.avgDailyReturn.toFixed(1)}R a day`
                             ) : (
                               `${stat.avgR >= 0 ? '+' : ''}${stat.avgR.toFixed(1)}R/t`
                             )}
                           </span>
                           <span className="block text-[8px] opacity-70 leading-none font-sans">
-                            {stat.winRate.toFixed(0)}% WR
+                            {stat.winRate.toFixed(0)}% won
                           </span>
                         </div>
                       ) : (
@@ -390,18 +390,18 @@ export const HourlyHeatmapGrid: React.FC<HourlyHeatmapGridProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-4 bg-zinc-955/40 p-3 rounded-lg border border-zinc-850 text-left">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-              <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Legend:</span>
+              <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Colors</span>
               <div className="flex items-center gap-1.5 text-[9.5px] text-zinc-400 font-mono">
                 <span className="w-2.5 h-2.5 rounded bg-emerald-950/40 border border-emerald-555/50"></span>
-                <span>Highly Profitable (&ge;2R)</span>
+                <span>Won 2R or more</span>
               </div>
               <div className="flex items-center gap-1.5 text-[9.5px] text-zinc-400 font-mono">
                 <span className="w-2.5 h-2.5 rounded bg-rose-955/40 border border-rose-555/50"></span>
-                <span>Unprofitable (&le;-2R)</span>
+                <span>Lost 2R or more</span>
               </div>
               <div className="flex items-center gap-1.5 text-[9.5px] text-zinc-400 font-mono">
                 <span className="w-2.5 h-2.5 rounded bg-zinc-955/20 border border-zinc-850/40"></span>
-                <span>No Trades</span>
+                <span>No trades</span>
               </div>
             </div>
 
@@ -436,15 +436,15 @@ export const HourlyHeatmapGrid: React.FC<HourlyHeatmapGridProps> = ({
                 </span>
                 <div>
                   <h5 className="text-[12px] font-mono font-bold text-zinc-200">
-                    Trade Log Cluster - {sessionName} Session
+                    Trades in this hour, {sessionName}
                   </h5>
                   <p className="text-[10px] text-zinc-505 font-sans">
-                    View performance and specific trades mapped inside this specific hour block.
+                    The trades you opened in this hour.
                   </p>
                 </div>
               </div>
               <div className="text-right">
-                <span className="block text-[10px] font-mono text-zinc-400 font-bold">Win Rate: {stat.winRate.toFixed(1)}%</span>
+                <span className="block text-[10px] font-mono text-zinc-400 font-bold">Win rate: {stat.winRate.toFixed(1)}%</span>
                 <span className="block text-[9px] text-zinc-505 font-sans">Total: {stat.tradesList.length} trades</span>
               </div>
             </div>
@@ -461,13 +461,13 @@ export const HourlyHeatmapGrid: React.FC<HourlyHeatmapGridProps> = ({
                     <div key={t.id} className="p-2.5 bg-zinc-900 border border-zinc-800/80 rounded-lg flex items-center justify-between text-[11px] font-mono">
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-1.5">
-                          <strong className="text-zinc-150">Trade #{t.tradeNumber}</strong>
+                          <strong className="text-zinc-150">Trade {t.tradeNumber}</strong>
                           <span className="text-[9px] px-1 bg-zinc-950 text-zinc-400 rounded border border-zinc-850 uppercase">
                             {t.direction}
                           </span>
                         </div>
                         <span className="block text-[10px] text-zinc-505 font-sans leading-none">
-                          {t.pair || 'Any Pair'} • {t.date || 'No Date'} {t.time}
+                          {t.pair || 'No market'} • {t.date ? dayOf(t.date) : 'No date'} {t.time}
                         </span>
                       </div>
                       <div className="text-right">
@@ -713,8 +713,8 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
         return {
           index: idx + 1,
           tradeNum: t.tradeNumber,
-          pair: t.pair || 'Any Pair',
-          dateString: `${t.date || 'No Date'} ${t.time || ''}`,
+          pair: t.pair || 'No market',
+          dateString: `${t.date ? dayOf(t.date) : 'No date'} ${t.time || ''}`,
           rVal,
           cumulativeR: Number(cumulative.toFixed(2)),
           outcome: t.outcome || 'breakeven'
@@ -722,17 +722,17 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
       });
 
       return {
-        title: `Window Equity Progression: ${String(modalWindow.startHour).padStart(2, '0')}:00 to ${String(modalWindow.endHour).padStart(2, '0')}:00 local time`,
-        subtext: `Chronological cumulative R progression mapping all ${modalWindow.tradesList.length} recorded trades executed specifically during this 3-hour period.`,
+        title: `${String(modalWindow.startHour).padStart(2, '0')}:00 to ${String(modalWindow.endHour).padStart(2, '0')}:00`,
+        subtext: `How your ${modalWindow.tradesList.length} trades in these three hours added up.`,
         totalTrades: modalWindow.tradesList.length,
         winRate: modalWindow.winRate,
         netYield: modalWindow.totalR,
-        dayLabel: modalType === 'best' ? 'Best Day (Avg)' : 'Worst Day (Avg)',
+        dayLabel: modalType === 'best' ? 'Best day' : 'Worst day',
         dayValue: modalType === 'best'
-          ? `${modalWindow.bestDay} (${modalWindow.bestDayR >= 0 ? '+' : ''}${modalWindow.bestDayR.toFixed(1)}R/d)`
-          : `${modalWindow.worstDay} (${modalWindow.worstDayR.toFixed(1)}R/d)`,
+          ? `${modalWindow.bestDay} (${modalWindow.bestDayR >= 0 ? '+' : ''}${modalWindow.bestDayR.toFixed(1)}R a day)`
+          : `${modalWindow.worstDay} (${modalWindow.worstDayR.toFixed(1)}R a day)`,
         chartPoints: pts,
-        dayName: 'All Days',
+        dayName: '',
         isDaySpecific: false
       };
     }
@@ -761,8 +761,8 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
       return {
         index: idx + 1,
         tradeNum: t.tradeNumber,
-        pair: t.pair || 'Any Pair',
-        dateString: `${t.date || 'No Date'} ${t.time || ''}`,
+        pair: t.pair || 'No market',
+        dateString: `${t.date ? dayOf(t.date) : 'No date'} ${t.time || ''}`,
         rVal,
         cumulativeR: Number(cumulative.toFixed(2)),
         outcome: t.outcome || 'breakeven'
@@ -770,13 +770,13 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
     });
 
     return {
-      title: `${selectedDayPerf.day} Session Overlay - Sliding Limit`,
-      subtext: `Consolidated calendar path displaying chronological progression filter specifically under ${selectedDayPerf.day}s.`,
+      title: selectedDayPerf.day,
+      subtext: 'How your trades on this day of the week added up.',
       totalTrades: selectedDayPerf.totalTrades,
       winRate: selectedDayPerf.winRate,
       netYield: selectedDayPerf.avgDailyR * hourlyData.uniqueDatesCount,
-      dayLabel: 'Single Session Yield',
-      dayValue: `${selectedDayPerf.avgDailyR >= 0 ? '+' : ''}${selectedDayPerf.avgDailyR.toFixed(1)} R/d`,
+      dayLabel: 'Average',
+      dayValue: `${selectedDayPerf.avgDailyR >= 0 ? '+' : ''}${selectedDayPerf.avgDailyR.toFixed(1)}R a day`,
       chartPoints: pts,
       dayName: selectedDayPerf.day,
       isDaySpecific: true
@@ -789,7 +789,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
       return (
         <div className="bg-zinc-950 border border-zinc-800 p-2.5 rounded-xl text-left space-y-1 font-mono text-[10.5px] shadow-xl text-zinc-300">
           <div className="flex justify-between items-center gap-2 border-b border-zinc-850 pb-1">
-            <strong>Trade #{data.tradeNum}</strong>
+            <strong>Trade {data.tradeNum}</strong>
             <span className={`px-1 rounded uppercase text-[8.5px] font-bold ${
               data.outcome === 'win' ? 'bg-emerald-950/80 text-emerald-420 border border-emerald-900/50' : data.outcome === 'loss' ? 'bg-rose-955/80 text-rose-420 border border-rose-900/50' : 'bg-zinc-900 text-zinc-400'
             }`}>
@@ -805,7 +805,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
             </span>
           </div>
           <div className="flex justify-between font-bold text-zinc-100">
-            <span>Accrued path:</span>
+            <span>Total so far:</span>
             <span>{data.cumulativeR.toFixed(1)} R</span>
           </div>
         </div>
@@ -821,10 +821,9 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
         onClick={() => setIsEdgesMinimized(!isEdgesMinimized)}
       >
         <span className="text-[9.5px] font-bold font-mono text-zinc-400 uppercase tracking-widest flex items-center gap-1.5 focus:outline-none">
-          <Sparkles className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
           <div className="flex items-center gap-1">
             <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-400 group-hover/title:text-white ${isEdgesMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
-            <span>Best and worst hours</span>
+            <h4 className="text-xs">Best and worst hours</h4>
           </div>
         </span>
         {isEdgesMinimized && (
@@ -842,17 +841,17 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                 <div className="flex items-center justify-between gap-2 border-b border-zinc-800/85 pb-2">
                   <div className="flex items-center gap-2 text-emerald-400 font-mono text-[11.5px] font-bold">
                     <TrendingUp className="w-4 h-4 text-emerald-400" />
-                    <span>Best Trading Window</span>
+                    <span>Best hours</span>
                   </div>
                   <span className="px-2 py-0.5 bg-emerald-915 text-emerald-450 font-mono text-[9px] rounded-md font-black border border-emerald-900/50">
-                    +{dualInsights.best.totalR.toFixed(1)}R Cumulative
+                    +{dualInsights.best.totalR.toFixed(1)}R
                   </span>
                 </div>
 
                 <div className="flex flex-col gap-2 bg-zinc-950/40 p-3 rounded-xl border border-zinc-900/60 w-full font-mono">
                   <div className="flex justify-between items-center @xl:px-1">
-                    <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-bold">Select Day Rank:</span>
-                    <span className="text-[9px] text-emerald-400 font-bold uppercase tracking-wide">Interactive Controls</span>
+                    <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-bold">Pick a day</span>
+                    <span className="text-[9px] text-emerald-400 font-bold uppercase tracking-wide">Best days first</span>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     {[1, 2, 3].map((r) => {
@@ -888,7 +887,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                   return (
                     <div className="p-3 bg-zinc-950/40 border border-zinc-910/30 rounded-xl space-y-2 text-[11px] min-h-[110px] flex flex-col justify-between">
                       <div className="flex justify-between items-center text-xs font-mono border-b border-zinc-850/40 pb-1.5">
-                        <span className="text-zinc-400 font-bold tracking-tight">Window Focus Grid</span>
+                        <span className="text-zinc-400 font-bold tracking-tight">Hours</span>
                         <strong className="text-emerald-400/90 bg-emerald-950/30 px-2 py-0.5 border border-emerald-900/20 rounded font-black">
                           {String(dualInsights.best?.startHour).padStart(2, '0')}:00 - {String(dualInsights.best?.endHour).padStart(2, '0')}:00
                         </strong>
@@ -896,10 +895,10 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                       <div className="font-sans leading-relaxed text-zinc-350 flex-grow font-medium py-1.5">
                         {dayPerf ? (
                           <span>
-                            Executing setups on <strong>{dayPerf.day}s</strong> inside this window renders an average yield of <strong className="text-emerald-400 font-mono">+{dayPerf.avgDailyR.toFixed(1)} R per day</strong> across <strong className="text-zinc-150 font-mono">{dayPerf.totalTrades} sessions</strong> with a <strong className="text-emerald-400 font-mono">{dayPerf.winRate.toFixed(0)}%</strong> win accuracy.
+                            Your trades on <strong>{dayPerf.day}s</strong> in these hours made an average of <strong className="text-emerald-400 font-mono">+{dayPerf.avgDailyR.toFixed(1)} R per day</strong> across <strong className="text-zinc-150 font-mono">{dayPerf.totalTrades} trades</strong> with a <strong className="text-emerald-400 font-mono">{dayPerf.winRate.toFixed(0)}%</strong> win rate.
                           </span>
                         ) : (
-                          <span className="italic text-zinc-500">No comparative day rankings calculated for this timeline segment.</span>
+                          <span className="italic text-zinc-500">There are not enough trades on this day.</span>
                         )}
                       </div>
                       <button
@@ -910,7 +909,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                         }}
                         className="w-full flex items-center justify-center gap-1.5 py-2 hover:bg-zinc-800 border border-zinc-850 rounded-xl font-mono text-[9.5px] font-bold text-emerald-420 hover:text-emerald-350 transition-all uppercase cursor-pointer"
                       >
-                        <span>Expose Window Equity</span>
+                        <span>See how it grew</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -921,7 +920,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
           ) : (
             <div className="py-12 border border-dashed border-zinc-805/85 rounded-xl bg-zinc-950/10 text-center flex flex-col justify-center items-center font-mono text-[10.5px] text-zinc-500">
               <Info className="w-5 h-5 mb-1.5 text-zinc-600 animate-pulse" />
-              <span>Insufficient chronological backtest trades to project optimal edges.</span>
+              <span>Add more trades to see your best hours.</span>
             </div>
           )}
 
@@ -931,17 +930,17 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                 <div className="flex items-center justify-between gap-2 border-b border-zinc-800/85 pb-2">
                   <div className="flex items-center gap-2 text-rose-450 font-mono text-[11.5px] font-bold">
                     <TrendingDown className="w-4 h-4 text-rose-455" />
-                    <span>Sub-Optimal Window (Risk Caveat)</span>
+                    <span>Worst hours</span>
                   </div>
                   <span className="px-2 py-0.5 bg-rose-955 text-rose-400 font-mono text-[9px] rounded-md font-black border border-rose-900/50">
-                    {dualInsights.worst.totalR.toFixed(1)}R Cumulative
+                    {dualInsights.worst.totalR.toFixed(1)}R
                   </span>
                 </div>
 
                 <div className="flex flex-col gap-2 bg-zinc-950/40 p-3 rounded-xl border border-zinc-900/60 w-full font-mono">
                   <div className="flex justify-between items-center @xl:px-1">
-                    <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-bold">Select Day Rank:</span>
-                    <span className="text-[9px] text-rose-455 font-bold uppercase tracking-wide font-black">Caveat Points</span>
+                    <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-bold">Pick a day</span>
+                    <span className="text-[9px] text-rose-455 font-bold uppercase tracking-wide font-black">Worst days first</span>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     {[1, 2, 3].map((r) => {
@@ -955,7 +954,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                           onClick={() => setWorstRank(r)}
                           className={`min-h-[44px] px-2 py-1.5 rounded-lg text-center transition-all duration-150 active:scale-95 touch-manipulation cursor-pointer flex flex-col items-center justify-center border font-bold ${
                             isSelected
-                              ? 'bg-rose-500 text-black border-rose-400 font-black shadow-md animate-pulse'
+                              ? 'bg-emerald-500 text-black border-emerald-400 font-black shadow-md'
                               : isDisabled
                               ? 'opacity-20 cursor-not-allowed bg-zinc-900 border-zinc-850 text-zinc-650'
                               : 'bg-zinc-950 hover:bg-zinc-850 text-zinc-400 border-zinc-800 hover:text-zinc-200'
@@ -977,7 +976,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                   return (
                     <div className="p-3 bg-zinc-950/40 border border-zinc-910/30 rounded-xl space-y-2 text-[11px] min-h-[110px] flex flex-col justify-between">
                       <div className="flex justify-between items-center text-xs font-mono border-b border-zinc-850/40 pb-1.5">
-                        <span className="text-zinc-400 font-bold tracking-tight">Window Focus Grid</span>
+                        <span className="text-zinc-400 font-bold tracking-tight">Hours</span>
                         <strong className="text-rose-450 bg-rose-955/30 px-2 py-0.5 border border-rose-900/25 rounded font-black">
                           {String(dualInsights.worst?.startHour).padStart(2, '0')}:00 - {String(dualInsights.worst?.endHour).padStart(2, '0')}:00
                         </strong>
@@ -985,10 +984,10 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                       <div className="font-sans leading-relaxed text-zinc-350 flex-grow font-medium py-1.5">
                         {dayPerf ? (
                           <span>
-                            Trading on <strong>{dayPerf.day}s</strong> within this timeline realizes a negative yield of <strong className="text-rose-400 font-mono">{dayPerf.avgDailyR.toFixed(1)} R/d</strong> across <strong className="text-zinc-150 font-mono">{dayPerf.totalTrades} input sessions</strong>. Accuracy is severely dragged to <strong className="text-rose-400 font-mono">{dayPerf.winRate.toFixed(0)}%</strong>.
+                            Your trades on <strong>{dayPerf.day}s</strong> in these hours made an average of <strong className="text-rose-400 font-mono">{dayPerf.avgDailyR.toFixed(1)} R per day</strong> across <strong className="text-zinc-150 font-mono">{dayPerf.totalTrades} trades</strong>. The win rate was <strong className="text-rose-400 font-mono">{dayPerf.winRate.toFixed(0)}%</strong>.
                           </span>
                         ) : (
-                          <span className="italic text-zinc-505">No comparative risk metrics calculated inside this segment.</span>
+                          <span className="italic text-zinc-505">There are not enough trades on this day.</span>
                         )}
                       </div>
                       <button
@@ -999,7 +998,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                         }}
                         className="w-full flex items-center justify-center gap-1.5 py-2 hover:bg-zinc-800 border border-zinc-850 rounded-xl font-mono text-[9.5px] font-bold text-rose-400 hover:text-rose-350 transition-all uppercase cursor-pointer"
                       >
-                        <span>Expose Friction Equity</span>
+                        <span>See how it fell</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -1021,7 +1020,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                 setModalType(null);
               }}
               className="absolute top-4 right-4 p-2 bg-zinc-950 hover:bg-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 transition-colors cursor-pointer border border-zinc-850"
-              title="Close equity curve drill-down modal"
+              title="Close"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1032,7 +1031,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                   ? 'bg-emerald-950/80 text-emerald-420 border-emerald-900/50' 
                   : 'bg-rose-955/80 text-rose-420 border-rose-900/50'
               }`}>
-                {modalType === 'best' ? 'Optimal Performance' : 'Friction Warning'}
+                {modalType === 'best' ? 'Best hours' : 'Worst hours'}
               </span>
               <h4 className="text-sm font-mono font-bold text-zinc-100 mt-1">{modalData.title}</h4>
               <p className="text-[10px] text-zinc-450 leading-normal font-sans pr-2">{modalData.subtext}</p>
@@ -1040,7 +1039,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono text-center">
               <div className="bg-zinc-955/50 border border-zinc-850 p-2 rounded-xl">
-                <span className="block text-[8px] uppercase text-zinc-550 leading-none">Total Trades</span>
+                <span className="block text-[8px] uppercase text-zinc-550 leading-none">Trades</span>
                 <span className="block text-[12.5px] font-bold text-zinc-100 mt-1">{modalData.totalTrades}</span>
               </div>
               <div className="bg-zinc-955/50 border border-zinc-850 p-2 rounded-xl">
@@ -1048,7 +1047,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                 <span className="block text-[12.5px] font-bold text-zinc-100 mt-1">{modalData.winRate.toFixed(0)}%</span>
               </div>
               <div className="bg-zinc-955/50 border border-zinc-850 p-2 rounded-xl">
-                <span className="block text-[8px] uppercase text-zinc-550 leading-none">Accrued R</span>
+                <span className="block text-[8px] uppercase text-zinc-550 leading-none">Total R</span>
                 <span className={`block text-[12.5px] font-extrabold mt-1 ${modalData.netYield >= 0 ? 'text-emerald-440' : 'text-rose-455'}`}>
                   {modalData.netYield >= 0 ? '+' : ''}{modalData.netYield.toFixed(1)}R
                 </span>
@@ -1068,7 +1067,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                   modalViewMode === 'all' ? 'bg-zinc-850 text-zinc-100 font-bold shadow' : 'text-zinc-500 hover:text-zinc-300'
                 }`}
               >
-                All days cumulative
+                All days
               </button>
               <button
                 disabled={modalData.isDaySpecific && !modalData.dayName}
@@ -1077,14 +1076,14 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                   modalViewMode === 'day' ? 'bg-zinc-850 text-zinc-100 font-bold shadow' : 'text-zinc-500 hover:text-zinc-300'
                 }`}
               >
-                Day-specific overlay
+                This day only
               </button>
             </div>
 
             <div className="h-44 w-full bg-zinc-955/55 border border-zinc-850 rounded-xl p-2 relative shadow-inner">
               {modalData.chartPoints.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-[10px] font-mono text-zinc-550">
-                  Select window rankings to plot timeline progression.
+                  Pick a day to see its curve.
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
@@ -1124,11 +1123,11 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
               <div className="text-[10px] leading-relaxed text-zinc-400">
                 {modalType === 'best' ? (
                   <span>
-                    <strong>Statistical Edge:</strong> This equity progression represents a consistent upward path. Executing setups between <strong>{String(modalWindow.startHour).padStart(2, '0')}:00</strong> and <strong>{String(modalWindow.endHour).padStart(2, '0')}:00</strong> on <strong>{modalData.dayName || modalWindow.bestDay}</strong> filters noise and increases accuracy.
+                    <strong>What this shows:</strong> These trades made money. They were opened between <strong>{String(modalWindow.startHour).padStart(2, '0')}:00</strong> and <strong>{String(modalWindow.endHour).padStart(2, '0')}:00</strong>{modalData.dayName && <> on <strong>{modalData.dayName}</strong></>}.
                   </span>
                 ) : (
                   <span>
-                    <strong>Risk Mitigation:</strong> This line demonstrates the friction and performance draw realized in this sub-optimal zone. Consider suspending setups or applying strict exit multipliers when active during the <strong>{String(modalWindow.startHour).padStart(2, '0')}:00 - {String(modalWindow.endHour).padStart(2, '0')}:00</strong> period, especially on <strong>{modalData.dayName || modalWindow.worstDay}</strong>.
+                    <strong>What this shows:</strong> These trades lost money. Think about staying out between <strong>{String(modalWindow.startHour).padStart(2, '0')}:00 - {String(modalWindow.endHour).padStart(2, '0')}:00</strong>, most of all on <strong>{modalData.dayName || modalWindow.worstDay}</strong>.
                   </span>
                 )}
               </div>
@@ -1143,7 +1142,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                 }}
                 className="px-3.5 py-1.5 bg-zinc-800 hover:bg-zinc-750 text-zinc-205 hover:text-white font-mono text-[9.5px] rounded-lg transition-colors cursor-pointer border border-zinc-700/65"
               >
-                Close View
+                Close
               </button>
             </div>
 

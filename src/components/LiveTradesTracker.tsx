@@ -473,7 +473,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
     const parsedTP = takeProfit.trim() !== '' ? parseFloat(takeProfit) : undefined;
 
     if (isNaN(parsedEntry) || isNaN(parsedSL) || (takeProfit.trim() !== '' && isNaN(parsedTP!))) {
-      setFormError('Entry and Stop Loss must be valid numbers (Take Profit is optional).');
+      setFormError('Entry and Stop loss must be valid numbers (Take profit is optional).');
       setTimeout(() => setFormError(null), 4050);
       return;
     }
@@ -755,7 +755,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Entry Price</label>
+                      <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Entry</label>
                       <input
                         type="number"
                         step="any"
@@ -767,7 +767,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Stop Loss</label>
+                      <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Stop loss</label>
                       <input
                         type="number"
                         step="any"
@@ -794,7 +794,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                     )}
 
                     <div>
-                      <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Take Profit</label>
+                      <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Take profit</label>
                       <input
                         type="number"
                         step="any"
@@ -1351,7 +1351,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                       <option value="all">All outcomes</option>
                       <option value="won">Wins</option>
                       <option value="lost">Losses</option>
-                      <option value="breakeven">Breakeven</option>
+                      <option value="breakeven">Break even</option>
                     </select>
                     <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Sort trades" className="bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200">
                       <option value="newest">Newest first</option>
@@ -1373,12 +1373,12 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                       <thead className="sticky top-0 z-10">
                         <tr className="bg-zinc-950 border-b border-zinc-800 text-[10px] font-mono text-zinc-400 uppercase tracking-wider">
                           <th className="py-1 px-2 text-center w-12">#</th>
-                          <th className="py-1 px-2 w-28">Pair / Asset</th>
+                          <th className="py-1 px-2 w-28">Market</th>
                           <th className="py-1 px-2 text-center w-24">Direction</th>
-                          <th className="py-1 px-2">Entry Price</th>
-                          <th className="py-1 px-2">Stop Loss</th>
-                          <th className="py-1 px-2">Take Profit</th>
-                          <th className="py-1 px-2 w-28">Exit Price</th>
+                          <th className="py-1 px-2">Entry</th>
+                          <th className="py-1 px-2">Stop loss</th>
+                          <th className="py-1 px-2">Target</th>
+                          <th className="py-1 px-2 w-20">Exit</th>
                           <th className="py-1 px-2 w-32">Outcome</th>
                           <th className="py-1 px-2 w-28 text-center">Result (R)</th>
                           <th className="py-1 px-2 w-48">Opened (UTC)</th>
@@ -1412,13 +1412,13 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                                     {sideOf(trade.direction)}
                                   </span>
                                 </td>
-                                <td className="py-1 px-2 text-zinc-350">
+                                <td className="py-1 px-2 text-zinc-300">
                                   {trade.entryPrice}
                                 </td>
-                                <td className="py-1 px-2 text-rose-450/80">
+                                <td className="py-1 px-2 text-zinc-300">
                                   {trade.stopLoss ?? 'None'}
                                 </td>
-                                <td className="py-1 px-2 text-emerald-400/80">
+                                <td className="py-1 px-2 text-zinc-300">
                                   {trade.takeProfit !== undefined ? trade.takeProfit : 'None'}
                                 </td>
                                 <td className="py-1 px-2">
@@ -1435,7 +1435,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                                         onUpdateLiveTrade({ ...trade, exitPrice: undefined, rMultiple: undefined });
                                       }
                                     }}
-                                    className="text-xs font-mono w-full bg-transparent border-0 text-zinc-100 hover:bg-zinc-805 rounded px-1.5 py-0.5 focus:outline-none focus:bg-zinc-900 min-w-[92px]"
+                                    className="text-xs font-mono w-full bg-transparent border-0 text-zinc-100 hover:bg-zinc-805 rounded px-1.5 py-0.5 focus:outline-none focus:bg-zinc-900 min-w-[72px]"
                                   />
                                 </td>
                                 <td className="py-1 px-2">
@@ -1459,7 +1459,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                                   >
                                     <option value="won">Won</option>
                                     <option value="lost">Lost</option>
-                                    <option value="breakeven">Breakeven</option>
+                                    <option value="breakeven">Break even</option>
                                   </select>
                                 </td>
                                 <td className="py-1 px-2 text-center">
@@ -1828,7 +1828,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                     <div className="border-b border-zinc-850 pb-2">
                       <span className="block text-[9px] font-mono font-bold text-zinc-500 uppercase tracking-wider">This day</span>
                       <h5 className="text-[12px] font-mono font-bold text-zinc-150 uppercase tracking-tight mt-0.5 flex items-center justify-between">
-                        <span>{new Date(selectedCalendarDate + 'T00:00:00').toLocaleDateString(localeOr('en-US'), { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                        <span>{dayOf(selectedCalendarDate)}</span>
                         {(() => {
                           const cellTrades = liveTrades.filter(t => t.date === selectedCalendarDate);
                           const dayR = cellTrades.reduce((sum, t) => sum + (t.status !== 'active' ? (t.rMultiple || 0) : 0), 0);

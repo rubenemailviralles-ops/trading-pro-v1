@@ -854,7 +854,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                 
                 {/* Stat 1: Logged Days */}
                 <div className="bg-zinc-950/40 border border-zinc-850 p-3.5 rounded-xl space-y-1.5 shadow-sm">
-                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Journal Logs</span>
+                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Entries</span>
                   <div className="flex items-baseline gap-1">
                     <span className="text-xl font-bold font-mono text-zinc-100">{monthlySummary.loggedCount}</span>
                     <span className="text-[10px] font-mono text-zinc-550">Days</span>
@@ -866,7 +866,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
 
                 {/* Stat 2: Avg Discipline */}
                 <div className="bg-zinc-950/40 border border-zinc-850 p-3.5 rounded-xl space-y-1.5 shadow-sm">
-                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Avg Discipline</span>
+                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Average score</span>
                   <div className="flex items-baseline gap-1">
                     <span className="text-xl font-bold font-mono text-purple-400">{monthlySummary.avgDiscipline.toFixed(1)}</span>
                     <span className="text-[10px] font-mono text-zinc-550">/ 10</span>
@@ -882,7 +882,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
 
                 {/* Stat 3: Total Return */}
                 <div className="bg-zinc-950/40 border border-zinc-850 p-3.5 rounded-xl space-y-1.5 shadow-sm">
-                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Net Return</span>
+                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Result</span>
                   <div className="flex items-baseline gap-1">
                     <span className={`text-xl font-bold font-mono ${monthlySummary.totalR >= 0 ? 'text-emerald-400' : 'text-rose-455'}`}>
                       {monthlySummary.totalR >= 0 ? `+${monthlySummary.totalR.toFixed(2)}` : monthlySummary.totalR.toFixed(2)}
@@ -896,7 +896,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
 
                 {/* Stat 4: Trade Outcome */}
                 <div className="bg-zinc-950/40 border border-zinc-850 p-3.5 rounded-xl space-y-1.5 shadow-sm">
-                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Win Ratio</span>
+                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Win rate</span>
                   <div className="flex items-baseline gap-1">
                     <span className="text-xl font-bold font-mono text-emerald-400">{monthlySummary.winRate.toFixed(1)}%</span>
                   </div>
@@ -915,7 +915,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                   <div className="flex items-center justify-between border-b border-zinc-855 pb-2">
                     <div className="flex items-center gap-1.5">
                       <Smile className="w-4 h-4 text-purple-400" />
-                      <span className="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Discipline Scores Index</span>
+                      <span className="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Scores</span>
                     </div>
                     <span className="text-[10px] font-mono text-zinc-550 bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-855">1-10 Calibration</span>
                   </div>
@@ -1066,8 +1066,8 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                     <div className="absolute top-0 right-0 w-16 h-16 bg-rose-500/5 blur-xl rounded-full" />
                     
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-mono font-bold uppercase text-amber-500 bg-amber-500/10 px-2 py-0.5 border border-amber-500/20 rounded flex items-center gap-1">
-                        <TrendingDown className="w-3.5 h-3.5 text-amber-500" />
+                      <span className="text-[11px] font-mono font-bold uppercase text-zinc-400 flex items-center gap-1">
+                        <TrendingDown className="w-3.5 h-3.5" />
                         <span>Less strict or not rated (1 to 7)</span>
                       </span>
                       <span className="text-[10px] font-mono font-bold text-zinc-400 bg-zinc-950 px-2 py-0.5 rounded border border-zinc-850">
