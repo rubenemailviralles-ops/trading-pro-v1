@@ -3,11 +3,12 @@ import { WEEK } from './engine';
 import { isFound } from './found';
 import { DrawnKind } from './drawn';
 import { IDEA_NAMES, IDEA_NOTES, ideaRef, Ideas, readIdeas, topOf } from './ideas';
+import { CODES, isAdded, readNames } from './named';
 import { defaultCost, pipOf, SESSIONS, StrategySetup, TradingHours } from './strategy';
 import {
-  addPart, DOWN, emptyRecipe, isExtra, isHiddenInput, isOnPrice, isPattern, mirrorRef, outputsOf, Part, PART_INDICATORS, partEntry, partName, Recipe, Ref, refName, Rule, Side, sizeOfExtra, Test, tidy, UP,
+  addPart, DOWN, emptyRecipe, eventsOf, isExtra, isHiddenInput, isOnPrice, isPattern, mirrorRef, outputsOf, Part, PART_INDICATORS, partEntry, partName, Recipe, Ref, refName, Rule, Side, sizeOfExtra, Test, tidy, UP,
 } from './recipe';
-import { findMarket, Market, MARKETS, TIMEFRAMES } from './markets';
+import { findMarket, Market, isCoin, MARKETS, TIMEFRAMES } from './markets';
 
 /**
  * Turns a sentence such as "12 and 21 EMA bands, buy when RSI crosses above 30" into a recipe, on the device and
@@ -47,8 +48,9 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').rep
 const byLength = (a: string, b: string) => b.length - a.length;
 const oneOf = (names: string[]) => [...names].sort(byLength).map(escape).join('|');
 
-const NAMES = new Map<string, string>();
+const NAMES = new Map<string, string>(CODES);
 for (const entry of PART_INDICATORS) {
+  if (isAdded(entry)) continue;
   if (entry.group === 'candlestick') {
     const [, pattern, mood] = /^(.*?)(?: \((\w+)\))?$/.exec(entry.name.toLowerCase())!;
     if (mood) { NAMES.set(`${mood} ${pattern}`, entry.id); NAMES.set(`${pattern} ${mood}`, entry.id); }
@@ -110,7 +112,7 @@ const MARKET_NAMES: Record<string, string> = {
 for (const m of MARKETS) {
   const [base, quote] = m.pair.toLowerCase().split('/');
   // Some pairs come from two places. The first in the list needs no key.
-  if (quote) for (const name of [`${base}/${quote}`, `${base}${quote}`, `${base} ${quote}`, ...(m.category === 'crypto' ? [`${base}usdt`, `${base}/usdt`] : [])]) MARKET_NAMES[name] ??= m.id;
+  if (quote) for (const name of [`${base}/${quote}`, `${base}${quote}`, `${base} ${quote}`, ...(isCoin(m) ? [`${base}usdt`, `${base}/usdt`] : [])]) MARKET_NAMES[name] ??= m.id;
 }
 // Stocks and funds by their ticker, unless it is a word
 for (const m of MARKETS) if (!m.pair.includes('/') && m.pair.length > 2 && !/^(coin|corn|hood)$/i.test(m.pair)) MARKET_NAMES[m.pair.toLowerCase()] ??= m.id;
@@ -269,7 +271,7 @@ export const mirrorRule = (recipe: Recipe, rule: Rule, addPattern: (id: string, 
   const about = left.replace(/~\d+$/, '').split('|').pop()!; // what it is worked out from, if it is
   const part = recipe.parts.find(p => about.startsWith(`${p.key}:`));
   if (/^(?:volume|volavg@\d+|size|width@\d+)$/.test(about) || (part && STRENGTHS.test(part.indicator)) || (part?.indicator === 'dmi' && about.endsWith(':plot0'))) return rule;
-  if (test === 'appears' && part) {
+  if (test === 'appears' && part && partEntry(part).group === 'candlestick') {
     const other = counterpart(part.indicator);
     return outputsOf(other).length > 0 ? { ...rule, left: `${addPattern(other, part.timeframe)}:${outputsOf(other)[0].id}` } : rule;
   }
@@ -349,7 +351,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
   const numbersIn = (text: string) => [...text.matchAll(/\d+/g)].map(m => Number(m[0]));
 
   // --- Spelling and phrases ---
-  const corrected = correct(plain(sentence), NAME_WORDS);
+  const corrected = correct(plain(readNames(sentence)), NAME_WORDS);
   let text = words(LONG_NAMES.reduce((t, [pattern, to]) => t.replace(pattern, to), corrected.text).replace(/(\d, )(\d{1,3}), {1,2}(emas?|smas?)/g, '$1$2 $3'));
   let wantsBand = false;
   text = text.replace(MICHAEL, () => { wantsBand = true; return place([add('ema', [12], 0), add('ema', [21], 0)]); });
@@ -370,7 +372,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
     if (text.includes('@drawn_')) text = text.replace(/\b(?:break(?:s|out)?|broke) (?:and|&|then) (?=(?:a )?retest)|\s+after (?:(?:the|a|it|its|price|has|been|is) )*(?:break\w*|broke\w*)\b/g, '');
   }
   const ideas: Ideas = readIdeas(text, {
-    zone, isCrypto: findMarket(MARKET_NAMES[[...text.matchAll(MARKET)][0]?.[1] ?? ''] ?? market.id).category === 'crypto',
+    zone, isCrypto: isCoin(findMarket(MARKET_NAMES[[...text.matchAll(MARKET)][0]?.[1] ?? ''] ?? market.id)),
     line: (indicator, wants) => { const key = add(indicator, [], 0); const own = wants && outputsOf(indicator).find(o => wants.test(o.title)); return own ? `${key}:${own.id}` : mainLine(key); },
   });
   ({ text } = ideas);
@@ -472,7 +474,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
     if (on.length === 0 && !/\bday/.test(days)) return all;
     if (on.length > 0) setup.daysOff = DAYS.map((_, i) => i).filter(i => !on.includes(i));
     if (/\b(?:when|if|once|at|@idea_\d+@)/.test(text.slice(text.indexOf(all) + all.length).split(/[;.]/)[0])) return ` ${side} `;
-    const isCrypto = findMarket(setup.marketId ?? market.id).category === 'crypto';
+    const isCrypto = isCoin(findMarket(setup.marketId ?? market.id));
     ideas.ideas.push({ shape: 'time', way: null, param: isCrypto ? '0.UTC' : '570.America/New_York' });
     return ` ${side} when @idea_${ideas.ideas.length - 1}@ `;
   });
@@ -847,6 +849,13 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
     const shapeAt = operands.findIndex(o => { const [key] = keysOf(o[1], side); return key !== undefined && isPattern(partAt(key)); });
     if (shapeAt > 0 && /^(?:candles?|price)$/.test(operands[0][1])) operands.splice(0, shapeAt);
     const keys = keysOf(/#\d+#/.exec(operands[0]?.[1] ?? '')?.[0], side);
+    // "Wave trend gives a buy signal", and for what only ever gives signals, just its name
+    const fires = /@fires(up|down)?@/.exec(piece);
+    const signals = keys.length > 0 && partEntry(partAt(keys[0])).group !== 'candlestick' ? eventsOf(partAt(keys[0]).indicator) : [];
+    if (signals.length > 0 && (fires || isPattern(partAt(keys[0])))) {
+      const way = fires?.[1] ?? (/\b(?:falling|crosses below|down)\b/.test(piece) || (!isUp && !/\b(?:rising|crosses above|up)\b/.test(piece)) ? 'down' : 'up');
+      return [rule(`${keys[0]}:${(signals.find(e => e.id.endsWith(`-${way}`)) ?? signals[0]).id}`, 'appears')];
+    }
     if (keys.length > 0 && isPattern(partAt(keys[0]))) {
       // "A hammer at support" is the candle and the place
       const place = operands[1] && /\b(at|on|near|off|from|around|above|below|under|over|touching)\b/.exec(piece.slice(operands[0].index));
@@ -1476,7 +1485,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
   }
 
 
-  if (isStrategy && ideas.spots.includes('jump') && findMarket(setup.marketId ?? market.id).category === 'crypto') assume('Crypto trades day and night, so its price hardly ever gaps. Shares and funds do.');
+  if (isStrategy && ideas.spots.includes('jump') && isCoin(findMarket(setup.marketId ?? market.id))) assume('Crypto trades day and night, so its price hardly ever gaps. Shares and funds do.');
 
   // With one candle size in the text, that is the chart. With several, the shortest is.
   const sizes = [...new Set([chartSize, ...chartTimes, ...recipe.parts.map(p => p.timeframe).filter(Boolean)])].sort((a, b) => a - b);

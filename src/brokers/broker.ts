@@ -1,4 +1,5 @@
 import { checkLevels, Direction } from '../replay/engine';
+import type { ReadHistory } from './history';
 
 // What every broker has in common. Each broker has a file of its own next to this one, and brokers/index.ts lists them.
 
@@ -110,6 +111,28 @@ export interface Closing {
   at: number;
 }
 
+/** What an account holds right now. */
+export interface AccountState {
+  /** The account's currency, and the one of every amount in its ledger. */
+  currency: string;
+  /** Everything in the account, with open trades counted at their value now. */
+  equity: number;
+  /** What the open trades have made or lost so far. */
+  openProfit: number;
+  /** What is free for new trades, or null when the broker does not say. */
+  available: number | null;
+}
+
+/**
+ * One change to the balance. Transfers are everything that did not come from trading: deposits, withdrawals and
+ * bonuses. A cost is negative.
+ */
+export interface LedgerEntry {
+  at: number;
+  kind: 'trade' | 'fee' | 'funding' | 'transfer';
+  amount: number;
+}
+
 /** An open line to one account. */
 export interface BrokerSession {
   /** Refuses a key that cannot trade, or that can take money out where the broker lets the app see that. */
@@ -126,6 +149,13 @@ export interface BrokerSession {
   closePosition: (position: OpenPosition) => Promise<unknown>;
   /** What the broker has written down about the exits of a trade since it opened. */
   readClosing: (symbol: string, direction: Direction, openedAt: number) => Promise<Closing | null>;
+  /** Refuses a key that cannot be used for importing only, as far as the broker lets the app see that. */
+  checkImport: () => Promise<void>;
+  /** Every trade that was closed in a period, in all markets and wherever it was placed. */
+  readHistory: ReadHistory;
+  readAccount: () => Promise<AccountState>;
+  /** Every change to the balance since then, in any order. */
+  readLedger: (since: number) => Promise<LedgerEntry[]>;
 }
 
 export interface Broker {
@@ -151,6 +181,10 @@ export interface Broker {
   canTrail: boolean;
   /** What a trade costs there without a discount, for the app to show. */
   standardFee: string;
+  /** How far back its history can be read. */
+  historyDays: number;
+  /** How to make a key that can only read. */
+  importSteps: string[];
   open: (key: TradeKey) => Promise<BrokerSession>;
 }
 
@@ -159,6 +193,11 @@ export interface Broker {
 export const number = (text?: string | number | null): number => Number(text) || 0;
 /** Writes a small number out in full, so 1e-7 becomes 0.0000001. */
 export const plain = (value: number): string => (Number.isInteger(value) ? String(value) : value.toFixed(12).replace(/0+$/, ''));
+/** Dollars and the coins worth one. Other coins in an account change in value by themselves, so they are left out of the ledger. */
+export const isDollar = (currency: string): boolean => /^USD/.test(currency);
+/** The parts of one entry that are not zero. */
+export const entriesOf = (at: number, parts: Partial<Record<LedgerEntry['kind'], number>>): LedgerEntry[] =>
+  (Object.entries(parts) as [LedgerEntry['kind'], number][]).filter(([, amount]) => amount !== 0).map(([kind, amount]) => ({ at, kind, amount }));
 /** Products such as 0.01 × 3 without the noise at the end. */
 export const tidy = (value: number): number => Number(value.toPrecision(12));
 

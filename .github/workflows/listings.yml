@@ -1,0 +1,55 @@
+# Lists every market that the price sources offer, four times a day, and saves the lists on the market-lists branch,
+# where the app downloads them. That branch holds nothing else, so a new list never deploys the site.
+name: Market lists
+
+on:
+  schedule:
+    - cron: "41 */6 * * *"
+  push:
+    branches: ["main"]
+    paths: ["listings/**", "src/markets/listings.ts", ".github/workflows/listings.yml"]
+  pull_request:
+    paths: ["listings/**", "src/markets/listings.ts", ".github/workflows/listings.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: listings-${{ github.ref }}
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # to save the lists
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Read the lists
+        run: |
+          mkdir -p "$RUNNER_TEMP/before"
+          if git fetch origin market-lists; then
+            for file in listings.json long-lists.json; do git show "FETCH_HEAD:$file" > "$RUNNER_TEMP/before/$file"; done
+          else
+            echo "Nothing is saved yet"
+          fi
+          node listings/collect.ts "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
+          cat "$RUNNER_TEMP/after/listings.json"
+
+      # A pull request only shows that the lists can be read
+      - name: Save them for the app
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # One commit, as every version of these long lists would otherwise stay in the repository
+          git switch --orphan market-lists-new
+          cp "$RUNNER_TEMP"/after/*.json .
+          git add listings.json long-lists.json
+          git commit -m "Update the market lists"
+          git push --force origin HEAD:refs/heads/market-lists

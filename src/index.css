@@ -2884,6 +2884,11 @@ li:has(> .replay-row) {
   color: var(--color-zinc-400);
 }
 
+.key-badge.is-new {
+  border-color: var(--win-color);
+  color: var(--win-color);
+}
+
 .replay-row[aria-pressed="true"] {
   background-color: color-mix(in srgb, var(--win-color) 10%, transparent);
 }

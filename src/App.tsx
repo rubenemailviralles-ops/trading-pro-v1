@@ -38,13 +38,14 @@ import { ChartCandlestick,
   Eye,
   EyeOff,
   ChevronUp,
-  GripVertical
+  GripVertical,
+  Wallet
 } from 'lucide-react';
 import { LANGUAGES, getTranslation } from './translations';
 import { ChartNewsSetting } from './components/ChartNewsSetting';
 import { keepSnapshots, readSnapshotSwitch, saveSnapshotSwitch } from './snapshots';
 import { useSnapshots } from './useSnapshots';
-import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } from './bybitSync';
+import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBrokerSync } from './brokerSync';
 import { replaceTrade, tradesOfSystem, useLiveSystem } from './liveSystems';
 import { SystemResults } from './components/SystemResults';
 import { useLossLimit } from './lossLimit';
@@ -58,6 +59,7 @@ import { CrashGuard } from './components/CrashGuard';
 import { onOpenMarket, rememberMarket, takeStartMarket } from './alerts/openMarket';
 import { AlertGate } from './components/AlertGate';
 import { addNote, liveNotesNeeded, NotesNeeded, showNote } from './components/NotesNeeded';
+import { NewMarkets } from './components/NewMarkets';
 import { Toasts } from './components/Toasts';
 import { signedR } from './components/shell/Today';
 import { LEVEL_NAMES } from './replay/engine';
@@ -106,6 +108,7 @@ const journal = () => import('./components/TradingJournal');
 const TradingJournal = lazy(() => journal().then(m => ({ default: m.TradingJournal })));
 const weeklyReview = () => import('./components/WeeklyReview');
 const WeeklyReview = lazy(() => weeklyReview().then(m => ({ default: m.WeeklyReview })));
+const AccountPage = lazy(() => import('./components/AccountPage').then(m => ({ default: m.AccountPage })));
 
 /** Downloads the other tabs while the app is idle, so they open at once. Skipped when the user saves data. */
 const downloadTabs = async () => {
@@ -225,7 +228,7 @@ const ZONES: { zone: BlockZone; label: string; className: string }[] = [
   { zone: 'lower', label: 'Lower pair', className: 'zone-lower' },
 ];
 
-const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal', review: 'Review' };
+const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal', review: 'Review', account: 'Account' };
 
 // Phones show one group of panels at a time, because all of them make a very long page
 const PHONE_GROUPS = [
@@ -314,7 +317,8 @@ const loadSystems = (): TradingSystem[] => {
 
 export default function App() {
   const { quickTags, addQuickTag, removeQuickTag, resetToDefault } = useQuickTags();
-  const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review'>('backtesting');
+  const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review' | 'account'>('backtesting');
+  const hasAccountRef = useRef(false);
   const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison' | 'replay' | 'strategy'>('individual');
   
   // App state
@@ -447,7 +451,7 @@ export default function App() {
     tradesBefore.current = liveTrades.length;
     setShowNewTrade(true);
   };
-  const [showBrokerImport, setShowBrokerImport] = useState(false);
+  const [showBrokerImport, setShowBrokerImport] = useState<false | 'import' | 'trade'>(false);
   // Only the grip starts a drag, so text inside panels can still be selected
   const [grabbedBlockId, setGrabbedBlockId] = useState<string | null>(null);
 
@@ -921,11 +925,22 @@ export default function App() {
     setHasBrokers(isOn);
     saveBrokerSwitch(isOn);
   };
-  const bybit = useBybitSync(liveTrades, setLiveTrades, hasBrokers);
   const today = useLossLimit(liveTrades, redLimit, riskPerTrade);
   const lockedBy = today.isLocked ? today.message : null;
   const openCount = liveTrades.filter(t => t.status === 'active').length;
   const trading = useBrokerTrading(liveTrades, setLiveTrades, hasBrokers, lockedBy);
+  const [importedNote, setImportedNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!importedNote) return;
+    const timer = setTimeout(() => setImportedNote(null), 8000);
+    return () => clearTimeout(timer);
+  }, [importedNote]);
+  const tellImported = (count: number, source: string) => setImportedNote(`${count} ${count === 1 ? 'trade' : 'trades'} imported from ${source}.`);
+  const brokerSync = useBrokerSync({ liveTrades, onChange: setLiveTrades, systems, isOn: hasBrokers, tradeKeys: trading.keys, onImported: tellImported });
+  // The account page is there while a broker is connected
+  const hasAccount = hasBrokers && Object.keys(brokerSync.keys).length > 0;
+  hasAccountRef.current = hasAccount;
+  useEffect(() => { if (!hasAccount) setActiveTab(tab => (tab === 'account' ? 'live' : tab)); }, [hasAccount]);
 
   const [takesSnapshots, setTakesSnapshots] = useState(readSnapshotSwitch);
   const switchSnapshots = (isOn: boolean) => {
@@ -990,7 +1005,8 @@ export default function App() {
     setSystems(prev => prev.map(s => s.id === systemId ? { ...s, rules } : s));
   }, []);
 
-  const openBrokerImport = useCallback(() => setShowBrokerImport(true), []);
+  const openBrokerImport = useCallback(() => setShowBrokerImport('import'), []);
+  const openBrokerTrading = useCallback(() => setShowBrokerImport('trade'), []);
 
   // Charts and statistics follow the trades a moment later, so typing stays responsive
   const deferredLiveTrades = useDeferredValue(liveTrades);
@@ -1012,7 +1028,7 @@ export default function App() {
       const target = e.target as HTMLElement;
       const isTyping = target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
       if (isTyping || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('#application-container .fixed.inset-0')) return;
-      const tab = (['backtesting', 'live', 'notes', 'journal', 'review'] as const)[Number(e.key) - 1];
+      const tab = (['backtesting', 'live', 'notes', 'journal', 'review', ...(hasAccountRef.current ? ['account' as const] : [])] as const)[Number(e.key) - 1];
       if (tab) {
         setActiveTab(tab);
         window.scrollTo(0, 0);
@@ -1475,7 +1491,7 @@ export default function App() {
         closeOrders={closeOrders}
         lockedBy={lockedBy}
         riskPerTrade={riskPerTrade === '' ? 1 : riskPerTrade}
-        onOpenBrokers={openBrokerImport}
+        onOpenBrokers={openBrokerTrading}
         onMarketChange={setChartPair}
         systemId={liveSystem.tradeSystemId}
         onSystemChange={liveSystem.setTradeSystemId}
@@ -1669,7 +1685,8 @@ export default function App() {
     { tab: 'notes' as const, label: 'Trade notes', icon: <Notebook className="w-4 h-4 shrink-0" /> },
     { tab: 'journal' as const, label: 'Daily journal', icon: <BookOpen className="w-4 h-4 shrink-0" /> },
     { tab: 'review' as const, label: 'Weekly review', icon: <CalendarCheck className="w-4 h-4 shrink-0" /> },
-  ].map(item => lang === 'en' || item.tab === 'review' ? item : { ...item, label: getTranslation(lang, item.tab === 'backtesting' ? 'backtestShort' : `${item.tab}Short`) });
+    ...(hasAccount ? [{ tab: 'account' as const, label: 'Account', icon: <Wallet className="w-4 h-4 shrink-0" /> }] : []),
+  ].map(item => lang === 'en' || item.tab === 'review' || item.tab === 'account' ? item : { ...item, label: getTranslation(lang, item.tab === 'backtesting' ? 'backtestShort' : `${item.tab}Short`) });
 
   return (
     <div 
@@ -1736,6 +1753,8 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'account' && <AccountPage keys={brokerSync.keys} trades={deferredLiveTrades} />}
+
         </Suspense></CrashGuard>
       </main>
 
@@ -1748,7 +1767,7 @@ export default function App() {
 
       {!isDesktop && (
         <MobileNav
-          items={navItems.map(item => ({ ...item, label: lang === 'en' || item.tab === 'review' ? MOBILE_LABELS[item.tab] : item.label }))}
+          items={navItems.map(item => ({ ...item, label: lang === 'en' || item.tab === 'review' || item.tab === 'account' ? MOBILE_LABELS[item.tab] : item.label }))}
           activeTab={activeTab}
           onSelectTab={(tab) => {
             setActiveTab(tab);
@@ -1803,9 +1822,9 @@ export default function App() {
         />
       )}
 
-      {hasBrokers && bybit.message && !showBrokerImport && (
+      {importedNote && !showBrokerImport && (
         <p role="status" className="fixed inset-x-4 bottom-20 lg:bottom-6 z-40 mx-auto w-fit max-w-sm px-4 py-3 rounded-lg border border-zinc-700 bg-zinc-900 text-xs text-zinc-100 shadow-2xl">
-          {bybit.message}
+          {importedNote}
         </p>
       )}
 
@@ -1835,9 +1854,10 @@ export default function App() {
             systems={systems}
             liveTrades={liveTrades}
             onChange={setLiveTrades}
-            bybit={bybit}
+            sync={brokerSync}
             trading={trading}
             hasConnections={hasBrokers}
+            isForTrading={showBrokerImport === 'trade'}
             onClose={() => setShowBrokerImport(false)}
           />
         </Suspense></CrashGuard>
@@ -2200,7 +2220,7 @@ export default function App() {
                 <div className="flex items-center justify-between gap-4 p-3 rounded-xl border border-zinc-800">
                   <span>
                     <span className="block text-[13px] font-semibold text-zinc-100">Connect a broker</span>
-                    <span className="block text-xs text-zinc-500">Place trades with the broker you choose, and import trades from Bybit. Turning this off hides it and pauses your connections. Trades that are open at a broker stay open.</span>
+                    <span className="block text-xs text-zinc-500">Place trades with the broker you choose, and import the trades you close there. Turning this off hides it and pauses your connections. Trades that are open at a broker stay open.</span>
                   </span>
                   <button type="button" role="switch" aria-label="Broker connections" aria-checked={hasBrokers} onClick={() => switchBrokers(!hasBrokers)} className="replay-switch shrink-0"><span /></button>
                 </div>
@@ -2733,6 +2753,7 @@ export default function App() {
 
       <SaveStatusBanner onDownloadBackup={exportToJSON} />
       <AlertGate />
+      <NewMarkets />
       <Toasts />
     </div>
   );
