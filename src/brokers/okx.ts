@@ -1,5 +1,6 @@
 import { Broker, BrokerError, BrokerSession, number, OpenPosition, plain, tidy, TradeKey } from './broker';
 import { HeldExit, stopOf, swapExits, targetOf } from './exits';
+import { findStop, PlacedStop } from './history';
 import { ask, Params, parse, signBase64, toQuery } from './http';
 
 // USDT perpetual swaps on OKX. https://www.okx.com/docs-v5/en/
@@ -20,6 +21,7 @@ const explain = (code: string, message: string): string => {
     case '50111': case '50119': return 'OKX does not know this key. Check that you copied all of it and picked the right region.';
     case '50113': return 'OKX did not accept the secret. Copy it again, or create a new key.';
     case '50120': return 'This key is not allowed to do that. Create a new one with Trade ticked.';
+    case '50011': return 'OKX was asked too often and wants a break. Try again in a minute.';
     case '51008': return 'There is not enough free balance on OKX for this trade.';
     case '51010': return 'Your OKX account is in Spot mode. Switch the account mode to Futures on OKX first.';
     default: return `OKX answered: ${message || `error ${code}`}`;
@@ -28,7 +30,20 @@ const explain = (code: string, message: string): string => {
 /** OKX gave up on these itself, so the order may have gone through all the same. */
 const UNSURE = ['50001', '50004', '50026'];
 
-interface Algo { algoId: string; algoClOrdId?: string; reduceOnly: string; closeFraction: string; slTriggerPx: string; tpTriggerPx: string }
+interface PastPosition { instId: string; posId: string; direction: 'long' | 'short'; openAvgPx: string; closeAvgPx: string; closeTotalPos: string; pnl: string; realizedPnl: string; cTime: string; uTime: string }
+interface Algo { algoId: string; instId: string; side: string; cTime: string; algoClOrdId?: string; reduceOnly: string; closeFraction: string; slTriggerPx: string; tpTriggerPx: string }
+
+/** OKX answers this one only now and then. */
+async function patiently<T>(work: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await work();
+    } catch (e) {
+      if (!(e instanceof BrokerError) || e.code !== '50011' || attempt === 4) throw e;
+      await new Promise(resolve => setTimeout(resolve, 3000 * attempt));
+    }
+  }
+}
 
 async function open({ account, region, apiKey, key, passphrase }: TradeKey): Promise<BrokerSession> {
   const { api } = REGIONS[region as keyof typeof REGIONS] ?? REGIONS.global;
@@ -188,6 +203,59 @@ async function open({ account, region, apiKey, key, passphrase }: TradeKey): Pro
       const profit = number(row.realizedPnl);
       return { size: tidy(number(row.closeTotalPos) * await worthOf(symbol)), price: number(row.closeAvgPx), profit, fees: number(row.pnl) - profit, at: number(row.uTime) };
     },
+
+    checkImport: async () => {
+      const [config] = await call<{ perm: string }>('GET', '/account/config');
+      const rights = config.perm.split(',');
+      if (rights.includes('withdraw')) throw new BrokerError('This key can take money out of your account. Create one with only Read ticked.', 'can-withdraw');
+      if (rights.includes('trade')) throw new BrokerError('This key can place trades. For your safety, create one with only Read ticked.', 'can-trade');
+    },
+
+    readHistory: async (since, _until, onProgress) => {
+      const open = await call<{ posId: string; cTime: string }>('GET', '/account/positions', { instType: 'SWAP' });
+      const rows: PastPosition[] = [];
+      // Newest first, so reading stops at the first page that reaches back far enough
+      for (let after: string | undefined; ;) {
+        const page = await patiently(() => call<PastPosition>('GET', '/account/positions-history', { instType: 'SWAP', limit: 100, after }));
+        rows.push(...page);
+        const oldest = Math.min(...page.map(p => number(p.uTime)));
+        if (page.length < 100 || oldest <= since || String(oldest) === after) break;
+        after = String(oldest);
+      }
+      onProgress?.(0.4);
+      // A position that was only made smaller is listed too, and comes again once it is closed
+      const closed = rows.filter(p => /-USD[TC]-SWAP$/.test(p.instId) && number(p.uTime) >= since && number(p.closeAvgPx) > 0 && !open.some(o => o.posId === p.posId && o.cTime === p.cTime));
+      if (closed.length === 0) return { trades: [], startedEarlier: 0, currency: 'USDT' };
+
+      const oldestOpen = Math.min(...closed.map(p => number(p.cTime))) - 5000;
+      const stops: PlacedStop[] = [];
+      for (const ordType of ['conditional', 'oco']) {
+        for (const state of ['effective', 'canceled']) {
+          for (let after: string | undefined; ;) {
+            // A trade without its stop is still worth having
+            const page = await patiently(() => call<Algo>('GET', '/trade/orders-algo-history', { ordType, state, instType: 'SWAP', limit: 100, after })).catch(() => []);
+            stops.push(...page.map(o => ({ market: o.instId, direction: o.side === 'sell' ? 'long' as const : 'short' as const, price: number(o.slTriggerPx), at: number(o.cTime) })));
+            const last = page.at(-1);
+            if (!last || page.length < 100 || number(last.cTime) < oldestOpen || last.algoId === after) break;
+            after = last.algoId;
+          }
+        }
+      }
+      onProgress?.(0.9);
+      const trades = await Promise.all(closed.map(async p => {
+        const profit = number(p.realizedPnl);
+        const trade = {
+          key: `okx:${p.instId}:${p.direction}:${p.posId}-${p.cTime}`, market: p.instId, symbol: p.instId.replace(/-SWAP$/, '').replace('-', ''), direction: p.direction,
+          // A market that OKX has taken down since has no size to give
+          volume: await worthOf(p.instId).then(worth => tidy(number(p.closeTotalPos) * worth), () => undefined),
+          entryPrice: number(p.openAvgPx), exitPrice: number(p.closeAvgPx), openedAt: number(p.cTime), closedAt: number(p.uTime), timesAreUtc: true,
+          profit: Number(profit.toFixed(2)), fees: Number((number(p.pnl) - profit).toFixed(4)),
+        };
+        return { ...trade, ...findStop(stops, trade) };
+      }));
+      onProgress?.(1);
+      return { trades, startedEarlier: 0, currency: 'USDT' };
+    },
   };
 }
 
@@ -207,4 +275,6 @@ export const okx: Broker = {
     real: ['Open API on OKX and create a key for API trading, with no IP restriction.', 'Tick Read and Trade only. Leave Withdraw off, or the app will refuse it.', 'On OKX, set the account mode to Futures and the position mode to One-way.', 'Paste the key, its secret and the passphrase here.'],
   },
   seesWithdrawals: { demo: true, real: true },
+  historyDays: 89, // OKX keeps three months
+  importSteps: ['Open API on OKX and create a key, with no IP restriction.', 'Tick only Read, and choose a passphrase for it.', 'Paste the key, its secret and the passphrase here.'],
 };

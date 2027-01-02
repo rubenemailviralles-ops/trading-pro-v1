@@ -72,6 +72,7 @@ export interface LiveTrade {
     volume?: number;
     profit?: number; // in the account's currency
     currency?: string;
+    source?: string; // the connection it was imported from, such as "okx:demo", or "okx:import" for a real account with a key that only reads
     fees?: number; // already taken off the profit. While the trade is open, what entering cost
     live?: {
       broker?: 'binance' | 'okx' | 'bybit' | 'gate' | 'oanda'; // Bybit when it is missing, from when that was the only one
