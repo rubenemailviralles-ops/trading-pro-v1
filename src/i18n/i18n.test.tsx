@@ -32,6 +32,10 @@ describe('tr', () => {
     expect(tr('June 2026')).toBe('Juni 2026');
     expect(tr('It works. Try again.')).toBe('Es geht. Nochmal.');
   });
+  it('finds a sentence with a hole that starts with another capital', () => {
+    use({ 'stop trails by {0}%': 'Stop folgt mit {0}%' });
+    expect(tr('Stop trails by 2%')).toBe('Stop folgt mit 2%');
+  });
   it('does not half translate a sentence it does not know', () => {
     use({ '{0} and {1}': '{0} und {1}' });
     const text = 'I waited for the candle to close first and then bought it back';

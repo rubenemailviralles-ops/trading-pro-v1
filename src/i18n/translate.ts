@@ -100,8 +100,9 @@ const findLoose = (text: string, from: Dictionary, depth = 0): string | null => 
   }
   const first = middle.charAt(0);
   const isUpper = first !== first.toLowerCase();
-  const other = from.exact.get((isUpper ? first.toLowerCase() : first.toUpperCase()) + middle.slice(1));
-  if (other === undefined) return null;
+  const swapped = (isUpper ? first.toLowerCase() : first.toUpperCase()) + middle.slice(1);
+  const other = from.exact.get(swapped) ?? (first !== swapped.charAt(0) && depth === 0 ? find(swapped, from, depth + 1) : null);
+  if (other === null) return null;
   return before + (isUpper ? other.charAt(0).toLocaleUpperCase(language) : language === 'de' ? other.charAt(0) : other.charAt(0).toLocaleLowerCase(language)) + other.slice(1) + after;
 };
 

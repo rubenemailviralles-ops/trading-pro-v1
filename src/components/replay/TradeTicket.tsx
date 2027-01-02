@@ -84,7 +84,7 @@ export const wayText = (trail: Omit<Trail, 'seconds'> | null, isLong: boolean | 
     case 'atr': return `This many average candles behind the best price.`;
     case 'candles': return trail.size === 1 ? `Just ${above} the ${low} of the last candle.` : `Just ${above} the ${low} of the last ${trail.size} candles.`;
     case 'swing': return isLong === null ? `Just beyond each new swing low or high, a candle that stands out from ${trail.size} on each side.` : `Just ${above} each new swing ${low}, a candle with ${trail.size} ${isLong ? 'higher' : 'lower'} ${lows} on each side.`;
-    case 'average': return isLong === null ? `On the line of the ${trail.size} EMA, while price is on the right side of it.` : `On the line of the ${trail.size} EMA, while price is ${isLong ? 'above' : 'below'} it.`;
+    case 'average': return isLong === null ? `On the line of the ${trail.size} EMA, as long as price is not past it.` : `On the line of the ${trail.size} EMA, while price is ${isLong ? 'above' : 'below'} it.`;
   }
 };
 
