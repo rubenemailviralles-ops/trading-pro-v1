@@ -96,8 +96,8 @@ describe('automatic backtesting', () => {
       expect(rulesText(ready, [...ready.signals.buy, ...ready.signals.sell]), id).not.toMatch(/undefined|Removed/);
       if (result.trades.length === 0) without.push(id);
     }
-    // Patterns can be too rare for these prices, and two need days or a year of them
-    expect(without.filter(id => id.startsWith('own-'))).toEqual(['own-pi-cycle']);
+    // Patterns can be too rare for these prices, one needs a year of them, and the macros last 20 minutes
+    expect(without.filter(id => id.startsWith('own-'))).toEqual(['own-ict-macros', 'own-pi-cycle']);
   }, 120_000);
 
   it('trades a signal at the open of the next candle, and mirrors it for sells', async () => {
