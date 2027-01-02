@@ -5044,7 +5044,8 @@ li:has(> .replay-row) {
 
 
 /* Longer words of other languages: the buttons share the room by what they say, and wrap rather than overlap */
+html:not([lang="en"]) .replay-segment button { flex: 1 1 auto; }
+[dir="rtl"] .truncate { unicode-bidi: plaintext; text-align: right; }
 @media (max-width: 640px) {
-  html:not([lang="en"]) .replay-segment button { min-width: 0; flex: 1 1 auto; }
   html:not([lang="en"]) .replay-segment button span { white-space: normal; text-align: center; line-height: 1.15; overflow-wrap: anywhere; }
 }

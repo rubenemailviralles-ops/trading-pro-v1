@@ -46,6 +46,8 @@ const INSTEAD = {
 export const hasOwnSentence = text => text in INSTEAD;
 /** Words that mean something else outside trading, and short forms. */
 const WORDS = [
+  // Not a husband or wife
+  [/(?<!currency )(?<!trading )\bpair(s?)\b/g, 'currency pair$1'], [/^Pair(s?)\b/, 'Currency pair$1'],
   // Some languages know only the execution of a person
   [/\bexecution\b/g, 'implementation'], [/\bExecution\b/g, 'Implementation'], [/\bexecutions\b/g, 'orders'], [/\bexecuted\b/g, 'carried out'], [/\bexecutable\b/g, 'possible'], [/\b[Ss]ample trades\b/g, 'example trades'], [/\bsamples\b/g, 'examples'], [/\bsample\b/g, 'example'],
   [/\bJournal\b/g, 'Diary'], [/\bjournal(?=\b(?!ing))/g, 'diary'], [/\bMost traders don't\b/, 'The majority of traders do not'], [/\bbigger wins\b/, 'bigger profits'],
