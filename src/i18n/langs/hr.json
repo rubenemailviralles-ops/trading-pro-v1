@@ -4175,5 +4175,9 @@
 "Proboj benda",
 "Kupite kada se cijena zatvori iznad gornjeg Bollinger pojasa. Zatvorite kada se cijena zatvori ispod srednjeg Bollingerovog pojasa. Zaustavite 3 prosječne svijeće.",
 "Brzi skalper",
-"Kupite kada 9 EMA prijeđe iznad 21 EMA. Prodajte kada 9 EMA prijeđe ispod 21 EMA. Zaustavite 2 prosječne svijeće, cilj 1:2."
+"Kupite kada 9 EMA prijeđe iznad 21 EMA. Prodajte kada 9 EMA prijeđe ispod 21 EMA. Zaustavite 2 prosječne svijeće, cilj 1:2.",
+"{0} se kreće nakon svake svijeće, i nikada se ne vraća.",
+"niska ili visoka",
+"Odmah iza svake nove ljuljačke niske ili visoke, svijeća koja se ističe od {0}-a sa svake strane.",
+"Na liniji {0} EMA, sve dok cijena nije prošla."
 ]

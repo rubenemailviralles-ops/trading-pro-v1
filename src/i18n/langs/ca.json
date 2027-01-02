@@ -4175,5 +4175,9 @@
 "Desglossament de la banda",
 "Comprar quan el preu es tanca per sobre de la banda superior de Bollinger. Tanqueu quan el preu es tanqui per sota de la banda de Bollinger mitjana. Aturar 3 espelmes mitjanes.",
 "Bitxer ràpid",
-"Compra quan l'EMA 9 creua per sobre de l'EMA 21. Vendre quan l'EMA 9 creua per sota de l'EMA 21. Aturar 2 espelmes mitjanes, objectiu 1:2."
+"Compra quan l'EMA 9 creua per sobre de l'EMA 21. Vendre quan l'EMA 9 creua per sota de l'EMA 21. Aturar 2 espelmes mitjanes, objectiu 1:2.",
+"{0} es mou després de cada espelma, i mai de tornada.",
+"baixa o alta",
+"Just més enllà de cada nou swing baix o alt, una espelma que destaca d'{0} a cada costat.",
+"En la línia de l'EMA {0}, sempre que el preu no hagi passat."
 ]

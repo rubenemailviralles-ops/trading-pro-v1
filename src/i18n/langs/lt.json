@@ -4175,5 +4175,9 @@
 "Grupės pertrauka",
 "Pirkite, kai kaina užsidaro virš viršutinės Bollinger juostos. Uždaryti, kai kaina užsidaro žemiau vidurinės Bollinger juostos. Sustabdykite 3 vidutines žvakes.",
 "Greitas skalperis",
-"Pirkite, kai 9 EMA kerta virš 21 EMA. Parduokite, kai 9 EMA kerta žemiau 21 EMA. Sustabdykite 2 vidutines žvakes, taikinys 1:2."
+"Pirkite, kai 9 EMA kerta virš 21 EMA. Parduokite, kai 9 EMA kerta žemiau 21 EMA. Sustabdykite 2 vidutines žvakes, taikinys 1:2.",
+"{0} juda po kiekvienos žvakės ir niekada negrįžo.",
+"žemas arba aukštas",
+"Tiesiog už kiekvieno naujo svyravimo žemai ar aukštai, žvakė, kuri išsiskiria iš {0} iš abiejų pusių.",
+"{0} EMA eilutėje, jei kaina nepraeis."
 ]

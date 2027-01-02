@@ -4175,5 +4175,9 @@
 "Band uitbreek",
 "Koop wanneer prys sluit bo die boonste Bollinger band. Sluit wanneer prys sluit onder die middel Bollinger band. Stop 3 gemiddelde kerse.",
 "Vinnige scalper",
-"Koop wanneer die 9 EMA bo die 21 EMA kruis. Verkoop wanneer die 9 EMA kruis onder die 21 EMA. Stop 2 gemiddelde kerse, teiken 1:2."
+"Koop wanneer die 9 EMA bo die 21 EMA kruis. Verkoop wanneer die 9 EMA kruis onder die 21 EMA. Stop 2 gemiddelde kerse, teiken 1:2.",
+"{0} Beweeg na elke kers, en nooit terug nie.",
+"laag of hoog",
+"Net buite elke nuwe swaai laag of hoog, 'n kers wat uitstaan van {0} aan elke kant.",
+"Op die lyn van die {0} EMA, solank die prys nie verby is nie."
 ]

@@ -4175,5 +4175,9 @@
 "Brjóta Band",
 "Kaupa þegar verð lokar yfir efri Bollinger band. Loka þegar verð lokar undir miðju Bollinger hljómsveit. Stöðva 3 meðaltal kerti.",
 "Fljótur scalper",
-"Kaupa þegar 9 EMA fer yfir 21 EMA. Selja þegar 9 EMA fer undir 21 EMA. Stöðva 2 meðaltal kerti, miða 1:2."
+"Kaupa þegar 9 EMA fer yfir 21 EMA. Selja þegar 9 EMA fer undir 21 EMA. Stöðva 2 meðaltal kerti, miða 1:2.",
+"{0} Færir eftir hvert kerti, og aldrei aftur.",
+"lágt eða hátt",
+"Rétt fyrir utan hverja nýja sveiflu lága eða háa, kerti sem stendur upp úr {0} á hvorri hlið.",
+"Á línu {0} EMA, svo lengi sem verð er ekki framhjá því."
 ]

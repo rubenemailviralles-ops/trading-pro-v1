@@ -4175,5 +4175,9 @@
 "Band breakout (olika Besnittsspel)",
 "Köp när priset stänger över det övre Bollinger-bandet. Stäng när priset stänger under det mellersta Bollinger-bandet. Stoppa 3 genomsnittliga ljus.",
 "Snabb scalper",
-"Köp när 9 EMA korsar över 21 EMA. Sälj när 9 EMA korsas under 21 EMA. Stoppa 2 genomsnittliga ljus, mål 1:2."
+"Köp när 9 EMA korsar över 21 EMA. Sälj när 9 EMA korsas under 21 EMA. Stoppa 2 genomsnittliga ljus, mål 1:2.",
+"{0} Rör sig efter varje ljus, och aldrig tillbaka.",
+"låg eller hög",
+"Strax bortom varje ny sving låg eller hög, ett ljus som sticker ut från {0} på varje sida.",
+"På {0} EMA:s linje, så länge priset inte är förbi det."
 ]

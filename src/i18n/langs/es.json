@@ -4175,5 +4175,9 @@
 "Brote de banda",
 "Compre cuando el precio se cierra por encima de la banda superior de Bollinger. Cierre cuando el precio se cierre por debajo de la banda de Bollinger medio. Detenga 3 velas promedio.",
 "Escalpador rápido",
-"Compre cuando el 9 EMA cruce por encima de la 21 EMA. Venda cuando la 9 EMA cruce por debajo de la EMA 21. Detener 2 velas promedio, objetivo 1:2."
+"Compre cuando el 9 EMA cruce por encima de la 21 EMA. Venda cuando la 9 EMA cruce por debajo de la EMA 21. Detener 2 velas promedio, objetivo 1:2.",
+"{0} se mueve después de cada vela, y nunca regresa.",
+"bajo o alto",
+"Justo más allá de cada nuevo swing bajo o alto, una vela que se destaca de {0} en cada lado.",
+"En la línea del {0} EMA, siempre y cuando el precio no lo haya pasado."
 ]

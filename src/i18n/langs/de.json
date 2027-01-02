@@ -4175,5 +4175,9 @@
 "Band Breakout",
 "Kaufen Sie, wenn der Preis über dem oberen Bollinger-Band schließt. Schließen Sie, wenn der Preis unter dem mittleren Bollinger-Band schließt. Stoppen Sie 3 durchschnittliche Kerzen.",
 "Schneller Scalper",
-"Kaufen Sie, wenn die 9 EMA über dem 21 EMA kreuzt. Verkaufen Sie, wenn die 9 EMA unter der 21 EMA kreuzt. Stoppen Sie 2 durchschnittliche Kerzen, Ziel 1:2."
+"Kaufen Sie, wenn die 9 EMA über dem 21 EMA kreuzt. Verkaufen Sie, wenn die 9 EMA unter der 21 EMA kreuzt. Stoppen Sie 2 durchschnittliche Kerzen, Ziel 1:2.",
+"{0} bewegt sich nach jeder Kerze und nie wieder zurück.",
+"Niedrig oder hoch",
+"Gleich hinter jedem neuen Schwung tief oder hoch, eine Kerze, die sich von {0} auf jeder Seite abhebt.",
+"Auf der Linie des {0} EMA, solange der Preis nicht vorbei ist."
 ]

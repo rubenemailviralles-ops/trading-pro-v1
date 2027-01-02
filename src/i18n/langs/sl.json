@@ -4175,5 +4175,9 @@
 "Band breakout (vključitev)",
 "Kupite, ko se cena zapre nad zgornjim pasom Bollinger. Zaprite, ko se cena zapre pod srednjim pasom Bollinger. Stop 3 povprečne sveče.",
 "Hiter skalper",
-"Kupite, ko 9 EMA prečka nad 21 EMA. Prodaja, ko 9 EMA prečka pod 21 EMA. Stop 2 povprečne sveče, tarča 1:2."
+"Kupite, ko 9 EMA prečka nad 21 EMA. Prodaja, ko 9 EMA prečka pod 21 EMA. Stop 2 povprečne sveče, tarča 1:2.",
+"{0} se premakne po vsaki sveči in se nikoli več ne vrne.",
+"nizko ali visoko",
+"Tik za vsako novo gugalnico nizko ali visoko, sveča, ki izstopa iz {0} na vsaki strani.",
+"Na liniji {0} EMA, dokler cena ni mimo."
 ]

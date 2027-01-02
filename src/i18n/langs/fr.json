@@ -4175,5 +4175,9 @@
 "Éclat de bande",
 "Achetez quand le prix se ferme au-dessus de la bande supérieure de Bollinger. Fermez quand le prix se ferme en dessous de la bande moyenne de Bollinger. Arrêtez 3 bougies moyennes.",
 "Scalculer rapide",
-"Achetez quand le 9 EMA passe au-dessus de l'EMA 21. Vendez quand l'EMA 9 passe en dessous du 21 EMA. Arrêter 2 bougies moyennes, cible 1:2."
+"Achetez quand le 9 EMA passe au-dessus de l'EMA 21. Vendez quand l'EMA 9 passe en dessous du 21 EMA. Arrêter 2 bougies moyennes, cible 1:2.",
+"{0} se déplace après chaque bougie, et ne revene jamais.",
+"bas ou haut",
+"Juste au-delà de chaque nouveau swing bas ou haut, une bougie qui se démarque de l'{0} de chaque côté.",
+"Sur la ligne de l'{0} EMA, tant que le prix n'est pas dépassé."
 ]
