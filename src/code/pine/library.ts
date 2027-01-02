@@ -28,12 +28,15 @@ const many = (name: string, work: (...args: any[]) => any) => add(name, '', (_, 
 
 const ta = (name: string, names: string, own = name) => add(`ta.${name}`, names, (e, args) => {
   const work = TA[own](e.p);
-  const [a, b] = args;
+  // In other languages than Pine, yes counts as 1 and no as 0, such as in Sum(close > open, 10)
+  const conditions = names.split(',').map(n => n === 'condition');
+  const [a, b] = args.map((x, k) => (x && !conditions[k] ? () => { const v = x(); return v === true ? 1 : v === false ? 0 : v; } : x));
+  const rest = args.map((x, k) => (k === 0 ? a : k === 1 ? b : x));
   let last = args.length;
   while (last > 0 && !args[last - 1]) last--;
   if (last === 1) return () => work(a!());
   if (last === 2 && a && b) return () => work(a(), b());
-  const used = args.slice(0, last);
+  const used = rest.slice(0, last);
   return () => work(...used.map(x => x?.()));
 });
 ['sma', 'ema', 'rma', 'wma', 'vwma', 'hma', 'dev', 'median', 'mode', 'range', 'percentrank', 'cog', 'highest', 'lowest', 'highestbars', 'lowestbars', 'rising', 'falling', 'change', 'mom', 'roc', 'rsi', 'cci'].forEach(n => ta(n, 'source,length'));
@@ -56,7 +59,7 @@ plain('math.round', 'number,precision', (x, digits) => { if (isNa(x)) return NaN
 plain('math.todegrees', 'radians', x => (x * 180) / Math.PI);
 plain('math.toradians', 'degrees', x => (x * Math.PI) / 180);
 add('math.round_to_mintick', 'number', (e, [x]) => () => Number((Math.round(x!() / e.tick) * e.tick).toFixed(e.run.env.digits)));
-add('math.sum', 'source,length', (e, [a, b]) => { const work = TA.sum(e.p); return () => work(a!(), b!()); });
+add('math.sum', 'source,length', (e, [a, b]) => { const work = TA.sum(e.p); return () => { const v = a!(); return work(v === true ? 1 : v === false ? 0 : v, b!()); }; });
 many('math.max', (...all) => (all.some(isNa) ? NaN : Math.max(...all)));
 many('math.min', (...all) => (all.some(isNa) ? NaN : Math.min(...all)));
 many('math.avg', (...all) => all.reduce((a, b) => a + b, 0) / all.length);

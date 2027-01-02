@@ -20,7 +20,7 @@ const KNOWN: Record<string, Known> = {
   average: one('ta.sma', [, n(12)]), simplemovingavg: ['price,length,displace', [C, n(9), zero], (p, l) => call('ta.sma', [p, l])], movavgexponential: ['price,length,displace', [C, n(9), zero], (p, l) => call('ta.ema', [p, l])], movavgweighted: ['price,length', [C, n(9)], (p, l) => call('ta.wma', [p, l])],
   expaverage: one('ta.ema', [, n(12)]), wildersaverage: one('ta.rma'), wildersaverages: one('ta.rma'), wma: one('ta.wma', [, n(9)]), hullmovingavg: ['price,length', [C, n(20)], (p, l) => call('ta.hma', [p, l])],
   highest: one('ta.highest', [, n(12)]), lowest: one('ta.lowest', [, n(12)]), sum: one('math.sum', [, n(12)]), stdev: one('ta.stdev', [, n(12)]), standarddeviation: one('ta.stdev', [, n(12)]), inertia: one('ta.linreg', [, n(12)]), linearregcurve: ['price,length', [C, n(9)], (p, l) => call('ta.linreg', [p, l, zero])],
-  totalsum: one('ta.cum'), truerange: ['high,close,low', [H, C, L], () => id('ta.tr')], atr: ['length,averagetype', [n(14), text('wilders')], (l, t) => call(average(t.t === 'lit' ? String(t.v) : ''), [id('ta.tr'), l])],
+  totalsum: one('ta.cum'), entryprice: ['', [], () => id('strategy.position_avg_price')], truerange: ['high,close,low', [H, C, L], () => id('ta.tr')], atr: ['length,averagetype', [n(14), text('wilders')], (l, t) => call(average(t.t === 'lit' ? String(t.v) : ''), [id('ta.tr'), l])],
   rsi: ['length,overbought,oversold,price,averagetype', [n(14), n(70), n(30), C], (l, _a, _b, p) => call('ta.rsi', [p, l])], cci: ['length', [n(14)], l => call('ta.cci', [id('hlc3'), l])], momentum: ['price,length', [C, n(12)], (p, l) => call('ta.change', [p, l])], rateofchange: ['length,price', [n(14), C], (l, p) => call('ta.roc', [p, l])],
   adx: ['length', [n(14)], l => dmi(l, 2)], diplus: ['length', [n(14)], l => dmi(l, 0)], diminus: ['length', [n(14)], l => dmi(l, 1)], moneyflowindex: ['length', [n(14)], l => call('ta.mfi', [id('hlc3'), l])], onbalancevolume: ['', [], () => id('ta.obv')], parabolicsar: ['accelerationfactor,accelerationlimit', [n(0.02), n(0.2)], (a, b) => call('ta.sar', [a, a, b])],
   absvalue: one('math.abs'), sqrt: one('math.sqrt'), sqr: ['x', [], x => bin('*', x, x)], power: one('math.pow'), log: one('math.log'), lg: one('math.log10'), exp: one('math.exp'), floor: one('math.floor'), ceil: one('math.ceil'), sign: one('math.sign'), sin: one('math.sin'), cos: one('math.cos'), tan: one('math.tan'), atan: one('math.atan'),
@@ -308,7 +308,7 @@ class Thinkscript extends Reader {
       this.i++;
       const back = this.expression();
       this.need(']');
-      if (back.t === 'un' && back.op === '-') {
+      if (back.t === 'un' && back.op === '-' && !(back.a.t === 'id' && this.known.has(back.a.name))) {
         if (!this.mayLookAhead) throw unsupported('This looks at a later candle, with a negative number between [ ]. That can’t be known while trading, so the app does not run it.', line);
         continue;
       }
@@ -341,7 +341,7 @@ class Thinkscript extends Reader {
       if (name === 'color') { this.i += 2; return text(COLORS[part] ?? '#2196F3'); }
       if (name === 'aggregationperiod') { this.i += 2; if (!FRAMES[part]) throw unsupported(`I don’t know AggregationPeriod.${part.toUpperCase()}.`, line); return text(FRAMES[part]); }
     }
-    if (this.known.has(own)) return id(own, line);
+    if (this.known.has(own) && !this.is('(')) return id(own, line);
     if (name === 'reference') return this.primary();
     if (PRICES[name]) {
       if (!this.is('(')) return { ...PRICES[name], line };

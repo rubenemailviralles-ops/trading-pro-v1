@@ -297,10 +297,13 @@ export class Engine {
     }
     if (n.t !== 'mem') throw new CodeError('This could not be read.', 'wrong', n.line);
     const owner = this.value(n.obj, scope);
+    // A value can have the name of a group of constants, as with "size" beside "size.tiny"
+    const constant = n.obj.t === 'id' ? variable(this, `${n.obj.name}.${n.name}`) : null;
     return () => {
       const made = owner();
       if (made instanceof Made) return made.fields.get(n.name);
       if (made instanceof Map && made.has(n.name)) return made.get(n.name);
+      if (constant) return constant.read();
       return this.fail(`“${n.name}” was asked of something that is empty (na).`, n.line);
     };
   }
@@ -313,6 +316,7 @@ export class Engine {
     const { p } = this;
     const steps = () => {
       const k = back();
+      if (k !== k) return 0;
       if (k < 0) this.fail('The code looks at a later candle, with a negative number between [ ]. That can’t be known yet.', n.line);
       return Math.floor(k);
     };
@@ -380,6 +384,10 @@ export class Engine {
       if (hasBuiltin(name, this.version)) return this.builtin(name, args, scope, n.line);
       if (n.fn.t === 'id' || (!scope.find(first) && variable(this, first) === null)) throw unsupported(`“${name}()” is not something this app can run yet.`, n.line);
     }
+    // A value with the name of a function or a group of them does not hide those, as in atr = 3 * atr(14)
+    const full = n.fn.t === 'id' ? n.fn.name : n.fn.t === 'mem' && n.fn.obj.t === 'id' && (n.fn.name === 'new' || /^(?:color|ta|math|str|input|strategy|request|ticker|timeframe)$/.test(n.fn.obj.name)) ? `${n.fn.obj.name}.${n.fn.name}` : null;
+    if (full && /^(?:request\.)?security$/.test(full)) return this.security(n, scope);
+    if (full && hasBuiltin(full, this.version)) return this.builtin(full, args, scope, n.line);
     if (n.fn.t === 'mem') return this.method(n.fn, args, scope, n.line);
     throw new CodeError('This can’t be called.', 'wrong', n.line);
   }

@@ -50,6 +50,8 @@ class EasyLanguage extends Reader {
   private statement(): Node[] {
     const { line } = this.now;
     if (this.take(';')) return [];
+    // [LegacyColorValue = true] and [IntrabarOrderGeneration = false] say how the editor reads the code
+    if (this.take('[')) { while (!this.isDone && !this.take(']')) this.i++; return []; }
     if (this.take('input', 'inputs')) return this.declare(line, true);
     if (this.take('var', 'vars', 'variable', 'variables')) return this.declare(line, false);
     if (this.take('array', 'arrays')) return this.declare(line, false);

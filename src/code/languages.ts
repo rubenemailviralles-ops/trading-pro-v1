@@ -169,7 +169,7 @@ export const isLanguage = (id: unknown): id is LanguageId => LANGUAGES.some(l =>
 
 const SIGNS: [LanguageId, RegExp, number][] = [
   ['pine', /\/\/\s*@version\s*=/, 9], ['pine', /^\s*(?:indicator|study|strategy|library)\s*\(/m, 5], ['pine', /\b(?:ta|strategy|input|color|math|request)\.\w+/, 2], ['pine', /:=/, 1], ['pine', /\bplotshape\s*\(|\bbgcolor\s*\(/, 3],
-  ['mql5', /\bCopyBuffer\s*\(|\bCTrade\b|PLOT_|\bINDICATOR_DATA\b|\bMqlTradeRequest\b|ENUM_TIMEFRAMES/, 6], ['mql5', /#property\s+(?:indicator_\w+|strict|copyright|script_show_inputs)|\bOnCalculate\s*\(|\bOnTick\s*\(|\bOnInit\s*\(/, 4],
+  ['mql5', /\bCopyBuffer\s*\(|\bCTrade\b|PLOT_|\bINDICATOR_DATA\b|\bMqlTradeRequest\b/, 6], ['mql5', /ENUM_TIMEFRAMES/, 2], ['mql5', /#property\s+(?:indicator_\w+|strict|copyright|script_show_inputs)|\bOnCalculate\s*\(|\bOnTick\s*\(|\bOnInit\s*\(/, 4],
   ['mql4', /#property\s+(?:indicator_\w+|strict|copyright)|\bOnCalculate\s*\(|\bOnTick\s*\(/, 4], ['mql4', /\bOrderSend\s*\([^;]*(?:Ask|Bid)|\bIndicatorCounted\s*\(|\bint\s+start\s*\(|\bSetIndexStyle\s*\(|\bextern\s+(?:int|double|bool)|\bMarketInfo\s*\(|\bOrderSelect\s*\(|\bSetIndexLabel\s*\(|\bClose\[/, 5],
   ['ninjascript', /\bOnStateChange\s*\(|NinjaTrader|\bOnBarUpdate\s*\(/, 9], ['ctrader', /\bcAlgo\b|\[Indicator\b|\[Robot\b|\bIndicatorDataSeries\b|ExecuteMarketOrder/, 9],
   ['python', /^\s*(?:import|from)\s+\w[\w.]*(?:\s+import|\s+as|\s*$)/m, 5], ['python', /^\s*def\s+\w+\s*\(.*\)\s*(?:->.*)?:/m, 5], ['python', /\bdf\[['"]/, 4],

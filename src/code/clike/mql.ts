@@ -95,9 +95,22 @@ export class Account {
   get(id: number) { return this.open.find(t => t.id === id) ?? null; }
 }
 
+/** What MetaTrader's own MovingAverages.mqh gives, which many indicators include */
+const AVERAGES = `
+double SimpleMA(const int position, const int period, const double &price[]) { double result = 0.0; if (period > 0 && period <= position + 1) { for (int i = 0; i < period; i++) result += price[position - i]; result /= period; } return result; }
+double ExponentialMA(const int position, const int period, const double prev_value, const double &price[]) { if (period <= 0) return 0.0; double pr = 2.0 / (period + 1.0); return price[position] * pr + prev_value * (1 - pr); }
+double SmoothedMA(const int position, const int period, const double prev_value, const double &price[]) { double result = 0.0; if (period > 0 && period <= position + 1) { if (position == period - 1) { for (int i = 0; i < period; i++) result += price[position - i]; result /= period; } else result = (prev_value * (period - 1) + price[position]) / period; } return result; }
+double LinearWeightedMA(const int position, const int period, const double &price[]) { double result = 0.0; if (period > 0 && period <= position + 1) { double sum = 0.0; int wsum = 0; for (int i = period; i > 0; i--) { wsum += i; sum += price[position - i + 1] * (period - i + 1); } result = sum / wsum; } return result; }
+int SimpleMAOnBuffer(const int rates_total, const int prev_calculated, const int begin, const int period, const double &price[], double &buffer[]) { for (int i = 0; i < rates_total; i++) buffer[i] = i < begin + period - 1 ? 0.0 : SimpleMA(i, period, price); return rates_total; }
+int LinearWeightedMAOnBuffer(const int rates_total, const int prev_calculated, const int begin, const int period, const double &price[], double &buffer[]) { for (int i = 0; i < rates_total; i++) buffer[i] = i < begin + period - 1 ? 0.0 : LinearWeightedMA(i, period, price); return rates_total; }
+int ExponentialMAOnBuffer(const int rates_total, const int prev_calculated, const int begin, const int period, const double &price[], double &buffer[]) { for (int i = 0; i < rates_total; i++) buffer[i] = i < begin ? 0.0 : i == begin ? price[i] : ExponentialMA(i, period, buffer[i - 1], price); return rates_total; }
+int SmoothedMAOnBuffer(const int rates_total, const int prev_calculated, const int begin, const int period, const double &price[], double &buffer[]) { for (int i = 0; i < rates_total; i++) { if (i < begin + period - 1) buffer[i] = 0.0; else if (i == begin + period - 1) buffer[i] = SimpleMA(i, period, price); else buffer[i] = (buffer[i - 1] * (period - 1) + price[i]) / period; } return rates_total; }
+`;
+
 export const runMql = (input: RunInput, isFive: boolean): CodeResult => {
   const language = isFive ? 'MQL5' : 'MQL4';
-  const parser = new CParser(input.text, false, language);
+  const isOwn = /#include\s*<MovingAverages\.mqh>/i.test(input.text);
+  const parser = new CParser(isOwn ? `${input.text}\n${AVERAGES}` : input.text, false, language);
   const program = parser.program();
   const { properties } = program;
   const has = (n: string) => program.funcs.some(f => f.name === n && f.body.t !== 'none');
@@ -464,7 +477,7 @@ export const runMql = (input: RunInput, isFive: boolean): CodeResult => {
   const events: CodeEvent[] = [];
   const lines: CodeLine[] = [];
   const isOnPrice = !isIndicator || properties.has('indicator_chart_window') || !properties.has('indicator_separate_window');
-  const plots = isIndicator ? plotted(buffers, looks, isFive, look, Number(properties.get('indicator_plots') ?? 0)) : [];
+  const plots = isIndicator ? plotted(buffers, looks, isFive, look, Number(properties.get(isFive ? 'indicator_plots' : 'indicator_buffers') ?? 0)) : [];
   plots.forEach(({ look: l, list, color, second }, k) => {
     const physical = (x: List) => (x.isSeries === isFive && isFive ? x.data : x.data);
     const values = physical(list).map(v => (v === EMPTY || v === l.empty || Math.abs(v) > 1e300 || v === undefined ? NaN : v));
@@ -496,7 +509,7 @@ export const runMql = (input: RunInput, isFive: boolean): CodeResult => {
 /** Which list goes with which line */
 const plotted = (buffers: Buffer[], looks: Look[], isFive: boolean, look: (k: number) => Look, count: number): { look: Look; list: List; color?: List; second?: List }[] => {
   const shown = buffers.filter(b => b && !b.isCalc);
-  if (!isFive) return buffers.flatMap((b, k) => (b ? [{ look: look(k), list: b.list }] : [])).slice(0, Math.max(buffers.length, looks.length));
+  if (!isFive) return buffers.flatMap((b, k) => (b ? [{ look: look(k), list: b.list }] : [])).slice(0, count || buffers.length);
   const made: { look: Look; list: List; color?: List; second?: List }[] = [];
   let k = 0;
   for (let plot = 0; k < shown.length && (count === 0 || plot < count); plot++) {

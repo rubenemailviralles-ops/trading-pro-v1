@@ -545,8 +545,11 @@ def _plotting():
             return _Pass()
 
     def subplots(rows=1, cols=1, **_):
-        n = rows * cols
-        axes = Axis() if n == 1 else np.array([Axis() for _ in range(n)], dtype=object)
+        # Filled one by one, because numpy would try to look inside each of them
+        axes = np.empty(rows * cols, dtype=object)
+        for k in range(rows * cols):
+            axes[k] = Axis()
+        axes = axes[0] if rows * cols == 1 else axes.reshape(rows, cols) if rows > 1 and cols > 1 else axes
         return Axis(), axes
 
     class Plot(types.ModuleType):
@@ -698,10 +701,10 @@ def _backtesting():
             return self.s.to_frame()
 
         def __bool__(self):
-            return bool(np.asarray(self)[-1])
+            return bool(np.asarray(self).flat[-1])
 
         def __float__(self):
-            return float(np.asarray(self)[-1])
+            return float(np.asarray(self).flat[-1])
 
     class Data:
         def __init__(self):
@@ -767,7 +770,7 @@ def _backtesting():
             return 100 * self.pl / value if value else 0
 
         def __bool__(self):
-            return self._book.size != 0
+            return bool(self._book.size != 0)
 
         def close(self, portion=1.0):
             for t in self._book.open:
@@ -1053,7 +1056,7 @@ def _backtrader():
             class Position:
                 size = book.size
                 price = book.open[0]['entry'] if book.open else 0.0
-                __bool__ = lambda s: s.size != 0
+                __bool__ = lambda s: bool(s.size != 0)
             return Position()
 
         getposition = lambda self, *_, **__: self.position

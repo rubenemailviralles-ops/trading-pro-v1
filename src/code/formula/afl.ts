@@ -56,13 +56,19 @@ class Afl extends Reader {
     const isStrategy = used.length > 0;
     // Exits come first, so that one candle can close a trade and open the other side
     const trades: Node[] = used.length === 0 ? [] : [
-      ...(this.vars.has('sell') ? [when(id('v_sell'), [leave(true)])] : []), ...(this.vars.has('cover') ? [when(id('v_cover'), [leave(false)])] : []),
-      ...(this.vars.has('buy') ? [when(all(id('v_buy'), ...(this.vars.has('sell') ? [not(id('v_sell'))] : [])), [enter(true)])] : []), ...(this.vars.has('short') ? [when(all(id('v_short'), ...(this.vars.has('cover') ? [not(id('v_cover'))] : [])), [enter(false)])] : []),
-      ...this.stops, ...used.map(s => call('app.event', [id(`v_${s}`), text(LABELS[s]), text({ buy: 'buy', sell: 'close-buy', short: 'sell', cover: 'close-sell' }[s])])),
+      ...(this.vars.has('sell') ? [when(id(this.own('sell')), [leave(true)])] : []), ...(this.vars.has('cover') ? [when(id(this.own('cover')), [leave(false)])] : []),
+      ...(this.vars.has('buy') ? [when(all(id(this.own('buy')), ...(this.vars.has('sell') ? [not(id(this.own('sell')))] : [])), [enter(true)])] : []), ...(this.vars.has('short') ? [when(all(id(this.own('short')), ...(this.vars.has('cover') ? [not(id(this.own('cover')))] : [])), [enter(false)])] : []),
+      ...this.stops, ...used.map(s => call('app.event', [id(this.own(s)), text(LABELS[s]), text({ buy: 'buy', sell: 'close-buy', short: 'sell', cover: 'close-sell' }[s])])),
     ];
     return [call('app.title', [text(''), NA, flag(isStrategy)]), ...this.starts, ...body, ...trades];
   }
-  private own(name: string) { return `v_${name.replace(/^~/, 'x')}`; }
+  /** AFL works line by line on all candles, so a name that gets a new value is a new line, and Ref( ) before it still reads the old one */
+  private versions = new Map<string, number>();
+  private own(name: string) { const k = this.versions.get(name); return `v_${name.replace(/^~/, 'x')}${k ? `_${k}` : ''}`; }
+  private renew(low: string) { this.versions.set(low, (this.versions.get(low) ?? 0) + 1); }
+  /** How deep it is in an if or a loop, and the counter of the loop that goes through the candles */
+  private inside = 0;
+  private counter = '';
   private block(): Node[] {
     if (!this.take('{')) return this.statement();
     const body: Node[] = [];
@@ -79,8 +85,11 @@ class Afl extends Reader {
     const { line, low } = this.now;
     if (this.take(';')) return [];
     if (this.is('{')) return this.block();
-    if (this.take('if')) { this.need('('); const c = this.expression(); this.need(')'); const a = this.block(); return [when(c, a, this.take('else') ? this.block() : null, line)]; }
-    if (this.is('for', 'while', 'do')) throw unsupported('This code goes through the candles with a loop of its own. The app runs AFL formulas, not loops, so write it with functions such as ExRem, Flip, ValueWhen and Ref.', line);
+    if (this.take('if')) { this.need('('); const c = this.expression(); this.need(')'); this.inside++; const a = this.block(); const b = this.take('else') ? this.block() : null; this.inside--; return [when(c, a, b, line)]; }
+    if (this.is('for')) return this.loop(line);
+    if (this.is('while', 'do', 'switch')) throw unsupported(`“${this.now.v}” can’t be run yet. Use for, or functions such as ExRem, Flip, ValueWhen and Ref.`, line);
+    if (this.is('break', 'continue') && this.repeats > 0) { const t = this.tokens[this.i++].low as 'break' | 'continue'; this.end(); return [{ t, line }]; }
+    if (this.now.k === 'id' && this.peek().v === '[' && !SKIPPED.includes(low)) return this.element(line);
     if (this.is('function', 'procedure')) return this.func(line);
     if (this.take('return')) { const value = this.is(';') ? NA : this.expression(); this.end(); return [value]; }
     if (this.take('local', 'global', 'static')) { do { const { low: name } = this.name(); this.vars.add(name); this.starts.push({ t: 'decl', names: [this.own(name)], keep: false, value: NA }); } while (this.take(',')); this.end(); return []; }
@@ -93,8 +102,10 @@ class Afl extends Reader {
       const name = this.own(low);
       const value = op === '=' ? given : bin(op[0], id(name), given, line);
       const isNew = !this.vars.has(low);
+      if (!isNew && this.inside === 0) { this.renew(low); this.vars.delete(low); }
       this.know(low);
-      return [isNew && this.depth > 0 ? decl(name, value, line) : set(name, value, line)];
+      const made = this.own(low);
+      return [this.depth > 0 && (isNew || this.inside === 0) ? decl(made, value, line) : set(made, value, line)];
     }
     if (this.now.k !== 'id') throw this.unexpected('A statement was expected');
     if (low === 'plot' || low === 'plotshapes' || low === 'applystop') {
@@ -108,6 +119,81 @@ class Afl extends Reader {
     this.end();
     return [value];
   }
+  /** How many loops of its own it is in, within one candle */
+  private repeats = 0;
+  /** for (i = 1; i < BarCount; i++) goes through the candles, as the app does itself. Other loops run within a candle. */
+  private loop(line: number): Node[] {
+    this.i++;
+    this.need('(');
+    const counter = this.name().low;
+    this.need('=');
+    const from = this.expression();
+    this.need(';');
+    const wrong = () => unsupported('This kind of loop can’t be run yet. The app knows for (i = 1; i < BarCount; i++), and loops that count with a number.', line);
+    if (this.now.low !== counter || !['<', '<=', '>', '>='].includes(this.peek().v)) throw wrong();
+    this.i++;
+    const op = this.tokens[this.i++].v;
+    const start = this.i;
+    while (!this.isDone && !this.is(';')) this.i++;
+    const isCandles = this.tokens.slice(start, this.i).some(t => t.low === 'barcount');
+    const until = this.tokens.slice(start, this.i).map(t => t.low).join('');
+    let to: Node = NA;
+    if (!isCandles) { this.i = start; to = this.expression(); }
+    this.need(';');
+    let step: Node = n(1);
+    if (this.now.low !== counter) { if (!this.take('++', '--') || this.name().low !== counter) throw wrong(); }
+    else { this.i++; if (!this.take('++', '--')) { if (!this.take('+=', '-=')) throw wrong(); step = this.expression(); } }
+    const isDown = this.tokens.slice(start, this.i).some(t => t.v === '--' || t.v === '-=');
+    this.need(')');
+    if (!isCandles) {
+      if (isDown !== op.startsWith('>')) throw wrong();
+      const before = [...this.vars];
+      this.vars.add(counter);
+      this.repeats++; this.inside++;
+      const body = this.block();
+      this.repeats--; this.inside--;
+      if (!before.includes(counter)) this.vars.delete(counter);
+      const last = op === '<' ? bin('-', to, n(1)) : op === '>' ? bin('+', to, n(1)) : to;
+      return [when(bin(isDown ? '>=' : '<=', from, last), [{ t: 'for', v: this.own(counter), from, to: last, by: step, body, line }], null, line)];
+    }
+    if (isDown || this.counter || this.repeats > 0 || step.t !== 'lit' || step.v !== 1 || !(op === '<' ? until === 'barcount' : op === '<=' && until === 'barcount-1')) throw unsupported('This goes through the candles in an order that can’t be run yet. The app knows for (i = 1; i < BarCount; i++).', line);
+    // What gets a value without [i] is remembered from one candle to the next
+    const kept: Node[] = [];
+    let depth = 0;
+    for (let k = this.i; k < this.tokens.length; k++) {
+      const [token, next] = [this.tokens[k], this.tokens[k + 1]];
+      if (token.v === '{') depth++;
+      if (token.v === '}' && --depth <= 0) break;
+      if (token.v === ';' && depth === 0) break;
+      if (token.k !== 'id' || !next || !(['=', '+=', '-=', '*=', '/=', '++', '--'].includes(next.v)) || kept.some(x => x.t === 'decl' && x.names[0] === this.own(token.low))) continue;
+      const isOfInner = this.tokens[k - 2]?.low === 'for';
+      if (isOfInner) continue;
+      const old = this.vars.has(token.low) ? id(this.own(token.low)) : NA;
+      this.renew(token.low);
+      this.vars.add(token.low);
+      kept.push({ t: 'decl', names: [this.own(token.low)], keep: true, value: old, line });
+    }
+    this.counter = counter; this.inside++;
+    const body = this.block();
+    this.counter = ''; this.inside--;
+    return [...kept, when(bin('>=', id('bar_index'), from), body, null, line)];
+  }
+  /** x[i] = value */
+  private element(line: number): Node[] {
+    const low = this.now.low;
+    this.i += 2;
+    const at = this.expression();
+    this.need(']');
+    const op = this.tokens[this.i++].v;
+    if (!['=', '+=', '-=', '*=', '/='].includes(op)) throw this.unexpected('“=” was expected');
+    const given = this.expression();
+    this.end();
+    this.know(low);
+    const made = set(this.own(low), op === '=' ? given : bin(op[0], id(this.own(low)), given, line), line);
+    if (at.t === 'id' && at.name === 'bar_index') return [made];
+    if (at.t === 'lit' && !this.counter) return [when(bin('==', id('bar_index'), at), [made])];
+    throw unsupported('This changes a candle other than the one the loop is at. That can’t be run yet.', line);
+  }
   private end() { if (!this.isDone && !this.is('}')) this.need(';'); }
   private depth = 0;
   private func(line: number): Node[] {
@@ -117,14 +203,19 @@ class Afl extends Reader {
     const params: string[] = [];
     while (!this.take(')')) { params.push(this.name().low); this.take(','); }
     const before = [...this.vars];
-    params.forEach(x => this.vars.add(x));
+    const versions = new Map(this.versions);
+    const [inside, counter] = [this.inside, this.counter];
+    this.inside = 0; this.counter = '';
+    params.forEach(x => { this.vars.add(x); this.versions.delete(x); });
+    const names = params.map(x => this.own(x));
     this.funcs.add(name);
     this.depth++;
     const body = this.block();
     this.depth--;
+    this.versions = versions; this.inside = inside; this.counter = counter;
     this.vars.clear();
     before.forEach(x => this.vars.add(x));
-    return [{ t: 'func', name: `f_${name}`, params: params.map(x => ({ name: this.own(x), value: null })), body, isMethod: false, line }];
+    return [{ t: 'func', name: `f_${name}`, params: names.map(name => ({ name, value: null })), body, isMethod: false, line }];
   }
   private plot(args: Node[], line: number): Node[] {
     const [value, title, color, style] = args;
@@ -154,6 +245,7 @@ class Afl extends Reader {
     if (this.now.k !== 'id' || this.peek().v !== '=') return this.level(0);
     this.i += 2;
     const value = this.expression();
+    if (this.inside === 0 && this.depth === 0 && this.vars.delete(low)) this.renew(low);
     this.know(low);
     this.given.push(set(this.own(low), value, line));
     return id(this.own(low), line);
@@ -184,7 +276,21 @@ class Afl extends Reader {
     if (token.k === 'str') return text(token.v, line);
     if (token.v === '(') { const e = this.expression(); this.need(')'); return e; }
     if (token.k !== 'id') { this.i--; throw this.unexpected('A value was expected'); }
-    if (this.is('[')) throw unsupported('This asks for one candle by its number, such as Close[i]. The app runs AFL formulas, so use Ref instead.', line);
+    if (low === this.counter && low) return id('bar_index');
+    if (this.is('[')) {
+      const of = this.vars.has(low) ? id(this.own(low)) : PRICES[low];
+      if (!of) throw new CodeError(`“${token.v}” is used before it gets a value.`, 'wrong', line);
+      this.i++;
+      const at = this.expression();
+      this.need(']');
+      if (!this.counter) throw unsupported('This asks for one candle by its number, such as Close[0]. That works in a loop through the candles. Elsewhere, use Ref instead.', line);
+      if (at.t === 'id' && at.name === 'bar_index') return of;
+      if (at.t === 'bin' && at.a.t === 'id' && at.a.name === 'bar_index' && at.b.t === 'lit') {
+        if (at.op === '-') return ago(of, at.b);
+        if (at.op === '+') throw unsupported('This looks at a later candle, such as Close[i+1]. That can’t be known while trading, so the app does not run it.', line);
+      }
+      return ago(of, bin('-', id('bar_index'), at));
+    }
     if (this.funcs.has(low) && this.is('(')) return { t: 'call', fn: { t: 'id', name: `f_${low}` }, args: this.args().map(value => ({ value })), line };
     if (low === 'true' || low === 'false') return flag(low === 'true');
     if (['param', 'optimize', 'paramtoggle', 'paramlist', 'paramfield', 'paramcolor', 'paramstyle', 'paramstr'].includes(low)) return this.setting(low, line);
