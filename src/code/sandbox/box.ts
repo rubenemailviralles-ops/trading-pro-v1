@@ -14,8 +14,8 @@ const workerJs = `${runtimeJs}
 self.onmessage = e => { const { id, data, code } = e.data; try { postMessage({ id, made: JSON.stringify(runUserScript(data, code)) }); } catch (x) { const at = /<anonymous>:(\\d+):\\d+/.exec(String(x && x.stack)); postMessage({ id, error: String(x && x.message || x).slice(0, 400), kind: /not available here/.test(String(x && x.message)) ? 'unsupported' : x instanceof SyntaxError ? 'wrong' : 'failed', line: at ? Number(at[1]) - 2 : undefined }); } };`;
 
 const workerPy = `
-import { loadPyodide } from '${PYTHON}pyodide.mjs';
 const ready = (async () => {
+  const { loadPyodide } = await import('${PYTHON}pyodide.mjs');
   const py = await loadPyodide({ indexURL: '${PYTHON}' });
   await py.loadPackage(['numpy', 'pandas'], { messageCallback() {}, errorCallback() {} });
   // Python in a browser can reach the page through these two. The code of the user has no need for them.
@@ -30,7 +30,7 @@ const pageOf = (source: string, isPython: boolean) => {
   const rules = isPython
     ? `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net; connect-src https://cdn.jsdelivr.net; worker-src blob:`
     : `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:`;
-  const start = `const w = new Worker(URL.createObjectURL(new Blob([${JSON.stringify(source)}], { type: 'text/javascript' })), { type: 'module' });
+  const start = `const w = new Worker(URL.createObjectURL(new Blob([${JSON.stringify(source)}], { type: 'text/javascript' })));
 w.onmessage = e => parent.postMessage(e.data, '*');
 w.onerror = e => parent.postMessage({ broken: String(e.message || 'It could not start.') }, '*');
 addEventListener('message', e => { if (e.source === parent) w.postMessage(e.data); });
@@ -50,7 +50,7 @@ class Box {
     if (!this.frame || e.source !== this.frame.contentWindow) return;
     const said = e.data as { id?: number; made?: unknown; error?: unknown; kind?: unknown; line?: unknown; open?: boolean; broken?: unknown; running?: number };
     if (said.open) { this.isOpen = true; this.next(); return; }
-    if (said.broken !== undefined) { this.end(new CodeError(this.isPython ? 'Python could not be loaded. It needs the internet the first time. Check the connection and try again.' : 'This code could not be started.', 'failed')); return; }
+    if (said.broken !== undefined) { console.error('The closed box did not start', said.broken); this.end(new CodeError(this.isPython ? 'Python could not be loaded. It needs the internet the first time. Check the connection and try again.' : 'This code could not be started.', 'failed')); return; }
     const job = this.jobs[0];
     if (!job) return;
     if (said.running === job.id) { this.watch(job); return; }

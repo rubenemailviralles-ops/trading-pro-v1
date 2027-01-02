@@ -162,7 +162,7 @@ export class Broker {
         this.orders = this.orders.filter(o => o !== order);
         if (order.oca) this.orders = this.orders.filter(o => o.oca !== order.oca);
         if (order.isEntry && this.lots.filter(l => l.isLong === order.isLong).length > this.pyramiding) continue;
-        if (order.isEntry) { const list = order.isLong ? this.asked.buy : this.asked.sell; if (list[list.length - 1] !== at - 1) list.push(Math.max(0, at - 1)); }
+        if (order.isEntry) { const list = order.isLong ? this.asked.buy : this.asked.sell; if (list[list.length - 1] !== at) list.push(at); } // only known once price came there
         const lot = this.fillEntry(order, price);
         // It opened during the candle: the far side of it can still hit the stop
         if (lot) this.hitLevels(lot, price, high, low, false);

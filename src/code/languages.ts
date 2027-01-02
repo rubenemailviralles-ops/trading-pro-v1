@@ -119,7 +119,7 @@ public class TwoAverages : Indicator
 }`,
   },
   {
-    id: 'thinkscript', name: 'thinkScript (thinkorswim)', short: 'thinkScript', saysPlace: false, isWhole: false, hint: 'Studies and strategies.',
+    id: 'thinkscript', name: 'thinkScript (thinkorswim)', short: 'thinkScript', saysPlace: true, isWhole: false, hint: 'Studies and strategies.',
     example: `input fastLength = 9;
 input slowLength = 21;
 plot Fast = ExpAverage(close, fastLength);

@@ -55,26 +55,31 @@ const readBeside = async (language: ReadLanguage, input: RunInput, ms: number): 
 
 // --- JavaScript and Python, which run in the closed box --------------------------
 
-/** Plain settings at the top of a script, such as "length = 14". They have no form of their own in these languages. */
+/** Plain settings of a script, such as "length = 14" at the top or in a class. They have no form of their own in these languages. */
 const SETTING: Record<'python' | 'javascript', RegExp> = {
-  python: /^(?!_)([A-Za-z]\w*)([ \t]*(?::[ \t]*\w+[ \t]*)?=[ \t]*)(-?\d+(?:\.\d+)?|True|False)(?=[ \t]*(?:#.*)?$)/gm,
-  javascript: /^((?:const|let|var)[ \t]+)([A-Za-z_$][\w$]*)([ \t]*=[ \t]*)(-?\d+(?:\.\d+)?|true|false)(?=[ \t]*;?[ \t]*(?:\/\/.*)?$)/gm,
+  python: /^((?: {4}|\t)?)(?!_)([A-Za-z]\w*)([ \t]*(?::[ \t]*\w+[ \t]*)?=[ \t]*)(-?\d+(?:\.\d+)?|True|False)(?=[ \t]*(?:#.*)?\r?$)/,
+  javascript: /^((?:const|let|var)[ \t]+)([A-Za-z_$][\w$]*)([ \t]*=[ \t]*)(-?\d+(?:\.\d+)?|true|false)(?=[ \t]*;?[ \t]*(?:\/\/.*)?\r?$)/,
 };
 const wordsOf = (name: string) => name.replace(/_/g, ' ').replace(/([a-z\d])([A-Z])/g, '$1 $2').trim().replace(/^./, c => c.toUpperCase());
 
 export const settingsIn = (language: 'python' | 'javascript', text: string, chosen: CodeSource['inputs']): { inputs: CodeInput[]; text: string } => {
   const inputs: CodeInput[] = [];
   const isPython = language === 'python';
-  const made = text.replace(SETTING[language], (whole, ...found: string[]) => {
-    const [before, name, between, value] = isPython ? ['', found[0], found[1], found[2]] : found;
-    if (inputs.some(i => i.id === name)) return whole;
-    const isSwitch = /^(?:true|false)$/i.test(value);
-    const own = isSwitch ? /^true$/i.test(value) : Number(value);
-    inputs.push({ id: name, title: wordsOf(name), kind: isSwitch ? 'bool' : /\./.test(value) ? 'float' : 'int', value: own });
-    const next = chosen[name];
-    if (next === undefined || next === own || typeof next !== typeof own || (typeof next === 'number' && !Number.isFinite(next))) return whole;
-    return `${before}${name}${between}${isSwitch && isPython ? (next ? 'True' : 'False') : String(next)}`;
-  });
+  let isInClass = false;
+  const made = text.split('\n').map(line => {
+    if (/^\S/.test(line) && !line.startsWith('#')) isInClass = /^class\b/.test(line);
+    return line.replace(SETTING[language], (whole, before: string, name: string, between: string, value: string) => {
+      // What is indented elsewhere is a step of a function
+      if (isPython && before && !isInClass) return whole;
+      if (inputs.some(i => i.id === name)) return whole;
+      const isSwitch = /^(?:true|false)$/i.test(value);
+      const own = isSwitch ? /^true$/i.test(value) : Number(value);
+      inputs.push({ id: name, title: wordsOf(name), kind: isSwitch ? 'bool' : /\./.test(value) ? 'float' : 'int', value: own });
+      const next = chosen[name];
+      if (next === undefined || next === own || typeof next !== typeof own || (typeof next === 'number' && !Number.isFinite(next))) return whole;
+      return `${before}${name}${between}${isSwitch && isPython ? (next ? 'True' : 'False') : String(next)}`;
+    });
+  }).join('\n');
   return { inputs, text: made };
 };
 
@@ -164,6 +169,21 @@ export const runCode = (source: CodeSource, candles: Candle[], env: CodeEnv): Pr
   return work;
 };
 
+/**
+ * Runs code whose last candle has closed. A strategy says what it does on the candle after that, so it gets to see the
+ * opening of one more: without it, its newest signal would only be known a candle too late.
+ */
+export const runClosed = async (source: CodeSource, candles: Candle[], env: CodeEnv): Promise<CodeResult> => {
+  const end = candles[candles.length - 1];
+  if (!end) return runCode(source, candles, env);
+  const count = candles.length;
+  const made = await runCode(source, [...candles, { time: end.time + env.seconds, open: end.close, high: end.close, low: end.close, close: end.close, volume: 0 }], env);
+  return {
+    ...made, lines: made.lines.map(l => ({ ...l, values: l.values.slice(0, count), colors: l.colors?.slice(0, count) })), fills: made.fills.map(f => ({ ...f, colors: f.colors?.slice(0, count) })),
+    events: made.events.map(e => ({ ...e, at: e.at.filter(i => i < count) })),
+  };
+};
+
 /** What the chart can tell to the code. */
 export const envOf = (context: Record<string, unknown>, seconds: number): CodeEnv => {
   const pair = String(context.tickerid ?? 'BTC/USD');
@@ -187,7 +207,7 @@ export const checkCode = async (source: CodeSource, candles: Candle[], env: Code
   // With fewer candles the past has to come out the same
   const cut = Math.floor(candles.length * 0.7);
   const before = await runCode(source, candles.slice(0, cut), env).catch(() => null);
-  return before && changesPast(result, before, cut - 1) ? { ...checked, repaints: true } : checked;
+  return before && changesPast(result, before, cut) ? { ...checked, repaints: true } : checked;
 };
 
 const named = <T extends { title: string }>(list: T[], like: T, k: number) => list.find(x => x.title === like.title) ?? list[k];
@@ -196,7 +216,7 @@ export const changesPast = (now: CodeResult, before: CodeResult, until: number):
   const isOther = (a: number, b: number) => Number.isFinite(a) !== Number.isFinite(b) || Math.abs(a - b) > 1e-6 * Math.max(1e-9, Math.abs(a), Math.abs(b));
   const lines = now.lines.some((l, k) => {
     const was = named(before.lines, l, k);
-    return was && l.shift === 0 && was.values.slice(0, until).some((v, i) => Number.isFinite(v) && isOther(v, l.values[i]));
+    return was && l.shift === 0 && was.values.slice(0, until).some((v, i) => isOther(v, l.values[i]));
   });
   return lines || now.events.some((e, k) => {
     const was = before.events.find(x => x.title === e.title && x.side === e.side) ?? (before.events[k]?.side === e.side ? before.events[k] : undefined);

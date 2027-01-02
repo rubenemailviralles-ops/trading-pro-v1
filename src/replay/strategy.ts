@@ -46,6 +46,8 @@ export interface StrategySetup {
   /** Closes a trade that has been open for this many candles */
   maxCandles: number | null;
   exitsOnOpposite: boolean;
+  /** Takes the trades that the user's code makes itself, with its own exits, instead of the stop and target above */
+  isOwnTrades?: boolean;
   /** Fees, spread and slippage, as a percentage of the position, paid on the way in and again on the way out */
   costPct: number;
   riskPct: number;
@@ -93,6 +95,8 @@ export interface StrategyTrade {
   asDrawn?: { stop: boolean; target: boolean };
   /** The level that the target was put on when the trade opened */
   goal?: Ref;
+  /** A trade that the user's code made, and whether its stop and target come from there */
+  asCoded?: { stop: boolean; target: boolean };
 }
 
 export interface HalfResult { trades: number; winRate: number; totalR: number }
@@ -155,7 +159,8 @@ export const warmUpCandles = (recipe: Recipe, market: Market, timeframe: Timefra
   const needs = recipe.parts.map(part => {
     const lengths = partEntry(part).inputConfig.filter(i => i.type === 'int').map(i => Number(part.inputs[i.id] ?? i.defval)).filter(n => n > 0 && n <= 1000);
     const candles = Math.max(50, ...lengths) * 3 + part.smooth + (part.isFitted ? 100 : 0);
-    return candles * Math.max(1, part.timeframe / timeframe.seconds);
+    const inCode = [...(part.code?.text ?? '').matchAll(/\b\d{2,3}\b/g)].map(m => Number(m[0])).filter(n => n <= 400);
+    return Math.max(candles, ...inCode.map(n => n * 3)) * Math.max(1, part.timeframe / timeframe.seconds);
   });
   // Highs, gaps and moves on longer candles
   const own = [...[recipe.signals, exits].flatMap(s => [...s.buy, ...s.sell]).flatMap(r => [r.left, String(r.right)]), stopRef ?? ''].map(ref => (sizeOfExtra(ref) / timeframe.seconds) * (isFound(ref) ? needsCandles(ref) : Number(/@(\d+)/.exec(ref)?.[1] ?? 20) + 2));
@@ -170,7 +175,7 @@ export const suggestSignals = (recipe: Recipe): Recipe['signals'] => {
   const ribbon = recipe.bands.find(b => b.up !== b.down);
   if (ribbon) return crossing(ribbon.left, ribbon.right);
   // An indicator that gives signals itself is traded on those
-  const signalled = recipe.parts.find(p => partEntry(p).group !== 'candlestick' && eventsOf(p.indicator).length > 0);
+  const signalled = recipe.parts.find(p => partEntry(p).group !== 'candlestick' && eventsOf(p.indicator).some(o => !p.code || /-(?:up|down)$/.test(o.id)));
   if (signalled) {
     const events = eventsOf(signalled.indicator);
     const first = (isSell: boolean): Rule[] => events.filter(o => /-down$/.test(o.id) === isSell).slice(0, 1).map(o => ({ left: `${signalled.key}:${o.id}`, test: 'appears', right: 0 }));
@@ -270,6 +275,7 @@ const stopName = (recipe: Recipe, ref: Ref, side: StrategySetup['side']): string
 /** How trades are closed and when they are allowed, a sentence each. */
 export const setupLines = (setup: StrategySetup, recipe: Recipe): string[] => {
   const { stopKind, stopSize, stopRef, targetR, targetKind, trailR, partR, partPct, breakEvenR, hours, daysOff, maxPerDay, maxCandles, exits, side } = setup;
+  if (setup.isOwnTrades) return ['Trades, stops and targets are those of the code', ...(side === 'both' ? [] : [`Only ${side === 'buy' ? 'buys' : 'sells'}`])];
   const size = (n: number, kind: string) => `${n}${kind === 'percent' ? '%' : kind === 'pips' ? (n === 1 ? ' pip' : ' pips') : ` average ${n === 1 ? 'candle' : 'candles'}`}`;
   const stop = stopKind === 'swing' ? `beyond the ${stopSize === 1 ? 'candle that gave the signal' : `low or high of the last ${stopSize} candles`}` : stopKind === 'line' && stopRef ? `on ${stopName(recipe, stopRef, side)}` : `${size(stopSize, stopKind)} away`;
   return [
@@ -437,7 +443,14 @@ export const runStrategy = (
 
   const last = candles[candles.length - 1];
   if (position) close(position, { price: last.close, time: last.time + seconds, reason: 'manual' }, 'end');
+  return summarise({ trades, balance, drawdown, maxLeverage }, setup, candles, first, seconds);
+};
 
+/** The figures of a test that has been traded. */
+export const summarise = (
+  { trades, balance, drawdown, maxLeverage }: { trades: StrategyTrade[]; balance: number; drawdown: number; maxLeverage: number }, setup: StrategySetup, candles: Candle[], first: number, seconds: number,
+): StrategyResult => {
+  const last = candles[candles.length - 1];
   const start = candles[Math.min(first, candles.length - 1)];
   const to = last.time + seconds;
   const middle = (start.time + to) / 2;
@@ -537,7 +550,7 @@ export const cleanSetup = (saved: Partial<StrategySetup> | null | undefined): St
     hours: cleanHours(s.hours), daysOff: Array.isArray(s.daysOff) ? s.daysOff.filter(d => isNumber(d) && d >= 0 && d < 7) : [],
     targetR: s.targetR === undefined ? DEFAULT_SETUP.targetR : isNumber(s.targetR) && s.targetR > 0 ? s.targetR : null,
     trailR: isNumber(s.trailR) && s.trailR > 0 ? s.trailR : null,
-    exitsOnOpposite: s.exitsOnOpposite !== false,
+    exitsOnOpposite: s.exitsOnOpposite !== false, ...(s.isOwnTrades ? { isOwnTrades: true } : {}),
     costPct: isNumber(s.costPct) && s.costPct >= 0 ? Math.min(s.costPct, 5) : defaultCost(market),
     riskPct: positive(s.riskPct, DEFAULT_SETUP.riskPct, 100), balance: positive(s.balance, DEFAULT_SETUP.balance),
   };

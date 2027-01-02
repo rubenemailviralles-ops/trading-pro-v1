@@ -54,7 +54,7 @@ interface TestChartProps {
 
 /** The part of an indicator's result that belongs to these candles. All its values were worked out one per candle. */
 const cutResult = (result: IndicatorResult, from: number, to: number): IndicatorResult => ({
-  ...result, markers: [],
+  ...result, markers: [], labels: undefined, lines: undefined, boxes: undefined, linefills: undefined, polylines: undefined, plotCandles: undefined, bgColors: undefined, barColors: undefined,
   plots: Object.fromEntries(Object.entries(result.plots).map(([id, values]) => [id, values.slice(from, to)])),
   fills: result.fills?.map(f => ({ ...f, colors: f.colors?.slice(from, to) })),
 } as IndicatorResult);
