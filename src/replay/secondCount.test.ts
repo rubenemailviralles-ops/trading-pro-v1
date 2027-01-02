@@ -107,6 +107,7 @@ const countAgain = (s: StrategySetup, candles: Candle[], signals: StrategySignal
     // Only what the finished candle showed can move the stop
     if (s.trailR !== null) { const trail = Number((good - w * gap * s.trailR).toFixed(digits)); if (w * (trail - t.stop) > 0) t.stop = trail; }
     const isEven = (s.isEvenAfterPart && t.fills.length > 0) || (s.breakEvenR !== null && w * (good - from) >= gap * s.breakEvenR - 1e-12);
+    if (s.isStopToSignals && signals.buys.includes(i) !== signals.sells.includes(i) && signals.buys.includes(i) === (w === 1) && w * (c.close - bad) > 0) t.stop = w === 1 ? Math.max(t.stop, bad) : Math.min(t.stop, bad);
     if (isEven && w * (from - t.stop) > 0) t.stop = from;
   }
   if (t) finish(candles[candles.length - 1].close, candles[candles.length - 1].time + 3600);
@@ -140,7 +141,7 @@ const randomSetup = (roll: () => number): StrategySetup => {
   });
   return {
     ...DEFAULT_SETUP, marketId: 'btc', side: pick('both', 'both', 'buy', 'sell'), stopKind, stopSize: stopKind === 'swing' ? 1 + Math.floor(roll() * 12) : stopKind === 'pips' ? 5 + roll() * 40 : 0.5 + roll() * 3,
-    targetKind, targetR: maybe(0.7, () => size(targetKind)), parts, isEvenAfterPart: roll() < 0.4, breakEvenR: maybe(0.3, () => 0.3 + roll() * 2), trailR: maybe(0.3, () => 0.4 + roll() * 2),
+    targetKind, targetR: maybe(0.7, () => size(targetKind)), parts, isEvenAfterPart: roll() < 0.4, breakEvenR: maybe(0.3, () => 0.3 + roll() * 2), trailR: maybe(0.3, () => 0.4 + roll() * 2), isStopToSignals: roll() < 0.3,
     exitsOnOpposite: roll() < 0.5, maxCandles: maybe(0.3, () => 1 + Math.floor(roll() * 30)), maxPerDay: maybe(0.3, () => 1 + Math.floor(roll() * 3)),
     hours: maybe(0.3, () => pick(...SESSIONS)), daysOff: roll() < 0.2 ? [0, 5] : [], costPct: pick(0, 0.02, 0.1), riskPct: pick(0.5, 1, 2, 10), isRiskFixed: roll() < 0.25, balance: 10_000,
     sizing: maybe(0.4, () => { const kind = pick('times', 'add'); return { after: pick('loss', 'win') as 'loss', kind: kind as 'times', count: pick(1, 1, 2, 3), by: kind === 'times' ? pick(0.5, 1.5, 2) : pick(-0.25, 0.5, 1), steps: maybe(0.5, () => pick(1, 2, 4)) }; }),
