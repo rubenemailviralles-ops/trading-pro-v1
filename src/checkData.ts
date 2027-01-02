@@ -96,7 +96,7 @@ export const checkLiveTrades = (value: unknown): LiveTrade[] => repairList(value
 export const checkSystems = (value: unknown): TradingSystem[] => repairList(value, record => {
   const system = repairFields<TradingSystem>(record, {
     id, name: { isValid: isText, repair: value => toText(value) || 'Unnamed system' }, description: text, notes: text,
-    rules: optional(isTexts),
+    rules: optional(isTexts), plan: optional(value => isRecord(value) && isRecord(value.recipe) && isRecord(value.setup)),
     images: { isValid: isTexts, repair: value => (Array.isArray(value) ? value.filter(isText) : []) },
     createdAt: { isValid: value => isText(value) && !Number.isNaN(Date.parse(value as string)), repair: () => new Date().toISOString() },
   });
