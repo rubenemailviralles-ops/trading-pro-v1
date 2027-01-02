@@ -1,4 +1,5 @@
-import { BROKERS } from './index';
+import { BROKERS, IMPORTERS } from './index';
+import { ImporterId, ImportKey } from './importer';
 import { BrokerId, TradeAccount, TradeKey } from './broker';
 
 // Keys are kept apart from the app's data and never go into a backup.
@@ -9,8 +10,8 @@ export const connectionOf = (broker: BrokerId, account: TradeAccount): Connectio
 export const partsOf = (connection: Connection) => connection.split(':') as [BrokerId, TradeAccount];
 export type TradeKeys = Partial<Record<Connection, TradeKey>>;
 /** A key that only reads the history of a real account. */
-export type ImportConnection = `${BrokerId}:import`;
-export type ImportKeys = Partial<Record<ImportConnection, TradeKey>>;
+export type ImportConnection = `${ImporterId}:import`;
+export type ImportKeys = Partial<Record<ImportConnection, ImportKey>>;
 
 const KEY_DB = 'trading_pro_keys';
 
@@ -44,10 +45,10 @@ export async function readTradeKeys(): Promise<TradeKeys> {
 export const saveTradeKey = (key: TradeKey) => withKeys('readwrite', store => store.put(key, nameOf(connectionOf(key.broker, key.account))));
 export const forgetTradeKey = (connection: Connection) => withKeys('readwrite', store => store.delete(nameOf(connection)));
 
-const importNameOf = (broker: BrokerId) => `${broker}_import`;
+const importNameOf = (broker: ImporterId) => `${broker}_import`;
 export async function readImportKeys(): Promise<ImportKeys> {
-  const saved = await Promise.all(BROKERS.map(b => withKeys<TradeKey | undefined>('readonly', store => store.get(importNameOf(b.id)))));
-  return Object.fromEntries(BROKERS.flatMap((b, i) => (saved[i] ? [[`${b.id}:import`, saved[i]]] : [])));
+  const saved = await Promise.all(IMPORTERS.map(b => withKeys<ImportKey | undefined>('readonly', store => store.get(importNameOf(b.id)))));
+  return Object.fromEntries(IMPORTERS.flatMap((b, i) => (saved[i] ? [[`${b.id}:import`, saved[i]]] : [])));
 }
-export const saveImportKey = (key: TradeKey) => withKeys('readwrite', store => store.put(key, importNameOf(key.broker)));
-export const forgetImportKey = (broker: BrokerId) => withKeys('readwrite', store => store.delete(importNameOf(broker)));
+export const saveImportKey = (key: ImportKey) => withKeys('readwrite', store => store.put(key, importNameOf(key.broker)));
+export const forgetImportKey = (broker: ImporterId) => withKeys('readwrite', store => store.delete(importNameOf(broker)));
