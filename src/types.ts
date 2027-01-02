@@ -63,6 +63,8 @@ export interface LiveTrade {
   duration?: number; // duration in minutes
   tags?: string[];
   closedBy?: ClosedBy;
+  riskPercent?: number; // share of the account lost at the first stop, as chosen when it was logged by hand
+  propAccount?: string; // the prop firm account it counts for
   needsNote?: boolean; // closed without the trader, who has not written about it yet
   mistakes?: string[];
   // Copied from the system when the trade is logged, so later rule edits don't rewrite history

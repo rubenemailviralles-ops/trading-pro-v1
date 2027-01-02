@@ -4,6 +4,8 @@ import { useNow } from '../hooks/useNow';
 import { alertPlace, alertTitle, drawingOf, LineAlert, useAlertState, watchedAlerts } from '../alerts/alerts';
 import { isSloped } from '../alerts/lines';
 import { openMarket } from '../alerts/openMarket';
+import { propStop } from '../guards/prop';
+import type { RiskGuards } from '../guards/useRiskGuards';
 import type { LossLimit } from '../lossLimit';
 import { dayNews, distanceTo, focusIdeas, roomLeft, tradedCurrencies, usualDay, weekOf } from '../morning/morning';
 import { readFocus, saveFocus } from '../morning/settings';
@@ -19,6 +21,7 @@ import { localeOr } from '../i18n';
 import { offsetText, zonedText } from '../replay/timezone';
 import { loadReviews } from '../reviewStore';
 import type { LiveTrade, TradingSystem } from '../types';
+import { RoomBars } from './guards/PropRoom';
 import { clockOf } from './NewsWarning';
 import { signedR, toneOf } from './shell/Today';
 
@@ -84,7 +87,18 @@ const Focus: React.FC<{ week: string; trades: LiveTrade[]; systems: TradingSyste
   );
 };
 
-const RoomLeft: React.FC<{ today: LossLimit; open: LiveTrade[]; limit: number; riskPerTrade: number; onOpenSettings: () => void }> = ({ today, open, limit, riskPerTrade, onOpenSettings }) => {
+const PropLeft: React.FC<NonNullable<RiskGuards['active']>> = ({ account, state }) => {
+  const stop = propStop(account, state);
+  return (
+    <div className="space-y-2">
+      <p translate="no" className="text-[13px] font-semibold text-zinc-100 break-words">{account.name}</p>
+      <RoomBars account={account} state={state} />
+      {stop && <p role="status" className="text-[13px] font-semibold text-rose-400">{stop}</p>}
+    </div>
+  );
+};
+
+const RoomLeft: React.FC<{ today: LossLimit; prop?: RiskGuards['active']; open: LiveTrade[]; limit: number; riskPerTrade: number; onOpenSettings: () => void }> = ({ today, prop, open, limit, riskPerTrade, onOpenSettings }) => {
   const room = roomLeft(open, limit, today.usedLimit, riskPerTrade);
   return (
     <Section title="What you can still lose today" note={limit > 0 ? `Limit ${percent(limit)} a day` : undefined}>
@@ -107,6 +121,7 @@ const RoomLeft: React.FC<{ today: LossLimit; open: LiveTrade[]; limit: number; r
           </p>
         </>
       )}
+      {prop && <PropLeft {...prop} />}
       {today.closedCount > 0 && <p className="text-xs text-zinc-500"><span>{`Trades closed today: ${today.closedCount}`}</span>, <span className={toneOf(today.resultR)}>{signedR(today.resultR)}</span></p>}
     </Section>
   );
@@ -224,6 +239,8 @@ interface MorningPageProps {
   trades: LiveTrade[];
   systems: TradingSystem[];
   today: LossLimit;
+  /** The prop firm account that is being traded */
+  prop?: RiskGuards['active'];
   /** The daily loss limit in percent, or 0 without one */
   limit: number;
   riskPerTrade: number;
@@ -232,7 +249,7 @@ interface MorningPageProps {
 }
 
 /** What to know before the first trade of the day, on one screen. */
-export const MorningPage: React.FC<MorningPageProps> = ({ trades, systems, today, limit, riskPerTrade, onStart, onOpenSettings }) => {
+export const MorningPage: React.FC<MorningPageProps> = ({ trades, systems, today, prop, limit, riskPerTrade, onStart, onOpenSettings }) => {
   const clock = useNow();
   const now = Math.floor(clock.getTime() / 1000);
   const state = useAlertState();
@@ -263,7 +280,7 @@ export const MorningPage: React.FC<MorningPageProps> = ({ trades, systems, today
       {today.isLocked && <p role="alert" className="flex items-center gap-2 text-[13px] text-rose-400"><TriangleAlert className="w-4 h-4 shrink-0" aria-hidden="true" />Your trading day is over.</p>}
       <Focus key={weekOf(clock)} week={weekOf(clock)} trades={trades} systems={systems} />
       <div className="morning-grid">
-        <RoomLeft today={today} open={open} limit={limit} riskPerTrade={riskPerTrade} onOpenSettings={onOpenSettings} />
+        <RoomLeft today={today} prop={prop} open={open} limit={limit} riskPerTrade={riskPerTrade} onOpenSettings={onOpenSettings} />
         <News currencies={currencies} now={now} />
         <OpenTrades open={open} systems={systems} prices={prices} />
         <Alerts alerts={lines} signalCount={watched.length - lines.length} prices={prices} now={now} />

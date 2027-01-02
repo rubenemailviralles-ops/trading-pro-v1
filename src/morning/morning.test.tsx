@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Drawing } from 'lightweight-charts-drawing';
 import { MorningPage } from '../components/MorningPage';
+import { measureProp } from '../guards/prop';
+import { PROP_PRESETS, type PropAccount } from '../guards/settings';
 import type { Candle } from '../replay/engine';
 import type { LiveTrade } from '../types';
 import { dayNews, distanceTo, focusIdeas, roomLeft, usualDay, weekOf } from './morning';
@@ -93,4 +95,13 @@ it('shows everything on one page', async () => {
   rerender(page(0));
   fireEvent.click(screen.getByText('Set a limit'));
   expect(openSettings).toHaveBeenCalled();
+});
+
+it('shows what is left in the prop firm account', () => {
+  const account: PropAccount = { ...PROP_PRESETS[0].rules, id: 'a', name: 'My challenge', size: 100_000, currency: 'USD', risk: 1, stopAt: 80, since: '2027-01-01', startBalance: 100_000 };
+  const page = (trades: LiveTrade[]) => <MorningPage trades={[]} systems={[]} today={today} prop={{ account, state: measureProp(account, trades, Date.now()) }} limit={0} riskPerTrade={1} onStart={() => {}} onOpenSettings={() => {}} />;
+  const { container } = render(page([]));
+  expect(screen.getByText('My challenge')).toBeTruthy();
+  expect(container.textContent).toContain('$5,000 left today');
+  expect(container.textContent).toContain('$10,000 left in total');
 });

@@ -55,8 +55,9 @@ describe('an order at the candle close', () => {
     const { result } = renderHook(() => {
       const [journal, setJournal] = useState<LiveTrade[]>([]);
       const [lock, setLock] = useState<string | null>(null);
-      const trading = useBrokerTrading(journal, setJournal, true, lock);
-      return { journal, setLock, trading, orders: useCloseOrders(trading, journal, t => setJournal(all => [t, ...all])) };
+      const [refused, setRefused] = useState<string | null>(null);
+      const trading = useBrokerTrading(journal, setJournal, true, lock, () => refused);
+      return { journal, setLock, setRefused, trading, orders: useCloseOrders(trading, journal, t => setJournal(all => [t, ...all])) };
     });
     await waitFor(() => expect(result.current.trading.connected.size).toBe(1));
     return result;
@@ -161,6 +162,12 @@ describe('an order at the candle close', () => {
     await ended(app);
     expect(app.current.orders.notice?.text).toContain('loss limit');
     act(() => app.current.setLock(null));
+
+    arm(app);
+    act(() => app.current.setRefused('This trade can lose more than the room left.')); // while it waits
+    await ended(app);
+    expect(app.current.orders.notice?.text).toContain('room left');
+    act(() => app.current.setRefused(null));
 
     arm(app, { inMs: -5000 });
     await ended(app);

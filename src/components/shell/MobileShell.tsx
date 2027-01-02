@@ -10,13 +10,15 @@ interface MobileHeaderProps {
   today: LossLimit;
   openCount: number;
   onOpenSettings: () => void;
+  /** What is left in a prop firm account. */
+  room?: React.ReactNode;
   /** Left out while the morning page is switched off */
   onOpenMorning?: () => void;
   isMorning?: boolean;
 }
 
 /** Slim bar for phones and upright tablets. Today's figure opens the detail. */
-export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, today, openCount, onOpenSettings, onOpenMorning, isMorning }) => {
+export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, today, openCount, onOpenSettings, onOpenMorning, isMorning, room }) => {
   const [isOpen, setIsOpen] = useState(false);
   const { resultR, isLocked } = today;
 
@@ -56,6 +58,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, today, openCo
           <Settings className="w-5 h-5" />
         </button>
       </div>
+      {room}
       {isOpen && (
         <div className="grid sm:grid-cols-2 gap-5 px-4 pt-1 pb-4">
           <TodayCard today={today} openCount={openCount} />

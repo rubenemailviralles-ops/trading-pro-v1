@@ -9,6 +9,7 @@ import './polish.css';
 import './account.css';
 import './iphone.css';
 import './morning.css';
+import './guards.css';
 import {prepareIphone} from './iphone';
 
 prepareIphone();

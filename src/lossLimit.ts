@@ -46,10 +46,10 @@ export const closedAt = (trade: LiveTrade): number =>
   (trade.time ? openedAt(trade) * 1000 + (Number(trade.duration) || 0) * 60_000 : Date.parse(`${trade.date}T12:00`));
 
 /** What a closed trade did to the account, in percent. Trades without a stop have no known risk, so they count as 0. */
-const percentOf = ({ broker, rMultiple }: LiveTrade, usualRisk: number): number => {
+const percentOf = ({ broker, rMultiple, riskPercent }: LiveTrade, usualRisk: number): number => {
   const sent = broker?.live;
   if (sent?.riskPercent && sent.risk > 0 && broker?.profit !== undefined) return (broker.profit / sent.risk) * sent.riskPercent;
-  return (rMultiple ?? 0) * (sent?.riskPercent ?? usualRisk);
+  return (rMultiple ?? 0) * (sent?.riskPercent ?? riskPercent ?? usualRisk);
 };
 
 export const measureDay = (trades: LiveTrade[], limit: number, risk: number, now: number, saved: Lock | null = null): { day: LossLimit; lock: Lock | null } => {

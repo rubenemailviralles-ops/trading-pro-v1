@@ -66,7 +66,8 @@ const repairLiveTrade = (record: Fields, index: number) => repairFields<LiveTrad
   // Without a known state it must not be watched as an open trade
   status: { isValid: isOneOf('active', 'won', 'lost', 'breakeven'), repair: () => 'breakeven' },
   entryPrice: { isValid: isNumber, repair: value => toNumber(value) ?? 0 },
-  stopLoss: optionalNumber, takeProfit: optionalNumber, exitPrice: optionalNumber, rMultiple: optionalNumber, duration: optionalNumber,
+  stopLoss: optionalNumber, takeProfit: optionalNumber, exitPrice: optionalNumber, rMultiple: optionalNumber, duration: optionalNumber, riskPercent: optionalNumber,
+  propAccount: optional(isText),
   time: optional(isText), image: optional(isText), tags: optional(isTexts), mistakes: optional(isTexts),
   rulesFollowed: optional(isTexts), rulesBroken: optional(isTexts), snapshots,
   chart: optional(value => isRecord(value) && isNumber(value.stop) && isNumber(value.since)),

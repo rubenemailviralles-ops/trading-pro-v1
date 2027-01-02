@@ -52,6 +52,11 @@ import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBrokerSync } fr
 import { replaceTrade, tradesOfSystem, useLiveSystem } from './liveSystems';
 import { SystemResults } from './components/SystemResults';
 import { useLossLimit } from './lossLimit';
+import { GUARDS_KEY } from './guards/settings';
+import { useRiskGuards } from './guards/useRiskGuards';
+import { useHurryNotice } from './guards/useHurryNotice';
+import { GuardSettings, GuardTab } from './components/guards/GuardSettings';
+import { PropRoom } from './components/guards/PropRoom';
 import { useBrokerTrading } from './useBrokerTrading';
 import { useCloseOrders } from './useCloseOrders';
 import { REVIEWS_KEY } from './reviewStore';
@@ -105,6 +110,7 @@ const TradingNotesCenter = lazy(() => notesCenter().then(m => ({ default: m.Trad
 const liveChart = () => import('./components/replay/LiveChart');
 const LiveChart = lazy(() => liveChart().then(m => ({ default: m.LiveChart })));
 const ChartLookDialog = lazy(() => import('./components/replay/ChartLookDialog').then(m => ({ default: m.ChartLookDialog })));
+const RiskGuardsDialog = lazy(() => import('./components/guards/RiskGuardsDialog').then(m => ({ default: m.RiskGuardsDialog })));
 const SnapshotCamera = lazy(() => import('./components/replay/SnapshotCamera').then(m => ({ default: m.SnapshotCamera })));
 const LiveAgainstTest = lazy(() => import('./components/LiveAgainstTest').then(m => ({ default: m.LiveAgainstTest })));
 const StrategyTester = lazy(() => import('./components/replay/StrategyTester').then(m => ({ default: m.StrategyTester })));
@@ -286,6 +292,7 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'live_yellow_limit',
   'live_red_limit',
   'live_risk_per_trade',
+  GUARDS_KEY,
   'account_balance',
   'predefined_custom_tags',
   'app_block_layouts',
@@ -952,9 +959,12 @@ export default function App() {
     saveBrokerSwitch(isOn);
   };
   const today = useLossLimit(liveTrades, redLimit, riskPerTrade);
-  const lockedBy = today.isLocked ? today.message : null;
+  const guards = useRiskGuards(liveTrades, systems, today, Number(riskPerTrade) || 1);
+  const [guardTab, setGuardTab] = useState<GuardTab | null>(null);
   const openCount = liveTrades.filter(t => t.status === 'active').length;
-  const trading = useBrokerTrading(liveTrades, setLiveTrades, hasBrokers, lockedBy);
+  const trading = useBrokerTrading(liveTrades, setLiveTrades, hasBrokers, guards.lock?.reason ?? null, ({ trade, account, riskPercent, equity }) =>
+    guards.check({ systemId: trade.systemId, to: account, riskPercent, equity, accountId: trade.propAccount ?? null })?.reason ?? null);
+  useHurryNotice(liveTrades);
   const [importedNote, setImportedNote] = useState<string | null>(null);
   useEffect(() => {
     if (!importedNote) return;
@@ -976,8 +986,10 @@ export default function App() {
   const snapshots = useSnapshots(liveTrades, setLiveTrades, takesSnapshots);
 
   // Live trades actions
+  const guardsRef = useRef(guards);
+  guardsRef.current = guards;
   const handleAddLiveTrade = useCallback((newTrade: LiveTrade) => {
-    setLiveTrades(prev => [newTrade, ...prev]);
+    setLiveTrades(prev => [guardsRef.current.stamp(newTrade), ...prev]);
   }, []);
 
   const closeOrders = useCloseOrders(hasBrokers ? trading : null, liveTrades, handleAddLiveTrade);
@@ -1518,8 +1530,7 @@ export default function App() {
         onUpdateSystemRules={handleUpdateSystemRules}
         trading={hasBrokers ? trading : null}
         closeOrders={closeOrders}
-        lockedBy={lockedBy}
-        riskPerTrade={riskPerTrade === '' ? 1 : riskPerTrade}
+        guards={guards}
         onOpenBrokers={openBrokerTrading}
         onMarketChange={setChartPair}
         systemId={liveSystem.tradeSystemId}
@@ -1554,7 +1565,7 @@ export default function App() {
         setRedLimit={setRedLimit}
         riskPerTrade={riskPerTrade}
         setRiskPerTrade={setRiskPerTrade}
-        isLossLimitReached={today.isLocked}
+        guards={guards}
         onlyBlockId={blockId}
         selectedSession={selectedLiveSession}
         setSelectedSession={setSelectedLiveSession}
@@ -1765,6 +1776,8 @@ export default function App() {
           onOpenSettings={() => setShowSettingsModal(true)}
           today={today}
           openCount={openCount}
+          room={<PropRoom guards={guards} look="card" onOpen={() => setGuardTab('prop')} />}
+          narrowRoom={<PropRoom guards={guards} look="narrow" onOpen={() => setGuardTab('prop')} />}
         />
       )}
 
@@ -1773,6 +1786,7 @@ export default function App() {
           title="PRO TRADING JOURNAL"
           today={today}
           openCount={openCount}
+          room={<PropRoom guards={guards} look="strip" onOpen={() => setGuardTab('prop')} />}
           onOpenSettings={() => setShowSettingsModal(true)}
           onOpenMorning={hasMorning ? () => openTab('morning') : undefined}
           isMorning={activeTab === 'morning'}
@@ -1795,6 +1809,7 @@ export default function App() {
             trades={liveTrades}
             systems={systems}
             today={today}
+            prop={guards.active}
             limit={Number(redLimit) || 0}
             riskPerTrade={Number(riskPerTrade) || 1}
             onStart={() => openTab('live')}
@@ -1865,7 +1880,7 @@ export default function App() {
           tradeSystemId={liveSystem.tradeSystemId}
           onTradeSystemChange={liveSystem.setTradeSystemId}
           riskPerTrade={riskPerTrade}
-          isLossLimitReached={today.isLocked}
+          guards={guards}
           chart={renderLiveChart()}
           chartPair={chartPair}
           onFormClose={() => {
@@ -2173,6 +2188,12 @@ export default function App() {
       {showChartLook && (
         <CrashGuard name="This window"><Suspense fallback={null}>
           <ChartLookDialog isLight={theme === 'light'} winColor={winColor} lossColor={lossColor} onClose={() => setShowChartLook(false)} />
+        </Suspense></CrashGuard>
+      )}
+
+      {guardTab && (
+        <CrashGuard name="This window"><Suspense fallback={null}>
+          <RiskGuardsDialog tab={guardTab} guards={guards} trades={liveTrades} systems={systems} usualRisk={Number(riskPerTrade) || 1} onChangeTrades={setLiveTrades} onClose={() => setGuardTab(null)} />
         </Suspense></CrashGuard>
       )}
 
@@ -2612,6 +2633,8 @@ export default function App() {
                   </div>
                 );
               })()}
+
+              <GuardSettings onOpen={tab => { setShowSettingsModal(false); setGuardTab(tab); }} />
 
               {/* Predefined Custom Entry Tags Templates */}
               <div className="space-y-3 border-t border-zinc-800/60 pt-5 text-left">
