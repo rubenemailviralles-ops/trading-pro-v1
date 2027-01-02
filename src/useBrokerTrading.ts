@@ -41,6 +41,8 @@ export interface BrokerTrading {
   choose: (broker: BrokerId) => void;
   /** Every account that is connected, each with its own key. */
   connected: ReadonlySet<Connection>;
+  /** Their keys, for importing what was traded there outside the app. */
+  keys: TradeKeys;
   /** An order is on its way, so nothing else can be sent. */
   isBusy: boolean;
   /** What last happened to a trade, for the trader to read. */
@@ -427,6 +429,6 @@ export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (tr
   const clearNotice = useCallback(() => setNotice(null), []);
   const broker = brokerOf(choice);
   const connected = useMemo(() => new Set(Object.keys(keys) as Connection[]), [keys]);
-  return useMemo(() => ({ broker, choose, connected, isBusy, notice, clearNotice, connect, disconnect, quote, place, setLevels, close }),
-    [broker, choose, connected, isBusy, notice, clearNotice, connect, disconnect, quote, place, setLevels, close]);
+  return useMemo(() => ({ broker, choose, connected, keys, isBusy, notice, clearNotice, connect, disconnect, quote, place, setLevels, close }),
+    [broker, choose, connected, keys, isBusy, notice, clearNotice, connect, disconnect, quote, place, setLevels, close]);
 }

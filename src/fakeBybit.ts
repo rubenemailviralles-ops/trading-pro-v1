@@ -58,6 +58,7 @@ export class FakeBybit {
         const empty = { symbol: body.symbol, side: '', size: '0', avgPrice: '0', positionIdx: 0, leverage: this.leverage, stopLoss: '', takeProfit: '', trailingStop: '0' };
         return this.ok({ list: open ? [open] : body.symbol ? [empty] : [] });
       }
+      case '/v5/execution/list': return this.ok({ list: [] });
       case '/v5/position/closed-pnl': return this.ok({ list: this.closings });
       case '/v5/order/realtime':
       case '/v5/order/history': {
