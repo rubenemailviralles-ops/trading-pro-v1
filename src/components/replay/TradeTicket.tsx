@@ -70,20 +70,21 @@ const Switch: React.FC<{ label: string; checked: boolean; onChange: (checked: bo
   </div>
 );
 
-const WAYS: [TrailKind | 'R', string, string][] = [
+export const WAYS: [TrailKind | 'R', string, string][] = [
   ['R', 'At a distance in R', 'R'], ['percent', 'At a distance in %', '%'], ['atr', 'By average range (ATR)', '× ATR'], ['steps', 'In steps', 'R'],
   ['candles', 'Past the last candles', 'candles'], ['swing', 'Past the last swing', 'each side'], ['average', 'Along a moving average', 'EMA'],
 ];
-const wayText = (trail: Trail | null, isLong: boolean): string => {
-  const [low, above, lows] = isLong ? ['low', 'below', 'lows'] : ['high', 'above', 'highs'];
+/** What a moving stop does, for a buy, a sell or, with null, for both */
+export const wayText = (trail: Omit<Trail, 'seconds'> | null, isLong: boolean | null): string => {
+  const [low, above, lows] = isLong === null ? ['low or high', 'beyond', 'lows'] : isLong ? ['low', 'below', 'lows'] : ['high', 'above', 'highs'];
   switch (trail?.kind) {
     case undefined: return 'Follows the best price from this far, 1R being what you risked.';
     case 'percent': return 'Follows the best price from this far.';
     case 'steps': return `To your entry after the first ${trail.size}R of profit, then ${trail.size}R further for each ${trail.size}R more.`;
     case 'atr': return `This many average candles behind the best price.`;
     case 'candles': return trail.size === 1 ? `Just ${above} the ${low} of the last candle.` : `Just ${above} the ${low} of the last ${trail.size} candles.`;
-    case 'swing': return `Just ${above} each new swing ${low}, a candle with ${trail.size} ${isLong ? 'higher' : 'lower'} ${lows} on each side.`;
-    case 'average': return `On the line of the ${trail.size} EMA, while price is ${isLong ? 'above' : 'below'} it.`;
+    case 'swing': return isLong === null ? `Just beyond each new swing low or high, a candle that stands out from ${trail.size} on each side.` : `Just ${above} each new swing ${low}, a candle with ${trail.size} ${isLong ? 'higher' : 'lower'} ${lows} on each side.`;
+    case 'average': return isLong === null ? `On the line of the ${trail.size} EMA, while price is on the right side of it.` : `On the line of the ${trail.size} EMA, while price is ${isLong ? 'above' : 'below'} it.`;
   }
 };
 

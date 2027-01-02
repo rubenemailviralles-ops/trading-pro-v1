@@ -9,6 +9,7 @@ import {
   addPart, DOWN, emptyRecipe, eventsOf, isExtra, isHiddenInput, isOnPrice, isPattern, mirrorRef, outputsOf, Part, PART_INDICATORS, partEntry, partName, Recipe, Ref, refName, Rule, Side, sizeOfExtra, Test, tidy, UP,
 } from './recipe';
 import { findMarket, Market, isCoin, MARKETS, TIMEFRAMES } from './markets';
+import { TRAIL_SIZES, TrailKind } from './trails';
 
 /**
  * Turns a sentence such as "12 and 21 EMA bands, buy when RSI crosses above 30" into a recipe, on the device and
@@ -1131,12 +1132,19 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
         isRead = false;
       } else if (isTrail) {
         const stopSize = setup.stopSize ?? 2;
-        if (line) {
+        const moves = (kind: TrailKind, size: number) => { const { min, max } = TRAIL_SIZES[kind]; setup.trail = { kind, size: Math.min(max, Math.max(min, size)) }; };
+        const hasOwnStop = setup.stopKind !== undefined || orders.slice(n + 1).some(o => /^stop/.test(o[0]));
+        // A swing is written as the last 10 or 20 candles, unless the user gave that number
+        if (swing && /^(?:10|20)$/.test(swing[1]) && !new RegExp(`\\b${swing[1]}[ -]?(?:\\w+[ -])?(?:candle|bar|day|period)`, 'i').test(sentence)) moves('swing', TRAIL_SIZES.swing.usual);
+        else if (swing) moves('candles', Number(swing[1] ?? 1));
+        else if (line) {
           const ref = readOperand(line, 'buy');
           if (typeof ref === 'string') { anyExits.push([{ left: 'close', test: 'crosses-below', right: ref }]); assume('A stop that trails along a line closes the trade when a candle closes past it.'); }
         } else if (amount && (amount.unit === 'r' || amount.unit === '')) setup.trailR = amount.size;
-        else if (amount && setup.stopKind === undefined) Object.assign(setup, { stopKind: amount.unit === '%' ? 'percent' : amount.unit === 'range' ? 'range' : 'pips', stopSize: amount.size, stopRef: null, trailR: 1 });
-        else if (amount && ((amount.unit === '%' && setup.stopKind === 'percent') || (amount.unit === 'range' && (setup.stopKind ?? 'range') === 'range') || (amount.unit === 'pips' && setup.stopKind === 'pips'))) setup.trailR = Number((amount.size / stopSize).toFixed(2));
+        else if (amount && !hasOwnStop) Object.assign(setup, { stopKind: amount.unit === '%' ? 'percent' : amount.unit === 'range' ? 'range' : 'pips', stopSize: amount.size, stopRef: null, trailR: 1 });
+        else if (amount && ((amount.unit === '%' && setup.stopKind === 'percent') || (amount.unit === 'range' && (setup.stopKind ?? (hasOwnStop ? null : 'range')) === 'range') || (amount.unit === 'pips' && setup.stopKind === 'pips'))) setup.trailR = Number((amount.size / stopSize).toFixed(2));
+        else if (amount?.unit === '%') moves('percent', amount.size);
+        else if (amount?.unit === 'range') moves('atr', amount.size);
         else { setup.trailR = 1; assume('The stop trails 1R behind the best price.'); }
       } else if (amount) {
         if (amount.unit === 'r' || (amount.unit === '' && amount.size <= 20 && !pipsOf(traded()))) Object.assign(setup, { targetR: amount.size, targetKind: 'R' });

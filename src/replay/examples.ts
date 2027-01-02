@@ -1,4 +1,5 @@
 import { saveSetting } from '../storage';
+import type { Trail } from '../types';
 import { mirrorRule, PERCENTAGES } from './describe';
 import { piecesOf } from './drawn';
 import { averageRange, Candle, Direction, Exit, Position, rMultiple } from './engine';
@@ -8,6 +9,7 @@ import {
   addExtras, addPart, calculateRecipe, findSignals, eventsOf, isPattern, keepRules, linesOf, needsRight, outputsOf, partEntry, Part, Recipe, Ref, refName, Rule, ruleText, setsOf, Side, tidy, truthOf,
 } from './recipe';
 import { isOpenAt, pipOf, StrategySetup } from './strategy';
+import { TRAIL_SIZES, trailText } from './trails';
 
 /** How many trades it takes before they are compared with the rules. */
 export const EXAMPLES_NEEDED = 3;
@@ -275,6 +277,8 @@ const stopCheck = (placed: Placed[], setup: StrategySetup, recipe: Recipe, shown
   };
 };
 
+const wayName = (trail: Omit<Trail, 'seconds'>) => `S${trailText(trail).slice(1)}`;
+
 /** Target, trailing and break even: what most of the trades did. */
 const exitChecks = (placed: Placed[], setup: StrategySetup): SettingCheck[] => {
   const of = placed.length;
@@ -292,6 +296,8 @@ const exitChecks = (placed: Placed[], setup: StrategySetup): SettingCheck[] => {
   const evens: number[] = [];
   let movedByHand = 0;
   trades.forEach(t => {
+    if (t.position.breakEvenR) evens.push(t.position.breakEvenR);
+    if (t.position.trail) return;
     if (t.position.trailR !== null) { trails.push(t.position.trailR); return; }
     // Stops that were brought closer by hand. One move to the entry is a break even, more of them are a trailing stop.
     const closer = t.moves.filter(m => (m.stop - t.position.initialStop) * (t.position.direction === 'long' ? 1 : -1) > 0);
@@ -300,9 +306,14 @@ const exitChecks = (placed: Placed[], setup: StrategySetup): SettingCheck[] => {
     const others = closer.filter(m => m !== even && !isEven(t, m.stop));
     if (others.length > 0) { movedByHand++; trails.push(middle(others.map(m => Math.abs(m.price - m.stop) / riskOf(t.position)))); }
   });
+  // The other kinds count as one when most trades used the same
+  const ways = trades.flatMap(t => (t.position.trail ? [t.position.trail] : []));
+  const way = ways.find(w => ways.filter(o => o.kind === w.kind).length * 2 > of);
+  const alike = ways.filter(w => w.kind === way?.kind);
+  const shownTrail = way ? { kind: way.kind, size: (n => (TRAIL_SIZES[way.kind].isWhole ? Math.round(n) : neat(n)))(middle(alike.map(w => w.size))) } : null;
   const isTrailing = trails.length * 2 > of;
   const trail = Math.max(0.05, neat(middle(trails)));
-  const sameTrail = isTrailing ? setup.trailR !== null && Math.abs(setup.trailR - trail) <= trail * 0.2 : setup.trailR === null;
+  const sameTrail = shownTrail ? setup.trail?.kind === shownTrail.kind && Math.abs(setup.trail.size - shownTrail.size) <= shownTrail.size * 0.2 : setup.trail ? false : isTrailing ? setup.trailR !== null && Math.abs(setup.trailR - trail) <= trail * 0.2 : setup.trailR === null;
   const isEvening = evens.length * 2 > of;
   const even = Math.max(0.05, neat(middle(evens)));
   const sameEven = isEvening ? setup.breakEvenR !== null && Math.abs(setup.breakEvenR - even) <= even * 0.25 : setup.breakEvenR === null;
@@ -311,8 +322,9 @@ const exitChecks = (placed: Placed[], setup: StrategySetup): SettingCheck[] => {
   return [
     { name: 'Take profit', shown: hasTarget ? targetText(target) : 'None', written: targetText(setup.targetR, setup.targetKind), isSame: sameTarget, change: sameTarget ? null : hasTarget ? { targetR: target, targetKind: 'R' } : { targetR: null }, note: often(targets.length) },
     {
-      name: 'Trailing stop', shown: isTrailing ? `${trail}R behind` : 'No', written: setup.trailR === null ? 'No' : `${setup.trailR}R behind`, isSame: sameTrail, change: sameTrail ? null : { trailR: isTrailing ? trail : null },
-      note: movedByHand > 0 ? `You moved the stop by hand in ${outOf(movedByHand, of)} trades. The test moves it on every candle.` : often(trails.length),
+      name: 'Trailing stop', shown: shownTrail ? wayName(shownTrail) : isTrailing ? `${trail}R behind` : 'No', written: setup.trail ? wayName(setup.trail) : setup.trailR === null ? 'No' : `${setup.trailR}R behind`, isSame: sameTrail,
+      change: sameTrail ? null : shownTrail ? { trailR: null, trail: shownTrail } : { trailR: isTrailing ? trail : null, trail: null },
+      note: movedByHand > 0 ? `You moved the stop by hand in ${outOf(movedByHand, of)} trades. The test moves it on every candle.` : often(shownTrail ? alike.length : trails.length),
     },
     ...(isEvening || setup.breakEvenR !== null ? [{ name: 'Break even', shown: isEvening ? `At ${even}R` : 'No', written: setup.breakEvenR === null ? 'No' : `At ${setup.breakEvenR}R`, isSame: sameEven, change: sameEven ? null : { breakEvenR: isEvening ? even : null }, note: often(evens.length) }] : []),
     ...(byHand > 0 ? [{
