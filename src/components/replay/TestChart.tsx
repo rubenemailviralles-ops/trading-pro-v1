@@ -106,7 +106,7 @@ export const TestChart: React.FC<TestChartProps> = ({ base, baseSeconds, frame: 
   useLayoutEffect(() => {
     const { colors, points, volumes, bars, point, heikin } = ready;
     const isIntraday = () => seconds < 86400;
-    const { timeFormatter, tickMarkFormatter } = zonedFormats(look.timezone, isIntraday);
+    const { timeFormatter, tickMarkFormatter } = zonedFormats(look.timezone, isIntraday, false, size.seconds < 60);
     const chart = createChartEx(host.current!, zonedScale(look.timezone, isIntraday), {
       autoSize: true, localization: { timeFormatter },
       layout: {
@@ -116,7 +116,7 @@ export const TestChart: React.FC<TestChartProps> = ({ base, baseSeconds, frame: 
       grid: { vertLines: { color: colors.grid, visible: look.gridVertical }, horzLines: { color: colors.grid, visible: look.gridHorizontal } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: colors.border, mode: look.isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal, minimumWidth: 72 },
-      timeScale: { borderColor: colors.border, timeVisible: true, secondsVisible: false, minBarSpacing: 0.4, enableConflation: true, ...({ tickMarkFormatter } as object) },
+      timeScale: { borderColor: colors.border, timeVisible: true, secondsVisible: size.seconds < 60, minBarSpacing: 0.4, enableConflation: true, ...({ tickMarkFormatter } as object) },
       handleScroll: { vertTouchDrag: false },
     }) as IChartApi;
     const isHollow = look.type === 'hollow';

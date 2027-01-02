@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keepSnapshots, missingSnapshot, snapshotMarket, whyNoSnapshot } from './snapshots';
+import { positionOf, tradeOf } from './replay/useDrawings';
 import { LiveTrade } from './types';
 import { useSnapshots } from './useSnapshots';
 
@@ -144,4 +145,13 @@ it('writes only the newest version while a large journal is edited quickly, and 
   await again.loadAppData();
   expect(again.readData('live_trades_data')).toEqual([20]);
   vi.unstubAllGlobals();
+});
+
+it('draws a trade as the long or short position that it was', () => {
+  const colors = { win: '#00ff00', loss: '#ff0000' };
+  const draw = (trade: Parameters<typeof positionOf>[0]) => { const d = positionOf(trade, 100, 200, colors); return d && tradeOf(d); };
+  expect(draw({ direction: 'long', entry: 100, stop: 90, target: 130 })).toMatchObject({ direction: 'long', entry: 100, stop: 90, target: 130 });
+  expect(draw({ direction: 'short', entry: 100, stop: 105, target: 80 })).toMatchObject({ direction: 'short', entry: 100, stop: 105, target: 80 });
+  expect(draw({ direction: 'long', entry: 100, stop: 90 })).toMatchObject({ stop: 90, target: null });
+  expect(draw({ direction: 'long', entry: 100 })).toBeNull();
 });

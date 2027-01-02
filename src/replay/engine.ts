@@ -141,6 +141,13 @@ export const averageRange = (candles: Candle[], length = 14): number => {
 
 const MONDAY = 4 * 86400; // the first one in 1970
 
+/** When a logged practice trade opened and closed, in UTC seconds. */
+export const momentsOf = (t: Pick<BacktestTrade, 'date' | 'time' | 'duration' | 'moments'>): [opened: number, closed: number] => {
+  if (Array.isArray(t.moments) && t.moments.every(Number.isFinite)) return t.moments;
+  const opened = Date.parse(`${t.date}T${t.time}:00Z`) / 1000;
+  return [opened, opened + Number(t.duration || 0) * 60];
+};
+
 /** Combines candles into a longer timeframe. The last one only holds what has been revealed so far. */
 export const groupCandles = (candles: Candle[], seconds: number): Candle[] => {
   const grouped: Candle[] = [];
@@ -192,6 +199,7 @@ export const toBacktestTrade = (position: Position, exit: Exit, pair: string, ti
     time: opened.slice(11, 16),
     tags: ['Replay'],
     duration: Math.round((exit.time - position.openedAt) / 60),
+    ...(position.openedAt % 60 || exit.time % 60 ? { moments: [position.openedAt, exit.time] as [number, number] } : {}),
     ...(closedBy ? { closedBy, needsNote: true } : {}),
   };
 };

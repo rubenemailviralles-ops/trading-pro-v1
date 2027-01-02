@@ -439,3 +439,28 @@ export const tradeOf = (d: Drawing): { direction: 'long' | 'short'; entry: numbe
   const side = d.kind === 'long-position' ? 1 : -1;
   return { direction: side === 1 ? 'long' : 'short', entry, stop: entry - side * stopLevel, target: profitLevel > 0 ? entry + side * profitLevel : null, drawing: d };
 };
+
+/**
+ * A trade of the journal as a long or short position drawing, from the candle it was entered on to `until`.
+ * Null without a stop and a target, as it then has no area to show.
+ */
+export const positionOf = (
+  trade: { direction: 'long' | 'short'; entry: number; stop?: number; target?: number }, from: number, until: number, colors: { win: string; loss: string },
+): Drawing | null => {
+  const { direction, entry, stop, target } = trade;
+  const side = direction === 'long' ? 1 : -1;
+  const stopLevel = stop ? Math.max(0, (entry - stop) * side) : 0;
+  const profitLevel = target ? Math.max(0, (target - entry) * side) : 0;
+  if (stopLevel === 0 && profitLevel === 0) return null;
+  const kind: DrawingKind = side === 1 ? 'long-position' : 'short-position';
+  const stats = Object.fromEntries([...TARGET_STATS, 'qty', 'slPriceOffset', 'slPercentOffset', 'slTickOffset', 'slAmount', 'slPL'].map(name => [name, false]));
+  return {
+    id: 'trade', kind, points: [{ time: from, price: entry }, { time: until, price: entry }],
+    style: {
+      ...factoryStyleFor(kind), stopLevel, profitLevel, stopColor: colors.loss, targetColor: colors.win, stopTransparency: 72, targetTransparency: 72,
+      // Only how far each level is, without words, as those of the drawing are always English
+      showStats: true, compactStats: true,
+      positionStats: { ...stats, tpPriceOffset: profitLevel > 0, tpPercentOffset: profitLevel > 0, slPriceOffset: stopLevel > 0, slPercentOffset: stopLevel > 0 },
+    },
+  } as unknown as Drawing;
+};

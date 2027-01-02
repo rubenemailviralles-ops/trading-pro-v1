@@ -1,7 +1,7 @@
 import { isInputActive } from './indicators';
 import { piecesOf } from './drawn';
 import type { Candle } from './engine';
-import type { Market, Timeframe } from './markets';
+import { type Market, pineSize, type Timeframe } from './markets';
 import { calculateRecipe, isHiddenInput, isPattern, needsRight, partEntry, partName, Recipe, Rule, ruleText } from './recipe';
 import { TRAIL_SIZES } from './trails';
 import { codePartOf } from '../code/recipeOf';
@@ -184,7 +184,7 @@ type Load = Parameters<typeof calculateRecipe>[4];
 
 /** What indicators can ask about the chart that they are on. */
 export const indicatorContext = (market: Market, timeframe: Timeframe, candles: Candle[]): Record<string, unknown> => ({
-  timeframe: timeframe.seconds >= 86400 ? '1D' : String(timeframe.seconds / 60), timezone: 'Etc/UTC', session: '24x7', tickerid: market.pair, currency: market.pair.split('/')[1] ?? 'USD',
+  timeframe: pineSize(timeframe.seconds), timezone: 'Etc/UTC', session: '24x7', tickerid: market.pair, currency: market.pair.split('/')[1] ?? 'USD',
   mintick: 1 / 10 ** market.digits, symbolType: 'forex', lastBarConfirmed: true, now: (candles[candles.length - 1].time + timeframe.seconds) * 1000, foregroundColor: '#eceff3', backgroundColor: '#0b0d12',
 });
 

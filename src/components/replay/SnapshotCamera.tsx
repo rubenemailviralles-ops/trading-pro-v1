@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IChartApi, ISeriesApi, LineStyle } from 'lightweight-charts';
-import { DrawingManager } from 'lightweight-charts-drawing';
+import { type Drawing, DrawingManager } from 'lightweight-charts-drawing';
 import { resolveLook, useChartLook } from '../../replay/chartLook';
 import { Candle } from '../../replay/engine';
 import { readIndicators, readRecipes, shownIndicators } from '../../replay/indicators';
@@ -9,7 +9,7 @@ import { Market, Timeframe } from '../../replay/markets';
 import { loadBefore, loadLatest } from '../../replay/prices';
 import { openChart, type Place, readCharts } from '../../replay/savedCharts';
 import { offsetText, zonedText, zoneOf } from '../../replay/timezone';
-import '../../replay/useDrawings'; // sets how drawings look by default
+import { positionOf, tradeOf } from '../../replay/useDrawings'; // also sets how drawings look by default
 import { SnapshotKind, snapshotMarket, snapshotTimeframe } from '../../snapshots';
 import { LiveTrade } from '../../types';
 import { SnapshotJob } from '../../useSnapshots';
@@ -22,8 +22,10 @@ const HEADER = 36;
 const HEIGHT = 540;
 const QUALITY = 0.72;
 const MIN_CANDLES = 20;
-const VISIBLE = 110;
+const VISIBLE = 70;
 const MAX_VISIBLE = 320;
+const MIN_BOX = 9; // candles that a closed trade is wide at least
+const OPEN_BOX = 22; // candles that the drawing of a new trade reaches ahead
 const DRAW_LIMIT_MS = 8000; // a picture without a slow indicator is better than none
 const FONT = '"Inter Variable", ui-sans-serif, system-ui, sans-serif';
 
@@ -105,15 +107,24 @@ const Studio: React.FC<StudioProps> = ({ trade, kind, at, market, timeframe, can
   const isClose = kind === 'close';
   const candleOf = (moment: number) => Math.floor((moment - step) / timeframe.seconds) * timeframe.seconds;
   const stop = isClose ? trade.chart?.stop ?? trade.stopLoss : trade.stopLoss;
+  const entryAt = Math.max(candleOf(openedAt(trade)), candles[0].time);
 
+  // The trade itself, drawn as the long or short position that the trader knows from the chart
+  const [box] = useState(() => positionOf(
+    { direction: trade.direction, entry: trade.entryPrice, stop: trade.stopLoss, target: trade.takeProfit }, entryAt,
+    isClose ? Math.max(candleOf(at), entryAt + MIN_BOX * timeframe.seconds) : entryAt + OPEN_BOX * timeframe.seconds,
+    { win: winColor, loss: lossColor },
+  ));
+  const hasBox = box !== null;
   const lines = [
-    { title: 'Entry', price: trade.entryPrice, color: colors.text },
-    { title: 'Stop', price: stop, color: lossColor },
-    { title: 'Target', price: trade.takeProfit, color: winColor },
-    { title: 'Exit', price: isClose ? trade.exitPrice : undefined, color: colors.crosshair },
-  ].filter((line): line is { title: string; price: number; color: string } => Boolean(line.price));
+    { title: 'Entry', price: trade.entryPrice, color: colors.text, isLine: !hasBox },
+    // A stop that was moved is no longer the edge of the drawing
+    { title: 'Stop', price: stop, color: lossColor, isLine: !hasBox || stop !== trade.stopLoss },
+    { title: 'Target', price: trade.takeProfit, color: winColor, isLine: !hasBox },
+    { title: 'Exit', price: isClose ? trade.exitPrice : undefined, color: colors.crosshair, isLine: true },
+  ].filter((line): line is { title: string; price: number; color: string; isLine: boolean } => Boolean(line.price));
   // Only keeps these prices in view. The lines themselves are drawn on the chart, as page elements are not in the picture
-  const levels = useMemo((): Level[] => lines.map(({ title, price }) => ({ name: title as Level['name'], price, label: '', isDraggable: false })), [trade]);
+  const levels = useMemo((): Level[] => [...lines, { title: 'firstStop', price: trade.stopLoss ?? trade.entryPrice }].map(({ title, price }) => ({ name: title as Level['name'], price, label: '', isDraggable: false })), [trade]);
   const markers = useMemo((): ChartMarker[] => {
     const opened = candleOf(openedAt(trade));
     return [
@@ -165,16 +176,32 @@ const Studio: React.FC<StudioProps> = ({ trade, kind, at, market, timeframe, can
 
   const attach = useCallback((created: IChartApi, series: ISeriesApi<any>) => {
     chart.current = created;
-    lines.forEach(({ title, price, color }) => series.createPriceLine({ title: tr(title), price, color, lineWidth: 1, lineStyle: title === 'Entry' ? LineStyle.Solid : LineStyle.Dashed, axisLabelVisible: true }));
+    lines.forEach(({ title, price, color, isLine }) => series.createPriceLine({ title: tr(title), price, color, lineWidth: 1, lineStyle: title === 'Entry' ? LineStyle.Solid : LineStyle.Dashed, lineVisible: isLine, axisLabelVisible: true }));
     const isIntraday = timeframe.seconds < 86400;
-    const drawings = new DrawingManager(created, series, {
-      bars: () => candles as any,
+    const managerOf = (bars: Candle[]) => new DrawingManager(created, series, {
+      bars: () => bars as any,
       timeInfo: () => ({ timeZone: isIntraday ? zoneOf(look.timezone) : 'UTC', intraday: isIntraday }),
       clampToPane: true,
     });
-    drawings.importJSON(JSON.stringify(openChart(readCharts(), place, market.id)?.drawings ?? []));
+    // From the prices, the drawing works out by itself how the trade went, which can differ from what really happened.
+    // So it gets candles without prices. The line to the exit tells the real result. Named prices are on the axis already.
+    const tradeLayer = managerOf(candles.map(c => ({ ...c, open: NaN, high: NaN, low: NaN, close: NaN })));
+    tradeLayer.axisViews = () => ({ price: [], time: [] });
+    if (box) tradeLayer.importJSON(JSON.stringify([box]));
+    if (isClose && trade.exitPrice && candleOf(at) > entryAt) {
+      tradeLayer.add({
+        id: 'result', kind: 'trend-line', points: [{ time: entryAt, price: trade.entryPrice }, { time: candleOf(at), price: trade.exitPrice }],
+        style: { color: colors.text, lineWidth: 2, lineStyle: 'dashed' },
+      } as unknown as Drawing);
+    }
+    const drawings = managerOf(candles);
+    // The trader may have drawn this very trade already
+    const isThisTrade = (d: Drawing) => { const drawn = tradeOf(d); return drawn?.direction === trade.direction && Math.abs(drawn.entry - trade.entryPrice) < 2 / 10 ** market.digits; };
+    const own = ((openChart(readCharts(), place, market.id)?.drawings ?? []) as Drawing[]).filter(d => !box || !isThisTrade(d));
+    drawings.importJSON(JSON.stringify(own));
     return () => {
       drawings.destroy();
+      tradeLayer.destroy();
       chart.current = null;
     };
   }, []);
@@ -183,7 +210,7 @@ const Studio: React.FC<StudioProps> = ({ trade, kind, at, market, timeframe, can
   useEffect(() => {
     const fromEntry = candles.length - candles.findIndex(c => c.time >= candleOf(openedAt(trade))) + 15;
     const count = isClose && fromEntry > VISIBLE && fromEntry <= MAX_VISIBLE ? fromEntry : VISIBLE;
-    chart.current?.timeScale().setVisibleLogicalRange({ from: candles.length - count, to: candles.length + Math.round(count / 10) });
+    chart.current?.timeScale().setVisibleLogicalRange({ from: candles.length - count, to: candles.length + (isClose ? Math.max(14, Math.round(count / 10)) : OPEN_BOX + 3) });
     const limit = setTimeout(take, DRAW_LIMIT_MS);
     if (waiting.current.size === 0) requestAnimationFrame(() => requestAnimationFrame(take));
     return () => clearTimeout(limit);

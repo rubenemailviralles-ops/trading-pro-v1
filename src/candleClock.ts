@@ -62,6 +62,6 @@ export const useCountdown = (until: number | null): string | null => {
 
 /** The time left on the candle that is forming, or null while the market is closed. */
 export const useTimeLeft = (lastOpened: number, seconds: number): string | null => {
-  const until = closeOf(lastOpened, seconds);
+  const until = seconds < 15 ? null : closeOf(lastOpened, seconds); // shorter ones are gone before anyone has read it
   return useCountdown(until);
 };
