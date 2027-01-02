@@ -12,6 +12,7 @@ export const TRADE_WORD = {
 
 /** Texts that are hard to translate as they are. */
 const INSTEAD = {
+  'Sample': 'Example', "Give one way you trade a name, and its results add up.": 'Give your way of trading a name. Its results are then added together.', 'Take a practice trade': 'Make a trade for practice',
   'Initial Balance': 'Starting balance of the account', 'Starting balance': 'Starting balance of the account', 'How your balance would have grown with these settings.': 'How your account would have grown with these settings.', 'Balance and risk': 'Account balance and risk', 'Balance and risk: {0}': 'Account balance and risk: {0}',
   'Loading prices…': 'The prices are being loaded…', 'Click to collapse.': 'Click to hide this.', 'Your finished live trades. Click to collapse.': 'Your finished live trades. Click to hide this.', 'Choose which trades to count, or save them to a file. Click to collapse.': 'Choose which trades to count, or save them to a file. Click to hide this.',
   'Warn me at a loss of (%)': 'Show a warning at a loss of (%)', 'Stop me at a loss of (%)': 'Block trading at a loss of (%)', 'Net R': 'Net result in R', 'Monthly Return': 'Profit per month', '{0} mapped': '{0} assigned', 'Drop from the highest point so far': 'Decline from the highest point so far',
@@ -45,6 +46,8 @@ const INSTEAD = {
 export const hasOwnSentence = text => text in INSTEAD;
 /** Words that mean something else outside trading, and short forms. */
 const WORDS = [
+  // Some languages know only the execution of a person
+  [/\bexecution\b/g, 'implementation'], [/\bExecution\b/g, 'Implementation'], [/\bexecutions\b/g, 'orders'], [/\bexecuted\b/g, 'carried out'], [/\bexecutable\b/g, 'possible'], [/\b[Ss]ample trades\b/g, 'example trades'], [/\bsamples\b/g, 'examples'], [/\bsample\b/g, 'example'],
   [/\bJournal\b/g, 'Diary'], [/\bjournal(?=\b(?!ing))/g, 'diary'], [/\bMost traders don't\b/, 'The majority of traders do not'], [/\bbigger wins\b/, 'bigger profits'],
   [/\b(Log|log) (?=a |an |your |it\b|trade)/g, (found, word) => (word === 'Log' ? 'Record ' : 'record ')], [/\blogged\b/g, 'recorded'], [/\blogging\b/g, 'recording'], [/\bwins and losses\b/g, 'winning and losing trades'],
   // Two words could be a thing as well as a command
@@ -53,7 +56,7 @@ const WORDS = [
   [/\b[Hh]it your\b/g, 'reached your'], [/\bPrice (?=\w+s\b|hit|came|reached|never)/g, 'The price '], [/\bprice hit the stop\b/gi, 'price reached the stop loss'],
   [/\bBuy signal\b/g, 'Signal to buy'], [/\bSell signal\b/g, 'Signal to sell'], [/\bbuy trade\b/g, 'purchase'], [/\bsell trade\b/g, 'sale'],
   [/\b(the|your|a|its|no|closer|wider|trailing|fixed|first|own|Trailing|Your|The|No) stop\b(?! (?:loss|counts while))/g, '$1 stop loss'], [/\bstops\b(?! loss)(?= (?:were|are|on|,))/g, 'stop losses'], [/\bat (the|your) entry\b/g, 'at $1 entry price'], [/\bto (the|your) entry\b/g, 'to $1 entry price'],
-  [/\bon demo\b/g, 'on the demo account'], [/\blive chart\b/g, 'real-time chart'], [/\bcould fill\b/g, 'could execute'], [/\bbe filled\b/g, 'be executed'], [/\bif it was filled\b/g, 'if it was executed'],
+  [/\bon demo\b/g, 'on the demo account'], [/\blive chart\b/g, 'real-time chart'], [/\bcould fill\b/g, 'could be carried out'], [/\bbe filled\b/g, 'be carried out'], [/\bif it was filled\b/g, 'if it was carried out'],
   [/\bAvg\.?(?= )/g, 'Average'], [/\bavg\b/g, 'average'], [/\bDur\b/g, 'duration'], [/^(?:Minimize|Collapse) (.+)/, 'Close the section: $1'], [/^Expand (.+)/, 'Open the section: $1'], [/Data Collapsed • Click parent to expand/, 'is hidden. Click to show it'], [/Collapsed •/, 'is hidden •'],
   [/^Pick\b/, 'Choose'], [/\bPick (?=a |an |one )/g, 'Choose '], [/\bbreak even\b/gi, 'break-even'], [/\bR-Multiples?\b/gi, 'R multiple'], [/\bPF:/, 'Profit factor:'], [/^WR\b/, 'Win rate'], [/\bWR\b/, 'win rate'],
 ];

@@ -3,6 +3,19 @@ import { Check, Search } from 'lucide-react';
 import { LANGUAGE_SETTING, LANGUAGES, showLanguage, useLanguage } from '../i18n';
 import { saveSetting } from '../storage';
 
+const choose = async (code: string) => {
+  const isShown = await showLanguage(code);
+  if (isShown) saveSetting(LANGUAGE_SETTING, code);
+  return isShown;
+};
+
+/** The short form, for the first page that a new user sees. */
+export const LanguageSelect: React.FC = () => (
+  <select aria-label="Language" value={useLanguage()} onChange={e => choose(e.target.value)} className="max-w-44 bg-transparent cursor-pointer outline-none">
+    {LANGUAGES.map(({ code, nativeName }) => <option key={code} value={code} lang={code} translate="no" className="bg-zinc-900">{nativeName}</option>)}
+  </select>
+);
+
 /** Choosing a language draws the whole app again, so it shows in every part at once. */
 export const LanguagePicker: React.FC = () => {
   const language = useLanguage();
@@ -10,12 +23,6 @@ export const LanguagePicker: React.FC = () => {
   const [failed, setFailed] = useState(false);
   const query = search.trim().toLowerCase();
   const shown = LANGUAGES.filter(l => [l.name, l.nativeName, l.code].some(text => text.toLowerCase().includes(query)));
-  const choose = async (code: string) => {
-    if (code === language) return;
-    const isShown = await showLanguage(code);
-    if (isShown) saveSetting(LANGUAGE_SETTING, code);
-    setFailed(!isShown);
-  };
   return (
     <div className="space-y-2.5 border-t border-zinc-800/60 pt-5" role="group" aria-label="Language">
       <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Language</p>
@@ -31,7 +38,7 @@ export const LanguagePicker: React.FC = () => {
         {shown.length === 0 && <p className="sm:col-span-2 py-4 text-center text-zinc-500 text-xs">No matching languages found</p>}
         {shown.map(({ code, name, nativeName }) => (
           <button
-            key={code} type="button" lang={code} aria-pressed={code === language} onClick={() => choose(code)}
+            key={code} type="button" lang={code} aria-pressed={code === language} onClick={async () => setFailed(code !== language && !(await choose(code)))}
             className={`flex items-center justify-between gap-2 min-h-11 px-3 py-1.5 rounded-lg text-start cursor-pointer ${code === language ? 'bg-zinc-800' : 'hover:bg-zinc-800/40'}`}
           >
             <span className="min-w-0">
