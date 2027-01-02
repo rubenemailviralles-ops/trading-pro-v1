@@ -15,7 +15,7 @@ const newId = () => `repaired-${Math.random().toString(36).slice(2, 11)}`;
 
 interface Rule { isValid: (value: unknown) => boolean; repair: (value: unknown) => unknown; isOptional?: boolean }
 
-const toText = (value: unknown) => (typeof value === 'number' || typeof value === 'boolean' ? String(value) : '');
+const toText = (value: unknown) => (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)) ? String(value) : '');
 const toNumber = (value: unknown) => (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : undefined);
 
 const text: Rule = { isValid: isText, repair: toText };
@@ -49,7 +49,23 @@ const repairList = <T extends { id: string }>(value: unknown, repair: (record: F
 
 const id: Rule = { isValid: value => isText(value) && value !== '', repair: value => toText(value) || newId() };
 const numbered = (index: number): Rule => ({ isValid: isNumber, repair: () => index + 1 });
-const snapshots = optional(isRecord);
+const isSnapshot = (value: unknown) => value === undefined || value === null || (isRecord(value) && isText(value.image) && isNumber(value.at));
+const snapshots = optional(value => isRecord(value) && isSnapshot(value.open) && isSnapshot(value.close),
+  value => (isRecord(value) ? Object.fromEntries(Object.entries(value).filter(([, picture]) => isSnapshot(picture))) : undefined));
+const closedBy = optional(isOneOf('stop', 'trail', 'target'));
+const isHit = (value: unknown) => isRecord(value) && isNumber(value.price) && isNumber(value.time) && isOneOf('stop', 'target')(value.reason);
+const isTrail = (value: unknown) => isRecord(value) && isNumber(value.size) && isNumber(value.seconds) && isOneOf('percent', 'steps', 'atr', 'candles', 'swing', 'average')(value.kind);
+const isLevels = (value: unknown): value is Fields => isRecord(value) && isNumber(value.stop) && isNumber(value.since);
+const chartRules: Record<string, Rule> = {
+  trailR: optionalNumber, breakEvenR: optionalNumber, trailedTo: optionalNumber, marketId: optional(isText), trail: optional(isTrail), hit: optional(isHit),
+};
+const isSound = (record: Fields, rules: Record<string, Rule>) => Object.entries(rules).every(([name, { isValid }]) => record[name] === undefined || isValid(record[name]));
+const isBroker = (value: unknown): value is Fields => isRecord(value) && isText(value.key) && isText(value.name);
+// The link to an open trade at a broker is kept whenever it still says which one
+const isBrokerLive = (value: unknown) => isRecord(value) && isText(value.symbol);
+const brokerRules: Record<string, Rule> = {
+  volume: optionalNumber, profit: optionalNumber, fees: optionalNumber, currency: optional(isText), source: optional(isText), live: optional(isBrokerLive),
+};
 const again = optional(value => isRecord(value) && isNumber(value.at) && (value.r === null || isNumber(value.r)));
 
 const repairBacktest = (record: Fields, index: number) => repairFields<BacktestTrade>(record, {
@@ -58,7 +74,7 @@ const repairBacktest = (record: Fields, index: number) => repairFields<BacktestT
   outcome: { isValid: isOneOf('win', 'loss', 'breakeven', ''), repair: () => '' },
   rMultiple: { isValid: value => value === '' || isNumber(value), repair: value => toNumber(value) ?? '' },
   entryPrice: numberOrEmpty, stopLoss: numberOrEmpty, exitPrice: numberOrEmpty, duration: numberOrEmpty,
-  tags: optional(isTexts), snapshots, again,
+  tags: optional(isTexts), snapshots, again, closedBy,
 });
 
 const repairLiveTrade = (record: Fields, index: number) => repairFields<LiveTrade>(record, {
@@ -70,9 +86,9 @@ const repairLiveTrade = (record: Fields, index: number) => repairFields<LiveTrad
   stopLoss: optionalNumber, takeProfit: optionalNumber, exitPrice: optionalNumber, rMultiple: optionalNumber, duration: optionalNumber, riskPercent: optionalNumber,
   propAccount: optional(isText),
   time: optional(isText), image: optional(isText), tags: optional(isTexts), mistakes: optional(isTexts),
-  rulesFollowed: optional(isTexts), rulesBroken: optional(isTexts), snapshots, again,
-  chart: optional(value => isRecord(value) && isNumber(value.stop) && isNumber(value.since)),
-  broker: optional(value => isRecord(value) && isText(value.key) && isText(value.name)),
+  rulesFollowed: optional(isTexts), rulesBroken: optional(isTexts), snapshots, again, closedBy,
+  chart: optional(value => isLevels(value) && isSound(value, chartRules), value => (isLevels(value) ? repairFields(value, chartRules) : undefined)),
+  broker: optional(value => isBroker(value) && isSound(value, brokerRules), value => (isBroker(value) ? repairFields(value, brokerRules) : undefined)),
 });
 
 export const checkLiveTrades = (value: unknown): LiveTrade[] => repairList(value, repairLiveTrade);

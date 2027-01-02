@@ -21,7 +21,14 @@ export const REVIEWS_KEY = 'weekly_reviews';
 const AI_ON_KEY = 'ai_review_on';
 const API_KEY = 'anthropic_api_key';
 
-export const loadReviews = () => readRecord<WrittenReview>(REVIEWS_KEY);
+const isWritten = (review: WrittenReview | null) => {
+  const text = review?.text;
+  return !!text && typeof text.headline === 'string' && typeof text.summary === 'string' && Array.isArray(text.focus) && text.focus.every(f => typeof f === 'string')
+    && !!text.comments && typeof text.comments === 'object' && Number.isFinite(review.costUsd);
+};
+/** Leaves out reviews that are damaged. */
+export const loadReviews = (): Record<string, WrittenReview> =>
+  Object.fromEntries(Object.entries(readRecord<WrittenReview>(REVIEWS_KEY)).filter(([, review]) => isWritten(review)));
 
 export const saveReview = (weekStart: string, review: WrittenReview): Record<string, WrittenReview> => {
   const all = { ...loadReviews(), [weekStart]: review };

@@ -5,7 +5,7 @@ import { runEasyLanguage } from './formula/easylanguage';
 import { runProBuilder } from './formula/probuilder';
 import { runThinkscript } from './formula/thinkscript';
 import { runPine } from './pine/engine';
-import type { CodeResult, LanguageId, RunInput } from './types';
+import { CodeError, type CodeResult, type LanguageId, type RunInput } from './types';
 
 export type ReadLanguage = Exclude<LanguageId, 'python' | 'javascript'>;
 
@@ -14,4 +14,12 @@ const READERS: Record<ReadLanguage, (input: RunInput) => CodeResult> = {
   pine: runPine, mql4: input => runMql(input, false), mql5: input => runMql(input, true), ninjascript: input => runSharp(input, 'ninjascript'), ctrader: input => runSharp(input, 'ctrader'),
   thinkscript: runThinkscript, easylanguage: runEasyLanguage, afl: runAfl, metastock: runMetaStock, probuilder: runProBuilder,
 };
-export const readCode = (language: ReadLanguage, input: RunInput): CodeResult => READERS[language](input);
+export const readCode = (language: ReadLanguage, input: RunInput): CodeResult => {
+  try {
+    return READERS[language](input);
+  } catch (e) {
+    // Such as thousands of brackets in each other
+    if (e instanceof RangeError && /call stack/i.test(e.message)) throw new CodeError('This code calls itself too many times.', 'failed');
+    throw e;
+  }
+};
