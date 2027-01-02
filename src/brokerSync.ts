@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { applyImport, planImport } from './brokerImport';
-import { brokerOf, checkCredentials } from './brokers';
-import { Broker, BrokerError, BrokerId, Credentials, TradeAccount, TradeKey } from './brokers/broker';
+import { checkImportCredentials, importerOf, IMPORTERS } from './brokers';
+import { BrokerError, Credentials, TradeAccount } from './brokers/broker';
 import { History, HistoryTrade } from './brokers/history';
 import { toSigningKey } from './brokers/http';
+import { Importer, ImporterId, ImportKey } from './brokers/importer';
 import { Connection, forgetImportKey, ImportConnection, ImportKeys, readImportKeys, saveImportKey, TradeKeys } from './brokers/keys';
 import { saveSetting } from './storage';
 import { LiveTrade } from './types';
@@ -44,19 +45,22 @@ export const readDeleted = (): string[] => {
   return Array.isArray(saved) ? saved.filter(key => typeof key === 'string') : [];
 };
 /** Names a trade by when it opened, as some brokers have no number that the order and the closed position share. */
-const momentOf = (broker: BrokerId, market: string, direction: string, openedAt: number) => `${broker}:${market}:${direction}:@${openedAt}`;
+const momentOf = (broker: ImporterId, market: string, direction: string, openedAt: number) => `${broker}:${market}:${direction}:@${openedAt}`;
+
+/** The keys of trades that would come in again on their own. */
+const COMES_BACK = new RegExp(`^(${IMPORTERS.map(b => b.id).join('|')}|mt\\d+):`);
 
 /** Remembers trades the trader deleted, so the next sync does not bring them back. */
 export const rememberDeleted = (trades: LiveTrade[]): void => {
   const keys = trades.flatMap(({ broker, direction }) => {
-    if (!broker || !/^(binance|okx|bybit|gate|oanda|mt\d+):/.test(broker.key)) return [];
+    if (!broker || !COMES_BACK.test(broker.key)) return [];
     const { live } = broker;
     return live ? [broker.key, momentOf(live.broker ?? 'bybit', live.symbol, direction, live.openedAt)] : [broker.key];
   });
   if (keys.length > 0) saveSetting(DELETED_KEY, JSON.stringify([...new Set([...readDeleted(), ...keys])]));
 };
 
-const wasDeleted = (deleted: Set<string>, broker: BrokerId, { key, market, direction, openedAt }: HistoryTrade): boolean => {
+const wasDeleted = (deleted: Set<string>, broker: ImporterId, { key, market, direction, openedAt }: HistoryTrade): boolean => {
   if (deleted.has(key)) return true;
   const start = momentOf(broker, market, direction, 0).slice(0, -1);
   return [...deleted].some(k => k.startsWith(start) && Math.abs(Number(k.slice(start.length)) - openedAt) <= SAME_MOMENT_MS);
@@ -66,7 +70,7 @@ const wasDeleted = (deleted: Set<string>, broker: BrokerId, { key, market, direc
 
 /** An account that trades are imported from: one that is connected for trading, or one with a key that only reads. */
 export type Source = Connection | ImportConnection;
-export const sourceParts = (source: Source) => source.split(':') as [BrokerId, TradeAccount | 'import'];
+export const sourceParts = (source: Source) => source.split(':') as [ImporterId, TradeAccount | 'import'];
 
 interface SourceState {
   /** Where its trades go. The first system when it is missing or was deleted. */
@@ -104,14 +108,14 @@ export function mergeHistory(journal: LiveTrade[], { trades, currency }: History
     return [mine ? { ...trade, key: mine.broker!.key } : trade];
   });
   const { rows } = planImport(
-    { format: `${brokerOf(id).name}${account === 'demo' ? ' demo' : ''}`, trades: fresh, currency, source, unreadable: 0, dateOrderUnclear: false }, journal, { clock: '0', riskAmount: settings.risk });
+    { format: `${importerOf(id).name}${account === 'demo' ? ' demo' : ''}`, trades: fresh, currency, source, unreadable: 0, dateOrderUnclear: false }, journal, { clock: '0', riskAmount: settings.risk });
   const chosen = rows.filter(row => row.kind !== 'logged');
   return { journal: chosen.length > 0 ? applyImport(journal, chosen, settings.systemId) : journal, count: chosen.length };
 }
 
 export interface SourceView {
   id: Source;
-  broker: Broker;
+  broker: Importer;
   account: TradeAccount | 'import';
   systemId: string;
   risk?: number;
@@ -125,10 +129,10 @@ export interface SourceView {
 export interface BrokerSync {
   sources: SourceView[];
   /** The key of each source. */
-  keys: Partial<Record<Source, TradeKey>>;
+  keys: Partial<Record<Source, ImportKey>>;
   isBusy: boolean;
   /** Connects an account with a key that only reads, and imports its last days. */
-  connect: (broker: BrokerId, credentials: Credentials, settings: { systemId: string; risk?: number; days: number }) => Promise<void>;
+  connect: (broker: ImporterId, credentials: Credentials, settings: { systemId: string; risk?: number; days: number }) => Promise<void>;
   disconnect: (source: Source) => Promise<void>;
   change: (source: Source, settings: { systemId?: string; risk?: number }) => void;
   /** Reads what is new, or with `days` also everything since then. */
@@ -156,7 +160,7 @@ export function useBrokerSync({ liveTrades, onChange, systems, isOn, tradeKeys, 
   const [isBusy, setIsBusy] = useState(false);
   const isRunning = useRef(false);
   const lastTry = useRef(new Map<Source, number>());
-  const keys = useMemo(() => ({ ...tradeKeys, ...importKeys }) as Partial<Record<Source, TradeKey>>, [tradeKeys, importKeys]);
+  const keys = useMemo(() => ({ ...tradeKeys, ...importKeys }) as Partial<Record<Source, ImportKey>>, [tradeKeys, importKeys]);
   const now = useRef({ liveTrades, systems, keys, states, onChange, onImported });
   now.current = { ...now.current, liveTrades, systems, keys, onChange, onImported };
 
@@ -197,7 +201,7 @@ export function useBrokerSync({ liveTrades, onChange, systems, isOn, tradeKeys, 
     const key = now.current.keys[source];
     const state = now.current.states[source];
     if (!key || !state || isRunning.current) return;
-    const broker = brokerOf(sourceParts(source)[0]);
+    const broker = importerOf(sourceParts(source)[0]);
     const name = `${broker.name}${sourceParts(source)[1] === 'demo' ? ' demo' : ''}`;
     if (!systemOf(state)) {
       if (!isAuto) tell(source, { error: 'Create a system first, so there is a place for the trades.' });
@@ -243,7 +247,7 @@ export function useBrokerSync({ liveTrades, onChange, systems, isOn, tradeKeys, 
       for (const source of Object.keys(now.current.keys) as Source[]) {
         if (document.visibilityState !== 'visible') return;
         const last = Math.max(lastTry.current.get(source) ?? 0, now.current.states[source]?.lastSync ?? 0);
-        if (Date.now() - last > AUTO_SYNC_MS) await run(source, { isAuto: true });
+        if (Date.now() - last > Math.max(AUTO_SYNC_MS, (importerOf(sourceParts(source)[0]).checkEvery ?? 0) * 60_000)) await run(source, { isAuto: true });
       }
     };
     void syncDue();
@@ -257,7 +261,7 @@ export function useBrokerSync({ liveTrades, onChange, systems, isOn, tradeKeys, 
   }, [run, isOn, keys]);
 
   const connect = useCallback<BrokerSync['connect']>(async (id, credentials, { days, ...settings }) => {
-    const key = await checkCredentials(brokerOf(id), 'real', credentials, true);
+    const key = await checkImportCredentials(importerOf(id), credentials);
     await saveImportKey(key);
     const source = `${id}:import` as ImportConnection;
     lastTry.current.set(source, Date.now()); // read right below, with the chosen period
@@ -284,7 +288,7 @@ export function useBrokerSync({ liveTrades, onChange, systems, isOn, tradeKeys, 
   const sources = (Object.keys(keys) as Source[]).map((id): SourceView => {
     const [broker, account] = sourceParts(id);
     const state = states[id];
-    return { id, broker: brokerOf(broker), account, systemId: systemOf(state), risk: state?.risk, lastSync: state?.lastSync, ...(statuses[id] ?? IDLE) };
+    return { id, broker: importerOf(broker), account, systemId: systemOf(state), risk: state?.risk, lastSync: state?.lastSync, ...(statuses[id] ?? IDLE) };
   });
   return { sources, keys, isBusy, connect, disconnect, change, sync };
 }

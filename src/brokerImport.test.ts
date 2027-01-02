@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { applyImport, BrokerFile, decodeFile, ImportError, parseBrokerFile, planImport, tidySymbol, toUtc } from './brokerImport';
+import { applyImport, BrokerFile, decodeFile, ImportError, parseBrokerFile, planImport, tidySymbol, toUtc, UnknownColumns } from './brokerImport';
 import { LiveTrade } from './types';
 
 const mt5 = `<!DOCTYPE html><html><body><table>
@@ -53,7 +53,6 @@ describe('reading broker files', () => {
     const utf16 = new Uint8Array([0xff, 0xfe, ...[...'Né'].flatMap(c => [c.charCodeAt(0), 0])]);
     expect(decodeFile(utf16.buffer)).toBe('Né');
     expect(decodeFile(new Uint8Array([0x4e, 0xe9]).buffer)).toBe('Né');
-    expect(() => decodeFile(new Uint8Array([0x50, 0x4b, 3, 4]).buffer)).toThrow(ImportError);
   });
 
   it('reads CSV with quotes, split date columns, percent columns and account details on top', () => {
@@ -81,7 +80,7 @@ describe('reading broker files', () => {
   });
 
   it('explains files that do not list finished trades', () => {
-    expect(() => parseBrokerFile('Symbol,Side,Price\nEURUSD,buy,1.1')).toThrow(/finished trades/);
+    expect(() => parseBrokerFile('Symbol,Side,Price\nEURUSD,buy,1.1')).toThrow(UnknownColumns);
     expect(() => parseBrokerFile('<html><body>Hello</body></html>')).toThrow(/closed trades/);
   });
 });

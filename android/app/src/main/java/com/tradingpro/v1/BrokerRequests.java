@@ -32,7 +32,12 @@ final class BrokerRequests {
             "api.bybit.com", "api-demo.bybit.com", "api.bybit.eu", "api.bybit.ae", "api.bybit.tr",
             "api.bybit.kz", "api.bybit.id",
             "api.gateio.ws", "api-testnet.gateapi.io",
-            "api-fxtrade.oanda.com", "api-fxpractice.oanda.com");
+            "api-fxtrade.oanda.com", "api-fxpractice.oanda.com",
+            // Only imported from
+            "api.bitget.com", "api-futures.kucoin.com", "api.mexc.com", "openapi.blofin.com", "futures.kraken.com",
+            "api.hyperliquid.xyz", "indexer.dydx.trade", "ndcdyn.interactivebrokers.com", "api.alpaca.markets",
+            "paper-api.alpaca.markets", "api.tradier.com", "api.tastyworks.com", "live.trading212.com",
+            "demo.trading212.com", "api.topstepx.com");
     private static final int TIMEOUT_MS = 20_000;
 
     private final ExecutorService network = Executors.newFixedThreadPool(6);
