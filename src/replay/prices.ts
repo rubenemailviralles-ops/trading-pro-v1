@@ -35,8 +35,8 @@ const fromBinance = async (market: Market, timeframe: Timeframe, from?: number, 
   const { status, body } = await fetchJson(`https://data-api.binance.vision/api/v3/klines?${query}`, 'Binance');
   if (status === 429 || status === 418) throw new PriceError('Binance is limiting requests. Wait a minute and try again.');
   if (!Array.isArray(body)) throw new PriceError('Binance did not send prices for this market. Try another one.');
-  return body.map(([time, open, high, low, close, volume]) => ({
-    time: time / 1000, open: Number(open), high: Number(high), low: Number(low), close: Number(close), volume: Number(volume),
+  return body.map(([time, open, high, low, close, volume, , , , bought]) => ({
+    time: time / 1000, open: Number(open), high: Number(high), low: Number(low), close: Number(close), volume: Number(volume), ...(bought === undefined ? {} : { bought: Number(bought) }),
   }));
 };
 

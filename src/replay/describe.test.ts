@@ -571,7 +571,7 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Stop 2 average candles away',
     'Target 3R',
     'Close 50% of the trade at 1R',
-    'Stop to break even at 1R',
+    'Stop to break even after the first part',
   ]],
   ['If the market is bullish (above 200ema) look for longs at the 50ema. If the market is bearish (below 200ema) look for shorts at the 50ema', [
     'Buy when price is above EMA 200 and low is below EMA 50 and high is above EMA 50',

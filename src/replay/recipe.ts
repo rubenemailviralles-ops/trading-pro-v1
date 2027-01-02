@@ -270,11 +270,13 @@ const extraValues = (ref: Ref, candles: Candle[], inner: (ref: Ref) => number[])
   if (ref === 'gap-down') return candles.map((c, i) => (i > 1 && c.high < candles[i - 2].low ? 1 : 0));
   if (ref === 'impulse-up' || ref === 'impulse-down') return candles.map((_, i) => (impulseFrom(candles, i, ref === 'impulse-up') === null ? 0 : 1));
   // The days of the market's clock, in UTC. A new day only knows the one before it.
+  // When prices start in the middle of a day, that day says nothing.
   let day = -1;
   let [now, before] = [NaN, NaN];
+  let isWhole = candles.length > 0 && candles[0].time % 86400 === 0;
   return candles.map(c => {
     const own = Math.floor(c.time / 86400);
-    if (own !== day) { [day, before, now] = [own, now, NaN]; }
+    if (own !== day) { before = isWhole ? now : NaN; isWhole ||= day >= 0; day = own; now = NaN; }
     now = Number.isNaN(now) ? (ref === 'dayhigh' ? c.high : c.low) : ref === 'dayhigh' ? Math.max(now, c.high) : Math.min(now, c.low);
     return before;
   });
@@ -366,7 +368,7 @@ export const ruleText = (recipe: Recipe, { left, test, right, within }: Rule): s
 };
 
 /** Names of prices and highs need no capital in the middle of a sentence. */
-export const midSentence = (text: string): string => text.replace(/\b(Price|Open|High|Low|Volume|Highest high|Lowest low|Previous candle|Yesterday|Average volume|Bullish|Bearish|Last week|Last month|Today|This week|Daily pivot|Green|Red|Narrowest|Inside|Outside|Hidden|It is|The|Size|Middle|One range|Range of|Distance|Opening gap)(?=’| |$)/g, word => word.toLowerCase());
+export const midSentence = (text: string): string => text.replace(/\b(Price|Open|High|Low|Volume|Highest high|Lowest low|Previous candle|Yesterday|Average volume|Bullish|Bearish|Last week|Last month|Today|This week|Daily pivot|Green|Red|Narrowest|Inside|Outside|Hidden|It is|More is|Five|Buyers|Sellers|The|Size|Middle|One range|Range of|Distance|Opening gap)(?=’| |$)/g, word => word.toLowerCase());
 
 /** All rules of a side as one sentence. Names of prices and highs need no capital in the middle of it. */
 export const rulesText = (recipe: Recipe, rules: Rule[]): string => setsOf(rules)

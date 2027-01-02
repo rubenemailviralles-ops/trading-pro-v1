@@ -115,7 +115,7 @@ describe('the strategy test against a second version of it', () => {
   it.each(Array.from({ length: 40 }, (_, i) => i + 1))('gives the same trades and balance on made-up prices %i', seed => {
     const { candles, buys, sells, random } = madeUp(seed * 7919);
     const numbers = { stopSize: 0.5 + random() * 3, targetR: 0.5 + random() * 3, costPct: random() * 0.1, riskPct: 1, balance: 10_000 };
-    const setup = { ...DEFAULT_SETUP, ...numbers, stopKind: 'range' as const, targetKind: 'R' as const, side: 'both' as const, exitsOnOpposite: false, trailR: null, partR: null, breakEvenR: null, hours: null, daysOff: [], maxPerDay: null, maxCandles: null };
+    const setup = { ...DEFAULT_SETUP, ...numbers, stopKind: 'range' as const, targetKind: 'R' as const, side: 'both' as const, exitsOnOpposite: false, trailR: null, breakEvenR: null, hours: null, daysOff: [], maxPerDay: null, maxCandles: null };
     const mine = simulate(candles, new Set(buys), new Set(sells), numbers);
     const theirs = runStrategy(setup, candles, { buys, sells }, 0, { seconds: 3600 }, 2);
     expect(theirs.trades.length).toBeGreaterThan(5);

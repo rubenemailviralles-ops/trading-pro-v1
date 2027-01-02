@@ -192,7 +192,7 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values,
       signal, marks, setup: met.lines.length === 0 && coded ? [`The code opened a ${side}`] : met.lines,
       stop: `${price(position.initialStop)}, ${trade.asDrawn?.stop ? 'where you drew it' : stopWhy}`,
       target: position.target === null ? null : `${price(position.target)}, ${coded ? 'set by the code' : trade.asDrawn?.target ? 'where you drew it' : trade.goal ? (trade.goal.startsWith('goal-of') ? 'the level that the setup aims for' : `on ${midSentence(label(trade.goal))}`) : setup.targetKind === 'R' ? `${setup.targetR} times the risk` : `${setup.targetR}${setup.targetKind === 'percent' ? '%' : ' pips'} away`}`,
-      exitMarks: ruled?.marks ?? [], exit: `${trade.part ? `${Math.round(trade.part.share * 100)}% was closed at ${price(trade.part.price)} first. ` : ''}${why[reason]} at ${price(exit.price)}${trade.costR >= 0.05 ? `. Fees and spread took ${trade.costR.toFixed(2)}R` : ''}`,
+      exitMarks: ruled?.marks ?? [], exit: `${trade.parts ? `${trade.parts.map((p, i) => `${Math.round(p.share * 100)}%${i === 0 ? ' was closed' : ''} at ${price(p.price)}`).join(', ')} first. ` : ''}${why[reason]} at ${price(exit.price)}${trade.costR >= 0.05 ? `. Fees and spread took ${trade.costR.toFixed(2)}R` : ''}`,
     };
     told.set(trade, story);
     return story;
