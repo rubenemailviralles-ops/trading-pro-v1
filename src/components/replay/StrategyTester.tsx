@@ -11,6 +11,7 @@ import { findMarket, findTimeframe, Market, Timeframe, TIMEFRAMES } from '../../
 import { loadBefore, loadRange, PriceError, readPriceKey, savePriceKey } from '../../replay/prices';
 import { chartsOf, drawnChart, useChartStore } from '../../replay/savedCharts';
 import { calculateRecipe, emptyRecipe, eventsOf, isOnPrice, isPattern, Recipe, RecipeDrawing, refName, refsOf, rulesText, Side, singleRecipe, SINGLES, TEMPLATES } from '../../replay/recipe';
+import { Sample, sampleRecipe, SAMPLES, sampleSetup } from '../../replay/samples';
 import {
   defaultCost, describedSetup, drawnIn, fitSetup, hoursText, judge, KeptTest, nearestPeriod, periodsFor, readStrategies, runStrategy, saveStrategies, SESSIONS, setupLines, signalsFor, StrategyResult, StrategySetup, toBacktests, TradingHours, warmUpCandles, withSignals,
 } from '../../replay/strategy';
@@ -21,6 +22,7 @@ import { ChartReplay } from './ChartReplay';
 import { ExampleCheck } from './ExampleCheck';
 import { NumberField, Toggle } from './IndicatorSettings';
 import { MarketPicker } from './MarketPicker';
+import { SampleSystems } from './SampleSystems';
 import { PriceKeyField } from './PriceKeyField';
 import { TestPlayer } from './TestPlayer';
 import { localeOr } from '../../i18n';
@@ -65,7 +67,7 @@ interface Reading {
   fixes: { from: string; to: string }[];
 }
 
-const findStrategy = (id: string, own: Recipe[]) => own.find(r => r.id === id) ?? TEMPLATES.find(t => t.recipe.id === id)?.recipe ?? singleRecipe(id) ?? TEMPLATES[0].recipe;
+const findStrategy = (id: string, own: Recipe[]) => own.find(r => r.id === id) ?? sampleRecipe(id) ?? TEMPLATES.find(t => t.recipe.id === id)?.recipe ?? singleRecipe(id) ?? TEMPLATES[0].recipe;
 const signedPct = (n: number) => `${n > 0 ? '+' : ''}${Math.abs(n) >= 100 ? Math.round(n).toLocaleString('en') : n.toFixed(1)}%`;
 const dollars = (n: number) => `${Math.round(n) < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en')}`;
 const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString(localeOr('en-GB'), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -230,6 +232,21 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     });
   });
 
+  /** A sample is loaded and tested at once. The test starts once its settings are in place. */
+  const [isStarting, setIsStarting] = useState(false);
+  const runSample = (sample: Sample) => {
+    setReading(null);
+    setIsEditing(false);
+    if (!sentence.trim() || SAMPLES.some(s => s.text === sentence)) setSentence(sample.text); // never over the user's own words
+    change(sampleSetup(sample, setup.balance));
+    setIsStarting(true);
+  };
+  useEffect(() => {
+    if (!isStarting) return;
+    setIsStarting(false);
+    start();
+  }, [isStarting]);
+
   // The button is at the end of the form, where the results can be out of view
   useEffect(() => {
     if (!run || !results.current) return;
@@ -285,10 +302,13 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
             </form>
             {reading && <ReadingNotes reading={reading} />}
 
+            <SampleSystems chosenId={setup.recipeId} isBusy={isBusy} onRun={runSample} />
+
             <label htmlFor="strategy-indicator" className="strategy-label mt-4">Or pick an indicator</label>
             <div className="flex gap-2">
-              <select id="strategy-indicator" value={source.id} onChange={e => { setIsEditing(false); setReading(null); change({ recipeId: e.target.value, signals: null, exits: NO_RULES }); }} className="maker-select">
+              <select id="strategy-indicator" value={source.id} onChange={e => { const sample = SAMPLES.find(s => s.id === e.target.value); if (sample) { runSample(sample); return; } setIsEditing(false); setReading(null); change({ recipeId: e.target.value, signals: null, exits: NO_RULES }); }} className="maker-select">
                 {recipes.length > 0 && <optgroup label="Made by you">{recipes.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>}
+                <optgroup label="Samples">{SAMPLES.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>
                 <optgroup label="Ready-made">{TEMPLATES.map(t => <option key={t.recipe.id} value={t.recipe.id}>{t.recipe.name}</option>)}</optgroup>
                 {Object.entries(SINGLES).map(([label, list]) => <optgroup key={label} label={label}>{list.map(i => <option key={i.id} value={`one-${i.id}`}>{i.name}</option>)}</optgroup>)}
               </select>
