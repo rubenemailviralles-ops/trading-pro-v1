@@ -622,10 +622,10 @@ add('app.exit', 'id,from,stop,limit,trail', (e, [id, from, stop, limit, trail]) 
   return NaN;
 });
 /** A stop or target at a distance from the entry, which stays until the trade closes */
-add('app.protect', 'id,loss,profit,trail', (e, [id, loss, profit, trail]) => () => {
+add('app.protect', 'id,loss,profit,trail,share', (e, [id, loss, profit, trail, share]) => () => {
   const num = (x?: Ev) => { const v = x?.(); return isNum(v) && v > 0 ? v : undefined; };
   const [l, p, t] = [num(loss), num(profit), num(trail)];
-  if (l !== undefined || p !== undefined || t !== undefined) ['L', 'S'].forEach(from => e.broker.exit({ id: String(id!()), from, size: null, share: null, loss: l, profit: p, trailBy: t, trailAfter: t === undefined ? undefined : 0 }));
+  if (l !== undefined || p !== undefined || t !== undefined) ['L', 'S'].forEach(from => e.broker.exit({ id: String(id!()), from, size: null, share: null, loss: l, profit: p, trailBy: t, trailAfter: t === undefined ? undefined : 0, isShare: share?.() === true }));
   return NaN;
 });
 /** The first signal after the other one, without those that repeat it */

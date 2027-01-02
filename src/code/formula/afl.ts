@@ -137,8 +137,8 @@ class Afl extends Reader {
     const kind = { stoptypeloss: 0, 0: 0, stoptypeprofit: 1, 1: 1, stoptypetrailing: 2, 2: 2 }[word(type)];
     const isPercent = ['stopmodepercent', '1'].includes(word(mode));
     if (kind === undefined || !(isPercent || ['stopmodepoint', '2'].includes(word(mode)))) { this.starts.push(call('app.note', [text('A stop after a number of candles (ApplyStop) is left out.')])); return []; }
-    const size = isPercent ? bin('*', id('strategy.position_avg_price'), bin('/', amount, n(100))) : amount;
-    this.stops.push(call('app.protect', [text(`stop${kind}`), ...[0, 1, 2].map(k => (k === kind ? size : NA))], line));
+    const size = isPercent ? bin('/', amount, n(100)) : amount;
+    this.stops.push(call('app.protect', [text(`stop${kind}`), ...[0, 1, 2].map(k => (k === kind ? size : NA)), flag(isPercent)], line));
     return [];
   }
   private args(): Node[] {

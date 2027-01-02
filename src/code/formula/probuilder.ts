@@ -142,8 +142,9 @@ class ProBuilder extends Reader {
     const isPrice = this.take('breakeven');
     if (isPrice || this.is('breakeven')) throw unsupported('SET STOP BREAKEVEN can’t be run yet. Use the app’s own break-even setting.', line);
     const value = this.expression();
-    const size = how.startsWith('%') || this.take('%') ? bin('*', id('strategy.position_avg_price'), bin('/', value, n(100))) : how.startsWith('p') && how !== 'profit' ? bin('*', value, id('syminfo.mintick')) : value;
-    return [call('app.protect', [text(how), isStop && !isTrail ? size : NA, isStop ? NA : size, isTrail ? size : NA], line)];
+    const isShare = how.startsWith('%') || this.take('%');
+    const size = isShare ? bin('/', value, n(100)) : how.startsWith('p') && how !== 'profit' ? bin('*', value, id('syminfo.mintick')) : value;
+    return [call('app.protect', [text(how), isStop && !isTrail ? size : NA, isStop ? NA : size, isTrail ? size : NA, flag(isShare)], line)];
   }
 
   expression(): Node { return this.level(0); }

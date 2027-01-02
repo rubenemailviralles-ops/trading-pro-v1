@@ -6,7 +6,7 @@ import type { Prices } from './series';
  * as its price is only known once it has closed. When a candle touches a stop and a target, the stop counts.
  */
 
-interface Lot { id: string; isLong: boolean; size: number; entrySize: number; entry: number; entryAt: number; stop: number | null; target: number | null; first: { stop: number | null; target: number | null }; stops: CodeTrade['stops']; /** The candle that the order was given on. Only exits from then on belong to it. */ givenAt: number; comment: string }
+export interface Lot { id: string; isLong: boolean; size: number; entrySize: number; entry: number; entryAt: number; stop: number | null; target: number | null; first: { stop: number | null; target: number | null }; stops: CodeTrade['stops']; /** The candle that the order was given on. Only exits from then on belong to it. */ givenAt: number; comment: string }
 export interface Order { id: string; isLong: boolean; size: number | null; limit?: number; stop?: number; /** Adds to what is open, or turns it around, instead of netting against it */ isEntry: boolean; oca?: string; sl?: number; tp?: number; expires?: number; comment?: string; givenAt?: number }
 export interface ExitRule {
   id: string;
@@ -17,6 +17,8 @@ export interface ExitRule {
   stop?: number; limit?: number;
   /** As distances from the entry */
   loss?: number; profit?: number;
+  /** The distances are a share of the entry price, such as 0.02 */
+  isShare?: boolean;
   trailPrice?: number; trailAfter?: number; trailBy?: number;
 }
 
@@ -30,6 +32,8 @@ export class Broker {
   capital = 10_000;
   pyramiding = 0;
   onClose = false;
+  /** Trades for and against can be open together, as on most MetaTrader accounts */
+  isHedging = false;
   /** The size of an order that gives none */
   sizeOf: (price: number) => number = () => 1;
   private orders: Order[] = [];
@@ -38,6 +42,7 @@ export class Broker {
   /** Candles on which an entry was asked for */
   asked: { buy: number[]; sell: number[] } = { buy: [], sell: [] };
   onFill?: (lot: Lot) => void;
+  onExit?: (lot: Lot, trade: CodeTrade) => void;
 
   constructor(private readonly p: Prices) {}
 
@@ -81,7 +86,9 @@ export class Broker {
     lot.size -= part;
     if (lot.size < lot.entrySize * 1e-9) { lot.size = 0; this.lots = this.lots.filter(l => l !== lot); }
     this.netProfit += (lot.isLong ? 1 : -1) * (price - lot.entry) * part;
-    this.trades.push({ isLong: lot.isLong, entryAt: lot.entryAt, entry: lot.entry, exitAt: this.p.at, exit: price, why, isAtOpen, stop: lot.first.stop, target: lot.first.target, stops: lot.stops, size: part, entrySize: lot.entrySize });
+    const trade: CodeTrade = { isLong: lot.isLong, entryAt: lot.entryAt, entry: lot.entry, exitAt: this.p.at, exit: price, why, isAtOpen, stop: lot.first.stop, target: lot.first.target, stops: lot.stops, size: part, entrySize: lot.entrySize };
+    this.trades.push(trade);
+    this.onExit?.(lot, trade);
   }
   private closeSize(size: number, price: number, why: ExitWhy, isLong: boolean) {
     for (const lot of this.lots.filter(l => l.isLong === isLong)) {
@@ -94,7 +101,7 @@ export class Broker {
   private fillEntry(order: Order, price: number): Lot | null {
     let size = order.size ?? this.sizeOf(price);
     if (!(size > 0)) return null;
-    const against = this.lots.filter(l => l.isLong !== order.isLong).reduce((s, l) => s + l.size, 0);
+    const against = this.isHedging ? 0 : this.lots.filter(l => l.isLong !== order.isLong).reduce((s, l) => s + l.size, 0);
     if (against > 0) {
       this.closeSize(order.isEntry ? against : size, price, 'signal', !order.isLong);
       if (!order.isEntry) size -= against;
@@ -188,10 +195,11 @@ export class Broker {
       return false;
     };
     for (const rule of this.rulesFor(lot)) {
-      const fixed = isNum(rule.stop) ? rule.stop : isNum(rule.loss) ? lot.entry - side * rule.loss : null;
-      const target = isNum(rule.limit) ? rule.limit : isNum(rule.profit) ? lot.entry + side * rule.profit : null;
+      const unit = rule.isShare ? lot.entry : 1;
+      const fixed = isNum(rule.stop) ? rule.stop : isNum(rule.loss) ? lot.entry - side * rule.loss * unit : null;
+      const target = isNum(rule.limit) ? rule.limit : isNum(rule.profit) ? lot.entry + side * rule.profit * unit : null;
       const peak = rule.best.get(lot);
-      const trailing = peak !== undefined && isNum(rule.trailBy) ? peak - side * rule.trailBy : null;
+      const trailing = peak !== undefined && isNum(rule.trailBy) ? peak - side * rule.trailBy * unit : null;
       const stop = fixed === null ? trailing : trailing === null ? fixed : side > 0 ? Math.max(fixed, trailing) : Math.min(fixed, trailing);
       if (stop !== null) this.setStop(lot, stop, at);
       if (target !== null && lot.first.target === null && lot.entryAt >= at - 1) lot.first.target = target;
