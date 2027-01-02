@@ -373,7 +373,7 @@ class Parser {
       else args.push({ value: this.expression() });
       if (this.is(')')) continue;
       // The next line already starts, so the bracket is what is missing, and not a comma
-      if (this.now.line > this.tokens[this.i - 1].line && !this.is(',')) throw new CodeError('A bracket “(” on this line is not closed.', 'wrong', this.tokens[this.i - 1].line);
+      if ((this.now.line > this.tokens[this.i - 1].line || this.now.k === 'end' || this.now.k === 'nl') && !this.is(',')) throw new CodeError('A bracket “(” on this line is not closed.', 'wrong', this.tokens[this.i - 1].line);
       this.need(',');
     }
     return args;

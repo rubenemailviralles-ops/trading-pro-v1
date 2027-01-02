@@ -104,7 +104,7 @@ export const CodeForm: React.FC<CodeFormProps> = ({ initial, load, env, onRead, 
   };
 
   return (
-    <form className="code-form" onSubmit={e => { e.preventDefault(); if (text.trim() && !busy) void run(); }}>
+    <div className="code-form" role="group" aria-label="Your own code">
       <label className="code-row">
         <span>Written in</span>
         <select aria-label="Language of the code" value={language} className="maker-select" onChange={e => { setLanguage(e.target.value as LanguageId); setIsChosen(true); setTrouble(null); }}>
@@ -129,11 +129,11 @@ export const CodeForm: React.FC<CodeFormProps> = ({ initial, load, env, onRead, 
         </div>
       )}
       <div className="code-actions">
-        <button type="submit" disabled={!text.trim() || busy !== null || isDisabled || (language === OTHER && !hasKey)} className="replay-button is-strong"><Play className="w-4 h-4" /> <span aria-live="polite">{busy ?? runLabel}</span></button>
+        <button type="button" onClick={() => void run()} disabled={!text.trim() || busy !== null || isDisabled || (language === OTHER && !hasKey)} className="replay-button is-strong"><Play className="w-4 h-4" /> <span aria-live="polite">{busy ?? runLabel}</span></button>
         {!busy && <label className="replay-button code-file"><FileUp className="w-4 h-4" /> Open a file<input type="file" accept={FILES} className="sr-only" onChange={e => { void open(e.target.files?.[0]); e.target.value = ''; }} /></label>}
         {!busy && known && !text.trim() && <button type="button" onClick={() => put(known.example, known.id)} className="maker-link">Try an example</button>}
       </div>
       <p className="text-xs text-zinc-500">{language === OTHER ? 'Your code goes to Anthropic to be translated. ' : ''}Your code only gets prices. It runs closed off from your trades, your keys and your accounts.</p>
-    </form>
+    </div>
   );
 };

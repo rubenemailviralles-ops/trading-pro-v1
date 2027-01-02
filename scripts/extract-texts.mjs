@@ -71,7 +71,7 @@ export const extract = () => {
     if (BRANDS.has(text) || /©/.test(text)) return;
     if (kind === 'code' && !isProse(text)) return;
     if (READS_CODE.test(file) && (!/\p{Ll} \p{L}/u.test(text) || text.length > 400)) return;
-    if (READS_CODE.test(file) && !/(?:part|recipeOf)\.ts$/.test(file) && !/[.!?]$/.test(text)) return;
+    if (READS_CODE.test(file) && !/(?:part|recipeOf)\.ts$/.test(file) && !/(?:[.!?]|expected)$/.test(text)) return;
     if (!hasWord(text) || found.has(text) && kind !== 'jsx') return;
     found.set(text, { file, kind });
   };
