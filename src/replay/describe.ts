@@ -9,6 +9,7 @@ import {
   addPart, DOWN, emptyRecipe, eventsOf, isExtra, isHiddenInput, isOnPrice, isPattern, mirrorRef, outputsOf, Part, PART_INDICATORS, partEntry, partName, Recipe, Ref, refName, Rule, Side, sizeOfExtra, Test, tidy, UP,
 } from './recipe';
 import { findMarket, Market, isCoin, MARKETS, TIMEFRAMES } from './markets';
+import { MICHAEL as BANDS_NAME, readBandSystem, readSignalExits } from './bands';
 import { TRAIL_SIZES, TrailKind } from './trails';
 
 /**
@@ -71,7 +72,7 @@ const BEFORE = String.raw`(?:(${TIME})\s+)?`;
 const AFTER = String.raw`(?:\s+(?:on|from|of)\s+(?:the\s+)?(${TIME})(?:\s+(?:chart|timeframe|candles?))?)?`;
 const NUMBER_FIRST = new RegExp(String.raw`\b${BEFORE}(${LIST})[- ]*(?:periods?|days?)?\s*(${MA})s?\b${AFTER}`, 'g');
 const NAME_FIRST = new RegExp(String.raw`\b${BEFORE}(${MA})s?\s*(?:of\s+)?\(?(${LIST})\)?${AFTER}`, 'g');
-const MICHAEL = /\b(?:prof(?:essor)?\.?\s+)?mich(?:ae|ea)l['’]?s?\s+(?:ema\s+)?bands?\b/g;
+const MICHAEL = new RegExp(String.raw`\b${BANDS_NAME}\b`, 'g');
 const OTHER = new RegExp(String.raw`\b${BEFORE}(${oneOf([...NAMES.keys()])})\b(?:\s*\((\d+(?:[\s,/]+\d+)*)\)|\s+(\d+(?:[\s,/]+\d+)*)(?!\s*%))?${AFTER}`, 'g');
 
 const readTimeframe = (text: string | undefined): number | undefined => {
@@ -290,7 +291,7 @@ const plain = (sentence: string): string => ` ${sentence.toLowerCase()} `
   .replace(/>=?|≥/g, ' is above ').replace(/<=?|≤/g, ' is below ').replace(/⬆/g, ' above ').replace(/⬇/g, ' below ').replace(/(\d),(\d{3})\b/g, '$1$2')
   .replace(/\b(\d+(?:\.\d+)?)k\b/g, (_, n) => String(Number(n) * 1000))
   .replace(/\b(\d+)(ema|sma|wma|hma|ma|rsi)s?\b/g, '$1 $2').replace(/\b(ema|sma|wma|hma|ma|rsi|atr|adx|cci)(\d+)\b/g, '$1 $2')
-  .replace(/\b([mhd])(1|3|5|15|30|45|4)\b/g, '$2$1').replace(/\b(\d+)\s*(?:hrs?|hours?|hr)\b/g, '$1h').replace(/\b(\d+)\s*(?:mins?|minutes?)\b/g, '$1m').replace(/\bone hour\b/g, '1h');
+  .replace(/\b([mhd])(1|3|5|15|30|45|4)\b/g, '$2$1').replace(/\bwait 4\b/g, 'wait for').replace(/(?<!last |past |of )\bn (?=[a-z])(?!n\b|candles|bars|days)/g, 'and ').replace(/\b(bands?|they|candles?) r (?=green|red)/g, '$1 are ').replace(/\bdat\b/g, 'that').replace(/\b(\d+)\s*(?:hrs?|hours?|hr)\b/g, '$1h').replace(/\b(\d+)\s*(?:mins?|minutes?)\b/g, '$1m').replace(/\bone hour\b/g, '1h');
 
 const words = (text: string): string => text.replace(/\s*\bper ?cent\b/g, '%')
   .replace(new RegExp(String.raw`\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[- ](one|two|three|four|five|six|seven|eight|nine)\b`, 'g'), (_, a, b) => String(NUMBER_WORDS[a] + NUMBER_WORDS[b]))
@@ -329,6 +330,7 @@ const PHRASES: [RegExp, string][] = [
   [/\bclos(?:es|ed|ing)(?: price)? (?:at|is|makes|is at)(?: an?| its| the| new)* (?:lowest (?:close )?(?:of|in) (?:the )?(?:last )?(\d+) candles|(?:new )?(\d+)[- ]candles? (?:closing )?low)\b/g, 'price @newlow_$1$2@'], [/\bclos(?:es|ed|ing)(?: price)? (?:at|is|makes|is at)(?: an?| its| the| new)* (?:highest (?:close )?(?:of|in) (?:the )?(?:last )?(\d+) candles|(?:new )?(\d+)[- ]candles? (?:closing )?high)\b/g, 'price @newhigh_$1$2@'],
   [/(?<=#\d+# |\b(?:rsi|obv|macd|cci|mfi|bandwidth|width|atr|adx|stochastic|momentum|histogram|volume) )(?:makes?|is|hits?|reaches)(?: at)?(?: an?| its| the| new)* (?:lowest(?: (?:level|value|point|reading))? (?:of|in|for|over) (?:the )?(?:last )?(\d+) candles|(\d+)[- ]candles? low)\b/g, '@newlow_$1$2@'], [/(?<=#\d+# |\b(?:rsi|obv|macd|cci|mfi|bandwidth|width|atr|adx|stochastic|momentum|histogram|volume) )(?:makes?|is|hits?|reaches)(?: at)?(?: an?| its| the| new)* (?:highest(?: (?:level|value|point|reading))? (?:of|in|for|over) (?:the )?(?:last )?(\d+) candles|(\d+)[- ]candles? high)\b/g, '@newhigh_$1$2@'],
   // Prices to look at. Numbers after the underscore are candles.
+  [/\b(stop(?: ?loss)?|sl)((?: \w+){0,3}) (under|below|behind|beyond|above|over|past) (?:the )?(?:last|past|previous|prior) (\d+) candles\b(?! (?:low|high))/g, '$1$2 below the low of the last $4 candles'],
   [/\b(?:the )?(?:highest(?: high| price)?|high) (?:of|from|in|over) (?:the )?(?:last|past|previous|prior) (\d+) candles?\b|\b(?:last |the )?(\d+)[- ]candles? high\b/g, '@highest_$1$2@'],
   [/\b(?:the )?(?:lowest(?: low| price)?|low) (?:of|from|in|over) (?:the )?(?:last|past|previous|prior) (\d+) candles?\b|\b(?:last |the )?(\d+)[- ]candles? low\b/g, '@lowest_$1$2@'],
   [/\b(?:(?:makes?|prints?|sets?|made|forms?)(?: an?| the)?|(?:hits?|reaches|at|is at)(?: an?| the)? new)(?: new)? @(highest|lowest)_(\d+)@/g, 'crosses @$1_$2@'],
@@ -486,6 +488,38 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
   const corrected = correct(plain(readNames(said)), NAME_WORDS);
   let text = words(LONG_NAMES.reduce((t, [pattern, to]) => t.replace(pattern, to), corrected.text).replace(/(\d, )(\d{1,3}), {1,2}(emas?|smas?)/g, '$1$2 $3'));
   let wantsBand = false;
+  const exitsBySignal = isStrategy ? readSignalExits(text) : null;
+  if (exitsBySignal) {
+    ({ text } = exitsBySignal);
+    if (exitsBySignal.exitsOnOpposite) setup.exitsOnOpposite = true;
+    if (exitsBySignal.candles) setup.trail = { kind: 'candles', size: exitsBySignal.candles };
+    if (exitsBySignal.isTillStopped) setup.targetR = null;
+    if (exitsBySignal.isStopToSignals) Object.assign(setup, { isStopToSignals: true, stopKind: 'swing', stopSize: 1, stopRef: null });
+  }
+  const system = isStrategy ? readBandSystem(text) : null;
+  const systemBuys: Rule[] = [];
+  if (system) {
+    text = ` ${system.rest} `;
+    const { average, lengths } = system.lines ?? { average: 'ema', lengths: [12, 21] };
+    if (!system.lines) assume('I read the bands as Michael’s Bands, which are the 12 and 21 EMA. Name other lengths if yours differ.');
+    const [fast, slow] = lengths.map(n => only(add(average, [n], 0)));
+    const isGreen = system.color !== null;
+    // Price can take a few candles to get through both lines. Without a colour, either of them can be the last.
+    const wait = system.isWaiting || !isGreen ? { waits: true } : {};
+    const through = system.isAgainst ? 'crosses-below' as const : 'crosses-above' as const;
+    systemBuys.push(
+      ...(system.price === 'crosses' ? [{ left: 'close', test: through, right: slow, waits: true }, { left: 'close', test: through, right: fast, ...wait }] : []),
+      ...(system.price === 'touches' ? [{ left: 'low', test: 'below' as const, right: fast, ...wait }] : []),
+      ...(system.price === 'past' ? [{ left: 'close', test: 'above' as const, right: fast }, { left: 'close', test: 'above' as const, right: slow }] : []),
+      ...(isGreen ? [{ left: fast, test: system.color === 'turns' ? 'crosses-above' as const : 'above' as const, right: slow, ...(system.color === 'turns' ? wait : {}) }] : []),
+      ...(system.candle ? [{ left: 'close', test: system.candle === 'same' ? 'above' as const : 'below' as const, right: 'open' }] : []),
+    );
+  }
+  if (isStrategy) {
+    text = text.replace(/\b(first) candle (?:(?:to|that|which) )?(?:be|is|closes?|closed|closing|turns?) (green|red|bullish|bearish)\b/g, '$1 $2 candle')
+      .replace(new RegExp(String.raw`\b(${SIDE}) (?:on |at |with )?(?:the |a )?first (green|red|bullish|bearish) candle (?:that (?:comes|closes) )?(?:after|once|when|since) ([^,;.]+?)(?= and (?:${SIDE})\b|[,;.]|\s*$)`, 'g'), '$1 when $3 and first $2 candle');
+  }
+  const wantsFirst = !system && /\bfirst (?:\w+ )?(?:green|red|bullish|bearish|up|down) candle|\bfirst candle (?:\w+ ){0,3}(?:green|red|bullish|bearish|up|down)\b/.test(text);
   text = text.replace(MICHAEL, () => { wantsBand = true; return place([add('ema', [12], 0), add('ema', [21], 0)]); });
   // What the user drew. Without "my", it is theirs when the chart has one of it.
   if (isStrategy) {
@@ -724,7 +758,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
     const groups = terms.map(t => t.keys).filter(keys => keys.length > 1 && keys.every(isPlain));
     const singles = [...new Set(terms.map(t => t.keys).filter(keys => keys.length === 1 && isPlain(keys[0])).flat())].slice(0, 2);
     const list = groups.length > 0 ? groups : singles.length === 2 ? [singles] : [];
-    if (list.length === 0 && recipe.parts.every(p => isPlain(p.key))) skipped.push('band (it needs two lines)');
+    if (!system && list.length === 0 && recipe.parts.every(p => isPlain(p.key))) skipped.push('band (it needs two lines)');
     const [up, down] = colors.length > 1 ? colors : [UP, DOWN];
     for (const keys of list) for (let i = 1; i < keys.length; i++) recipe.bands.push({ left: only(keys[i - 1]), right: only(keys[i]), up, down });
   } else if (colors.length > 0) {
@@ -802,7 +836,8 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
     const there = place && readPlainRule(`price touches ${place[1]}`, side);
     if (rules && there && !there.some(t => rules!.some(known => JSON.stringify([known.left, known.right]).includes(JSON.stringify(t.right).slice(1, -1))))) rules = [...rules, ...there];
     if (!rules || rules.length === 0) return rules;
-    recent = rules[rules.length - 1];
+    // "It crosses above" after a green candle is not about the opening price of that candle
+    recent = (wantsFirst ? rules.filter(r => r.right !== 'open').pop() : rules[rules.length - 1]) ?? recent;
     if (recent.left.includes(':') && !isPriceLine(recent.left)) gauge = recent.left;
     if (/crosses/.test(recent.test) && typeof recent.right === 'string' && recipe.parts.some(p => recent!.left.startsWith(`${p.key}:`))) lastCross = recent;
     return within === undefined ? rules : rules.map(r => ({ ...r, within }));
@@ -1531,6 +1566,12 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
 
   // --- Putting it together ---
   // "Only buy when ..." is a condition on top of the others, unless there are no others
+  (['buy', 'sell'] as const).forEach(side => {
+    if (!system?.sides.includes(side)) return;
+    const own = side === 'buy' ? systemBuys : systemBuys.map(mirror);
+    entries[side] = entries[side].length === 0 ? [[...own]] : entries[side].map(more => [...own, ...more]);
+    isMarked = true;
+  });
   const hasEntries = entries.buy.length + entries.sell.length > 0;
   (['buy', 'sell'] as const).forEach(side => { if (!hasEntries && filters[side].length > 0) { entries[side] = [filters[side]]; filters[side] = []; } });
   mirrored.forEach(side => {
@@ -1554,6 +1595,8 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
     if (entries[side].length === 0) return;
     const shared = filters.any.map(r => (side === 'sell' && (isTwoSided || isNeutral) ? mirror(r) : r));
     entries[side].forEach(set => set.push(...filters[side], ...shared));
+    // Only bought, "the opposite signal" is that of the sell it does not take
+    if (exitsBySignal?.exitsOnOpposite && entries[otherSide(side)].length === 0) exits[side].push(...entries[side].map(set => set.map(mirror)));
     exits[side].push(...anyExits.map(set => (side === 'sell' ? set.map(mirror) : set)));
   });
   // What a stop or target belongs to: the first thing in the rules that has a far side
@@ -1652,6 +1695,13 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
     if (goesBack && !r.within && /above|below/.test(r.test) && r.test.includes(side === 'buy' ? 'below' : 'above')) set[i] = { ...r, within: 10 };
   })));
   // The edge of a Donchian channel has the candle itself in it, so that price can only go past the one of the candle before
+  // "Price crosses the 50 EMA, wait for the first green candle": the first one after it, however long that takes
+  if (wantsFirst) {
+    const isColor = (r: Rule) => /^(?:ago@1\|)?close$/.test(r.left) && /^(?:ago@1\|)?open$/.test(String(r.right));
+    (['buy', 'sell'] as const).forEach(side => {
+      entries[side] = entries[side].map(set => (!set.some(isColor) ? set : set.map(r => (isColor(r) || !(/^(?:crosses|appears)/.test(r.test) || (/^(?:low|high)$/.test(r.left) && set.some(o => o !== r && /^(?:low|high)$/.test(o.left) && o.right === r.right))) ? r : { ...r, within: undefined, waits: true }))));
+    });
+  }
   const edgeOf = (rule: Rule): Rule => {
     const line = typeof rule.right === 'string' && /^(?:close|high|low)$/.test(rule.left) && recipe.parts.some(p => p.indicator === 'donchian' && String(rule.right).startsWith(`${p.key}:`)) && /^(?:upper|lower)$/i.test(titleOf(rule.right)) ? rule.right : null;
     return line ? { ...rule, right: `ago@1|${line}` } : rule;
@@ -1680,6 +1730,13 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
   if (chart) setup.timeframeId = TIMEFRAMES.find(t => t.seconds === chart)?.id ?? setup.timeframeId;
   else if (isStrategy && ideas.timeframeId) setup.timeframeId ??= ideas.timeframeId;
 
+  if (isStrategy && skipped.length > 0 && /\b(?:take profit|tp|targets?|exit|get out|close (?:the|my|it|when|if|at|trade|position)|trail\w*|mov(?:e|es|ing) (?:the |my )?(?:stop|sl))\b/.test(corrected.text)) setup.isExitMissed = true;
+  if (setup.isStopToSignals) {
+    if (setup.trail || setup.trailR) { delete setup.trail; delete setup.trailR; }
+    assume(`While a trade is open, each new candle that gives the same signal moves the stop to just beyond it.${setup.targetR ? '' : ' That stop is also how you take profit, so there is no fixed target.'}`);
+    if (setup.stopKind === 'swing' && setup.stopSize === 1) assume('The first stop goes beyond the candle that gave the signal.');
+    if (!setup.exitsOnOpposite && !setup.targetR) assume('If you meant to take profit when the opposite signal comes, switch on “Close on the opposite signal” below.');
+  }
   // "Risk 0.5% after a loss" as a share of the usual risk
   if (setup.isRiskTo && setup.sizing) setup.sizing = { ...setup.sizing, by: setup.sizing.by / (setup.riskPct ?? DEFAULT_SETUP.riskPct) };
   delete setup.isRiskTo;

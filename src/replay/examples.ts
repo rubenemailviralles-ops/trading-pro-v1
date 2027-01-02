@@ -313,7 +313,7 @@ const exitChecks = (placed: Placed[], setup: StrategySetup): SettingCheck[] => {
   const shownTrail = way ? { kind: way.kind, size: (n => (TRAIL_SIZES[way.kind].isWhole ? Math.round(n) : neat(n)))(middle(alike.map(w => w.size))) } : null;
   const isTrailing = trails.length * 2 > of;
   const trail = Math.max(0.05, neat(middle(trails)));
-  const sameTrail = shownTrail ? setup.trail?.kind === shownTrail.kind && Math.abs(setup.trail.size - shownTrail.size) <= shownTrail.size * 0.2 : setup.trail ? false : isTrailing ? setup.trailR !== null && Math.abs(setup.trailR - trail) <= trail * 0.2 : setup.trailR === null;
+  const sameTrail = shownTrail ? setup.trail?.kind === shownTrail.kind && Math.abs(setup.trail.size - shownTrail.size) <= shownTrail.size * 0.2 : setup.trail || setup.isStopToSignals ? false : isTrailing ? setup.trailR !== null && Math.abs(setup.trailR - trail) <= trail * 0.2 : setup.trailR === null;
   const isEvening = evens.length * 2 > of;
   const even = Math.max(0.05, neat(middle(evens)));
   const sameEven = isEvening ? setup.breakEvenR !== null && Math.abs(setup.breakEvenR - even) <= even * 0.25 : setup.breakEvenR === null;
@@ -322,8 +322,8 @@ const exitChecks = (placed: Placed[], setup: StrategySetup): SettingCheck[] => {
   return [
     { name: 'Take profit', shown: hasTarget ? targetText(target) : 'None', written: targetText(setup.targetR, setup.targetKind), isSame: sameTarget, change: sameTarget ? null : hasTarget ? { targetR: target, targetKind: 'R' } : { targetR: null }, note: often(targets.length) },
     {
-      name: 'Trailing stop', shown: shownTrail ? wayName(shownTrail) : isTrailing ? `${trail}R behind` : 'No', written: setup.trail ? wayName(setup.trail) : setup.trailR === null ? 'No' : `${setup.trailR}R behind`, isSame: sameTrail,
-      change: sameTrail ? null : shownTrail ? { trailR: null, trail: shownTrail } : { trailR: isTrailing ? trail : null, trail: null },
+      name: 'Trailing stop', shown: shownTrail ? wayName(shownTrail) : isTrailing ? `${trail}R behind` : 'No', written: setup.isStopToSignals ? 'To each new signal' : setup.trail ? wayName(setup.trail) : setup.trailR === null ? 'No' : `${setup.trailR}R behind`, isSame: sameTrail,
+      change: sameTrail ? null : shownTrail ? { trailR: null, trail: shownTrail, isStopToSignals: false } : { trailR: isTrailing ? trail : null, trail: null, isStopToSignals: false },
       note: movedByHand > 0 ? `You moved the stop by hand in ${outOf(movedByHand, of)} trades. The test moves it on every candle.` : often(shownTrail ? alike.length : trails.length),
     },
     ...(isEvening || setup.breakEvenR !== null ? [{ name: 'Break even', shown: isEvening ? `At ${even}R` : 'No', written: setup.breakEvenR === null ? 'No' : `At ${setup.breakEvenR}R`, isSame: sameEven, change: sameEven ? null : { breakEvenR: isEvening ? even : null }, note: often(evens.length) }] : []),

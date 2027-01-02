@@ -88,6 +88,7 @@ const DESCRIPTIONS: [string, string[]][] = [
   ]],
   ['buy when 9ema>21ema>50ema and adx>25 with high volume. trailing stop 1R. exit on opposite signal', [
     'Buy when EMA 9 is above EMA 21 and EMA 21 is above EMA 50 and ADX 14 is above 25 and volume is above average volume of 20 candles',
+    'Close buys when EMA 9 is below EMA 21 and EMA 21 is below EMA 50 and ADX 14 is above 25 and volume is above average volume of 20 candles',
     'Stop 2 average candles away',
     'Stop trails 1R behind',
   ]],

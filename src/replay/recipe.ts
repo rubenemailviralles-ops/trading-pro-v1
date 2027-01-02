@@ -44,6 +44,8 @@ export interface Rule {
   or?: boolean;
   /** Also counts when it was true on one of this many candles before */
   within?: number;
+  /** Stays true from when it happened until price crosses back or the rules have given a signal: "wait for the first green candle" */
+  waits?: boolean;
 }
 export type Side = 'buy' | 'sell';
 
@@ -360,8 +362,8 @@ export const refName = (recipe: Recipe, ref: Ref): string => {
   return mix ? `${MIXES[mix.kind].toLowerCase()} ${refName(recipe, mix.left)} and ${refName(recipe, mix.right)}`.replace(/^./, c => c.toUpperCase()) : 'Removed line';
 };
 
-export const ruleText = (recipe: Recipe, { left, test, right, within }: Rule): string => {
-  const recently = within ? ` in the last ${within} candles` : '';
+export const ruleText = (recipe: Recipe, { left, test, right, within, waits }: Rule): string => {
+  const recently = waits ? ', then waits for the rest' : within ? ` in the last ${within} candles` : '';
   if (test === 'appears') return `${refName(recipe, left)}${isDrawn(left) || isHappening(left) || isSayingRef(recipe, left) ? '' : ' appears'}${recently}`;
   const start = `${refName(recipe, left)} ${TESTS[test]}`;
   return (needsRight(test) ? `${start} ${typeof right === 'number' ? right : refName(recipe, right)}` : start) + recently;
@@ -371,8 +373,11 @@ export const ruleText = (recipe: Recipe, { left, test, right, within }: Rule): s
 export const midSentence = (text: string): string => text.replace(/\b(Price|Open|High|Low|Volume|Highest high|Lowest low|Previous candle|Yesterday|Average volume|Bullish|Bearish|Last week|Last month|Today|This week|Daily pivot|Green|Red|Narrowest|Inside|Outside|Hidden|It is|More is|Five|Buyers|Sellers|The|Size|Middle|One range|Range of|Distance|Opening gap)(?=’| |$)/g, word => word.toLowerCase());
 
 /** All rules of a side as one sentence. Names of prices and highs need no capital in the middle of it. */
-export const rulesText = (recipe: Recipe, rules: Rule[]): string => setsOf(rules)
-  .map(set => set.map(r => midSentence(ruleText(recipe, r))).join(' and ')).join(', or ');
+export const rulesText = (recipe: Recipe, rules: Rule[]): string => setsOf(rules).map(set => {
+  const text = (some: Rule[]) => some.map(r => midSentence(ruleText(recipe, { ...r, waits: undefined }))).join(' and ');
+  const [before, rest] = [set.filter(r => r.waits), set.filter(r => !r.waits)];
+  return before.length === 0 || rest.length === 0 ? text(set) : `${text(before)}, then on the first candle where ${text(rest).replace(/\bprice is above open\b/, 'the candle is green').replace(/\bprice is below open\b/, 'the candle is red')}`;
+}).join(', or ');
 
 /** How the lines are drawn, apart from their values. The two sides of a two-colour band take its colours. */
 const isRibbon = (band: Band) => band.up !== band.down;
@@ -451,7 +456,33 @@ export const truthOf = (rule: Rule, values: Record<Ref, number[]>, count: number
   });
 };
 
+/**
+ * For a rule that waits: the candle on which it last happened, for each candle, or -1 when there is none or price has
+ * crossed back. Those of its set that are no crossing, such as the low below a line and the high above it, happen together.
+ */
+export const waitingSince = (rule: Rule, set: Rule[], values: Record<Ref, number[]>, count: number): number[] => {
+  const together = (/^crosses/.test(rule.test) ? [rule] : set.filter(r => r.waits && !/^crosses/.test(r.test))).map(r => truthOf({ ...r, within: 0 }, values, count));
+  const happened = Array.from({ length: count }, (_, i) => together.every(t => t[i]));
+  const holds = /^crosses/.test(rule.test) ? truthOf({ ...rule, within: 0, test: rule.test === 'crosses-above' ? 'above' : 'below' }, values, count) : null;
+  let since = -1;
+  return happened.map((is, i) => {
+    if (is) since = i;
+    else if (holds && !holds[i]) since = -1;
+    return since;
+  });
+};
+
 const findSet = (rules: Rule[], values: Record<Ref, number[]>, count: number): number[] => {
+  if (rules.some(r => r.waits)) {
+    const waits = rules.filter(r => r.waits).map(rule => waitingSince(rule, rules, values, count));
+    const others = rules.filter(r => !r.waits).map(rule => truthOf(rule, values, count));
+    const signals: number[] = [];
+    let used = 0; // what happened up to here has had its signal
+    for (let i = 1; i < count; i++) {
+      if (waits.every(since => since[i] > used) && others.every(t => t[i])) { signals.push(i); used = i; }
+    }
+    return signals;
+  }
   const truths = rules.map(rule => truthOf(rule, values, count));
   const found: number[] = [];
   let was = true; // rules already true on the first candle are not a new signal

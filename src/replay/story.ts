@@ -3,7 +3,7 @@ import { Candle } from './engine';
 import { findAll, innerOf, isFound, isFoundPrice, isHappening, Sketch } from './found';
 import { Frame, frameOf, isWhole, placeOn, sizeOfRule, startOf } from './frames';
 import { Market, Timeframe, TIMEFRAMES } from './markets';
-import { impulseFrom, isOnPrice, midSentence, isPattern, isSignal, partEntry, partOf, Recipe, Ref, refName, Rule, ruleText, setsOf, sizeOfExtra, truthOf } from './recipe';
+import { impulseFrom, isOnPrice, midSentence, isPattern, isSignal, partEntry, partOf, Recipe, Ref, refName, Rule, ruleText, setsOf, sizeOfExtra, truthOf, waitingSince } from './recipe';
 import { StrategySetup, StrategyTrade } from './strategy';
 
 /** Something on the chart that a trade is based on. Places are those of the tested candles. */
@@ -48,6 +48,7 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values,
     return frames.get(size)!;
   };
   const truths = new Map<Rule, boolean[]>();
+  const waiting = new Map<Rule, number[]>();
   /** When a rule was true itself, apart from the time it may count for */
   const truth = (rule: Rule) => {
     if (!truths.has(rule)) truths.set(rule, truthOf({ ...rule, within: 0 }, values, candles.length));
@@ -55,6 +56,11 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values,
   };
   /** The candle on which a rule last came true, or null if it did not count */
   const metAt = (rule: Rule, at: number): number | null => {
+    if (rule.waits) {
+      if (!waiting.has(rule)) waiting.set(rule, waitingSince(rule, [recipe.signals.buy, recipe.signals.sell, setup.exits.buy, setup.exits.sell].flatMap(setsOf).find(set => set.includes(rule)) ?? [rule], values, candles.length));
+      const since = waiting.get(rule)![at];
+      return since < 0 ? null : since;
+    }
     for (let back = 0; back <= (rule.within ?? 0) && back <= at; back++) if (truth(rule)[at - back]) return at - back;
     return null;
   };
@@ -153,7 +159,7 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values,
       const met = isDrawn(rule.left) ? piecesAt(rule.left, drawn, candles, metAt(rule, at)!) : [];
       const sayings = met.flatMap(p => p.events?.find(e => e.at === metAt(rule, at))?.said ?? []);
       const names = [...new Set(met.filter(p => !p.events?.some(e => e.at === metAt(rule, at) && e.said)).map(p => p.said))];
-      const rough = ruleText(recipe, { ...rule, within: undefined });
+      const rough = ruleText(recipe, { ...rule, within: undefined, waits: undefined });
       const text = names.length === 0 && sayings.length > 0 ? [...new Set(sayings)].join(' and ') : names.length > 0 ? rough.replace(drawnNoun(rule.left), `your ${names.join(' and your ')}`) : rough;
       return `${text}${size && !text.includes(size.label) ? ` on the ${size.label}` : ''}${back > 0 ? `, ${back} ${back === 1 ? 'candle' : 'candles'} earlier` : ''}`;
     });
@@ -184,7 +190,7 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values,
     const ruled = reason === 'rule' && !coded ? metOn(setup.exits[side], closed - 1) : null;
     const moved = trade.stops.length - 1;
     const why: Record<StrategyTrade['reason'], string> = {
-      stop: 'Price hit the stop', trail: `Price hit the stop, which had moved ${moved} ${moved === 1 ? 'time' : 'times'}`, even: 'Price came back to the entry, where the stop had moved to', target: 'Price reached the target', manual: 'Closed',
+      stop: 'Price hit the stop', trail: `Price hit the stop, which had moved ${moved} ${moved === 1 ? 'time' : 'times'}${setup.isStopToSignals && !coded ? ', each time to a new candle with the same signal' : ''}`, even: 'Price came back to the entry, where the stop had moved to', target: 'Price reached the target', manual: 'Closed',
       rule: ruled && ruled.lines.length > 0 ? ruled.lines.map((l, i) => (i ? midSentence(l) : l)).join(' and ') : coded ? 'The code closed it' : 'A closing rule was met', signal: `The opposite signal came: ${metOn(recipe.signals[isLong ? 'sell' : 'buy'], closed - 1).lines.map(midSentence).join(' and ')}`.replace(/: $/, ''),
       time: `The trade was open for ${setup.maxCandles} candles`, end: 'The test ended with the trade still open',
     };
