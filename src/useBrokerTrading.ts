@@ -57,6 +57,9 @@ export interface BrokerTrading {
   close: (trade: LiveTrade) => Promise<void>;
 }
 
+/** Looked at right before an order goes out, as one that waited for its candle may no longer fit. */
+export type RefuseOrder = (order: { trade: LiveTrade; account: TradeAccount; riskPercent: number; equity: number }) => string | null;
+
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const readPending = (connection: Connection): Pending | null => {
   try {
@@ -106,9 +109,9 @@ const toFilledTrade = ({ trade, symbol, account, takerFee, broker = 'bybit', rat
 
 /**
  * Places trades at the brokers that are connected, and keeps the journal in step with them until they close.
- * `lockedBy` says why no new trade may be sent. Open trades can always be changed and closed.
+ * `lockedBy` says why no new trade may be sent, and `refuse` why this one may not. Open trades can always be changed and closed.
  */
-export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (trades: LiveTrade[]) => LiveTrade[]) => void, isOn: boolean, lockedBy: string | null = null): BrokerTrading {
+export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (trades: LiveTrade[]) => LiveTrade[]) => void, isOn: boolean, lockedBy: string | null = null, refuse?: RefuseOrder): BrokerTrading {
   const [keys, setKeys] = useState<TradeKeys>({});
   const [choice, setChoice] = useState(readChoice);
   const [isBusy, setIsBusy] = useState(false);
@@ -117,6 +120,8 @@ export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (tr
   useEffect(() => { journal.current = liveTrades; }, [liveTrades]);
   const lock = useRef(lockedBy);
   lock.current = lockedBy;
+  const refusal = useRef(refuse);
+  refusal.current = refuse;
   const sessions = useRef<Partial<Record<Connection, { key: TradeKey; client: Promise<BrokerSession>; openedAt: number; rules: Map<string, Promise<AccountRules>> }>>>({});
   const isSending = useRef(false);
   const isFollowing = useRef(false);
@@ -260,6 +265,8 @@ export function useBrokerTrading(liveTrades: LiveTrade[], onChange: (update: (tr
     const fresh = capped?.quote ?? await quote(connection, symbol); // the size follows the price of this very moment
     const order: SizedOrder | string = sizeOrder(fresh, plan, name, capped?.cap);
     if (typeof order === 'string') throw new BrokerError(order, 'no-size');
+    const refused = refusal.current?.({ trade, account, riskPercent: plan.riskPercent, equity: fresh.equity });
+    if (refused) throw new BrokerError(refused, 'risk-guard');
 
     const pending: Pending = {
       linkId: `tp-${crypto.randomUUID().replace(/-/g, '')}`.slice(0, 36), symbol, sentAt: Date.now(), broker: id, account, rate: fresh.rate, currency: fresh.currency,

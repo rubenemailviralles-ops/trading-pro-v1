@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { BacktestTrade, LiveTrade } from '../types';
-import { Target, Award, Zap, Clock, HelpCircle, Download, Printer, ChevronDown } from 'lucide-react';
+import { Target, Award, Zap, Clock, HelpCircle, Download, Printer, ChevronDown, Filter } from 'lucide-react';
 import { ModalPortal } from './ModalPortal';
 import { Gauge } from './Gauge';
 import { ResultBars, ResultBar } from './ResultBars';
@@ -199,11 +199,11 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
   }, [normalizedTrades, selectedSession, selectedTags]);
 
   const sessionsConfig = [
-    { id: 'all', short: 'All Sessions' },
+    { id: 'all', short: 'All sessions' },
     { id: 'London', short: 'London (08:00-16:00)' },
     { id: 'New York', short: 'New York (16:00-22:00)' },
     { id: 'Asian', short: 'Asian/Tokyo' },
-    { id: 'Unknown', short: 'No Session Time' },
+    { id: 'Unknown', short: 'No time set' },
   ];
 
   const sessionCounts = useMemo(() => {
@@ -255,17 +255,17 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
 
       const avg = loggedCount > 0 ? Math.round(totalDurationSum / loggedCount) : 0;
 
-      let paceLabel = 'Moderate';
+      let paceLabel = 'Normal';
       let colorClass = 'text-amber-400';
       if (avg > 0) {
         if (avg < 55) {
-          paceLabel = 'Fast (Scalp-like)';
+          paceLabel = 'Fast';
           colorClass = 'text-rose-400';
         } else if (avg <= 119) {
-          paceLabel = 'Moderate (Intraday)';
+          paceLabel = 'Normal';
           colorClass = 'text-amber-400';
         } else {
-          paceLabel = 'Slow (Swing/Range)';
+          paceLabel = 'Slow';
           colorClass = 'text-blue-400';
         }
       } else {
@@ -290,7 +290,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
     csvRows.push(['PRO TRADING JOURNAL - PERFORMANCE REPORT']);
     csvRows.push([`Generated At:`, new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString()]);
     csvRows.push([`Timezone Mode:`, timezoneMode === 'Local' ? `Local Time (${tzName} ${tzOffsetString})` : 'UTC']);
-    csvRows.push([`Session Filter:`, selectedSession === 'all' ? 'All Sessions' : selectedSession]);
+    csvRows.push([`Session Filter:`, selectedSession === 'all' ? 'All sessions' : selectedSession]);
     csvRows.push([`Active Tag Filters:`, selectedTags.length === 0 ? 'None (All Trades)' : selectedTags.join('; ')]);
     csvRows.push([]);
     csvRows.push(['SUMMARY STATISTICS']);
@@ -307,7 +307,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
     csvRows.push(['Session', 'Average Duration (mins)', 'Trade Count', 'Pace Rate']);
     Object.entries(sessionPaceStats).forEach(([sessName, sessStat]) => {
       const stat = sessStat as { avg: number; total: number; paceLabel: string };
-      const label = sessName === 'all' ? 'All Sessions' : sessName === 'Unknown' ? 'No Session Time' : sessName;
+      const label = sessName === 'all' ? 'All sessions' : sessName === 'Unknown' ? 'No time set' : sessName;
       csvRows.push([label, stat.avg, stat.total, stat.paceLabel]);
     });
     csvRows.push([]);
@@ -402,7 +402,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
     y += 5;
     doc.text(`Active Timezone Mode: ${timezoneMode === 'Local' ? `Local Time (${tzName} ${tzOffsetString})` : 'UTC'}`, 15, y);
     y += 5;
-    doc.text(`Segment Liquidity Filter: ${selectedSession === 'all' ? 'All Sessions Combined' : `${selectedSession} Session Only`}`, 15, y);
+    doc.text(`Segment Liquidity Filter: ${selectedSession === 'all' ? 'All sessions Combined' : `${selectedSession} Session Only`}`, 15, y);
     y += 5;
     doc.text(`Active Execution Tag Filter: ${selectedTags.length === 0 ? 'None (Full Ledger Segment)' : selectedTags.join(', ')}`, 15, y);
 
@@ -465,7 +465,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
     let sY = y + 16;
     Object.entries(sessionPaceStats).forEach(([sessName, sessStat]) => {
       const stat = sessStat as { avg: number; total: number; paceLabel: string };
-      const label = sessName === 'all' ? 'All Sessions' : sessName === 'Unknown' ? 'No Session Time' : sessName;
+      const label = sessName === 'all' ? 'All sessions' : sessName === 'Unknown' ? 'No time set' : sessName;
       doc.text(label, 22, sY);
       doc.text(`${stat.avg} mins`, 72, sY);
       doc.text(`${stat.total} trades`, 122, sY);
@@ -556,13 +556,13 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
           <div className="space-y-0.5">
             <div className="flex items-center gap-1.5">
               <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-450 group-hover/suite:text-zinc-200 ${isDataSuiteMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
-              <Download className="w-4 h-4 text-purple-400" />
+              <Filter className="w-4 h-4 text-purple-400" />
               <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-200 group-hover/suite:text-zinc-100 transition-colors">
                 Filters
               </h4>
             </div>
             <p className="text-[10px] text-zinc-500 font-sans">
-              Choose which trades to count, or save them to a file. {isDataSuiteMinimized ? "Click to expand." : "Click to collapse."}
+              Choose which trades to count, or save them to a file.
             </p>
           </div>
         </div>
@@ -581,7 +581,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
                   </div>
                   
                   <div className="flex items-center gap-1 shrink-0 bg-zinc-900/40 p-0.5 border border-zinc-800/60 rounded">
-                    <span className="text-[8px] font-mono uppercase text-zinc-500 px-1">TZ:</span>
+                    <span className="text-[8px] font-mono uppercase text-zinc-500 px-1">Time zone</span>
                     <button
                       type="button"
                       onClick={() => setTimezoneMode('UTC')}
@@ -696,7 +696,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
                         onClick={() => setSelectedTags([])}
                         className="text-[9px] font-mono uppercase bg-rose-950/20 text-rose-455 hover:text-rose-350 border border-rose-900/30 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
                       >
-                        Clear All
+                        Clear all
                       </button>
                     )}
                   </div>
@@ -720,7 +720,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
                   type="button"
                   onClick={handleExportCSV}
                   className="flex-grow @xl:flex-grow-0 text-[10px] uppercase tracking-wider font-mono font-bold bg-zinc-900 hover:bg-zinc-850 border border-zinc-800 text-purple-400 hover:text-purple-350 px-3 py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 hover:border-zinc-700"
-                  title="Download CSV file formatted for Google Sheets or Microsoft Excel"
+                  title="Save a file for Google Sheets or Excel"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Export CSV</span>
@@ -729,10 +729,10 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
                   type="button"
                   onClick={handleExportPDF}
                   className="flex-grow @xl:flex-grow-0 text-[10px] uppercase tracking-wider font-mono font-bold bg-purple-600/10 hover:bg-purple-600/20 border border-purple-900/30 text-purple-300 hover:text-purple-200 px-3 py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95"
-                  title="Download formatted executive PDF report for offline review"
+                  title="Save a PDF report"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  <span>Save PDF Report</span>
+                  <span>Save PDF</span>
                 </button>
               </div>
             </div>
@@ -747,10 +747,10 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
               <div className="space-y-0.5">
                 <h4 className="text-zinc-100 font-bold font-mono text-xs uppercase tracking-wider flex items-center gap-1.5">
                   <Target className="w-4 h-4 text-purple-400" />
-                  <span>Select Execution Tags</span>
+                  <span>Tags</span>
                 </h4>
                 <p className="text-[10px] text-zinc-500 font-sans">
-                  Choose tags to filter metrics. Multiple selections will show standard intersections.
+                  Count only trades that have every tag you pick.
                 </p>
               </div>
               <button
@@ -765,7 +765,7 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
             <div className="flex-grow overflow-y-auto pr-1 py-1 space-y-1.5 max-h-[350px]">
               {allUniqueTags.length === 0 ? (
                 <div className="p-6 text-center text-zinc-550 italic text-[11px] font-mono">
-                  No execution tags logged in history.
+                  No trade has a tag yet.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-1.5">
@@ -935,7 +935,7 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
         id: t.id,
         outcome: t.outcome as ResultBar['outcome'],
         r: t.rMultiple,
-        title: `Trade #${t.tradeNumber}: ${t.rMultiple > 0 ? '+' : ''}${t.rMultiple.toFixed(2)}R`
+        title: `Trade ${t.tradeNumber}: ${t.rMultiple > 0 ? '+' : ''}${t.rMultiple.toFixed(2)}R`
       }))
     };
   }, [normalizedTrades, selectedSession, selectedTags]);
@@ -957,13 +957,13 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
             <button
               type="button"
               className="p-1 hover:bg-zinc-800 rounded text-zinc-400 group-hover/title:text-white transition-all cursor-pointer flex items-center justify-center"
-              title={isCollapsed ? "Expand System Details" : "Collapse System Details"}
+              title={isCollapsed ? "Show the summary" : "Hide the summary"}
             >
               <ChevronDown className={`w-4 h-4 transform transition-transform duration-200 ${isCollapsed ? '-rotate-90 text-zinc-550' : 'text-zinc-400'}`} />
             </button>
             <Award className="w-4 h-4 text-purple-400" />
             <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-200 group-hover/title:text-white transition-colors">
-              System Details
+              Summary
             </h4>
           </div>
         </div>
@@ -1030,7 +1030,7 @@ export const SystemDetailsSection: React.FC<SystemDetailsSectionProps> = ({
             {[
               { label: 'Average trade', value: `${stats.avgR > 0 ? '+' : ''}${stats.avgR.toFixed(2)}R`, tone: stats.avgR },
               { label: 'Max drawdown', value: `${stats.maxDrawdown > 0 ? '-' : ''}${stats.maxDrawdown.toFixed(1)}R`, tone: -stats.maxDrawdown },
-              { label: 'Avg win / loss', value: `${stats.avgWin.toFixed(2)} / ${stats.avgLoss.toFixed(2)}`, tone: 0 },
+              { label: 'Average win / loss', value: `${stats.avgWin.toFixed(2)} / ${stats.avgLoss.toFixed(2)}`, tone: 0 },
               { label: 'Best / worst streak', value: `${stats.consecWins}W / ${stats.consecLosses}L`, tone: 0 },
               { label: 'Closed trades', value: String(stats.total), tone: 0 },
             ].map(({ label, value, tone }) => (
@@ -1128,17 +1128,17 @@ export const SessionPaceInfo: React.FC<SessionPaceInfoProps> = ({
 
       const avg = loggedCount > 0 ? Math.round(totalDurationSum / loggedCount) : 0;
 
-      let paceLabel = 'Moderate';
+      let paceLabel = 'Normal';
       let colorClass = 'text-amber-400';
       if (avg > 0) {
         if (avg < 55) {
-          paceLabel = 'Fast (Scalp-like)';
+          paceLabel = 'Fast';
           colorClass = 'text-rose-455';
         } else if (avg <= 119) {
-          paceLabel = 'Moderate (Intraday)';
+          paceLabel = 'Normal';
           colorClass = 'text-amber-400';
         } else {
-          paceLabel = 'Slow (Swing/Range)';
+          paceLabel = 'Slow';
           colorClass = 'text-indigo-400';
         }
       } else {
@@ -1173,35 +1173,17 @@ export const SessionPaceInfo: React.FC<SessionPaceInfoProps> = ({
           className="flex items-start @xl:items-center gap-3 cursor-pointer select-none group/pace flex-grow"
           onClick={() => setIsSessionPaceMinimized(!isSessionPaceMinimized)}
         >
-          <div className="p-2.5 bg-purple-950/30 text-purple-400 border border-purple-900/30 rounded-xl shrink-0">
-            <Clock className="w-4 h-4" />
-          </div>
           <div>
             <div className="flex items-center gap-2">
-              <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-450 group-hover/pace:text-zinc-200 ${isSessionPaceMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
-              <span className="text-zinc-200 text-xs font-semibold font-mono uppercase tracking-wider">
-                Trades by session: {selectedSession === 'all' ? 'All Sessions' : selectedSession}
-              </span>
-              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-zinc-850 text-zinc-405">
-                Relative Speed Analytics
-              </span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isSessionPaceMinimized ? '-rotate-90' : ''}`} />
+              <h4 className="text-xs">Trades by session</h4>
             </div>
             {!isSessionPaceMinimized && (
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-xs text-zinc-450 animate-in fade-in duration-200">
-                <span>Average Duration: </span>
-                <strong className={`font-mono text-zinc-105 text-[13px] font-bold`}>
-                  {currentPace.avg} mins
-                </strong>
-                <span className="text-zinc-700">•</span>
-                <span>Pace Rate: </span>
-                <strong className={`${currentPace.colorClass} font-mono text-[11px] uppercase tracking-wide font-black`}>
-                  {currentPace.paceLabel}
-                </strong>
-                <span className="text-zinc-750 font-sans">•</span>
-                <span className="text-purple-400/90 text-[10px] font-mono">
-                  (from {currentPace.loggedCount} of {currentPace.total} trades with a duration)
-                </span>
-              </div>
+              <p className="pl-5.5 mt-1 text-[13px] text-zinc-400">
+                {currentPace.loggedCount > 0
+                  ? <>{selectedSession === 'all' ? 'Trades' : `${selectedSession} trades`} stay open for <strong className="font-semibold text-zinc-100">{currentPace.avg} minutes</strong> on average. {currentPace.loggedCount} of {currentPace.total} have a time.</>
+                  : 'Add an end time to your trades to see how long they stay open.'}
+              </p>
             )}
           </div>
         </div>
@@ -1213,7 +1195,7 @@ export const SessionPaceInfo: React.FC<SessionPaceInfoProps> = ({
               onChange={(e) => setSelectedSession(e.target.value)}
               className="bg-zinc-955 px-2.5 py-1 text-[11px] font-mono font-bold text-zinc-300 border border-zinc-850 rounded-lg cursor-pointer focus:outline-none focus:border-zinc-700"
             >
-              <option value="all">Session: All</option>
+              <option value="all">All sessions</option>
               <option value="London">London</option>
               <option value="New York">New York</option>
               <option value="Asian">Asian</option>
@@ -1224,7 +1206,7 @@ export const SessionPaceInfo: React.FC<SessionPaceInfoProps> = ({
               className="text-[10px] font-mono font-bold tracking-wider text-purple-400 hover:text-purple-300 bg-purple-600/10 border border-purple-900/30 px-3 py-1.5 rounded-lg flex items-center gap-1.5 cursor-pointer hover:bg-purple-950/40 active:scale-95 transition-all uppercase shrink-0"
             >
               <HelpCircle className="w-3.5 h-3.5" />
-              <span>{showPaceBreakdown ? 'Close Pacing Details' : 'Compare Pacing Profiles'}</span>
+              <span>{showPaceBreakdown ? 'Hide the sessions' : 'Compare the sessions'}</span>
             </button>
           </div>
         )}
@@ -1234,7 +1216,7 @@ export const SessionPaceInfo: React.FC<SessionPaceInfoProps> = ({
         <div className="mt-4 pt-4 border-t border-zinc-800/80 grid grid-cols-1 @2xl:grid-cols-2 gap-4 animate-in fade-in duration-200">
           <div className="space-y-3">
             <h5 className="text-[10px] uppercase font-mono tracking-widest text-zinc-450 font-bold">
-              Liquidity Session Velocity
+              Average time open by session
             </h5>
             
             <div className="space-y-2">
@@ -1248,7 +1230,7 @@ export const SessionPaceInfo: React.FC<SessionPaceInfoProps> = ({
                     <div className="flex justify-between items-center text-xs font-mono">
                       <div className="flex items-center gap-1.5">
                         <span className={`w-1.5 h-1.5 rounded-full ${isCurrent ? 'bg-purple-500 animate-pulse' : 'bg-zinc-600'}`} />
-                        <span className="font-bold text-zinc-300">{sessId === 'Unknown' ? 'Unknown/No Time' : sessId}</span>
+                        <span className="font-bold text-zinc-300">{sessId === 'Unknown' ? 'No time set' : sessId}</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className={`${sStats.colorClass} font-extrabold`}>{sStats.avg}m</span>
@@ -1264,7 +1246,7 @@ export const SessionPaceInfo: React.FC<SessionPaceInfoProps> = ({
                         />
                       </div>
                       <span className="text-[9px] font-mono text-zinc-500 min-w-[55px] text-right">
-                        {sStats.avg < 60 ? '⚡ Rapid' : sStats.avg <= 119 ? '⏱️ Normal' : '⏳ Prolonged'}
+                        {sStats.avg < 60 ? 'Fast' : sStats.avg <= 119 ? 'Normal' : 'Slow'}
                       </span>
                     </div>
                   </div>
@@ -1276,20 +1258,20 @@ export const SessionPaceInfo: React.FC<SessionPaceInfoProps> = ({
           <div className="p-3.5 bg-zinc-950/50 border border-zinc-850 rounded-lg space-y-2.5 text-[11px] text-zinc-400">
             <h5 className="text-[10px] uppercase font-mono tracking-widest text-zinc-300 font-bold flex items-center gap-1.5">
               <Zap className="w-3.5 h-3.5 text-amber-500" />
-              Velocity Metrics Index
+              How the sessions often move
             </h5>
             <div className="space-y-2 leading-relaxed font-sans">
               <p>
-                <strong className="text-zinc-200 font-mono text-[10.5px]">New York (16:00-22:00)</strong> acts with quick news-driven momentum bursts. Sprints create rapid resolutions (<span className="text-rose-400 font-bold">~45 mins avg</span>).
+                <strong className="text-zinc-200 font-mono text-[10.5px]">New York (16:00-22:00)</strong> often moves fast around news, so trades end sooner (<span className="text-rose-400 font-bold">about 45 min</span>).
               </p>
               <p>
-                <strong className="text-zinc-200 font-mono text-[10.5px]">London (08:00-16:00)</strong> initiates deep trend lines with complex retracements, culminating in structured intraday patterns (<span className="text-amber-400 font-bold">~75 mins avg</span>).
+                <strong className="text-zinc-200 font-mono text-[10.5px]">London (08:00-16:00)</strong> often starts the trend of the day, with pullbacks on the way (<span className="text-amber-400 font-bold">about 75 min</span>).
               </p>
               <p>
-                <strong className="text-zinc-200 font-mono text-[10.5px]">Asian (Tokyo/Sydney)</strong> represents quiet range boundaries and sideways builds. Position holding times are naturally elongated (<span className="text-indigo-400 font-bold">~180 mins avg</span>).
+                <strong className="text-zinc-200 font-mono text-[10.5px]">Asian (Tokyo/Sydney)</strong> is often quiet and moves sideways, so trades stay open longer (<span className="text-indigo-400 font-bold">about 180 min</span>).
               </p>
               <div className="pt-2 border-t border-zinc-800 text-[10px] text-zinc-550 font-mono">
-                * Dynamic computations represent actual trade lifetime inputs configured inside the log schedules.
+                The bars come from your own trades.
               </div>
             </div>
           </div>
@@ -1442,7 +1424,7 @@ export const TradeMaturationHorizon: React.FC<TradeMaturationHorizonProps> = ({
     const loss = durationStats.avgLossDuration;
 
     if (win === 0 || loss === 0) {
-      return "Sufficient trade sample of both wins and losses required in the current segment to compare holding schedules.";
+      return "Needs at least one win and one loss with a time to compare them.";
     }
 
     const formatDurationHelper = (mins: number) => {
@@ -1455,14 +1437,17 @@ export const TradeMaturationHorizon: React.FC<TradeMaturationHorizonProps> = ({
       return remainingMins > 0 ? `${hrs}h ${remainingMins}m` : `${hrs}h`;
     };
 
+    if (Math.round(win) === Math.round(loss)) {
+      return `Your wins and losses stay open equally long (${formatDurationHelper(win)}).`;
+    }
     if (win > loss) {
       const pct = Math.round(((win - loss) / loss) * 100);
-      return `Winning trades take on average ${pct}% longer to mature than losing trades (${formatDurationHelper(win)} vs ${formatDurationHelper(loss)}). This indicates a strong positive disposition to let winners fully run while actively cutting losing positions short.`;
+      return `Your wins stay open ${pct}% longer than your losses (${formatDurationHelper(win)} against ${formatDurationHelper(loss)}). You let winners run and cut losers early.`;
     } else if (loss > win) {
-      const pct = Math.round(((loss - win) / win) * 105);
-      return `Losing trades are held ${pct}% longer than winning trades (${formatDurationHelper(loss)} vs ${formatDurationHelper(win)}). This is a classical drag behavior pattern. Consider tightening stop execution times or checking if you are hoping instead of exiting.`;
+      const pct = Math.round(((loss - win) / win) * 100);
+      return `Your losses stay open ${pct}% longer than your wins (${formatDurationHelper(loss)} against ${formatDurationHelper(win)}). Check if you hold on to losing trades in hope.`;
     } else {
-      return `Winning and losing trades exhibit symmetric average maturation schedules (${formatDurationHelper(win)}). Holding profiles are balanced between wins and losses.`;
+      return `Your wins and losses stay open equally long (${formatDurationHelper(win)}).`;
     }
   }, [durationStats]);
 
@@ -1497,13 +1482,13 @@ export const TradeMaturationHorizon: React.FC<TradeMaturationHorizonProps> = ({
             onChange={(e) => setSelectedSession(e.target.value)}
             className="bg-zinc-955 px-2.5 py-1 text-[11px] font-mono font-bold text-zinc-300 border border-zinc-850 rounded-lg cursor-pointer focus:outline-none focus:border-zinc-700"
           >
-            <option value="all">Session: All</option>
+            <option value="all">All sessions</option>
             <option value="London">London</option>
             <option value="New York">New York</option>
             <option value="Asian">Asian</option>
           </select>
           <div className="text-[9.5px] font-mono text-zinc-455 bg-zinc-950 px-2.5 py-1.5 rounded-lg border border-zinc-850">
-            Active Filter: <span className="text-purple-400 font-bold uppercase">{selectedSession === 'all' ? 'All Sessions' : selectedSession}</span>
+            Showing: <span className="text-purple-400 font-bold uppercase">{selectedSession === 'all' ? 'All sessions' : selectedSession}</span>
           </div>
         </div>
       </div>
@@ -1513,7 +1498,7 @@ export const TradeMaturationHorizon: React.FC<TradeMaturationHorizonProps> = ({
           className="py-1 text-center text-zinc-500 hover:text-zinc-355 transition-colors font-mono text-[10.5px] cursor-pointer"
           onClick={() => setIsMaturationMinimized(false)}
         >
-          Maturation Data Collapsed • Click parent to expand
+          Show how long trades last
         </div>
       ) : !hasRealDurations ? (
         <div className="border border-dashed border-zinc-805/80 rounded-xl bg-zinc-950/40 p-8 text-center space-y-4">
@@ -1522,23 +1507,18 @@ export const TradeMaturationHorizon: React.FC<TradeMaturationHorizonProps> = ({
           </div>
           <div className="max-w-lg mx-auto space-y-2">
             <h5 className="text-zinc-200 font-bold font-mono text-xs uppercase tracking-wider text-purple-420">
-              Hold Duration Can't Be Calculated
+              No times yet
             </h5>
-            <p className="text-[11px] text-zinc-400 font-mono leading-relaxed">
-              Hold duration can't be calculated if duration was not calculated. 
-              Please <strong className="text-purple-400">add end date</strong> or exit time if no end data was given.
+            <p className="text-[13px] text-zinc-400 leading-relaxed">
+              Add an end time to your trades, and this shows how long your wins and losses stay open.
             </p>
-            <div className="inline-block p-4 bg-zinc-900/80 border border-zinc-850 rounded-xl text-[10.5px] text-zinc-400 font-sans text-left mt-2 shadow-inner">
-              <span className="font-extrabold text-zinc-300 block mb-1">💡 Hold Duration Note</span>
-              Most traders don't track duration. Adding end dates or duration parameters within your spreadsheet or logged trades unlocks this entire maturation and holding horizon visual block!
-            </div>
           </div>
         </div>
       ) : durationStats.winCount === 0 && durationStats.lossCount === 0 ? (
         <div className="border border-dashed border-zinc-800 rounded-xl bg-zinc-950/20 p-6 text-center">
           <HelpCircle className="w-5 h-5 text-zinc-655 mx-auto mb-1.5" />
-          <p className="text-[11px] font-mono text-zinc-500">No win or loss trade history in current selection.</p>
-          <p className="text-[10px] text-zinc-655 font-sans mt-0.5">Add or filter closed trades with duration parameters to populate stats.</p>
+          <p className="text-[11px] font-mono text-zinc-500">No won or lost trades to show.</p>
+          <p className="text-[10px] text-zinc-655 font-sans mt-0.5">Close a trade, or pick another session.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 @2xl:grid-cols-12 gap-5 items-center">
@@ -1550,16 +1530,16 @@ export const TradeMaturationHorizon: React.FC<TradeMaturationHorizonProps> = ({
           <div className="@2xl:col-span-5 bg-zinc-950/50 p-4 border border-zinc-855 rounded-xl space-y-3 shadow-inner">
             <span className="text-[8.5px] font-mono tracking-widest text-zinc-500 uppercase block font-bold leading-none">What this shows</span>
             <div className="space-y-2.5 text-[11px] leading-relaxed text-zinc-400 font-sans">
-              <p className="italic">
-                "{durationComparisonInsight}"
+              <p>
+                {durationComparisonInsight}
               </p>
               <div className="pt-2 border-t border-zinc-850/80 grid grid-cols-2 gap-2 text-center font-mono">
                 <div className="bg-emerald-950/20 p-2 rounded border border-emerald-900/15">
-                  <span className="block text-[8px] uppercase text-zinc-550 leading-none">Avg Win Dur</span>
+                  <span className="block text-[8px] uppercase text-zinc-550 leading-none">Average win</span>
                   <span className="block text-[11.5px] font-bold text-emerald-400 mt-1">{Math.round(durationStats.avgWinDuration)} mins</span>
                 </div>
                 <div className="bg-rose-955/20 p-2 rounded border border-rose-900/15">
-                  <span className="block text-[8px] uppercase text-zinc-555 leading-none">Avg Loss Dur</span>
+                  <span className="block text-[8px] uppercase text-zinc-555 leading-none">Average loss</span>
                   <span className="block text-[11.5px] font-bold text-rose-450 mt-1">{Math.round(durationStats.avgLossDuration)} mins</span>
                 </div>
               </div>

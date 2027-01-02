@@ -37,12 +37,16 @@ const SHAPES: Record<string, [up: string, down: string]> = {
   pin: ['Bullish pin bar', 'Bearish pin bar'],
   soldiers: ['Three white soldiers', 'Three black crows'],
   cross: ['Bullish harami cross', 'Bearish harami cross'],
+  wave: ['', ''],
+  round: ['', ''],
+  flow: ['More is bought than sold', 'More is sold than bought'],
+  absorb: ['Buyers absorb the selling', 'Sellers absorb the buying'],
   hafull: ['Green Heikin Ashi candle without a lower wick', 'Red Heikin Ashi candle without an upper wick'],
 };
 const EVENTS = new RegExp(`^(?:find-(${Object.keys(SHAPES).join('|')})-(up|down)(?:\\.([\\w.-]+?))?|is-(inside|outside|narrow)(?:@(\\d{1,3}))?|(streak|hastreak|closes)-(up|down)@(\\d{1,2})|at-time\\.(\\d{1,4})\\.([\\w/+-]+))$`);
-const PRICES = /^(?:ha-(?:open|high|low|close)|(?:week|month)(?:high|low)|(?:day|week)open|today(?:high|low)|pivot-(?:p|[rs][123])|cam-[rs][1-4]|swing(?:high|low)@\d{1,3}|mid@\d{1,3}|span-(?:(?:far-)?(?:high|low)|mid)\.\d{1,4}\.\d{1,4}\.[\w/+-]+|mother-(?:high|low)|narrow-(?:high|low)@\d{1,3})$/;
-const MEASURES = /^(?:change@\d{1,8}s?|(?:fromhigh|fromlow|width)@\d{1,3}|size|jump)$/;
-const WORKED_OUT = /^(?:(atrs|pcts|times|minof|maxof|avgof|ago|plus)@(-?\d+(?:\.\d+)?)|(stop|goal)-of(?:@(\d+(?:\.\d+)?))?)$/;
+const PRICES = /^(?:ha-(?:open|high|low|close)|(?:week|month)(?:high|low)|(?:day|week)open|today(?:high|low)|pivot-(?:p|[rs][123])|cam-[rs][1-4]|swing(?:high|low)@\d{1,3}|mid@\d{1,3}|span-(?:(?:far-)?(?:high|low)|mid)\.\d{1,4}\.\d{1,4}\.[\w/+-]+|mother-(?:high|low)|round-(?:over|under)(?:@\d+(?:\.\d+)?)?|(?:poc|vah|val)(?:@\d{1,3})?|(?:mon|tue|wed|thu|fri|sat|sun)day(?:high|low)|regline-(?:upper|lower|middle)@\d{1,3}|narrow-(?:high|low)@\d{1,3})$/;
+const MEASURES = /^(?:change@\d{1,8}s?|(?:fromhigh|fromlow|width)@\d{1,3}|size|jump|delta|absdelta|deltapct|cvd|buyvol|sellvol|rises@\d{1,2}|falls@\d{1,2})$/;
+const WORKED_OUT = /^(?:(atrs|pcts|times|minof|maxof|avgof|ago|plus|slope|sizeof)@(-?\d+(?:\.\d+)?)|(stop|goal)-of(?:@(\d+(?:\.\d+)?))?)$/;
 const NEEDS_INNER = /^find-(?:div|hidden|retest)-/;
 
 const split = (ref: string): { own: string; inner: string | null } => {
@@ -57,14 +61,14 @@ export const isFound = (ref: string): boolean => {
 };
 /** Something that is so or not, rather than a number */
 /** What can be picked from a menu. Words can ask for more. */
-export const MENU_SHAPES: string[] = ['double', 'shoulders', 'triangle', 'flag', 'wedge', 'block', 'zone', 'gapback', 'fib', 'linebreak', 'linebounce', 'swings', 'pin', 'star', 'soldiers'].flatMap(shape => [`find-${shape}-up`, `find-${shape}-down`]);
+export const MENU_SHAPES: string[] = ['double', 'shoulders', 'triangle', 'flag', 'wedge', 'block', 'zone', 'gapback', 'fib', 'linebreak', 'linebounce', 'swings', 'wave.3', 'wave.5', 'round.bounce', 'round.break', 'absorb', 'pin', 'star', 'soldiers'].flatMap(shape => ['up', 'down'].map(way => `find-${shape.replace(/(?=\.)|$/, `-${way}`)}`));
 
 export const isHappening = (ref: string): boolean => EVENTS.test(split(ref).own);
 /** Stays so for a while, unlike an event */
-export const isLasting = (ref: string): boolean => /^(?:find-(?:swings-(?:up|down)(?!\.)|hafull)|streak|hastreak|closes|is)-/.test(ref);
+export const isLasting = (ref: string): boolean => /^(?:find-(?:swings-(?:up|down)(?!\.)|hafull|flow|absorb|round-(?:up|down)\.near)|streak|hastreak|closes|is)-/.test(ref);
 export const isFoundPrice = (ref: string): boolean => { const { own } = split(ref); return PRICES.test(own) || EVENTS.test(own) || /^(?:stop|goal)-of/.test(own); };
 
-const SWAP: Record<string, string> = { up: 'down', down: 'up', high: 'low', low: 'high', asc: 'desc', desc: 'asc', rising: 'falling', falling: 'rising' };
+const SWAP: Record<string, string> = { over: 'under', under: 'over', vah: 'val', val: 'vah', buyvol: 'sellvol', sellvol: 'buyvol', rises: 'falls', falls: 'rises', upper: 'lower', lower: 'upper', up: 'down', down: 'up', high: 'low', low: 'high', asc: 'desc', desc: 'asc', rising: 'falling', falling: 'rising' };
 const swap = (text: string, pattern: RegExp) => text.replace(pattern, word => SWAP[word]);
 /** The same for the other side of the market. */
 export const mirrorFound = (ref: string, mirrorInner: (ref: string) => string): string => {
@@ -72,11 +76,13 @@ export const mirrorFound = (ref: string, mirrorInner: (ref: string) => string): 
   const { own, inner } = split(ref);
   const back = `${inner === null ? '' : `|${mirrorInner(inner)}`}${size}`;
   if (/^(?:atrs|pcts|plus)@/.test(own)) return own.replace(/@(-?)/, (_, minus) => (minus ? '@' : '@-')) + back;
+  if (/^times@/.test(own) && /absdelta$/.test(inner ?? '')) return own.replace(/@(-?)/, (_, minus) => (minus ? '@' : '@-')) + back;
   if (/^(?:minof|maxof)@/.test(own)) return own.replace(/minof|maxof/, m => (m === 'minof' ? 'maxof' : 'minof')) + back;
   if (/^find-/.test(own)) return swap(own, /(?<=-)(?:up|down)\b|(?<=\.)(?:asc|desc|rising|falling|high|low)\b/g) + back;
   if (/^(?:streak|hastreak|closes)-/.test(own)) return swap(own, /up|down/) + back;
   if (/^(?:pivot|cam)-[rs]/.test(own)) return own.replace(/-[rs]/, m => (m === '-r' ? '-s' : '-r')) + back;
-  if (/^(?:ha-|week|month|today|swing|span|mother|narrow|from)/.test(own)) return swap(own, /high|low/) + back;
+  if (/^(?:round-|vah|val|buyvol|sellvol|rises|falls|regline)/.test(own)) return swap(own, /over|under|vah|val|buyvol|sellvol|rises|falls|upper|lower/) + back;
+  if (/^(?:ha-|week|month|today|swing|span|mother|narrow|from|(?:mon|tue|wed|thu|fri|sat|sun)day)/.test(own)) return swap(own, /high|low/) + back;
   return own + back;
 };
 
@@ -103,6 +109,15 @@ export const foundName = (ref: string, nameOf: (ref: string) => string): string 
       if (shape === 'triangle') return `${base} ${{ asc: 'an ascending triangle', desc: 'a descending triangle', sym: 'a symmetrical triangle' }[param ?? ''] ?? 'a triangle'}`;
       if (shape === 'wedge') return `${base} ${param === 'rising' ? 'a rising wedge' : param === 'falling' ? 'a falling wedge' : 'a wedge'}`;
       if (shape === 'swings' && param) return `Price makes a ${param === 'high' ? (way === 'up' ? 'higher high' : 'lower high') : way === 'up' ? 'higher low' : 'lower low'}`;
+      if (shape === 'round') {
+        const [what, step] = (param ?? 'break').split('-');
+        const number = `a round number${step ? ` (every ${Number(step)})` : ''}`;
+        return what === 'near' ? `Price is at ${number}` : what === 'bounce' ? `Price ${way === 'up' ? 'bounces up from' : 'turns down at'} ${number}` : `Price closes ${way === 'up' ? 'above' : 'below'} ${number}`;
+      }
+      if (shape === 'wave') {
+        const isUp = way === 'up';
+        return param === '5' ? `Elliott wave 5 ${isUp ? 'up' : 'down'} begins` : param === 'end' ? `Five Elliott waves ${isUp ? 'down' : 'up'} are complete` : param === 'c' ? `ABC correction ${isUp ? 'down' : 'up'} is complete` : `Elliott wave 3 ${isUp ? 'up' : 'down'} begins`;
+      }
       if (shape === 'harmonic') return `${way === 'up' ? 'Bullish' : 'Bearish'} ${HARMONICS[param ?? 'any'] ?? 'harmonic'} pattern ${base}`;
       return inner === null ? base : `${base} ${inside}`;
     }
@@ -119,9 +134,11 @@ export const foundName = (ref: string, nameOf: (ref: string) => string): string 
     if (edge) return edge === 'stop' ? `the far side of it (${innerName.replace(/^./, c => c.toLowerCase())})` : `The target of “${innerName.replace(/^./, c => c.toLowerCase())}”`;
     switch (kind) {
       case 'atrs': return `${n} average ${n === 1 ? 'candle' : 'candles'} ${isBelow ? 'below' : 'above'} ${inside}`;
+      case 'slope': return `The move of ${inside} over ${n} candles, in average candles,`;
+      case 'sizeof': return inside.replace(/^Difference/i, 'The distance');
       case 'plus': return `${n} ${isBelow ? 'below' : 'above'} ${inside}`;
       case 'pcts': return `${n}% ${isBelow ? 'below' : 'above'} ${inside}`;
-      case 'times': return `${n} times ${inside}`;
+      case 'times': return `${isBelow ? 'minus ' : ''}${n} times ${inside}`;
       case 'ago': return n === 1 ? `The ${inside.replace(/^price$/, 'close')} one candle earlier` : `The ${inside.replace(/^price$/, 'close')} ${n} candles earlier`;
       case 'avgof': return `The average of ${inside} over ${n} candles`;
       default: return `${kind === 'minof' ? 'The lowest' : 'The highest'} ${inside} of the ${n} candles before`;
@@ -144,6 +161,16 @@ export const foundName = (ref: string, nameOf: (ref: string) => string): string 
     const range = named ?? `${clock(Number(a))} to ${clock(Number(b))} range (${placeName(zone)})`;
     return far ? `One range ${edge === 'high' ? 'above' : 'below'} the ${range}` : `${{ high: 'High', low: 'Low', mid: 'Middle' }[edge]} of the ${range}`;
   }
+  const round = /^round-(over|under)(?:@(.+))?$/.exec(own);
+  if (round) return `The round number ${round[1] === 'over' ? 'above' : 'below'} price${round[2] ? `, in steps of ${round[2]}` : ''}`;
+  const volume = /^(poc|vah|val)(?:@(\d+))?$/.exec(own);
+  if (volume) return `${{ poc: 'Point of control', vah: 'Value area high', val: 'Value area low' }[volume[1]]} of ${volume[2] ? `the last ${volume[2]} candles` : 'the day before'}`;
+  const weekday = /^((?!to)\w+day)(high|low)$/.exec(own);
+  if (weekday) return `${weekday[1].replace(/^./, l => l.toUpperCase()).replace(/^(Tue|Wed|Thu|Sat)/, d => ({ Tue: 'Tues', Wed: 'Wednes', Thu: 'Thurs', Sat: 'Satur' }[d]!))}’s ${weekday[2]}`;
+  const regression = /^regline-(upper|lower|middle)@(\d+)$/.exec(own);
+  if (regression) return `${{ upper: 'Upper', lower: 'Lower', middle: 'Middle' }[regression[1]]} line of the regression channel of ${regression[2]} candles`;
+  const many = /^(rises|falls)@(\d+)$/.exec(own);
+  if (many) return `Number of ${many[1] === 'rises' ? 'green' : 'red'} candles in the last ${many[2]}`;
   const turn = /^swing(high|low)@(\d+)$/.exec(own);
   if (turn) return `${turn[1] === 'high' ? 'Highest high' : 'Lowest low'} of the last ${turn[2]} candles`;
   if (own.startsWith('mid@')) return `Middle of the last ${own.slice(4)} candles`;
@@ -151,7 +178,7 @@ export const foundName = (ref: string, nameOf: (ref: string) => string): string 
   const narrow = /^narrow-(high|low)@(\d+)$/.exec(own);
   if (narrow) return `${narrow[1] === 'high' ? 'High' : 'Low'} of the narrowest candle of ${narrow[2]}`;
   return ({
-    jump: 'Opening gap, in %,', size: 'Size of the candle', todayhigh: 'Today’s high so far', todaylow: 'Today’s low so far', 'ha-open': 'Heikin Ashi open', 'ha-close': 'Heikin Ashi close', 'ha-high': 'Heikin Ashi high', 'ha-low': 'Heikin Ashi low', weekhigh: 'Last week’s high', weeklow: 'Last week’s low',
+    jump: 'Opening gap, in %,', delta: 'Delta (bought less sold)', absdelta: 'The size of the delta', deltapct: 'Share of the volume that was bought, in %,', cvd: 'Cumulative delta', buyvol: 'Buying volume', sellvol: 'Selling volume', size: 'Size of the candle', todayhigh: 'Today’s high so far', todaylow: 'Today’s low so far', 'ha-open': 'Heikin Ashi open', 'ha-close': 'Heikin Ashi close', 'ha-high': 'Heikin Ashi high', 'ha-low': 'Heikin Ashi low', weekhigh: 'Last week’s high', weeklow: 'Last week’s low',
     monthhigh: 'Last month’s high', monthlow: 'Last month’s low', dayopen: 'Today’s open', weekopen: 'This week’s open', 'mother-high': 'High of the mother bar', 'mother-low': 'Low of the mother bar', 'pivot-p': 'Daily pivot point',
   } as Record<string, string>)[own] ?? `Daily pivot ${own.slice(6).toUpperCase()}`;
 };
@@ -225,7 +252,7 @@ const toolsOf = (c: Candle[]): Tools => {
   return { c, usual: usualOf(c), highs: k => pivots(k, true), lows: k => pivots(k, false) };
 };
 /** The market upside down, so that each thing only has to be found one way up. */
-const flip = (c: Candle[]): Candle[] => c.map(k => ({ ...k, open: -k.open, close: -k.close, high: -k.low, low: -k.high }));
+const flip = (c: Candle[]): Candle[] => c.map(k => ({ ...k, open: -k.open, close: -k.close, high: -k.low, low: -k.high, ...(k.bought === undefined ? {} : { bought: k.volume - k.bought }) }));
 
 interface Kept { last: number; up: Tools; down?: Tools; found: Map<string, Found[]> }
 const known = new WeakMap<Candle[], Kept>();
@@ -556,6 +583,85 @@ const harmonics = (t: Tools, kind: string): Found[] => {
   });
 };
 
+/** The turns of a zigzag, as they become known. A turn that goes further the same way takes the place of the one before. */
+const zigzag = (t: Tools, k: number, use: (turns: (Pivot & { isHigh: boolean })[]) => Found[]): Found[] => {
+  const all = [...t.highs(k).map(p => ({ ...p, isHigh: true })), ...t.lows(k).map(p => ({ ...p, isHigh: false }))].sort((a, b) => a.known - b.known || a.i - b.i);
+  const turns: typeof all = [];
+  return all.flatMap(pivot => {
+    const last = turns[turns.length - 1];
+    if (last?.isHigh === pivot.isHigh) {
+      if (pivot.isHigh ? pivot.price <= last.price : pivot.price >= last.price) return [];
+      turns[turns.length - 1] = pivot;
+    } else turns.push(pivot);
+    return use(turns);
+  });
+};
+/**
+ * Elliott waves by their firm rules: wave 2 never goes back past the start of wave 1, wave 3 is never the shortest and
+ * wave 4 never comes back into wave 1.
+ */
+const waves = (t: Tools, kind: string): Found[] => zigzag(t, 4, (turns): Found[] => {
+  const { c, usual } = t;
+  const last = turns[turns.length - 1];
+  if (last.isHigh) return [];
+  const at = last.known;
+  const draw = (points: Pivot[], names: string[]): Sketch[] => points.slice(1).map((p, i) => ({ from: points[i].i, to: p.i, price: points[i].price, endPrice: p.price, label: names[i] }));
+  const isBack = (part: number, whole: number, low: number, high: number) => part >= whole * low && part <= whole * high;
+  if (kind === '3') {
+    const [start, one, two] = turns.slice(-3);
+    if (!two || one.price - start.price < usual[one.i] * 3 || two.price <= start.price || !isBack(one.price - two.price, one.price - start.price, 0.382, 0.9)) return [];
+    const broke = firstAbove(t, at, at + 50, () => one.price, () => two.price);
+    return broke < 0 ? [] : [{ at: broke, stop: two.price - usual[broke] * ROOM, goal: two.price + (one.price - start.price) * 1.618, shapes: draw([start, one, two], ['1', '2']) }];
+  }
+  if (kind === '5') {
+    const [start, one, two, three, four] = turns.slice(-5);
+    if (!four || c[at].close <= four.price) return [];
+    const [first, third] = [one.price - start.price, three.price - two.price];
+    const isOne = first >= usual[one.i] * 3 && two.price > start.price && three.price > one.price && third >= first && four.price > one.price && isBack(three.price - four.price, third, 0.14, 0.62);
+    return isOne ? [{ at, stop: four.price - usual[at] * ROOM, goal: four.price + first, shapes: draw([start, one, two, three, four], ['1', '2', '3', '4']) }] : [];
+  }
+  if (kind === 'end') {
+    // Five waves down, which a move up follows
+    const [start, one, two, three, four, five] = turns.slice(-6);
+    if (!five || c[at].close <= five.price) return [];
+    const [first, third, fifth] = [start.price - one.price, two.price - three.price, four.price - five.price];
+    const isOne = first >= usual[one.i] * 3 && two.price < start.price && three.price < one.price && four.price < one.price && five.price < three.price && third >= Math.min(first, fifth);
+    return isOne ? [{ at, stop: five.price - usual[at] * ROOM, goal: four.price, shapes: draw([start, one, two, three, four, five], ['1', '2', '3', '4', '5']) }] : [];
+  }
+  const [start, top, a, b, end] = turns.slice(-5);
+  if (!end || c[at].close <= end.price) return [];
+  const isOne = top.price - start.price >= usual[top.i] * 4 && a.price > start.price && end.price > start.price && end.price < a.price && b.price < top.price && isBack(b.price - a.price, top.price - a.price, 0.3, 0.9);
+  return isOne ? [{ at, stop: end.price - usual[at] * ROOM, goal: top.price, shapes: draw([top, a, b, end], ['A', 'B', 'C']) }] : [];
+});
+
+/** The prices on which people like to put their orders. Each candle counts from the last close, which they are above or below. */
+export const roundStep = (price: number) => 10 ** (Math.floor(Math.log10(Math.abs(price))) - 1);
+const rounds = ({ c, usual }: Tools, param: string): Found[] => {
+  const [what, step] = param.split('-');
+  return c.flatMap((k, i): Found[] => {
+    if (i === 0) return [];
+    const last = c[i - 1].close;
+    const size = step ? Number(step) : roundStep(last);
+    if (what === 'bounce') {
+      const line = Number(((Math.ceil(last / size - 1e-9) - 1) * size).toPrecision(12));
+      // From the last close down to the number, and back above it. One that opens further away can reach the next.
+      return k.low <= line && k.close > line ? [{ at: i, stop: Math.min(k.low, line) - usual[i] * ROOM, goal: line + size, shapes: [level(line, Math.max(0, i - 10), i, 'Round number')] }] : [];
+    }
+    const line = Number(((Math.floor(last / size + 1e-9) + 1) * size).toPrecision(12));
+    return k.close > line ? [{ at: i, stop: line - usual[i] * 0.5, goal: line + size, shapes: [level(line, Math.max(0, i - 10), i, 'Round number')] }] : [];
+  });
+};
+
+/** Much more was sold than bought, and price closed higher all the same */
+const absorptions = ({ c, usual }: Tools): Found[] => {
+  const size = (k: Candle) => Math.abs(2 * (k.bought ?? NaN) - k.volume);
+  return c.flatMap((k, i): Found[] => {
+    if (i < 20 || k.bought === undefined || 2 * k.bought - k.volume >= 0 || k.close <= k.open) return [];
+    const average = c.slice(i - 20, i).reduce((sum, one) => sum + size(one), 0) / 20;
+    return size(k) >= average * 1.5 ? [{ at: i, stop: k.low - usual[i] * ROOM, shapes: [{ from: i, to: i, low: k.low, high: k.high, label: 'Absorption' }] }] : [];
+  });
+};
+
 /** Price closes above a level, and later comes back to it and holds */
 const retests = ({ c, usual }: Tools, levels: number[], isMoving: boolean): Found[] => {
   const found: Found[] = [];
@@ -635,6 +741,9 @@ export const findAll = (ref: string, candles: Candle[], inner?: number[]): Found
       case 'pin': case 'star': case 'soldiers': case 'cross': return candlePatterns(t, shape, param);
       case 'div': return lines ? divergences(t, lines, false) : [];
       case 'hidden': return lines ? divergences(t, lines, true) : [];
+      case 'wave': return waves(t, param ?? '3');
+      case 'absorb': return absorptions(t);
+      case 'round': return rounds(t, param ?? 'break');
       case 'harmonic': return harmonics(t, param ?? 'any');
       case 'retest': return lines ? retests(t, lines, Boolean(innerRef?.includes(':'))) : [];
       default: return [];
@@ -657,16 +766,58 @@ const heikinAshi = (c: Candle[]) => {
     return { open, close, high: Math.max(k.high, open, close), low: Math.min(k.low, open, close) };
   });
 };
+const deltaOf = (k: Candle) => 2 * (k.bought ?? NaN) - k.volume;
+
+/**
+ * At which prices the most was traded: yesterday, or in the last `length` candles. A candle does not tell at which of its
+ * prices it traded how much, so its volume is spread over all of them.
+ */
+const profiles = (c: Candle[], length: number, wants: 'poc' | 'vah' | 'val'): number[] => {
+  const ROWS = 48;
+  const profile = (from: number, to: number): number => {
+    const [low, high] = [lowestSince(c, from, to), highestSince(c, from, to)];
+    const row = (high - low) / ROWS;
+    if (!(row > 0)) return NaN;
+    const rows = new Float64Array(ROWS);
+    for (let i = from; i <= to; i++) {
+      const [first, last] = [Math.max(0, Math.floor((c[i].low - low) / row)), Math.min(ROWS - 1, Math.floor((c[i].high - low) / row))];
+      for (let n = first; n <= last; n++) rows[n] += c[i].volume / (last - first + 1);
+    }
+    const total = rows.reduce((sum, v) => sum + v, 0);
+    if (!(total > 0)) return NaN;
+    let top = 0;
+    for (let n = 1; n < ROWS; n++) if (rows[n] > rows[top]) top = n;
+    if (wants === 'poc') return low + (top + 0.5) * row;
+    // The value area grows from there to the busier side until it has 70% of the volume
+    let [under, over, sum] = [top, top, rows[top]];
+    while (sum < total * 0.7) {
+      const [below, above] = [under > 0 ? rows[under - 1] : -1, over < ROWS - 1 ? rows[over + 1] : -1];
+      if (above >= below) sum += rows[++over]; else sum += rows[--under];
+    }
+    return wants === 'vah' ? low + (over + 1) * row : low + under * row;
+  };
+  if (length > 0) return c.map((_, i) => (i < length ? NaN : profile(i - length, i - 1)));
+  let [start, value] = [0, NaN];
+  let isWhole = c.length > 0 && c[0].time % 86400 === 0;
+  return c.map((k, i) => {
+    if (i > 0 && dayOf(k.time) !== dayOf(c[i - 1].time)) { value = isWhole ? profile(start, i - 1) : NaN; isWhole = true; start = i; }
+    return value;
+  });
+};
+
 /** The high, low, open and close of the day, week or month before each candle */
 const before = (c: Candle[], periodOf: (time: number) => number) => {
   let period = NaN;
+  // Prices can start in the middle of a period, which then says nothing about all of it
+  let isWhole = c.length > 0 && periodOf(c[0].time - secondsOf(c)) !== periodOf(c[0].time);
+  const unknown = { high: NaN, low: NaN, close: NaN, open: NaN };
   let now = { high: NaN, low: NaN, close: NaN, open: NaN };
   let last = now;
   return c.map(k => {
     const own = periodOf(k.time);
-    if (own !== period) { [period, last] = [own, now]; now = { high: k.high, low: k.low, close: k.close, open: k.open }; }
+    if (own !== period) { [period, last] = [own, Number.isNaN(period) || isWhole ? now : unknown]; isWhole = isWhole || !Number.isNaN(now.close); now = { high: k.high, low: k.low, close: k.close, open: k.open }; }
     now = { ...now, high: Math.max(now.high, k.high), low: Math.min(now.low, k.low), close: k.close };
-    return { last, open: now.open };
+    return { last, open: isWhole ? now.open : NaN };
   });
 };
 const dayOf = (time: number) => Math.floor(time / 86400);
@@ -726,6 +877,13 @@ export const foundValues = (ref: string, candles: Candle[], innerValues: (ref: s
         return h > 0 && l > 0 && side * (highs[h].price - highs[h - 1].price) > 0 && side * (lows[l].price - lows[l - 1].price) > 0 ? 1 : 0;
       });
     }
+    if (shape === 'flow') return flagged(c, i => side * deltaOf(c[i]) > 0);
+    if (shape === 'round' && param?.startsWith('near')) {
+      const usual = usualOf(c);
+      const step = param.split('-')[1];
+      const [over, under] = ['over', 'under'].map(edge => foundValues(`round-${edge}${step ? `@${step}` : ''}`, c, innerValues));
+      return flagged(c, i => over[i] - c[i].close <= usual[i] * 0.5 || c[i].close - under[i] <= usual[i] * 0.5);
+    }
     if (shape === 'hafull') {
       const ha = heikinAshi(c);
       return flagged(c, i => side * (ha[i].close - ha[i].open) > 0 && (side > 0 ? ha[i].open - ha[i].low : ha[i].high - ha[i].open) <= (ha[i].high - ha[i].low) * 0.01);
@@ -762,6 +920,8 @@ export const foundValues = (ref: string, candles: Candle[], innerValues: (ref: s
     const n = Number(text);
     if (kind === 'atrs') { const usual = usualOf(c); return values.map((v, i) => v + n * usual[i]); }
     if (kind === 'plus') return values.map(v => v + n);
+    if (kind === 'slope') { const usual = usualOf(c); return values.map((v, i) => Math.abs(v - (values[i - n] ?? NaN)) / usual[i]); }
+    if (kind === 'sizeof') return values.map(Math.abs);
     if (kind === 'pcts') return values.map(v => v * (1 + n / 100));
     if (kind === 'times') return values.map(v => v * n);
     if (kind === 'ago') return values.map((_, i) => values[i - n] ?? NaN);
@@ -793,9 +953,10 @@ export const foundValues = (ref: string, candles: Candle[], innerValues: (ref: s
   const today = /^today(high|low)$/.exec(own)?.[1];
   if (today) {
     let [day, edge] = [NaN, NaN];
+    const isWhole = c.length > 0 && c[0].time % 86400 === 0;
     return c.map(k => {
       if (dayOf(k.time) !== day) [day, edge] = [dayOf(k.time), NaN];
-      const known = edge;
+      const known = isWhole || day !== dayOf(c[0].time) ? edge : NaN;
       edge = Number.isNaN(edge) ? k[today as 'high' | 'low'] : today === 'high' ? Math.max(edge, k.high) : Math.min(edge, k.low);
       return known;
     });
@@ -812,6 +973,53 @@ export const foundValues = (ref: string, candles: Candle[], innerValues: (ref: s
   if (middle) return c.map((_, i) => (i < middle ? NaN : (highestSince(c, i - middle, i - 1) + lowestSince(c, i - middle, i - 1)) / 2));
   const camarilla = /^cam-([rs])([1-4])$/.exec(own);
   if (camarilla) return before(c, dayOf).map(({ last: { high, low, close } }) => close + (camarilla[1] === 'r' ? 1 : -1) * (high - low) * 1.1 / [12, 6, 4, 2][Number(camarilla[2]) - 1]);
+  const round = /^round-(over|under)(?:@(.+))?$/.exec(own);
+  if (round) {
+    return c.map(({ close }) => {
+      const step = round[2] ? Number(round[2]) : roundStep(close);
+      const place = close / step;
+      // A close on a round number has the next one above it and the one before below it
+      return Number(((round[1] === 'over' ? Math.floor(place + 1e-9) + 1 : Math.ceil(place - 1e-9) - 1) * step).toPrecision(12));
+    });
+  }
+  if (own === 'delta') return c.map(deltaOf);
+  if (own === 'absdelta') return c.map(k => Math.abs(deltaOf(k)));
+  if (own === 'deltapct') return c.map(k => (k.volume > 0 ? ((k.bought ?? NaN) / k.volume) * 100 : NaN));
+  if (own === 'buyvol') return c.map(k => k.bought ?? NaN);
+  if (own === 'sellvol') return c.map(k => k.volume - (k.bought ?? NaN));
+  if (own === 'cvd') { let sum = 0; return c.map(k => { const delta = deltaOf(k); if (Number.isFinite(delta)) sum += delta; return Number.isFinite(delta) ? sum : NaN; }); }
+  const volume = /^(poc|vah|val)(?:@(\d+))?$/.exec(own);
+  if (volume) return profiles(c, Number(volume[2] ?? 0), volume[1] as 'poc' | 'vah' | 'val');
+  const weekday = /^(mon|tue|wed|thu|fri|sat|sun)day(high|low)$/.exec(own);
+  if (weekday) {
+    // The high or low of the last such day, once that day is over
+    const wanted = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(weekday[1]);
+    const edge = weekday[2] as 'high' | 'low';
+    let [value, now, day] = [NaN, NaN, NaN];
+    return c.map(k => {
+      const own = dayOf(k.time);
+      if (own !== day) { if (!Number.isNaN(now)) value = now; [now, day] = [NaN, own]; }
+      if ((((own + 4) % 7) + 7) % 7 === wanted) now = Number.isNaN(now) ? k[edge] : edge === 'high' ? Math.max(now, k.high) : Math.min(now, k.low);
+      return value;
+    });
+  }
+  const regression = /^regline-(upper|lower|middle)@(\d+)$/.exec(own);
+  if (regression) {
+    // A straight line through the last closes, with two standard deviations to each side
+    const n = Number(regression[2]);
+    const side = { upper: 2, lower: -2, middle: 0 }[regression[1] as 'upper'];
+    return c.map((_, i) => {
+      if (i < n - 1) return NaN;
+      let [sum, tilted] = [0, 0];
+      for (let k = 0; k < n; k++) { const { close } = c[i - n + 1 + k]; sum += close; tilted += close * (k - (n - 1) / 2); }
+      const [mean, slope] = [sum / n, tilted / ((n * (n * n - 1)) / 12)];
+      let spread = 0;
+      for (let k = 0; k < n; k++) spread += (c[i - n + 1 + k].close - mean - slope * (k - (n - 1) / 2)) ** 2;
+      return mean + (slope * (n - 1)) / 2 + side * Math.sqrt(spread / n);
+    });
+  }
+  const many = /^(rises|falls)@(\d+)$/.exec(own);
+  if (many) return c.map((_, i) => (i < Number(many[2]) - 1 ? NaN : c.slice(i - Number(many[2]) + 1, i + 1).filter(k => (many[1] === 'rises' ? k.close > k.open : k.close < k.open)).length));
   const turn = /^swing(high|low)@(\d+)$/.exec(own);
   if (turn) return c.map((_, i) => (i < Number(turn[2]) ? NaN : (turn[1] === 'high' ? highestSince : lowestSince)(c, i - Number(turn[2]) + 1, i)));
   const pivot = /^pivot-(\w+)$/.exec(own)?.[1];
@@ -850,6 +1058,11 @@ const isNarrow = (c: Candle[], i: number, n: number): boolean => {
 };
 /** The size of the candle before, when this one is inside it */
 const motherSize = (c: Candle[], i: number) => (i > 0 && c[i - 1].high >= c[i].high && c[i - 1].low <= c[i].low ? c[i - 1].high - c[i - 1].low : -Infinity);
+
+/** Whether it needs to know what was bought and what was sold, which not every source of prices tells */
+export const needsFlow = (ref: string): boolean => /(?:^|\|)(?:delta|absdelta|deltapct|cvd|buyvol|sellvol|find-absorb|find-flow)/.test(ref);
+/** How long before the first trade prices have to start, in seconds, for what is counted in days, weeks or months */
+export const needsSeconds = (ref: string): number => 86400 * (/(?:^|\|)month/.test(ref) ? 62 : /(?:^|\|)(?:week|(?:mon|tue|wed|thu|fri|sat|sun)day)/.test(ref) ? 15 : /(?:^|\|)(?:day|today|pivot|cam-|span|poc|vah|val)/.test(ref) ? 4 : 0);
 
 /** How many candles are needed before this can be known */
 export const needsCandles = (ref: string): number => {

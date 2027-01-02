@@ -32,7 +32,7 @@ export const sortChronologically = (trades: LiveTrade[]): LiveTrade[] => {
   return [...trades].reverse().sort((a, b) => key(a).localeCompare(key(b)));
 };
 
-const labelsFor = (trade: LiveTrade, by: BreakdownKey, systems: TradingSystem[]): string[] => {
+export const labelsFor = (trade: LiveTrade, by: BreakdownKey, systems: TradingSystem[]): string[] => {
   switch (by) {
     case 'pair':
       return [trade.pair || 'No pair'];
@@ -47,7 +47,7 @@ const labelsFor = (trade: LiveTrade, by: BreakdownKey, systems: TradingSystem[])
       return [Number.isNaN(day) ? 'No date logged' : WEEKDAYS[day]];
     }
     case 'direction':
-      return [trade.direction === 'long' ? 'Long' : 'Short'];
+      return [trade.direction === 'long' ? 'Buy' : 'Sell'];
     case 'tag':
       return trade.tags?.length ? trade.tags : ['No tags'];
     case 'mistake':

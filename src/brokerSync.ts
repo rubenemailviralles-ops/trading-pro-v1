@@ -124,6 +124,8 @@ export interface SourceView {
 
 export interface BrokerSync {
   sources: SourceView[];
+  /** The key of each source. */
+  keys: Partial<Record<Source, TradeKey>>;
   isBusy: boolean;
   /** Connects an account with a key that only reads, and imports its last days. */
   connect: (broker: BrokerId, credentials: Credentials, settings: { systemId: string; risk?: number; days: number }) => Promise<void>;
@@ -284,5 +286,5 @@ export function useBrokerSync({ liveTrades, onChange, systems, isOn, tradeKeys, 
     const state = states[id];
     return { id, broker: brokerOf(broker), account, systemId: systemOf(state), risk: state?.risk, lastSync: state?.lastSync, ...(statuses[id] ?? IDLE) };
   });
-  return { sources, isBusy, connect, disconnect, change, sync };
+  return { sources, keys, isBusy, connect, disconnect, change, sync };
 }

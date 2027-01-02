@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, NotebookPen } from 'lucide-react';
-import { LEVEL_NAMES } from '../replay/engine';
+import { levelName } from '../replay/engine';
 import { useChartLook } from '../replay/chartLook';
 import { zonedText } from '../replay/timezone';
 import { BacktestTrade, ClosedBy, LiveTrade, Snapshot } from '../types';
@@ -53,7 +53,7 @@ const NoteForm: React.FC<{ trade: NoteTrade; onSave: (note: string) => void; onS
   const { timezone } = useChartLook();
   const [note, setNote] = useState('');
   const Arrow = trade.direction === 'short' ? ArrowDown : ArrowUp;
-  const how = trade.closedBy ? `Hit your ${LEVEL_NAMES[trade.closedBy]}` : `Closed on ${trade.broker ?? 'your broker'}`;
+  const how = trade.closedBy ? `Hit your ${levelName(trade.closedBy, trade.r)}` : `Closed on ${trade.broker ?? 'your broker'}`;
   const when = trade.closedAt && zonedText(trade.closedAt, timezone, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return (
     <li className="note-needed">

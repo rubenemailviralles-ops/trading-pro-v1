@@ -65,7 +65,7 @@ export const EquityProgressionOverlay: React.FC<EquityProgressionOverlayProps> =
                 metricType === 'balance' ? 'bg-zinc-850 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'
               }`}
             >
-              USD Balance ($)
+              Dollars
             </button>
             <button
               onClick={() => setMetricType('rMultiple')}
@@ -73,7 +73,7 @@ export const EquityProgressionOverlay: React.FC<EquityProgressionOverlayProps> =
                 metricType === 'rMultiple' ? 'bg-zinc-850 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'
               }`}
             >
-              R-Multiple (R)
+              R
             </button>
           </div>
         )}
@@ -82,7 +82,7 @@ export const EquityProgressionOverlay: React.FC<EquityProgressionOverlayProps> =
       {!isParamsMinimized && (
         <div className="grid grid-cols-1 @xl:grid-cols-3 gap-3.5 text-left">
           <div className="space-y-1">
-            <label className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider block font-bold">Initial Balance</label>
+            <label className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider block font-bold">Starting balance</label>
             <div className="relative">
               <span className="absolute left-2.5 top-2 text-[10px] font-mono text-zinc-555">$</span>
               <input
@@ -113,7 +113,7 @@ export const EquityProgressionOverlay: React.FC<EquityProgressionOverlayProps> =
           </div>
 
           <div className="space-y-1">
-            <label className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider block font-bold">Risk Per Trade</label>
+            <label className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider block font-bold">Risk per trade</label>
             <div className="relative">
               <span className="absolute right-2.5 top-2 text-[10px] font-mono text-zinc-555">%</span>
               <input
@@ -144,14 +144,14 @@ export const EquityProgressionOverlay: React.FC<EquityProgressionOverlayProps> =
           </div>
 
           <div className="space-y-1">
-            <label className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider block font-bold">Risk Model</label>
+            <label className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider block font-bold">Risk size</label>
             <select
               value={riskType}
               onChange={e => setRiskType(e.target.value as any)}
               className="w-full bg-zinc-955 px-2.5 py-1.5 text-[11px] font-mono font-bold text-zinc-200 border border-zinc-850 rounded-xl cursor-pointer focus:outline-none focus:border-zinc-700"
             >
-              <option value="compounding">Compounding %</option>
-              <option value="fixed">Constant $</option>
+              <option value="compounding">Percent of balance</option>
+              <option value="fixed">Same amount</option>
             </select>
           </div>
         </div>
@@ -259,12 +259,12 @@ export const CumulativeCurveProgression: React.FC<CumulativeCurveProgressionProp
             <button
               type="button"
               className="p-1 hover:bg-zinc-805 rounded text-zinc-400 group-hover/title:text-white transition-all cursor-pointer flex items-center justify-center"
-              title={isEquityMinimized ? "Expand Equity Curve" : "Minimize Equity Curve"}
+              title={isEquityMinimized ? "Expand Equity curve" : "Minimize Equity curve"}
             >
               <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 ${isEquityMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
             </button>
             <h4 className="text-sm font-mono font-bold text-zinc-100 tracking-tight group-hover/title:text-zinc-50 transition-colors">
-              Equity Curve
+              Equity curve
             </h4>
           </div>
         </div>
@@ -281,7 +281,7 @@ export const CumulativeCurveProgression: React.FC<CumulativeCurveProgressionProp
           className="py-1 text-center text-zinc-550 hover:text-zinc-350 transition-colors font-mono text-[10.5px] cursor-pointer"
           onClick={() => setIsEquityMinimized(false)}
         >
-          Equity Curve Data Collapsed • Click parent to expand
+          Show the equity curve
         </div>
       ) : (
         <>
@@ -289,8 +289,8 @@ export const CumulativeCurveProgression: React.FC<CumulativeCurveProgressionProp
             {completedHistory.length === 0 ? (
               <div className="w-full h-full flex flex-col items-center justify-center border border-dashed border-zinc-805 rounded-xl bg-zinc-955/20 text-center p-6">
                 <Info className="w-6 h-6 text-zinc-650 mb-1.5" />
-                <p className="text-xs text-zinc-500 font-mono">No logged trades yet in this workspace.</p>
-                <p className="text-[10px] text-zinc-600 mt-0.5 font-sans">Sequence requires at least 1 settled trade of win/loss/breakeven.</p>
+                <p className="text-xs text-zinc-500 font-mono">No trades yet.</p>
+                <p className="text-[10px] text-zinc-600 mt-0.5 font-sans">Your curve starts with your first closed trade.</p>
               </div>
             ) : (
               <EquityChart

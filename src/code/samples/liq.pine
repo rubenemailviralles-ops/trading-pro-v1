@@ -1,0 +1,52 @@
+//@version=5
+indicator("Smart Money Concepts lite", "SMC", overlay = true, max_labels_count = 500, max_lines_count = 500)
+enum Bias
+    bull = "Bullish"
+    bear = "Bearish"
+type pivot
+    float level = na
+    bool crossed = false
+    int at = 0
+var pivot hi = pivot.new()
+var pivot lo = pivot.new()
+var int trend = 0
+size = input.int(10, "Swing")
+showB = input.enum(Bias.bull, "Bias")
+leg(int size) =>
+    var l = 0
+    if high[size] > ta.highest(size)
+        l := 0
+    else if low[size] < ta.lowest(size)
+        l := 1
+    l
+l = leg(size)
+if ta.change(l) != 0
+    if l == 0
+        hi.level := high[size], hi.crossed := false, hi.at := time[size]
+        label.new(bar_index - size, high[size], "HH", style = label.style_label_down, color = #00000000, textcolor = color.red, size = size.tiny)
+    else
+        lo.level := low[size]
+        lo.crossed := false
+        lo.at := time[size]
+method draw(pivot p, string txt, color css) =>
+    line.new(chart.point.from_time(p.at, p.level), chart.point.from_time(time, p.level), xloc.bar_time, color = css)
+    label.new(chart.point.from_time(int(math.avg(p.at, time)), p.level), txt, xloc.bar_time, color = color(na), textcolor = css)
+bullBos = ta.crossover(close, hi.level) and not hi.crossed
+if bullBos
+    tag = trend == -1 ? 'CHoCH' : 'BOS'
+    hi.crossed := true
+    trend := 1
+    hi.draw(tag, color.green)
+bearBos = ta.crossunder(close, lo.level) and not lo.crossed
+if bearBos
+    tag = switch trend
+        1 => 'CHoCH'
+        => 'BOS'
+    lo.crossed := true
+    trend := -1
+    lo.draw(tag, color.red)
+alertcondition(bullBos, "Bullish structure", "up")
+alertcondition(bearBos, "Bearish structure", "down")
+bullFvg = low > high[2] and close[1] > high[2]
+if bullFvg
+    box.new(bar_index - 1, low, bar_index + 8, high[2], bgcolor = color.new(color.green, 80), border_color = na)

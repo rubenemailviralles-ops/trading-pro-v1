@@ -28,7 +28,7 @@ const madeUp = (count: number, seconds: number): Candle[] => {
   return Array.from({ length: count }, (_, i) => {
     const open = price;
     price = Math.max(1000, open * (1 + (random() - 0.5) * 0.012 + Math.sin(i / 23) * 0.0016 + Math.sin(i / 170) * 0.0008));
-    return { time: 1_750_032_000 + i * seconds, open, close: price, high: Math.max(open, price) * (1 + random() * 0.003), low: Math.min(open, price) * (1 - random() * 0.003), volume: 50 + random() * 100 };
+    return { time: 1_750_032_000 + i * seconds, open, close: price, high: Math.max(open, price) * (1 + random() * 0.003), low: Math.min(open, price) * (1 - random() * 0.003), volume: 50 + random() * 100, bought: 25 + 25 * (1 + Math.sin(i * 7.3)) };
   });
 };
 
@@ -475,7 +475,7 @@ const SYSTEMS: [string, string[]][] = [
     'Stop beyond the low or high of the last 10 candles',
     'Target 3R',
     'Close 50% of the trade at 1R',
-    'Stop to break even at 1R',
+    'Stop to break even after the first part',
   ]],
   ['On the daily chart the last candle is green. On the 1h chart buy when price closes above the 20 EMA.', [
     'Buy when price crosses above EMA 20 and 1D close is above 1D open',
@@ -797,9 +797,9 @@ const SYSTEMS: [string, string[]][] = [
     'Target 2R',
   ]],
   ['buy above round number', [
+    'Buy when price closes above a round number',
     'Stop 2 average candles away',
     'Target 2R',
-    'Not understood: above round number',
   ]],
   ['buy when the last 2 candles are green and the one before was red', [
     'Buy when 2 green candles in a row and the close 2 candles earlier is below the open 2 candles earlier',
@@ -896,21 +896,21 @@ const SYSTEMS: [string, string[]][] = [
     'Target 2R',
   ]],
   ['buy when elliott wave 3 starts', [
+    'Buy when Elliott wave 3 up begins',
     'Stop 2 average candles away',
     'Target 2R',
-    'Not testable: wave counts',
   ]],
   ['buy when price crosses above the vah of the volume profile', [
+    'Buy when price crosses above Value area high of the day before',
     'Stop 2 average candles away',
     'Target 2R',
-    'Not testable: order flow',
+    '15m candles',
   ]],
   ['buy 1 when down 5% double the size, martingale', [
     'Buy when price change over 24 hours, in %, is below -5',
     'Stop 2 average candles away',
     'Target 2R',
-    'Not understood: 1',
-    'Not testable: changing the size between trades',
+    'Double the risk after each loss, until a win',
   ]],
   ['Buy when Heikin Ashi candles turn from red to green. Close when they turn red', [
     'Buy when Heikin Ashi close crosses above Heikin Ashi open',
@@ -959,9 +959,9 @@ const SYSTEMS: [string, string[]][] = [
     '1h candles',
   ]],
   ['buy when linear regression channel lower is touched', [
+    'Buy when low is below Lower line of the regression channel of 100 candles and high is above Lower line of the regression channel of 100 candles',
     'Stop 2 average candles away',
     'Target 2R',
-    'Not understood: linear regression channel lower is touches',
   ]],
   ['buy when the choppiness index is under 38 and price breaks the 20 day high', [
     'Buy when CHOP 14 is below 38 and price crosses above highest high of the last 20 candles',
@@ -1143,9 +1143,8 @@ const SYSTEMS: [string, string[]][] = [
   ]],
   ['order block + fvg: buy when price returns to the order block that has a fair value gap. stop below. rr 1:4', [
     'Buy when price comes back to a bullish order block in the last 20 candles and bullish fair value gap appears',
-    'Stop 2 average candles away',
+    'Stop beyond the low or high of the last 10 candles',
     'Target 4R',
-    'Not understood: stop below',
   ]],
   ['Buy when rsi 2 is under 10 and price is above 200 sma. Exit when rsi 2 goes over 70', [
     'Buy when RSI 2 is below 10 and price is above SMA 200',
@@ -1229,16 +1228,16 @@ const SYSTEMS: [string, string[]][] = [
   ['buy when price crosses above 20 ema, take half at 1r, other half at 3r, move stop to entry after first target', [
     'Buy when price crosses above EMA 20',
     'Stop 2 average candles away',
-    'Target 3R',
     'Close 50% of the trade at 1R',
-    'Stop to break even at 1R',
+    'Close another 50% of the trade at 3R',
+    'Stop to break even after the first part',
   ]],
   ['take 30% off at 1r and 30% at 2r, rest trail with 20 ema. buy on 20/50 ema cross', [
     'Buy when EMA 20 crosses above EMA 50',
     'Close buys when price crosses below EMA 20',
     'Stop 2 average candles away',
     'Close 30% of the trade at 1R',
-    'Not testable: closing a trade in more than two parts',
+    'Close another 30% of the trade at 2R',
   ]],
   ['buy when price is within 1% of the 200 ema', [
     'Buy when price is above 1% below EMA 200 and price is below 1% above EMA 200',
@@ -1246,9 +1245,9 @@ const SYSTEMS: [string, string[]][] = [
     'Target 2R',
   ]],
   ['buy when distance between 20 ema and 50 ema is growing', [
+    'Buy when the distance between EMA 20 and EMA 50 is rising',
     'Stop 2 average candles away',
     'Target 2R',
-    'Not understood: distance between EMA | EMA is growing | EMA 20 (I found no rule for it) | EMA 50 (I found no rule for it)',
   ]],
   ['buy when price is near the lower bollinger band', [
     'Buy when low is below BB 20, Lower',
@@ -1280,9 +1279,9 @@ const SYSTEMS: [string, string[]][] = [
     'Not understood: high',
   ]],
   ['buy when price breaks the channel', [
+    'Buy when price crosses above the DC 20, Upper one candle earlier',
     'Stop 2 average candles away',
     'Target 2R',
-    'Not understood: price breaks the channel',
   ]],
   ['buy when price hits the bottom of the range and sell at the top of the range', [
     'Buy when low is below lowest low of the last 20 candles',
@@ -1303,10 +1302,10 @@ const SYSTEMS: [string, string[]][] = [
     '15m candles',
   ]],
   ['buy when Bollinger bands expand after a squeeze and candle closes above', [
-    'Buy when BB 20, Upper is below KC 20, Upper in the last 10 candles and BB 20, Lower is above KC 20, Lower in the last 10 candles',
+    'Buy when BBW 20, Bollinger BandWidth is rising and BB 20, Upper is below KC 20, Upper in the last 10 candles and BB 20, Lower is above KC 20, Lower in the last 10 candles',
     'Stop 2 average candles away',
     'Target 2R',
-    'Not understood: BB expand | candle crosses above',
+    'Not understood: candle crosses above',
   ]],
   ['enter when 3 of the last candles are green and macd is green', [
     'Buy when MACD 12 is above MACD 12, Signal line',
@@ -1349,9 +1348,9 @@ const SYSTEMS: [string, string[]][] = [
   ]],
   ['buy when price closes above the weekly open, stop below the monday low', [
     'Buy when price crosses above this week’s open',
-    'Stop 2 average candles away',
+    'Stop on Monday’s low',
     'Target 2R',
-    'Not understood: stop below the monday low',
+    '15m candles',
   ]],
   ['sell when price takes out the london high in the new york session and closes back inside', [
     'Sell when high is above high of the London session and price is below high of the London session',
@@ -1361,10 +1360,9 @@ const SYSTEMS: [string, string[]][] = [
     '15m candles',
   ]],
   ['buy when ema 50 is flat and price crosses above it', [
-    'Buy when price crosses above EMA 50',
+    'Buy when the move of EMA 50 over 10 candles, in average candles, is below 0.5 and price crosses above EMA 50',
     'Stop 2 average candles away',
     'Target 2R',
-    'Not understood: EMA is flat',
   ]],
   ['buy on a moving average crossover, sell on the opposite', [
     'Buy when SMA 9 crosses above SMA 21',
@@ -1397,6 +1395,279 @@ const SYSTEMS: [string, string[]][] = [
     'Buy when RB Ghost pivots is rising',
     'Stop 2 average candles away',
     'Target 2R',
+  ]],
+  ['Buy when price crosses above the 50 ema. Close a third at 1R, a third at 2R and the rest at 4R. Move the stop to break even after TP1', [
+    'Buy when price crosses above EMA 50',
+    'Stop 2 average candles away',
+    'Target 4R',
+    'Close 33.3% of the trade at 1R',
+    'Close another 33.3% of the trade at 2R',
+    'Stop to break even after the first part',
+  ]],
+  ['Buy when price bounces off a round number, stop below it, target 2R', [
+    'Buy when price bounces up from a round number',
+    'Stop on the far side of it (price bounces up from a round number)',
+    'Target 2R',
+  ]],
+  ['Buy when price breaks above a round number in an uptrend, take profit at the next round number', [
+    'Buy when price closes above a round number and price is above EMA 200',
+    'Close buys when high is above the round number above price',
+    'Stop 2 average candles away',
+  ]],
+  ['Buy BTC when price bounces off a multiple of 1000 and rsi is below 40', [
+    'Buy when price bounces up from a round number (every 1000) and RSI 14 is below 40',
+    'Stop 2 average candles away',
+    'Target 2R',
+    'BTC/USD',
+  ]],
+  ['Short EURUSD when price rejects the 00 level, stop 20 pips, target 40 pips', [
+    'Sell when price turns down at a round number (every 0.01)',
+    'Stop 20 pips away',
+    'Target 40 pips away',
+    'EUR/USD',
+  ]],
+  ['Buy a pin bar at a psychological level above the 200 ema', [
+    'Buy when bullish pin bar and price is at a round number and price is above EMA 200',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Sell the break of a whole number in a downtrend, close 50% at 1R and the rest at 3R', [
+    'Sell when price closes below a round number and price is below EMA 200',
+    'Stop 2 average candles away',
+    'Target 3R',
+    'Close 50% of the trade at 1R',
+  ]],
+  ['Buy when delta turns positive above the 50 ema', [
+    'Buy when Delta (bought less sold) crosses above 0 and price is above EMA 50',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy when there is strong buying volume and price breaks the 20 candle high', [
+    'Buy when Delta (bought less sold) is above 2 times the average of the size of the delta over 20 candles and price crosses above highest high of the last 20 candles',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy on a bullish CVD divergence at support', [
+    'Buy when bullish divergence with Cumulative delta in the last 20 candles and low is below lowest low of the last 20 candles',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy when more is bought than sold for 3 candles and price is above vwap', [
+    'Buy when Delta (bought less sold) is above 0 and the Delta (bought less sold) one candle earlier is above 0 and the Delta (bought less sold) 2 candles earlier is above 0 and price is above VWAP',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ["Buy when buyers absorb the selling at the previous day's low", [
+    'Buy when buyers absorb the selling and low is below yesterday’s low',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy an engulfing candle confirmed by order flow', [
+    'Buy when Engulfing (bullish) appears and more is bought than sold',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy when CVD is rising and price is above the 50 ema', [
+    'Buy when Cumulative delta is rising and price is above EMA 50',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy when 60% of the volume is buying and price is at support', [
+    'Buy when Share of the volume that was bought, in %, is above 60 and low is below lowest low of the last 20 candles',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Sell when there is a big negative delta spike at resistance', [
+    'Sell when Delta (bought less sold) is below minus 2 times the average of the size of the delta over 20 candles and high is above highest high of the last 20 candles',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy when price bounces off the POC, target the value area high, stop below the value area low', [
+    'Buy when low is below Point of control of the day before and price is above Point of control of the day before',
+    'Close buys when high is above Value area high of the day before',
+    'Stop on Value area low of the day before',
+    '15m candles',
+  ]],
+  ['Buy when price closes back inside the value area from below, target the poc', [
+    'Buy when price crosses above Value area low of the day before and price is below Value area high of the day before',
+    'Close buys when high is above Point of control of the day before',
+    'Stop 2 average candles away',
+    '15m candles',
+  ]],
+  ['Buy at the POC of the last 50 candles in an uptrend', [
+    'Buy when low is below Point of control of the last 50 candles and high is above Point of control of the last 50 candles and price is above EMA 200',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy when price is above the value area high and retests it', [
+    'Buy when price breaks above and comes back to Value area high of the day before',
+    'Stop 2 average candles away',
+    'Target 2R',
+    '15m candles',
+  ]],
+  ['Buy wave 3 of an Elliott wave, stop below wave 2', [
+    'Buy when Elliott wave 3 up begins',
+    'Stop on the far side of it (elliott wave 3 up begins)',
+    'Target 2R',
+  ]],
+  ['Trade the Elliott wave. Risk 1%', [
+    'Buy when Elliott wave 3 up begins',
+    'Sell when Elliott wave 3 down begins',
+    'Stop 2 average candles away',
+    'Target 2R',
+    'Close on the opposite signal',
+    'Risk 1%',
+  ]],
+  ['Buy when the wave 4 correction ends, target 1.5R', [
+    'Buy when Elliott wave 5 up begins',
+    'Stop 2 average candles away',
+    'Target 1.5R',
+  ]],
+  ['Sell when five waves are complete, stop above the high', [
+    'Sell when five Elliott waves up are complete',
+    'Stop beyond the low or high of the last 10 candles',
+    'Target 2R',
+  ]],
+  ['Buy after an ABC correction in an uptrend', [
+    'Buy when ABC correction down is complete and price is above EMA 200',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Sell wave 5 exhaustion with rsi divergence', [
+    'Sell when Elliott wave 5 down begins in the last 20 candles and bearish divergence with RSI 14',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy when rsi is below 30 and the 50 ema is flat', [
+    'Buy when RSI 14 is below 30 and the move of EMA 50 over 10 candles, in average candles, is below 0.5',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy when the 200 ema is not flat and price crosses above the 20 ema', [
+    'Buy when the move of EMA 200 over 10 candles, in average candles, is above 0.5 and price crosses above EMA 20',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy when the 20 ema is above the 50 ema and the distance between them is growing', [
+    'Buy when EMA 20 is above EMA 50 and the distance between EMA 20 and EMA 50 is rising',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy when the 9 ema and 21 ema are moving apart and price is above both', [
+    'Buy when the distance between EMA 9 and EMA 21 is rising and price is above EMA 21 and price is above EMA 9',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy when the bollinger bands are expanding and price closes above the upper band', [
+    'Buy when BBW 20, Bollinger BandWidth is rising and price crosses above BB 20, Upper',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy on the third touch of a rising trendline, stop below it', [
+    'Buy when price bounces up from a rising trendline',
+    'Stop on the far side of it (price bounces up from a rising trendline)',
+    'Target 2R',
+  ]],
+  ['Buy when price breaks the channel, trail with atr', [
+    'Buy when price crosses above the DC 20, Upper one candle earlier',
+    'Stop 2 average candles away',
+    'Stop trails by 3 average ranges',
+  ]],
+  ["Buy when price breaks above Monday's high, stop at Monday's low", [
+    'Buy when price crosses above Monday’s high',
+    'Stop on Monday’s low',
+    'Target 2R',
+    '15m candles',
+  ]],
+  ['Buy when price touches the lower line of the regression channel, target the middle line of the regression channel', [
+    'Buy when low is below Lower line of the regression channel of 100 candles and high is above Lower line of the regression channel of 100 candles',
+    'Close buys when high is above middle line of the regression channel of 100 candles',
+    'Stop 2 average candles away',
+  ]],
+  ['Buy when 3 of the last 5 candles are green and price is above the 20 ema', [
+    'Buy when Number of green candles in the last 5 is above 2 and price is above EMA 20',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy when price stays above the 50 ema for 5 candles and rsi is above 50', [
+    'Buy when price is above EMA 50 and the close one candle earlier is above the EMA 50 one candle earlier and the close 2 candles earlier is above the EMA 50 2 candles earlier and the close 3 candles earlier is above the EMA 50 3 candles earlier and the close 4 candles earlier is above the EMA 50 4 candles earlier and RSI 14 is above 50',
+    'Stop 2 average candles away',
+    'Target 2R',
+  ]],
+  ['Buy the break of the high, stop below', [
+    'Buy when price crosses above highest high of the last 20 candles',
+    'Stop beyond the low or high of the last 10 candles',
+    'Target 2R',
+  ]],
+  ['Sell when rsi crosses below 70. TP1 1R, TP2 2R, TP3 3R', [
+    'Sell when RSI 14 crosses below 70',
+    'Stop 2 average candles away',
+    'Target 3R',
+    'Close 33.3% of the trade at 1R',
+    'Close another 33.3% of the trade at 2R',
+  ]],
+  ['Buy when macd crosses up. Scale out in quarters at 1R, 2R, 3R and 4R', [
+    'Buy when MACD 12 crosses above MACD 12, Signal line',
+    'Stop 2 average candles away',
+    'Target 4R',
+    'Close 25% of the trade at 1R',
+    'Close another 25% of the trade at 2R',
+    'Close another 25% of the trade at 3R',
+  ]],
+  ['Buy when price crosses above the 20 ema. Take 25% at 1R, 25% at the upper bollinger band and trail the rest with the 20 ema', [
+    'Buy when price crosses above EMA 20',
+    'Close buys when price crosses below EMA 20',
+    'Stop 2 average candles away',
+    'Close 25% of the trade at 1R',
+    'Close another 25% of the trade at BB 20, Upper',
+  ]],
+  ['Buy when price closes above the 50 ema. Take 50% at 30 pips, 50% at 60 pips', [
+    'Buy when price crosses above EMA 50',
+    'Stop 2 average candles away',
+    'Close 50% of the trade 30 pips away',
+    'Close another 50% of the trade 60 pips away',
+  ]],
+  ['Buy when the 9 ema crosses above the 21 ema. Double the lot after each loss, at most 3 times', [
+    'Buy when EMA 9 crosses above EMA 21',
+    'Stop 2 average candles away',
+    'Target 2R',
+    'Double the risk after each loss, at most 3 times, until a win',
+  ]],
+  ['Buy when rsi crosses above 30. Martingale', [
+    'Buy when RSI 14 crosses above 30',
+    'Stop 2 average candles away',
+    'Target 2R',
+    'Double the risk after each loss, until a win',
+  ]],
+  ['Sell when price crosses below the 50 ema. Halve the risk after 3 losses in a row', [
+    'Sell when price crosses below EMA 50',
+    'Stop 2 average candles away',
+    'Target 2R',
+    'Halve the risk after every 3 losses in a row, until a win',
+  ]],
+  ['Buy when price breaks the 20 candle high. Risk 1% more after every win, maximum 3 times', [
+    'Buy when price crosses above highest high of the last 20 candles',
+    'Stop 2 average candles away',
+    'Target 2R',
+    'Risk 1% more after each win, at most 3 times, until a loss',
+  ]],
+  ['Buy when rsi is below 30. Risk $100 on every trade', [
+    'Buy when RSI 14 is below 30',
+    'Stop 2 average candles away',
+    'Target 2R',
+    'The same $100 at risk each time',
+  ]],
+  ['Buy when rsi is below 30 and add to the trade every time it drops another 1%', [
+    'Buy when RSI 14 is below 30',
+    'Stop 2 average candles away',
+    'Target 2R',
+    'Not testable: adding to a trade that is already open',
+  ]],
+  ['Buy on order book imbalance above vwap', [
+    'Stop 2 average candles away',
+    'Target 2R',
+    'Not understood: VWAP (I found no rule for it)',
+    'Not testable: the order book and footprints',
   ]],
 ];
 

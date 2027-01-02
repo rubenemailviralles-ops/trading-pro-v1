@@ -184,7 +184,7 @@ describe('saving', () => {
   it('saves a journal entry as it is typed and shows it after a reload', async () => {
     await openApp();
     fireEvent.click(screen.getByText('Journal'));
-    fireEvent.change(await screen.findByPlaceholderText(/^Log sleep quality/), {
+    fireEvent.change(await screen.findByPlaceholderText(/^Slept well\?/), {
       target: { value: 'Slept well, no rush today' },
     });
 
@@ -204,7 +204,7 @@ describe('saving', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     fireEvent.click(screen.getByText('Journal'));
-    fireEvent.change(await screen.findByPlaceholderText(/^Log sleep quality/), {
+    fireEvent.change(await screen.findByPlaceholderText(/^Slept well\?/), {
       target: { value: 'Written while storage was full' },
     });
 
@@ -277,11 +277,13 @@ describe('backup and restore', () => {
   it('carries written reviews, but never the AI key or its switch', async () => {
     saveToBrowser(makeVault('mine'));
     localStorage.setItem('weekly_reviews', '{"2026-12-21":{}}');
+    localStorage.setItem('trade_questions', '[]');
     localStorage.setItem('anthropic_api_key', 'sk-secret');
     localStorage.setItem('ai_review_on', 'true');
     await openApp();
     const backup = await downloadBackup();
     expect(JSON.parse(backup).localData.weekly_reviews).toBe('{"2026-12-21":{}}');
+    expect(JSON.parse(backup).localData.trade_questions).toBe('[]');
     expect(backup).not.toContain('sk-secret');
     expect(backup).not.toContain('ai_review_on');
   });
@@ -360,7 +362,7 @@ describe('the app open in two tabs', () => {
     expect(await other.flush()).toBe(true);
 
     fireEvent.click(screen.getByText('Journal'));
-    fireEvent.change(await screen.findByPlaceholderText(/^Log sleep quality/), { target: { value: 'From this tab' } });
+    fireEvent.change(await screen.findByPlaceholderText(/^Slept well\?/), { target: { value: 'From this tab' } });
     await waitFor(async () => {
       const journals = JSON.stringify(await readSaved('trading_journals_data'));
       expect(journals).toContain('From the other tab');

@@ -1,4 +1,4 @@
-import { Broker, BrokerError, BrokerSession, number, OpenPosition, plain, tidy, TradeKey } from './broker';
+import { Broker, BrokerError, BrokerSession, entriesOf, number, OpenPosition, plain, tidy, TradeKey } from './broker';
 import { HeldExit, stopOf, swapExits, targetOf } from './exits';
 import { findStop, PlacedStop } from './history';
 import { ask, Params, parse, sha512Hex, signHex, toQuery } from './http';
@@ -211,6 +211,25 @@ async function open({ account, apiKey, key }: TradeKey): Promise<BrokerSession> 
       }));
       onProgress?.(1);
       return { trades, startedEarlier: 0, currency: 'USDT' };
+    },
+
+    readAccount: async () => {
+      const wallet = await call<{ total: string; unrealised_pnl: string; available: string }>('GET', `${FUTURES}/accounts`);
+      const openProfit = number(wallet.unrealised_pnl);
+      return { currency: 'USDT', equity: number(wallet.total) + openProfit, openProfit, available: number(wallet.available) };
+    },
+
+    readLedger: async since => {
+      const rows: { time: number; change: string; type: string }[] = [];
+      const to = Math.ceil((Date.now() + offset) / 1000); // fixed, so that a new row does not move the pages
+      for (let isLast = false; !isLast;) {
+        const page = await call<typeof rows>('GET', `${FUTURES}/account_book`, { from: Math.floor(since / 1000), to, limit: 1000, offset: rows.length });
+        rows.push(...page);
+        isLast = page.length < 1000;
+      }
+      // Points are not money
+      return rows.filter(r => !r.type.startsWith('point')).flatMap(({ time, change, type }) =>
+        entriesOf(Math.round(time * 1000), { [type === 'pnl' ? 'trade' : type === 'fund' ? 'funding' : type === 'fee' || type === 'refr' ? 'fee' : 'transfer']: number(change) }));
     },
   };
 }

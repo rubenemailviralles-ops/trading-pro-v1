@@ -20,6 +20,10 @@ const read = (text: string): string[] => {
 
 // Written the way people write: in a hurry, in one breath, as a list or with spelling mistakes
 const DESCRIPTIONS: [string, string[]][] = [
+  ['buy when rsi crosses above 30. stop 2 atr, trailing stop 1%', ['Buy when RSI 14 crosses above 30', 'Stop 2 average candles away', 'Stop trails by 1%']],
+  ['buy when rsi crosses above 30. trail stop 3 atr, stop loss 2%', ['Buy when RSI 14 crosses above 30', 'Stop 2% away', 'Stop trails by 3 average ranges']],
+  ['buy when rsi crosses above 30. stop 1 atr and trail my stop behind swing lows', ['Buy when RSI 14 crosses above 30', 'Stop 1 average candle away', 'Stop follows the swings']],
+  ['buy when rsi crosses above 30. stop 1%, trail stop below the low of the last 3 candles', ['Buy when RSI 14 crosses above 30', 'Stop 1% away', 'Stop follows the last 3 candles']],
   ['buy when the 9 ema crosses above the 21 ema, sell when it crosses below. stop loss 2 atr, take profit 1:2', [
     'Buy when EMA 9 crosses above EMA 21',
     'Sell when EMA 9 crosses below EMA 21',
@@ -567,7 +571,7 @@ const DESCRIPTIONS: [string, string[]][] = [
     'Stop 2 average candles away',
     'Target 3R',
     'Close 50% of the trade at 1R',
-    'Stop to break even at 1R',
+    'Stop to break even after the first part',
   ]],
   ['If the market is bullish (above 200ema) look for longs at the 50ema. If the market is bearish (below 200ema) look for shorts at the 50ema', [
     'Buy when price is above EMA 200 and low is below EMA 50 and high is above EMA 50',

@@ -16,10 +16,26 @@ export interface BacktestTrade {
   closedBy?: ClosedBy;
   needsNote?: boolean;
   snapshots?: { close?: Snapshot | null };
+  again?: Again;
 }
+
+/** What the trader did when the app replayed this losing trade: its result, or null when it was skipped. */
+export interface Again { r: number | null; at: number }
 
 /** The level at which the app closed a trade by itself. */
 export type ClosedBy = 'stop' | 'trail' | 'target';
+
+/** A stop that moves by itself. At a distance in R it is a number of its own, as some brokers can do that too. */
+export interface Trail {
+  /**
+   * percent: at a share of the price behind the best one. steps: up by this many R each time the price gains as much.
+   * atr: this many average ranges behind the best price. candles: past the last ones. swing: past the last turn that has
+   * this many candles on both sides. average: on the exponential average of this length.
+   */
+  kind: 'percent' | 'steps' | 'atr' | 'candles' | 'swing' | 'average';
+  size: number;
+  seconds: number; // the length of the candles that it follows
+}
 
 /** A picture of the chart, with the trader's drawings, at the moment a trade opened or closed. */
 export interface Snapshot {
@@ -51,8 +67,11 @@ export interface LiveTrade {
   duration?: number; // duration in minutes
   tags?: string[];
   closedBy?: ClosedBy;
+  riskPercent?: number; // share of the account lost at the first stop, as chosen when it was logged by hand
+  propAccount?: string; // the prop firm account it counts for
   needsNote?: boolean; // closed without the trader, who has not written about it yet
   mistakes?: string[];
+  again?: Again;
   // Copied from the system when the trade is logged, so later rule edits don't rewrite history
   rulesFollowed?: string[];
   rulesBroken?: string[];
@@ -60,6 +79,8 @@ export interface LiveTrade {
   chart?: {
     stop: number; // where the stop is now. stopLoss keeps the first one, which R is measured by
     trailR?: number; // how far the stop follows behind the best price, in R
+    trail?: Trail; // another way in which it moves by itself
+    breakEvenR?: number; // the profit, in R, at which it moves to the entry
     since: number; // these levels count from this moment on, in UTC seconds
     trailedTo?: number; // where a trailing stop has moved to since then
     marketId?: string; // the market it was entered on, as some pairs have two sources

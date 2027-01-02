@@ -1,0 +1,31 @@
+/* The account page */
+.account-page { display: grid; gap: 1rem; max-width: 84rem; margin-inline: auto; text-align: left; }
+.account-page > *, .account-grid > * { min-width: 0; }
+.account-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.account-controls > .replay-segment { max-width: 100%; overflow-x: auto; }
+.account-controls .replay-segment button { min-height: 2.25rem; padding-inline: 0.625rem; }
+.account-refresh { display: grid; place-items: center; flex-shrink: 0; width: 2.5rem; height: 2.5rem; border-radius: 0.5rem; color: var(--color-zinc-400); cursor: pointer; }
+.account-refresh:hover { color: var(--color-zinc-100); }
+
+.account-headlines { display: grid; gap: 1rem; }
+.account-headline > dt { font-size: 0.75rem; color: var(--color-zinc-400); }
+.account-headline > .figure { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.625rem; font-size: 1.5rem; font-weight: 600; }
+.account-headline > .figure > span { font-size: 1.125rem; }
+
+.account-rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-block: 0.4375rem; border-bottom: 1px solid var(--grid-line); font-size: 0.8125rem; }
+.account-rows > div:last-child { border-bottom: 0; }
+.account-rows dt { color: var(--color-zinc-400); }
+.account-rows dd { text-align: right; }
+
+.account-table { width: 100%; font-size: 0.8125rem; font-variant-numeric: tabular-nums; color: var(--color-zinc-100); }
+.account-table :is(th, td) { padding-block: 0.4375rem; border-bottom: 1px solid var(--grid-line); text-align: right; }
+.account-table :is(th, td):first-child { text-align: left; }
+.account-table th { font-size: 0.75rem; font-weight: 400; color: var(--color-zinc-400); }
+.account-table tr:last-child td { border-bottom: 0; }
+
+.account-grid { display: grid; gap: 1rem; }
+@media (min-width: 640px) { .account-headlines { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 768px) { .account-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.theme-light :is(.account-headline > dt, .account-rows dt, .account-table th) { color: #475569; }
+.theme-light .account-table { color: #0f172a; }

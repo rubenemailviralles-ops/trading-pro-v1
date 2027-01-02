@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { Drawing } from 'lightweight-charts-drawing';
 import { type Candle, type Exit, groupCandles, type Position } from '../replay/engine';
 import { findTimeframe, type Market, type Timeframe } from '../replay/markets';
+import { advance } from '../replay/live';
+import { stopSteps } from '../replay/trails';
 import { PriceError } from '../replay/prices';
 import { emptyRecipe, type Recipe } from '../replay/recipe';
 import { brokenReason, type Hit, neededSince, type PriceAlert, type ProgressMap } from './alerts';
@@ -306,6 +308,49 @@ describe('open trades', () => {
     await checker.check();
     expect(world.exits).toEqual([{ time: touched, price: 90, reason: 'stop' }]);
     expect(loads).toBeLessThan(8);
+  });
+
+  it('moves stops that follow candles as those close, however often it looks', async () => {
+    const from = T0 - 20 * 86400;
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const [kind, size, seconds] of [['candles', 2, 900], ['swing', 2, 900], ['average', 20, 3600], ['atr', 3, 3600], ['candles', 3, 300]] as const) {
+      for (const days of [0.5, 3.5]) {
+        let price = 100;
+        const length = 20 * 1440 + days * 1440;
+        const minutes = Array.from({ length }, (_, i) => {
+          const opened = price;
+          price += (random() - 0.495) * 0.12;
+          return { time: from + i * 60, open: opened, close: price, high: Math.max(opened, price) + random() * 0.03, low: Math.min(opened, price) - random() * 0.03, volume: 1 };
+        });
+        const since = T0 + 30;
+        const entry = minutes[20 * 1440].close;
+        const trade = open({ target: null, entry, stop: entry - 3, initialStop: entry - 3, openedAt: T0, trail: { kind, size, seconds } }, { since });
+        const steps = stopSteps(trade.position, groupCandles(minutes, seconds), 2);
+        const exact = advance(trade.position, minutes.filter(c => c.time > T0), 2, steps);
+        const run = async (every: number) => {
+          const { world } = start(trade, []);
+          const checker = createChecker({
+            now: () => world.now,
+            load: async (_market, timeframe, after = world.now - 1000 * timeframe.seconds) => {
+              const first = Math.max(0, Math.floor((Math.floor(after / timeframe.seconds) * timeframe.seconds - from) / 60));
+              const count = Math.floor((world.now - from) / 60) + 1;
+              return groupCandles(minutes.slice(first, Math.min(count, first + 1000 * timeframe.seconds / 60)), timeframe.seconds).filter(c => c.time >= after);
+            },
+            readAlerts: () => [], readProgress: () => ({}), saveProgress: () => {}, drawingOf: () => undefined, recipeOf: () => undefined, isBroken: () => false, isLog: () => false, neededSince: () => undefined,
+            signalsOf: async () => ({ buy: [], sell: [] }), onHit: () => {},
+            readTrades: () => world.trades, readTradeProgress: () => world.tradeProgress, saveTradeProgress: p => { world.tradeProgress = p; }, readUrgent: () => null,
+            onExit: (_trade, _position, exit) => world.exits.push(exit),
+          });
+          const end = from + length * 60 + 120;
+          for (world.now = T0 + 60; world.now < end + every; world.now += every) await checker.check();
+          return { exit: world.exits[0] ?? null, stop: world.tradeProgress.t.position.stop };
+        };
+        const wanted = { exit: exact.hit && { ...exact.hit, time: expect.any(Number) }, stop: exact.position.stop };
+        expect(await run(7 * 60 + 1)).toEqual(wanted);
+        expect(await run(4 * 86400)).toEqual(wanted); // the app was closed all that time
+      }
+    }
   });
 
   it('leaves a typed trade alone when its prices are from another market', async () => {

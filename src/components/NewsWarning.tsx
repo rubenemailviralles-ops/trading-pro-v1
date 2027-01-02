@@ -7,6 +7,7 @@ import { useNews } from '../news/useNews';
 import { useChartLook } from '../replay/chartLook';
 import { offsetText, zonedText } from '../replay/timezone';
 import { ReplayDialog } from './replay/IndicatorPicker';
+import { localeOr } from '../i18n';
 
 const LIST_DAYS = 45;
 
@@ -19,7 +20,7 @@ const NewsDialog: React.FC<{ currencies: string[]; timezone: string; now: number
   const sources = news.sources.filter(s => currencies.includes(s.currency));
   const dayOf = (moment: number) => zonedText(moment, timezone, { weekday: 'short', day: 'numeric', month: 'short' });
   return (
-    <ReplayDialog title={`News for ${new Intl.ListFormat('en-GB').format(currencies)}`} onClose={onClose} className="sm:max-w-lg">
+    <ReplayDialog title={`News for ${new Intl.ListFormat(localeOr('en-GB')).format(currencies)}`} onClose={onClose} className="sm:max-w-lg">
       <div className="overflow-y-auto overscroll-contain p-5 space-y-5">
         <table className="news-list">
           <caption>Next {LIST_DAYS} days, times in {offsetText(timezone, now)}</caption>

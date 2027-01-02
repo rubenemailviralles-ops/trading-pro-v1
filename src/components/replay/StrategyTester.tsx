@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Bookmark, CandlestickChart, FlaskConical, FolderPlus, Pencil, Play, Trash2, Wand2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bookmark, CandlestickChart, FlaskConical, FolderPlus, Pencil, Play, Plus, Trash2, Wand2 } from 'lucide-react';
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { TradingSystem } from '../../types';
 import { readStrategy } from '../../replay/describe';
@@ -10,19 +10,33 @@ import { ActiveIndicator, readRecipes, saveRecipes } from '../../replay/indicato
 import { findMarket, findTimeframe, Market, Timeframe, TIMEFRAMES } from '../../replay/markets';
 import { loadBefore, loadRange, PriceError, readPriceKey, savePriceKey } from '../../replay/prices';
 import { chartsOf, drawnChart, useChartStore } from '../../replay/savedCharts';
-import { calculateRecipe, emptyRecipe, eventsOf, isOnPrice, isPattern, Recipe, RecipeDrawing, refName, refsOf, rulesText, Side, singleRecipe, SINGLES, TEMPLATES } from '../../replay/recipe';
+import { calculateRecipe, emptyRecipe, eventsOf, isOnPrice, isPattern, partName, Recipe, RecipeDrawing, refName, refsOf, rulesText, Side, singleRecipe, SINGLES, TEMPLATES } from '../../replay/recipe';
+import { Sample, sampleRecipe, SAMPLES, sampleSetup } from '../../replay/samples';
 import {
-  defaultCost, describedSetup, drawnIn, fitSetup, hoursText, judge, KeptTest, nearestPeriod, periodsFor, readStrategies, runStrategy, saveStrategies, SESSIONS, setupLines, signalsFor, StrategyResult, StrategySetup, toBacktests, TradingHours, warmUpCandles, withSignals,
+  defaultCost, describedSetup, drawnIn, fitSetup, hoursText, judge, KeptTest, MOST_PARTS, nearestPeriod, Part, periodsFor, readStrategies, runStrategy, saveStrategies, SESSIONS, setupLines, signalsFor, Sizing, sizingText, StrategyResult, StrategySetup, toBacktests, TradingHours, usesFlow, warmUpCandles, withSignals,
 } from '../../replay/strategy';
+import { runPart, sourceOf } from '../../code/calculate';
+import { codePartOf, exitsOf, isSameWork, recipeOfCode } from '../../code/recipeOf';
+import { envOf } from '../../code/run';
+import { resultOfTrades } from '../../code/trades';
+import { CodeError } from '../../code/types';
+import { CodeForm, ReadCode, Way, WaySwitch } from '../code/CodeForm';
+import { CodeReport, foundIn } from '../code/CodeReport';
+import { indicatorContext } from '../../replay/tune';
+import { isTrailing, TRAIL_SIZES, TrailKind } from '../../replay/trails';
 import { EquityChart } from '../EquityChart';
 import { signedR, toneOf } from '../shell/Today';
 import { drawnMenu, IndicatorMaker, Signals } from './IndicatorMaker';
+import { BestSettings } from './BestSettings';
 import { ChartReplay } from './ChartReplay';
 import { ExampleCheck } from './ExampleCheck';
 import { NumberField, Toggle } from './IndicatorSettings';
 import { MarketPicker } from './MarketPicker';
+import { SampleSystems } from './SampleSystems';
 import { PriceKeyField } from './PriceKeyField';
 import { TestPlayer } from './TestPlayer';
+import { WAYS, wayText } from './TradeTicket';
+import { localeOr } from '../../i18n';
 
 const LOG_LIMIT = 300; // the trade log shows every row at once
 const NO_INDICATORS: ActiveIndicator[] = [];
@@ -64,10 +78,10 @@ interface Reading {
   fixes: { from: string; to: string }[];
 }
 
-const findStrategy = (id: string, own: Recipe[]) => own.find(r => r.id === id) ?? TEMPLATES.find(t => t.recipe.id === id)?.recipe ?? singleRecipe(id) ?? TEMPLATES[0].recipe;
+const findStrategy = (id: string, own: Recipe[]) => own.find(r => r.id === id) ?? sampleRecipe(id) ?? TEMPLATES.find(t => t.recipe.id === id)?.recipe ?? singleRecipe(id) ?? TEMPLATES[0].recipe;
 const signedPct = (n: number) => `${n > 0 ? '+' : ''}${Math.abs(n) >= 100 ? Math.round(n).toLocaleString('en') : n.toFixed(1)}%`;
 const dollars = (n: number) => `${Math.round(n) < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en')}`;
-const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString(localeOr('en-GB'), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 /** One side's rules as a sentence, so the price in it needs no capital */
 const sideText = (recipe: Recipe, side: Side) => `${side === 'buy' ? 'Buy' : 'Sell'} when ${rulesText(recipe, recipe.signals[side])}`;
 const joined = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
@@ -103,6 +117,11 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
   const runs = useRef(0);
 
   const source = findStrategy(setup.recipeId, recipes);
+  const codePart = codePartOf(source);
+  const [way, setWay] = useState<Way>(codePart ? 'code' : 'words');
+  const [found, setFound] = useState<{ id: string; text: string; candles: number } | null>(null);
+  /** The indicator whose test starts as soon as its settings are there */
+  const wanted = useRef<string | null>(null);
   const recipe = useMemo(() => withSignals(source, setup.signals), [source, setup.signals]);
   const market = findMarket(setup.marketId);
   const timeframe = findTimeframe(setup.timeframeId);
@@ -129,6 +148,8 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     const changed = { ...setup, ...next };
     const [nextMarket, nextTimeframe] = [findMarket(changed.marketId), findTimeframe(changed.timeframeId)];
     if (next.costPct === undefined && nextMarket.id !== market.id && setup.costPct === defaultCost(market)) changed.costPct = defaultCost(nextMarket);
+    // The trades of a strategy in code are its own, until the user wants to trade its signals another way
+    if (next.recipeId !== undefined && !('isOwnTrades' in next)) changed.isOwnTrades = codePartOf(findStrategy(next.recipeId, recipes))?.code.isStrategy || undefined;
     changed.days = nearestPeriod(changed.days, nextMarket, nextTimeframe);
     setSetup(changed);
     setError(null);
@@ -148,6 +169,17 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     setReading(null);
     addRecipe({ ...emptyRecipe('My drawings'), id: 'my-drawings', signals: { buy: [{ left: 'drawn-bounce-up.any', test: 'appears', right: 0 }], sell: [{ left: 'drawn-bounce-down.any', test: 'appears', right: 0 }] } });
     change({ recipeId: 'my-drawings', signals: null, exits: NO_RULES, stopKind: 'line', stopRef: 'drawn-stop.any', targetR: 2, targetKind: 'R', exitsOnOpposite: false });
+  };
+  const readCode = ({ source: code, result, candles }: ReadCode) => {
+    // Changed code is the same strategy, unless a kept test needs it as it was
+    const before = codePart && isSameWork(codePart.code.text, code.text) && !kept.some(k => k.setup.recipeId === source.id) ? source : null;
+    const own = recipeOfCode(code, result, candles, before);
+    const { key, code: part } = codePartOf(own)!;
+    setReading(null);
+    setFound({ id: own.id, text: foundIn(result), candles: candles.length });
+    addRecipe(own);
+    change({ recipeId: own.id, signals: null, exits: exitsOf(part, key), isOwnTrades: part.isStrategy || undefined, ...(part.isStrategy ? {} : { exitsOnOpposite: true }) });
+    wanted.current = own.id;
   };
   const keepExamples = (next: Example[]) => { setExamples(next); saveExamples(next); };
   /** Takes over what the example trades showed. Other rules on other lines go in a copy, so the user's own indicator stays as it is. */
@@ -181,6 +213,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     try {
       await work();
     } catch (e) {
+      if (e instanceof CodeError) { setError(new PriceError(`Your code could not be tested. ${e.message}`)); return; }
       if (!(e instanceof PriceError)) console.error('The strategy test failed', e);
       setError(e instanceof PriceError ? e : new PriceError('The test could not be run with these settings. Change the indicator and try again.'));
     } finally {
@@ -199,6 +232,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
 
   const start = () => void attempt(async () => {
     saveKey();
+    if (market.source !== 'binance' && usesFlow(fitted, recipe)) throw new PriceError(`What was bought and sold is not known for ${market.pair}. Pick a crypto market such as BTC/USD to test order flow.`);
     setProgress('Loading prices…');
     const now = Date.now() / 1000;
     const from = Math.max(now - setup.days * 86400, Date.parse(market.since) / 1000);
@@ -216,18 +250,37 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     }
     const countsFrom = candles[Math.min(candles.length - 1, Math.min(...used.map(p => p.from)))]?.time;
     const isLate = used.length > 0 && countsFrom > from + (now - from) * 0.1;
-    const calculated = await calculateRecipe(recipe, candles, timeframe.seconds, {
-      timeframe: timeframe.seconds >= 86400 ? '1D' : String(timeframe.seconds / 60), timezone: 'Etc/UTC', session: '24x7', tickerid: market.pair, currency: market.pair.split('/')[1] ?? 'USD',
-      mintick: 1 / 10 ** market.digits, symbolType: 'forex', lastBarConfirmed: true, now: (candles[candles.length - 1].time + timeframe.seconds) * 1000, foregroundColor: '#eceff3', backgroundColor: '#0b0d12',
-    }, loadIndicator, drawn);
+    const context = indicatorContext(market, timeframe, candles);
+    const calculated = await calculateRecipe(recipe, candles, timeframe.seconds, context, loadIndicator, drawn);
+    const own = setup.isOwnTrades && codePart ? await runPart(codePart.code, codePart.inputs, candles, timeframe.seconds, context) : null;
     setIsWatched(false);
     runs.current++;
     setRun({
       drawn, chartId: drawnOn?.id ?? null, note: isLate ? `Your drawings only count from ${day(countsFrom)}, when the first of them could have been drawn. To use them before that too, choose “The whole test” under Your drawings.` : null,
-      setup, drawing: calculated, recipe, market, timeframe, candles, result: runStrategy(fitted, candles, signalsFor(fitted, candles, calculated, drawn, recipe), from, timeframe, market.digits),
+      setup, drawing: calculated, recipe, market, timeframe, candles, result: own ? resultOfTrades(setup, candles, own.trades, from, timeframe.seconds) : runStrategy(fitted, candles, signalsFor(fitted, candles, calculated, drawn, recipe), from, timeframe, market.digits),
       leftOut: reading?.recipeId === recipe.id ? [...reading.untestable, ...reading.skipped.map(s => `“${s}”`)] : [],
     });
   });
+
+  useEffect(() => {
+    if (wanted.current !== setup.recipeId || isBusy) return;
+    wanted.current = null;
+    if (hasRules) start();
+  }, [setup, recipes]);
+  /** A sample is loaded and tested at once. The test starts once its settings are in place. */
+  const [isStarting, setIsStarting] = useState(false);
+  const runSample = (sample: Sample) => {
+    setReading(null);
+    setIsEditing(false);
+    if (!sentence.trim() || SAMPLES.some(s => s.text === sentence)) setSentence(sample.text); // never over the user's own words
+    change(sampleSetup(sample, setup.balance));
+    setIsStarting(true);
+  };
+  useEffect(() => {
+    if (!isStarting) return;
+    setIsStarting(false);
+    start();
+  }, [isStarting]);
 
   // The button is at the end of the form, where the results can be out of view
   useEffect(() => {
@@ -235,6 +288,21 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     const { top } = results.current.getBoundingClientRect();
     if (top < 0 || top > window.innerHeight * 0.4) results.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [run]);
+
+  /** Fills in the settings that a search found. Other lengths go in a copy, so the user's own indicator stays as it is. */
+  const takeBest = ({ recipe: tuned, setup: best }: { recipe: Recipe; setup: StrategySetup }) => {
+    const base = recipe.id.replace(/-best\w*$/, '');
+    // A kept test needs its own copy as it was
+    const id = kept.some(k => k.setup.recipeId === `${base}-best`) ? `${base}-best${Date.now().toString(36)}` : `${base}-best`;
+    // "EMA 9 + EMA 21" is no longer right once the lengths are others
+    const name = recipe.parts.reduce((text, part, i) => text.replace(partName(part), () => partName(tuned.parts[i])), recipe.name);
+    const own = { ...tuned, id, name: name.endsWith(', best settings') ? name : `${name}, best settings` };
+    const list = [...recipes.filter(r => r.id !== id), own];
+    setRecipes(list);
+    saveRecipes(list);
+    setReading(null);
+    change({ ...best, recipeId: id, signals: null, isOwnTrades: best.isOwnTrades });
+  };
 
   const keepTest = () => {
     if (!run) return;
@@ -274,7 +342,16 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
         <div className="space-y-6">
           <div>
             <h2 className="text-base font-semibold text-zinc-100">Test a strategy</h2>
-            <form className="maker-ask" onSubmit={e => { e.preventDefault(); if (sentence.trim()) describe(); }}>
+            <WaySwitch way={way} onChange={setWay} />
+            {way === 'code' && <>
+              <CodeForm
+                key={codePart ? source.id : 'new'} initial={codePart && sourceOf(codePart.code, codePart.inputs)} onRead={readCode} runLabel="Run and test it" isDisabled={isBusy || (needsKey && !key.trim())}
+                env={envOf({ tickerid: market.pair, mintick: 1 / 10 ** market.digits }, timeframe.seconds)}
+                load={async () => { saveKey(); return loadBefore(market, timeframe, Math.floor(Date.now() / 1000)); }}
+              />
+              {codePart && <div className="mt-3"><CodeReport code={codePart.code} found={found?.id === source.id ? found : null} /></div>}
+            </>}
+            {way === 'words' && <><form className="maker-ask" onSubmit={e => { e.preventDefault(); if (sentence.trim()) describe(); }}>
               <textarea
                 rows={5} value={sentence} aria-label="Describe a strategy" placeholder="Explain your system in your own words. For example: Buy when the 9 EMA crosses above the 21 EMA and RSI is above 50. Stop below the last swing low, target 1:2. Only London session."
                 onChange={e => setSentence(e.target.value)}
@@ -282,12 +359,15 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
               />
               <button type="submit" disabled={!sentence.trim()} className="replay-button" aria-label="Build the strategy"><Wand2 className="w-4 h-4" /> Build</button>
             </form>
-            {reading && <ReadingNotes reading={reading} />}
+            {reading && <ReadingNotes reading={reading} />}</>}
+
+            {way === 'words' && <SampleSystems chosenId={setup.recipeId} isBusy={isBusy} onRun={runSample} />}
 
             <label htmlFor="strategy-indicator" className="strategy-label mt-4">Or pick an indicator</label>
             <div className="flex gap-2">
-              <select id="strategy-indicator" value={source.id} onChange={e => { setIsEditing(false); setReading(null); change({ recipeId: e.target.value, signals: null, exits: NO_RULES }); }} className="maker-select">
+              <select id="strategy-indicator" value={source.id} onChange={e => { const sample = SAMPLES.find(s => s.id === e.target.value); if (sample) { runSample(sample); return; } setIsEditing(false); setReading(null); change({ recipeId: e.target.value, signals: null, exits: NO_RULES }); }} className="maker-select">
                 {recipes.length > 0 && <optgroup label="Made by you">{recipes.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>}
+                <optgroup label="Samples">{SAMPLES.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>
                 <optgroup label="Ready-made">{TEMPLATES.map(t => <option key={t.recipe.id} value={t.recipe.id}>{t.recipe.name}</option>)}</optgroup>
                 {Object.entries(SINGLES).map(([label, list]) => <optgroup key={label} label={label}>{list.map(i => <option key={i.id} value={`one-${i.id}`}>{i.name}</option>)}</optgroup>)}
               </select>
@@ -308,7 +388,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
                 <RuleLines recipe={recipe} />
                 <p className="text-xs text-zinc-500">{setupLines(fitted, recipe).join('. ')}.</p>
                 {isSuggested && hasRules && <p className="text-xs text-zinc-500">{source.parts.some(p => p.indicator && !isPattern(p) && eventsOf(p.indicator).length > 0) || source.parts.every(isPattern) ? 'These are its own signals. You can change them.' : `${source.name} has no signals of its own, so these are suggested.`}</p>}
-                <button type="button" onClick={() => setIsEditing(true)} className="maker-link"><Pencil className="w-3.5 h-3.5" /> Change the rules</button>
+                {!setup.isOwnTrades && <button type="button" onClick={() => setIsEditing(true)} className="maker-link"><Pencil className="w-3.5 h-3.5" /> Change the rules</button>}
               </div>
             )}
           </div>
@@ -363,13 +443,15 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
 
           <div>
             <h3 className="text-sm font-semibold text-zinc-100">Getting in and out</h3>
+            {codePart?.code.isStrategy && <div className="maker-option"><span>Use the trades of the code</span><Toggle label="Use the trades of the code" checked={Boolean(setup.isOwnTrades)} onChange={isOn => change({ isOwnTrades: isOn || undefined })} /></div>}
+            {setup.isOwnTrades && <p className="mb-2 text-xs text-zinc-500">Entries, stops and exits are those of your code. Turn this off to trade its signals with your own stop and target.</p>}
             <div className="maker-option">
               <span>Trade</span>
               <select aria-label="Which signals to trade" value={setup.side} onChange={e => change({ side: e.target.value as StrategySetup['side'] })} className="maker-select is-short">
                 <option value="both">Buys and sells</option><option value="buy">Buys only</option><option value="sell">Sells only</option>
               </select>
             </div>
-            <div className="maker-option">
+            {!setup.isOwnTrades && <><div className="maker-option">
               <span className="mr-auto whitespace-nowrap">Stop loss</span>
               {fitted.stopKind !== 'line' && <NumberField label="Stop size" className="maker-number" value={fitted.stopSize} min={fitted.stopKind === 'swing' ? 1 : 0.05} max={fitted.stopKind === 'pips' ? 100_000 : fitted.stopKind === 'swing' ? 200 : 50} isWhole={fitted.stopKind === 'swing'} onChange={stopSize => change({ stopSize })} />}
               <select
@@ -397,22 +479,13 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
               )}
               <Toggle label="Use a take profit" checked={setup.targetR !== null} onChange={isOn => change(isOn ? { targetR: 2, targetKind: 'R' } : { targetR: null })} />
             </div>
-            <div className="maker-option">
-              <span className="mr-auto">Close a part first</span>
-              {setup.partR !== null && (
-                <>
-                  <NumberField label="Part to close in percent" className="maker-number" value={setup.partPct} min={1} max={99} isWhole onChange={partPct => change({ partPct })} /><span className="whitespace-nowrap">% at</span>
-                  <NumberField label="Close the part at, R" className="maker-number" value={setup.partR} min={0.05} max={100} isWhole={false} onChange={partR => change({ partR })} /><span>R</span>
-                </>
-              )}
-              <Toggle label="Close a part first" checked={setup.partR !== null} onChange={isOn => change({ partR: isOn ? 1 : null })} />
-            </div>
+            <Parts parts={fitted.parts} lines={stopLines.filter(r => !r.startsWith('stop-of'))} recipe={recipe} isEvenAfterPart={setup.isEvenAfterPart} onChange={change} />
             <OptionalR label="Move stop to break even at" value={setup.breakEvenR} fallback={1} onChange={breakEvenR => change({ breakEvenR })} />
-            <OptionalR label="Trailing stop" value={setup.trailR} fallback={1} onChange={trailR => change({ trailR })} />
-            <div className="maker-option"><span>Close on the opposite signal</span><Toggle label="Close on the opposite signal" checked={setup.exitsOnOpposite} onChange={exitsOnOpposite => change({ exitsOnOpposite })} /></div>
+            <MovingStopRow setup={setup} onChange={change} />
+            <div className="maker-option"><span>Close on the opposite signal</span><Toggle label="Close on the opposite signal" checked={setup.exitsOnOpposite} onChange={exitsOnOpposite => change({ exitsOnOpposite })} /></div></>}
           </div>
 
-          <div>
+          {!setup.isOwnTrades && <div>
             <h3 className="text-sm font-semibold text-zinc-100">When to trade</h3>
             <TimeOfDay hours={setup.hours} onChange={hours => change({ hours })} />
             <div className="flex flex-wrap gap-1.5 my-2" role="group" aria-label="Days to trade">
@@ -423,12 +496,14 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
             </div>
             <OptionalR label="Most trades a day" unit="" isWhole value={setup.maxPerDay} fallback={2} onChange={maxPerDay => change({ maxPerDay })} />
             <OptionalR label="Close after" unit="candles" isWhole value={setup.maxCandles} fallback={20} onChange={maxCandles => change({ maxCandles })} />
-          </div>
+          </div>}
 
           <div>
             <h3 className="text-sm font-semibold text-zinc-100">Money</h3>
             <div className="maker-option"><span>Starting balance, $</span><NumberField label="Starting balance" className="maker-number strategy-wide" value={setup.balance} min={1} max={1e9} isWhole={false} onChange={balance => change({ balance })} /></div>
             <div className="maker-option"><span>Risk per trade, %</span><NumberField label="Risk per trade in percent" className="maker-number" value={setup.riskPct} min={0.01} max={100} isWhole={false} onChange={riskPct => change({ riskPct })} /></div>
+            <SizeBetweenTrades sizing={setup.sizing} onChange={sizing => change({ sizing })} />
+            <div className="maker-option"><span>Risk the same amount each time</span><Toggle label="Risk the same amount each time" checked={setup.isRiskFixed} onChange={isRiskFixed => change({ isRiskFixed })} /></div>
             <div className="maker-option"><span>Fees and spread each way, %</span><NumberField label="Fees and spread each way in percent" className="maker-number" value={setup.costPct} min={0} max={5} isWhole={false} onChange={costPct => change({ costPct })} /></div>
           </div>
 
@@ -449,6 +524,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
               {run.note && <p className="strategy-reading" role="status">{run.note}</p>}
               {run.result.trades.length > 0 && <TestPlayer run={run} isLight={isLight} winColor={winColor} lossColor={lossColor} onFinish={showFigures} />}
               {(isWatched || run.result.trades.length === 0) && <Results run={run} isOutdated={isOutdated} onKeep={keepTest} onSaveAsSystem={saveAsSystem} />}
+              {(isWatched || run.result.trades.length === 0) && <BestSettings run={run} drawings={run.chartId ? drawnCharts.find(c => c.id === run.chartId)?.drawings : undefined} isOutdated={isOutdated} onUse={takeBest} />}
             </div>
           )
           : (
@@ -531,6 +607,79 @@ const TimeOfDay: React.FC<{ hours: TradingHours | null; onChange: (hours: Tradin
   );
 };
 
+const MOST_IN_USE = 100;
+
+/** Closing a trade in parts: how much, and how far from the entry or on which line. */
+const Parts: React.FC<{ parts: Part[]; lines: string[]; recipe: Recipe; isEvenAfterPart: boolean; onChange: (next: Partial<StrategySetup>) => void }> = ({ parts, lines, recipe, isEvenAfterPart, onChange }) => {
+  const total = parts.reduce((sum, p) => sum + p.pct, 0);
+  const put = (i: number, next: Part) => onChange({ parts: parts.map((p, k) => (k === i ? next : p)) });
+  const last = parts[parts.length - 1];
+  const add = () => onChange({ parts: [...parts, { pct: Math.max(1, Math.min(last?.pct ?? 50, MOST_IN_USE - total)), kind: 'R', size: last?.kind === 'R' ? last.size + 1 : 1 }] });
+  return (
+    <>
+      <div className="maker-option">
+        <span className="mr-auto">Close in parts</span>
+        <Toggle label="Close in parts" checked={parts.length > 0} onChange={isOn => (isOn ? add() : onChange({ parts: [], isEvenAfterPart: false }))} />
+      </div>
+      {parts.map((part, i) => {
+        const units = [...(part.kind === 'line' && !lines.includes(part.ref) ? [part.ref] : []), ...lines];
+        return (
+          <div key={i} className="maker-option strategy-part" role="group" aria-label={`Part ${i + 1}`}>
+            <NumberField label={`Part ${i + 1}, percent to close`} className="maker-number" value={Number(part.pct.toFixed(1))} min={1} max={100} isWhole={false} onChange={pct => put(i, { ...part, pct })} /><span className="whitespace-nowrap">% at</span>
+            {part.kind !== 'line' && <NumberField label={`Part ${i + 1}, distance`} className="maker-number" value={part.size} min={0.05} max={100_000} isWhole={false} onChange={size => put(i, { ...part, size })} />}
+            <select
+              aria-label={`Part ${i + 1} measured in`} value={part.kind === 'line' ? part.ref : part.kind} className={`maker-select ${part.kind === 'line' ? 'strategy-line' : 'strategy-short'}`}
+              onChange={e => { const kind = e.target.value; put(i, kind in TARGET_SIZES ? { pct: part.pct, kind: kind as keyof typeof TARGET_SIZES, size: TARGET_SIZES[kind as keyof typeof TARGET_SIZES] / 2 } : { pct: part.pct, kind: 'line', ref: kind }); }}
+            >
+              <option value="R">R</option><option value="percent">%</option><option value="pips">pips</option>
+              {units.length > 0 && <optgroup label="On a line">{units.map(r => <option key={r} value={r}>{refName(recipe, r)}</option>)}</optgroup>}
+            </select>
+            <button type="button" onClick={() => onChange(parts.length === 1 ? { parts: [], isEvenAfterPart: false } : { parts: parts.filter((_, k) => k !== i) })} className="maker-icon ml-auto" aria-label={`Remove part ${i + 1}`}><Trash2 className="w-4 h-4" /></button>
+          </div>
+        );
+      })}
+      {parts.length > 0 && (
+        <>
+          {parts.length < MOST_PARTS && total < MOST_IN_USE && <button type="button" onClick={add} className="maker-link"><Plus className="w-3.5 h-3.5" /> Add a part</button>}
+          <p className={`text-xs ${total > 100.5 ? 'text-amber-400' : 'text-zinc-500'}`}>{total > 100.5 ? `These parts are ${Math.round(total)}% together. The trade is closed once 100% is.` : total > 99 ? 'The last part closes the trade.' : `The other ${Number((100 - total).toFixed(1))}% stays open until your target, stop or closing rules.`}</p>
+          <div className="maker-option"><span>Stop to break even after the first part</span><Toggle label="Stop to break even after the first part" checked={isEvenAfterPart} onChange={isOn => onChange({ isEvenAfterPart: isOn })} /></div>
+        </>
+      )}
+    </>
+  );
+};
+
+/** Another size after losses or wins in a row. */
+const SizeBetweenTrades: React.FC<{ sizing: Sizing | null; onChange: (sizing: Sizing | null) => void }> = ({ sizing, onChange }) => (
+  <>
+    <div className="maker-option">
+      <span className="mr-auto">Change the size</span>
+      <select
+        aria-label="Change the size after" value={sizing ? sizing.after : 'never'} className="maker-select strategy-unit"
+        onChange={e => onChange(e.target.value === 'never' ? null : { ...(sizing ?? { count: 1, kind: 'times', by: 2, steps: 3 }), after: e.target.value as Sizing['after'] })}
+      >
+        <option value="never">Never</option><option value="loss">After losses</option><option value="win">After wins</option>
+      </select>
+    </div>
+    {sizing && (
+      <>
+        <div className="maker-option">
+          <span className="mr-auto">{sizing.after === 'loss' ? 'Losses' : 'Wins'} in a row</span>
+          <NumberField label="How many in a row" className="maker-number" value={sizing.count} min={1} max={100} isWhole onChange={count => onChange({ ...sizing, count })} />
+        </div>
+        <div className="maker-option">
+          <span className="mr-auto">{sizing.kind === 'times' ? 'Multiply the risk by' : 'Add to the risk, %'}</span>
+          <NumberField label="Change of the risk" className="maker-number" value={sizing.by} min={sizing.kind === 'times' ? 0.05 : -100} max={100} isWhole={false} onChange={by => onChange({ ...sizing, by })} />
+          <select aria-label="How the risk changes" value={sizing.kind} onChange={e => onChange({ ...sizing, kind: e.target.value as Sizing['kind'], by: e.target.value === 'times' ? 2 : 1 })} className="maker-select strategy-short"><option value="times">×</option><option value="add">+ %</option></select>
+        </div>
+        <OptionalR label="Most steps" unit="" isWhole value={sizing.steps} fallback={3} onChange={steps => onChange({ ...sizing, steps })} />
+        <p className="text-xs text-zinc-500">{sizingText(sizing)}.</p>
+        {sizing.after === 'loss' && (sizing.kind === 'times' ? sizing.by > 1 : sizing.by > 0) && <p className="text-xs text-amber-400">Risking more after losses can empty an account in one bad row, even with rules that win often.</p>}
+      </>
+    )}
+  </>
+);
+
 /** A setting with a number that can be switched off. */
 const OptionalR: React.FC<{ label: string; value: number | null; fallback: number; unit?: string; isWhole?: boolean; onChange: (value: number | null) => void }> = ({ label, value, fallback, unit = 'R', isWhole = false, onChange }) => (
   <div className="maker-option">
@@ -539,6 +688,38 @@ const OptionalR: React.FC<{ label: string; value: number | null; fallback: numbe
     <Toggle label={label} checked={value !== null} onChange={isOn => onChange(isOn ? fallback : null)} />
   </div>
 );
+
+/** The same ways to move a stop as a trade has, on the candles of the test. */
+const MovingStopRow: React.FC<{ setup: StrategySetup; onChange: (next: Partial<StrategySetup>) => void }> = ({ setup: { trailR, trail }, onChange }) => {
+  const way = trail?.kind ?? 'R';
+  const limits = trail ? TRAIL_SIZES[trail.kind] : { min: 0.05, max: 100, isWhole: false };
+  return (
+    <>
+      <div className="maker-option">
+        <span className="mr-auto">Trailing stop</span>
+        <Toggle label="Trailing stop" checked={isTrailing({ trailR, trail })} onChange={isOn => onChange({ trailR: isOn ? 1 : null, trail: null })} />
+      </div>
+      {isTrailing({ trailR, trail }) && (
+        <>
+          <div className="maker-option">
+            <select
+              aria-label="How the stop moves" value={way} className="maker-select"
+              onChange={e => {
+                const kind = e.target.value as TrailKind | 'R';
+                onChange(kind === 'R' ? { trailR: 1, trail: null } : { trailR: null, trail: { kind, size: TRAIL_SIZES[kind].usual } });
+              }}
+            >
+              {WAYS.map(([kind, name]) => <option key={kind} value={kind}>{name}</option>)}
+            </select>
+            <NumberField key={way} label="Size of the moving stop" className="maker-number" value={trail?.size ?? trailR ?? 1} min={limits.min} max={limits.max} isWhole={limits.isWhole} onChange={size => onChange(trail ? { trail: { ...trail, size } } : { trailR: size })} />
+            <span className="whitespace-nowrap">{WAYS.find(([kind]) => kind === way)![2]}</span>
+          </div>
+          <p className="pb-2 text-xs leading-relaxed text-zinc-500">{wayText(trail, null)} Moves after each candle, and never back.</p>
+        </>
+      )}
+    </>
+  );
+};
 
 const Tile: React.FC<{ label: string; value: string; detail: string; tone?: string }> = ({ label, value, detail, tone = 'text-zinc-100' }) => (
   <div className="strategy-tile"><span>{label}</span><strong className={`figure ${tone}`}>{value}</strong><small>{detail}</small></div>
@@ -620,7 +801,7 @@ const Results: React.FC<ResultsProps> = ({ run, isOutdated, onKeep, onSaveAsSyst
       </section>
 
       <p className="replay-credit">
-        A trade opens at the next candle’s opening price after its signal, and one trade is open at a time. If a candle touches both the stop and the target, the stop counts. Overnight interest is not included.
+        {setup.isOwnTrades ? 'Trades open and close where your code does it. Each risks the share of the balance that you chose, up to the stop of the code, or 2 average candles when it sets none.' : 'A trade opens at the next candle’s opening price after its signal, and one trade is open at a time.'} If a candle touches both the stop and the target, the stop counts. Overnight interest is not included.
         Past results do not predict future ones. Prices: {market.source === 'binance'
           ? <a href="https://data.binance.vision" target="_blank" rel="noreferrer">Binance Vision (CC BY-NC-SA 4.0)</a>
           : <a href="https://twelvedata.com" target="_blank" rel="noreferrer">Data provided by Twelve Data</a>}.

@@ -78,6 +78,8 @@ interface ReplayChartProps {
   compare?: Comparison;
   /** Shows the moment under the pointer on the other chart too */
   link?: ChartLink;
+  /** Keeps to weekdays and hours, so that nobody can tell when this was */
+  isDateHidden?: boolean;
   /** Asked for when the user nears the oldest candle */
   onNeedOlder?: () => void;
 }
@@ -153,7 +155,7 @@ export const ReplayChart: React.FC<ReplayChartProps> = props => {
 
 const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | null> }> = ({
   kept, picking,
-  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, drawings = NO_DRAWINGS, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, onReady, news = NO_NEWS, isLive = false, replay, legend, full, onNeedOlder, compare, link,
+  viewKey, candles, digits, seconds, pair, levels, markers, indicators, recipes, drawings = NO_DRAWINGS, isLight: isLightApp, winColor, lossColor, onMoveLevel, onRemoveLevel, onIndicatorFailed, onRecipeDrawn, onReady, news = NO_NEWS, isLive = false, replay, legend, full, onNeedOlder, compare, link, isDateHidden = false,
 }) => {
   const look = useChartLook();
   const kind = seriesKind(look.type);
@@ -192,7 +194,7 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
   // The chart itself
   useLayoutEffect(() => {
     const isIntraday = () => secondsRef.current < 86400;
-    const { timeFormatter, tickMarkFormatter } = zonedFormats(look.timezone, isIntraday);
+    const { timeFormatter, tickMarkFormatter } = zonedFormats(look.timezone, isIntraday, isDateHidden);
     // The type of createChartEx leaves out the formatter, which the time scale does use
     const timeScale: DeepPartial<TimeScaleOptions> = { tickMarkFormatter, timeVisible: true, secondsVisible: false, rightOffset: 12, barSpacing: 9, minBarSpacing: 0.4, enableConflation: true };
     const created = createChartEx(host.current!, zonedScale(look.timezone, isIntraday), {
@@ -513,6 +515,13 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
     };
   }, [layout]);
 
+  // Code of the user takes longer than a candle of a fast replay. Each waits for its last run, and then goes on with the newest candles.
+  const coding = useRef(new Map<string, { isBehind: boolean }>());
+  const [turn, setTurn] = useState(0);
+  const shownNow = `${pair}|${seconds}`;
+  const placeNow = useRef(shownNow);
+  placeNow.current = shownNow;
+
   // Indicator values, from revealed candles only
   useEffect(() => {
     let isStale = false;
@@ -530,8 +539,19 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
       if ((!entry && !recipe) || !layer) return;
       try {
         if (recipe) {
-          const drawing = await calculateRecipe(recipe, candles, seconds, context, loadIndicator, drawnForRecipe(recipe, drawings, candles, seconds));
-          if (isStale) return;
+          const isCoded = recipe.parts.some(p => p.code);
+          const busy = isCoded ? coding.current.get(key) : undefined;
+          if (busy) { busy.isBehind = true; return; }
+          const own = { isBehind: false };
+          if (isCoded) coding.current.set(key, own);
+          const drawing = await calculateRecipe(recipe, candles, seconds, context, loadIndicator, drawnForRecipe(recipe, drawings, candles, seconds)).finally(() => {
+            if (!isCoded) return;
+            coding.current.delete(key);
+            if (own.isBehind) setTurn(n => n + 1);
+          });
+          // A little behind is better than never there, as long as it is still the same chart with no fewer candles
+          const isUsable = isCoded && placeNow.current === shownNow && renderers.current.get(key) === layer && now.current.candles[0]?.time === candles[0].time && now.current.candles.length >= candles.length;
+          if (isStale && !isUsable) return;
           const isNewPane = !drawing.entry.overlay && layer.renderer.series().length === 0;
           layer.renderer.render(drawing.entry, drawing.result, bars, { reuseSeries: true, lastValueVisible: !drawing.entry.overlay, autoscale: false });
           if (isNewPane) sizePanes();
@@ -559,7 +579,7 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
       }
     }));
     return () => { isStale = true; };
-  }, [layout, indicators, recipes, drawings, candles, seconds, pair, digits, isLight, colors.background, onIndicatorFailed, onRecipeDrawn]);
+  }, [layout, indicators, recipes, drawings, candles, seconds, pair, digits, isLight, colors.background, onIndicatorFailed, onRecipeDrawn, turn]);
 
   /** Writes the values of the indicators beside their names: at a candle, or the newest ones. */
   const showValues = (at: number | null) => {
@@ -593,6 +613,7 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
   };
 
   const drag = (name: LevelName) => (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     const handle = e.currentTarget;
     handle.setPointerCapture(e.pointerId);
@@ -665,6 +686,10 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
           key={name}
           ref={element => { if (element) lineElements.current.set(name, element); else lineElements.current.delete(name); }}
           className={`replay-level replay-level-${name}`}
+          onContextMenu={canRemove ? e => {
+            e.preventDefault(); // a long press is the start of a drag, and fingers have the button beside it
+            if ((e.nativeEvent as PointerEvent).pointerType !== 'touch') onRemoveLevel?.(name as LevelName);
+          } : undefined}
         >
           <button
             type="button"
@@ -681,7 +706,7 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
           >
             {label}
           </button>
-          {canRemove && <button type="button" onClick={() => onRemoveLevel?.(name as LevelName)} aria-label={`Remove the ${name}`} title={`Remove the ${name}`} className="is-remove">×</button>}
+          {canRemove && <button type="button" onClick={() => onRemoveLevel?.(name as LevelName)} aria-label={`Remove the ${name}`} title={`Remove the ${name}, or right-click it`} className="is-remove">×</button>}
         </div>
       ))}
     </div>

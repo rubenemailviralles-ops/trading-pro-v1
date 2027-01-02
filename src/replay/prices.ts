@@ -12,7 +12,7 @@ export const savePriceKey = (key: string) => {
 };
 
 export class PriceError extends Error {
-  constructor(message: string, readonly needsKey = false) {
+  constructor(message: string, readonly needsKey = false, readonly kind?: 'limit' | 'offline') {
     super(message);
   }
 }
@@ -22,7 +22,7 @@ const fetchJson = async (url: string, source: string): Promise<{ status: number;
   try {
     response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   } catch {
-    throw new PriceError(`Could not reach ${source} for prices. Check your connection and try again.`);
+    throw new PriceError(`Could not reach ${source} for prices. Check your connection and try again.`, false, 'offline');
   }
   const body = await response.json().catch(() => null);
   return { status: response.status, body };
@@ -33,10 +33,10 @@ const fromBinance = async (market: Market, timeframe: Timeframe, from?: number, 
   if (from !== undefined) query.set('startTime', String(from * 1000));
   if (to !== undefined) query.set('endTime', String(to * 1000 - 1));
   const { status, body } = await fetchJson(`https://data-api.binance.vision/api/v3/klines?${query}`, 'Binance');
-  if (status === 429 || status === 418) throw new PriceError('Binance is limiting requests. Wait a minute and try again.');
+  if (status === 429 || status === 418) throw new PriceError('Binance is limiting requests. Wait a minute and try again.', false, 'limit');
   if (!Array.isArray(body)) throw new PriceError('Binance did not send prices for this market. Try another one.');
-  return body.map(([time, open, high, low, close, volume]) => ({
-    time: time / 1000, open: Number(open), high: Number(high), low: Number(low), close: Number(close), volume: Number(volume),
+  return body.map(([time, open, high, low, close, volume, , , , bought]) => ({
+    time: time / 1000, open: Number(open), high: Number(high), low: Number(low), close: Number(close), volume: Number(volume), ...(bought === undefined ? {} : { bought: Number(bought) }),
   }));
 };
 
@@ -55,7 +55,7 @@ const fromTwelveData = async (market: Market, timeframe: Timeframe, from?: numbe
   const { status, body } = await fetchJson(`https://api.twelvedata.com/time_series?${query}`, 'Twelve Data');
   const code = body?.code ?? status;
   if (code === 401 || code === 403) throw new PriceError('Twelve Data did not accept your key. Check it and try again.', true);
-  if (code === 429) throw new PriceError('You reached the limit of your Twelve Data plan. The free plan allows 8 requests a minute and 800 a day.');
+  if (code === 429) throw new PriceError('You reached the limit of your Twelve Data plan. The free plan allows 8 requests a minute and 800 a day.', false, 'limit');
   // It reports a range without prices, such as a weekend, as a bad request
   if (code === 400 && /no data/i.test(body?.message ?? '')) return [];
   if (!Array.isArray(body?.values)) throw new PriceError('Twelve Data did not send prices for this market. Try another one.');
@@ -71,6 +71,10 @@ const fetchRange = async (market: Market, timeframe: Timeframe, from: number, to
   const now = Date.now() / 1000;
   return candles.filter(c => c.time >= from && c.time < to && c.time + timeframe.seconds <= now);
 };
+
+/** The most candles that one request for a range gets. */
+export const CHUNK_OF: Record<Market['source'], number> = { binance: CHUNK, twelvedata: 5000 };
+export const loadBetween = fetchRange;
 
 /** The newest candles, or those from `since` on. The last one is still forming while the market is open. */
 export const loadLatest = (market: Market, timeframe: Timeframe, since?: number, until?: number): Promise<Candle[]> =>

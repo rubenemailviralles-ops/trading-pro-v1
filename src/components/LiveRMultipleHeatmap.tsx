@@ -10,6 +10,7 @@ import {
   ArrowRight,
   ChevronDown
 } from 'lucide-react';
+import { dayOf } from '../words';
 import {
   ResponsiveContainer,
   LineChart,
@@ -325,7 +326,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
         index: idx + 1,
         tradeNum: t.tradeNumber,
         pair: t.pair || 'Any Pair',
-        dateString: `${t.date || 'No Date'} ${t.time || ''}`,
+        dateString: `${t.date ? dayOf(t.date) : 'No date'} ${t.time || ''}`,
         rVal,
         cumulativeR: Number(cumulative.toFixed(2)),
         status: t.status || 'breakeven'
@@ -389,7 +390,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
       return (
         <div className="bg-zinc-950 border border-zinc-800 p-3.5 rounded-xl shadow-2xl font-mono text-[11px] text-left space-y-1.5 min-w-[190px]">
           <div className="flex items-center gap-1.5 border-b border-zinc-850 pb-1.5 mb-1.5 justify-between">
-            <span className="font-bold text-zinc-200">Trade #{data.tradeNum}</span>
+            <span className="font-bold text-zinc-200">Trade {data.tradeNum}</span>
             <span className={`text-[9px] px-1.5 py-0.2 rounded font-bold uppercase ${
               data.status === 'won' ? 'bg-emerald-950 text-emerald-400 border border-emerald-900/50' :
               data.status === 'lost' ? 'bg-rose-950/80 text-rose-400 border border-rose-900/40' :
@@ -403,17 +404,17 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
             <span className="text-zinc-150 font-bold">{data.pair}</span>
           </div>
           <div className="text-zinc-400 flex justify-between">
-            <span>Timestamp:</span>
+            <span>Time:</span>
             <span className="text-zinc-150 font-bold">{data.dateString}</span>
           </div>
           <div className="text-zinc-400 flex justify-between border-t border-zinc-900/80 pt-1.5 mt-1.5">
-            <span>Net Outcome:</span>
+            <span>Result:</span>
             <span className={`font-black ${data.rVal >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
               {data.rVal >= 0 ? '+' : ''}{data.rVal.toFixed(2)} R
             </span>
           </div>
           <div className="text-zinc-400 flex justify-between">
-            <span>Running Total:</span>
+            <span>Total so far:</span>
             <span className={`font-black ${data.cumulativeR >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
               {data.cumulativeR >= 0 ? '+' : ''}{data.cumulativeR.toFixed(2)} R
             </span>
@@ -425,7 +426,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
   };
 
   return (
-    <div id="live-rmultiple-heatmap-container" className="bg-zinc-900/55 border border-zinc-800/80 p-5 rounded-2xl space-y-5 shadow-sm text-left">
+    <div id="live-rmultiple-heatmap-container" className="space-y-5 text-left">
       {/* Header section */}
       <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 border-b border-zinc-800/60 pb-4">
         <div className="space-y-1">
@@ -442,7 +443,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
             </button>
             <Clock className="w-4 h-4 text-purple-400" />
             <h4 className="text-zinc-200 text-xs font-mono font-bold uppercase tracking-wider group-hover/title:text-zinc-100 transition-colors">
-              Results by hour (Live Trades)
+              Results by hour
             </h4>
           </div>
           <p className="text-[11px] text-zinc-500 font-sans leading-relaxed pl-6">
@@ -455,8 +456,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
           <div className="flex gap-2 items-center flex-wrap select-none animate-in fade-in duration-105">
             {/* Day of Week Selector */}
             <div className="flex items-center bg-zinc-950 p-1 rounded-lg border border-zinc-800 mr-1 flex-wrap gap-0.5">
-              <span className="text-zinc-500 font-mono text-[8px] px-1 font-bold uppercase">Day:</span>
-              {['All', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(d => {
+                            {['All', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(d => {
                 const abbreviate = d === 'All' ? 'All' : d.substring(0, 3);
                 const isSelected = selectedDayFilter === d;
                 return (
@@ -465,9 +465,9 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                     type="button"
                     onClick={() => setSelectedDayFilter(d)}
                     className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold transition-all cursor-pointer ${
-                      isSelected ? 'bg-purple-550/25 text-purple-300 border border-purple-550/30' : 'text-zinc-500 hover:text-zinc-300 border border-transparent'
+                      isSelected ? 'bg-zinc-800 text-zinc-100 border border-transparent' : 'text-zinc-500 hover:text-zinc-300 border border-transparent'
                     }`}
-                    title={d === 'All' ? 'Select All Days' : `Show only ${d}s`}
+                    title={d === 'All' ? 'Every day' : `Show only ${d}s`}
                   >
                     {abbreviate}
                   </button>
@@ -492,9 +492,9 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
               className={`px-2 py-1 rounded text-[9.5px] font-mono transition-all font-bold cursor-pointer ${
                 metric === 'avgDaily' ? 'bg-zinc-800 text-zinc-100 shadow text-emerald-400' : 'text-zinc-500 hover:text-zinc-300'
               }`}
-              title="Average individual daily return over period"
+              title="Average result a day"
             >
-              Daily R/d
+              Per day
             </button>
             <button
               type="button"
@@ -503,16 +503,16 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                 metric === 'avgTrade' ? 'bg-zinc-800 text-zinc-100 shadow' : 'text-zinc-500 hover:text-zinc-300'
               }`}
             >
-              Trade R/t
+              Per trade
             </button>
           </div>
 
           <span className="px-2 text-xs text-zinc-400">
-            {dualInsights?.mappedCount || 0} mapped
+            {dualInsights?.mappedCount || 0} trades
           </span>
           {hourlyData.unmappedCount > 0 && (
             <span className="px-2 py-1.5 bg-zinc-950/80 border border-zinc-850 rounded text-zinc-500 font-mono">
-              ⚠️ {hourlyData.unmappedCount} missing timestamp
+              {hourlyData.unmappedCount} without a time
             </span>
           )}
         </div>
@@ -524,14 +524,14 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
           className="py-1 text-center text-zinc-550 hover:text-zinc-350 transition-colors font-mono text-[10.5px] cursor-pointer"
           onClick={() => setIsHeatmapMinimized(false)}
         >
-          Heatmap Data Collapsed • Click parent to expand
+          Show the hours
         </div>
       ) : (
         <>
           {/* Grid Timeline */}
           <div className="space-y-2.5">
         <span className="block text-[10px] font-mono text-zinc-405 uppercase tracking-wider">
-          24-Hour Timeline Distribution (System Local Time)
+          Each hour of the day, in your local time
         </span>
         
         <div className="grid grid-cols-4 @xl:grid-cols-6 @2xl:grid-cols-8 @4xl:grid-cols-12 gap-2">
@@ -564,13 +564,13 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                         {metric === 'total' ? (
                           `${stat.totalR >= 0 ? '+' : ''}${stat.totalR.toFixed(1)}R`
                         ) : metric === 'avgDaily' ? (
-                          `${stat.avgDailyReturn >= 0 ? '+' : ''}${stat.avgDailyReturn.toFixed(1)}R/d`
+                          `${stat.avgDailyReturn >= 0 ? '+' : ''}${stat.avgDailyReturn.toFixed(1)}R a day`
                         ) : (
                           `${stat.avgR >= 0 ? '+' : ''}${stat.avgR.toFixed(1)}R/t`
                         )}
                       </span>
                       <span className="block text-[8px] opacity-70 leading-none font-sans">
-                        {stat.winRate.toFixed(0)}% WR
+                        {stat.winRate.toFixed(0)}% won
                       </span>
                     </div>
                   ) : (
@@ -597,14 +597,14 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
   {/* Legend & Trading Session Guides */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-zinc-950/40 p-3 rounded-lg border border-zinc-850 text-left">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-          <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Legend:</span>
+          <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Colors</span>
           <div className="flex items-center gap-1.5 text-[9.5px] text-zinc-400 font-mono">
             <span className="w-2.5 h-2.5 rounded bg-emerald-950/40 border border-emerald-500/50"></span>
-            <span>Highly Profitable (&ge;2R)</span>
+            <span>Won 2R or more</span>
           </div>
           <div className="flex items-center gap-1.5 text-[9.5px] text-zinc-400 font-mono">
             <span className="w-2.5 h-2.5 rounded bg-rose-950/40 border border-rose-500/50"></span>
-            <span>Unprofitable (&le;-2R)</span>
+            <span>Lost 2R or more</span>
           </div>
           <div className="flex items-center gap-1.5 text-[9.5px] text-zinc-400 font-mono">
             <span className="w-2.5 h-2.5 rounded bg-amber-950/10 border border-amber-900/30"></span>
@@ -612,7 +612,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
           </div>
           <div className="flex items-center gap-1.5 text-[9.5px] text-zinc-400 font-mono">
             <span className="w-2.5 h-2.5 rounded bg-zinc-950/20 border border-zinc-850/40"></span>
-            <span>No Trades</span>
+            <span>No trades</span>
           </div>
         </div>
 
@@ -649,15 +649,15 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                 </span>
                 <div>
                   <h5 className="text-[12px] font-mono font-bold text-zinc-200">
-                    Live Trade Log Cluster - {sessionName} Session
+                    Trades in this hour, {sessionName}
                   </h5>
                   <p className="text-[10px] text-zinc-500 font-sans">
-                    Performance stats and individual trade logs mapped inside this hour unit.
+                    The trades you opened in this hour.
                   </p>
                 </div>
               </div>
               <div className="text-right">
-                <span className="block text-[10px] font-mono text-zinc-400 font-bold">Win Rate: {stat.winRate.toFixed(1)}%</span>
+                <span className="block text-[10px] font-mono text-zinc-400 font-bold">Win rate: {stat.winRate.toFixed(1)}%</span>
                 <span className="block text-[9px] text-zinc-500 font-sans">Total: {stat.tradesList.length} trades</span>
               </div>
             </div>
@@ -674,13 +674,13 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                     <div key={t.id} className="p-2.5 bg-zinc-900 border border-zinc-800/80 rounded-lg flex items-center justify-between text-[11px] font-mono">
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-1.5">
-                          <strong className="text-zinc-150">Trade #{t.tradeNumber}</strong>
+                          <strong className="text-zinc-150">Trade {t.tradeNumber}</strong>
                           <span className="text-[8px] px-1 bg-zinc-950 text-zinc-400 rounded border border-zinc-850 uppercase font-bold">
                             {t.direction}
                           </span>
                         </div>
                         <span className="block text-[10px] text-zinc-500 font-sans leading-none">
-                          {t.pair} • {t.date} {t.time || ''}
+                          {t.pair} • {dayOf(t.date)} {t.time || ''}
                         </span>
                       </div>
                       <div className="text-right">
@@ -710,10 +710,9 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
             onClick={() => setIsEdgesMinimized(!isEdgesMinimized)}
           >
             <span className="text-[9.5px] font-bold font-mono text-zinc-400 uppercase tracking-widest flex items-center gap-1.5 focus:outline-none">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
               <div className="flex items-center gap-1">
                 <ChevronDown className={`w-3.5 h-3.5 transform transition-transform duration-200 text-zinc-400 group-hover/title:text-white ${isEdgesMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
-                <span>Best and worst hours</span>
+                <h4 className="text-xs">Best and worst hours</h4>
               </div>
             </span>
             {isEdgesMinimized && (
@@ -777,17 +776,17 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                   <div className="space-y-3">
                     <div className="flex items-center gap-1.5 text-rose-455 text-xs font-mono font-bold uppercase tracking-wide">
                       <TrendingDown className="w-4 h-4 text-rose-400" />
-                      <span>Cease-Fire Danger Span (Live)</span>
+                      <span>Worst hours</span>
                     </div>
                     <div className="space-y-1">
                       <div className="text-[10px] font-mono text-zinc-400 flex justify-between">
-                        <span>Drawdown Hour Span:</span>
+                        <span>Hours</span>
                         <span className="text-rose-400 font-bold">
                           {String(dualInsights.worst.startHour).padStart(2, '0')}:00 - {String(dualInsights.worst.endHour).padStart(2, '0')}:00
                         </span>
                       </div>
                       <div className="text-[10px] font-mono text-zinc-400 flex justify-between">
-                        <span>Accrued Loss:</span>
+                        <span>Result</span>
                         <span className="text-rose-450 font-black">{dualInsights.worst.totalR.toFixed(2)} R</span>
                       </div>
                       <div className="text-[10px] font-mono text-zinc-405 flex justify-between">
@@ -835,10 +834,10 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                 <Layers className={`w-4 h-4 ${modalType === 'best' ? 'text-emerald-400' : 'text-rose-400'}`} />
                 <div>
                   <h4 className="text-xs font-mono font-bold text-zinc-200 uppercase tracking-wider">
-                    Span Equity Distribution Model
+                    How these hours grew
                   </h4>
                   <span className="text-[10px] text-zinc-450">
-                    {String(modalWindow.startHour).padStart(2, '0')}:00 - {String(modalWindow.endHour).padStart(2, '0')}:00 Continuous Range
+                    {String(modalWindow.startHour).padStart(2, '0')}:00 - {String(modalWindow.endHour).padStart(2, '0')}:00 
                   </span>
                 </div>
               </div>
@@ -858,31 +857,31 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
             <div className="p-5 space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[10px] text-zinc-400 font-mono">
                 <div className="bg-zinc-900/60 p-2.5 rounded-lg border border-zinc-850">
-                  <span className="block text-[8px] uppercase tracking-wider text-zinc-500 mb-0.5">Continuous Value</span>
+                  <span className="block text-[8px] uppercase tracking-wider text-zinc-500 mb-0.5">Result</span>
                   <strong className={`text-xs ${modalWindow.totalR >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                     {modalWindow.totalR >= 0 ? '+' : ''}{modalWindow.totalR.toFixed(2)} R
                   </strong>
                 </div>
                 <div className="bg-zinc-900/60 p-2.5 rounded-lg border border-zinc-850">
-                  <span className="block text-[8px] uppercase tracking-wider text-zinc-500 mb-0.5">Sample Density</span>
+                  <span className="block text-[8px] uppercase tracking-wider text-zinc-500 mb-0.5">Trades</span>
                   <strong className="text-xs text-zinc-200">
                     {modalWindow.tradesList.length} Trades
                   </strong>
                 </div>
                 <div className="bg-zinc-900/60 p-2.5 rounded-lg border border-zinc-850">
-                  <span className="block text-[8px] uppercase tracking-wider text-zinc-500 mb-0.5">Win Rate</span>
+                  <span className="block text-[8px] uppercase tracking-wider text-zinc-500 mb-0.5">Win rate</span>
                   <strong className="text-xs text-zinc-200">
                     {modalWindow.winRate.toFixed(1)}%
                   </strong>
                 </div>
                 <div className="bg-zinc-900/60 p-2.5 rounded-lg border border-zinc-850 overflow-hidden">
                   <span className="block text-[8px] uppercase tracking-wider text-zinc-500 mb-0.5 text-ellipsis whitespace-nowrap">
-                    {modalType === 'best' ? 'Best Day (Avg)' : 'Worst Day (Avg)'}
+                    {modalType === 'best' ? 'Best day' : 'Worst day'}
                   </span>
                   <strong className={`text-[11px] font-bold ${modalType === 'best' ? 'text-emerald-410' : 'text-rose-410'} block truncate`}>
                     {modalType === 'best' 
-                      ? `${modalWindow.bestDay} (${modalWindow.bestDayR >= 0 ? '+' : ''}${modalWindow.bestDayR.toFixed(1)}R/d)` 
-                      : `${modalWindow.worstDay} (${modalWindow.worstDayR.toFixed(1)}R/d)`
+                      ? `${modalWindow.bestDay} (${modalWindow.bestDayR >= 0 ? '+' : ''}${modalWindow.bestDayR.toFixed(1)}R a day)` 
+                      : `${modalWindow.worstDay} (${modalWindow.worstDayR.toFixed(1)}R a day)`
                     }
                   </strong>
                 </div>
@@ -897,13 +896,11 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                       dataKey="index" 
                       stroke="#52525b" 
                       fontSize={9} 
-                      fontFamily="JetBrains Mono"
                       tickLine={false}
                     />
                     <YAxis 
                       stroke="#52525b" 
                       fontSize={9} 
-                      fontFamily="JetBrains Mono"
                       tickLine={false}
                     />
                     <Tooltip content={<CustomTooltip />} cursor={{ stroke: '#52525b', strokeWidth: 1 }} />
@@ -923,7 +920,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
               <div className="grid grid-cols-2 gap-3 text-[10.5px]">
                 {modalWindow.bestDay !== 'None' && (
                   <div className="bg-emerald-950/10 border border-emerald-500/10 p-2.5 rounded-lg text-left">
-                    <span className="block text-[8px] uppercase tracking-wider text-emerald-500/70 font-bold">Strongest Session day</span>
+                    <span className="block text-[8px] uppercase tracking-wider text-emerald-500/70 font-bold">Best day</span>
                     <div className="flex justify-between items-center mt-1">
                       <span className="text-zinc-250 font-bold">{modalWindow.bestDay}</span>
                       <span className="text-emerald-400 font-mono font-black">+{modalWindow.bestDayR.toFixed(1)}R</span>
@@ -932,7 +929,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                 )}
                 {modalWindow.worstDay !== 'None' && (
                   <div className="bg-rose-950/10 border border-rose-500/10 p-2.5 rounded-lg text-left">
-                    <span className="block text-[8px] uppercase tracking-wider text-rose-500/70 font-bold">Weakest Session Day</span>
+                    <span className="block text-[8px] uppercase tracking-wider text-rose-500/70 font-bold">Worst day</span>
                     <div className="flex justify-between items-center mt-1">
                       <span className="text-zinc-250 font-bold">{modalWindow.worstDay}</span>
                       <span className="text-rose-450 font-mono font-black">{modalWindow.worstDayR.toFixed(1)}R</span>

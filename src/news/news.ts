@@ -1,5 +1,6 @@
 import { marketOf } from '../replay/live';
 import type { NewsEvent, NewsFile, NewsSource } from './types';
+import { localeOr } from '../i18n';
 
 const HOUR = 3600;
 const DAY = 24 * HOUR;
@@ -51,7 +52,7 @@ export interface NewsView {
 }
 
 const isOld = (source: NewsSource, now: number) => source.isAutomatic && now - source.checkedAt > OLD_AFTER;
-const dayText = (moment: number) => new Date(moment * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const dayText = (moment: number) => new Date(moment * 1000).toLocaleDateString(localeOr('en-GB'), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 /** What is wrong with one calendar, or null. */
 export const problemOf = (source: NewsSource, now: number): string | null => {
