@@ -236,7 +236,7 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
           <div className="test-options">
             <span><span>Pause at each trade</span><Toggle label="Pause at each trade" checked={pauses} onChange={isOn => { pausesNow.current = isOn; setPauses(isOn); saveSetting(PAUSES_SETTING, isOn ? '1' : ''); }} /></span>
             {sizes.length < MOST_FRAMES && addable.length > 0 && (
-              <select aria-label="Add a chart" value="" onChange={e => setSizes([...sizes, TIMEFRAMES.find(t => t.id === e.target.value)!])} className="pane-size">
+              <select aria-label="Add a chart" value="" onChange={e => { const size = TIMEFRAMES.find(t => t.id === e.target.value); if (size) setSizes([...sizes, size]); }} className="pane-size">
                 <option value="">Add a chart</option>{addable.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
               </select>
             )}

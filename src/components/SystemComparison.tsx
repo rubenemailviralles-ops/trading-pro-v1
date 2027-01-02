@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { axisTicks } from '../axisTicks';
 import { TradingSystem, BacktestTrade } from '../types';
 import { factorText, profitFactorOf } from '../analytics';
 import { 
@@ -696,6 +697,7 @@ export const CumulativeEquityOverlay: React.FC<CumulativeEquityOverlayProps> = (
                   <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
                   <XAxis 
                     dataKey="name" 
+                    ticks={axisTicks(chartData, 'name')}
                     stroke="#71717a" 
                     fontSize={11} 
                     fontFamily="inherit" 
@@ -1198,6 +1200,7 @@ export const MonteCarloPathsChart: React.FC<MonteCarloPathsChartProps> = ({
                 <CartesianGrid strokeDasharray="3 3" stroke="#1d1d21" vertical={false} />
                 <XAxis 
                   dataKey="name" 
+                  ticks={axisTicks(mcChartData, 'name')}
                   stroke="#71717a" 
                   fontSize={10} 
                   fontFamily="inherit" 

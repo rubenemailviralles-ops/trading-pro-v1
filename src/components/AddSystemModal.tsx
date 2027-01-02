@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { TradingSystem } from '../types';
+import { readPicture } from '../pictures';
 import { X, AlertCircle, BookOpen } from 'lucide-react';
+
+const READY_MADE = ['breakout_pattern', 'reversal_pattern', 'trend_pullback_pattern'];
 
 interface AddSystemModalProps {
   onClose: () => void;
@@ -13,13 +16,7 @@ export const AddSystemModal: React.FC<AddSystemModalProps> = ({ onClose, onSave 
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
 
-  // 3 Pictures selector state
-  // We'll support selecting from 3 beautiful built-in trading presets OR uploading custom URLs / files.
-  const [images, setImages] = useState<string[]>([
-    'breakout_pattern', // Preset 1
-    'reversal_pattern', // Preset 2
-    'trend_pullback_pattern' // Preset 3
-  ]);
+  const [uploads, setUploads] = useState<(string | null)[]>([null, null, null]);
 
   const [customUrl1, setCustomUrl1] = useState('');
   const [customUrl2, setCustomUrl2] = useState('');
@@ -27,22 +24,19 @@ export const AddSystemModal: React.FC<AddSystemModalProps> = ({ onClose, onSave 
 
   const [useUploads, setUseUploads] = useState(false);
 
-  // Handle Base64 file inputs safely without blocking alarms
-  const handleFileChange = (idx: number, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        setError("This picture is too large. Pick one under 2 MB.");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64String = reader.result as string;
-        const updatedImages = [...images];
-        updatedImages[idx] = base64String;
-        setImages(updatedImages);
-      };
-      reader.readAsDataURL(file);
+  const handleFileChange = async (idx: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    const field = e.target;
+    const file = field.files?.[0];
+    const put = (picture: string | null) => setUploads(now => now.map((old, i) => (i === idx ? picture : old)));
+    setError('');
+    put(null);
+    if (!file) return;
+    try {
+      const picture = await readPicture(file);
+      if (field.files?.[0] === file) put(picture); // another one can have been picked since
+    } catch {
+      field.value = '';
+      setError('This file could not be read.');
     }
   };
 
@@ -57,16 +51,7 @@ export const AddSystemModal: React.FC<AddSystemModalProps> = ({ onClose, onSave 
       return;
     }
 
-    // Accumulate final images list
-    const finalImages: string[] = [];
-    if (useUploads) {
-      const url1 = customUrl1.trim() || images[0];
-      const url2 = customUrl2.trim() || images[1];
-      const url3 = customUrl3.trim() || images[2];
-      finalImages.push(url1, url2, url3);
-    } else {
-      finalImages.push(...images);
-    }
+    const images = useUploads ? [customUrl1, customUrl2, customUrl3].map((url, i) => url.trim() || uploads[i] || READY_MADE[i]) : READY_MADE;
 
     // Default starter trades representing 10 starter backtest slots (completely empty to not skew stats)
     const starterTrades = Array.from({ length: 10 }).map((_, i) => ({
@@ -83,7 +68,7 @@ export const AddSystemModal: React.FC<AddSystemModalProps> = ({ onClose, onSave 
       name: name.trim(),
       description: description.trim(),
       notes: notes.trim() || '',
-      images: finalImages,
+      images,
       backtests: starterTrades,
       createdAt: new Date().toISOString()
     };
@@ -138,6 +123,7 @@ export const AddSystemModal: React.FC<AddSystemModalProps> = ({ onClose, onSave 
                     <span>Picture {i + 1}</span>
                     <input type="text" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste a link" aria-label={`Link to picture ${i + 1}`} />
                     <input type="file" accept="image/*" onChange={(e) => handleFileChange(i, e)} aria-label={`File for picture ${i + 1}`} />
+                    {uploads[i] && !url.trim() && <img src={uploads[i]!} alt="" className="h-20 w-full rounded-lg object-cover" />}
                   </div>
                 ))}
               </div>

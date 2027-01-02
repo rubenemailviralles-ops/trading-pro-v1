@@ -192,6 +192,13 @@ describe('settings', () => {
 });
 
 describe('in the app', () => {
+  it('survives a line number that does not exist, and brackets without end', () => {
+    const mq4 = samples.find(s => s.name === 'halftrend.mq4')!;
+    const odd = mq4.text.replace(/(OnInit\s*\([^)]*\)\s*\{|int\s+init\s*\([^)]*\)\s*\{)/, '$1 SetIndexLabel(-1, "x"); SetIndexArrow(1000000000, 3);');
+    expect(odd).not.toBe(mq4.text);
+    expect(run('mql4', odd).lines.length).toBe(run('mql4', mq4.text).lines.length);
+    expect(() => run('pine', `//@version=5\nindicator("x")\nplot(${'('.repeat(20_000)}close${')'.repeat(20_000)})`)).toThrow('calls itself too many times');
+  });
   const utBot = SAMPLES['./samples/utbot.pine'];
   it('becomes an indicator whose arrows are the signals, also after saving', async () => {
     const source = { language: 'pine' as LanguageId, text: utBot, inputs: {} };
