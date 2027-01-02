@@ -85,6 +85,5 @@ describe('the warning before a trade', () => {
     cleanup();
     expect(show('RIVN', '2026-12-30T10:00:00Z')).toContain('There are no news dates for RIVN');
     cleanup();
-    expect(show('TSLA', '2026-12-30T10:00:00Z')).toContain('Company results are not listed here');
   });
 });

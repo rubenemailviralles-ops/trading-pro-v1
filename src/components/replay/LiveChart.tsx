@@ -8,7 +8,8 @@ import { RiskGuards } from '../../guards/useRiskGuards';
 import { NewsWarning } from '../NewsWarning';
 import { SimilarTradesCheck } from '../SimilarTradesCheck';
 import { nextTradeNumber } from '../../analytics';
-import { currenciesOf, eventsFor } from '../../news/news';
+import { currenciesOf, eventsFor, isShare } from '../../news/news';
+import { earningsEvents, useEarnings } from '../../news/useEarnings';
 import { useNews } from '../../news/useNews';
 import { averageRange, Candle, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, movesAfterMove, Position, raiseStop, rMultiple } from '../../replay/engine';
 import { keptMoves, Moves, movesOf, movesWithout, NO_MOVES, planMoves } from '../../replay/trails';
@@ -156,7 +157,11 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
 
   const { digits } = market;
   const newsDates = useNews();
-  const newsOf = useMemo(() => new Map(visible.map(slot => [slot, hasNews ? eventsFor(newsDates, currenciesOf(shown[slot]!.market.pair)) : []])), [hasNews, newsDates, shown, visible.length]);
+  const earnings = useEarnings(hasNews ? visible.map(slot => shown[slot]!.market).filter(m => isShare(m.pair)).map(m => m.pair) : []);
+  const newsOf = useMemo(() => new Map(visible.map(slot => {
+    const { pair } = shown[slot]!.market;
+    return [slot, hasNews ? [...eventsFor(newsDates, currenciesOf(pair)), ...earningsEvents(pair, earnings(pair), Date.now() / 1000)] : []];
+  })), [hasNews, newsDates, earnings, shown, visible.length]);
   const asClock = (seconds: number) => `${zonedText(seconds, timezone, { weekday: 'short', hour: '2-digit', minute: '2-digit' })} ${offsetText(timezone, seconds)}`;
   useDrawingKeys(drawings, tools.isDialogOpen);
   const last: Candle | undefined = candles[candles.length - 1];

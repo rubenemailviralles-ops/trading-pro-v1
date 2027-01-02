@@ -55,7 +55,7 @@ export const sessionOfReport = (report: Report): Session | null => { const { min
 /** Without a known time, the close of that day. */
 export const momentOfReport = (report: Report): number => (report.length === 10 ? atClock(read(report).day, 960) : Date.parse(`${report.replace(' ', 'T')}Z`) / 1000);
 
-const PAD = 2;
+const PAD = 3; // wide enough for about 4 in 5 companies, which earnings/collect.ts measures
 /** When the next results are likely, or null when the past says too little. */
 export const expectNext = (reports: Report[], now: number): Expected | null => {
   const past = reports.map(read).filter(p => p.day <= now / DAY).sort((a, b) => a.day - b.day);
@@ -66,7 +66,8 @@ export const expectNext = (reports: Report[], now: number): Expected | null => {
   const isOpen = (day: number) => day > today - 10 && last < day - 14;
   const slots = past.map(p => p.day + YEAR).filter(isOpen);
   let days: number[];
-  if (slots.length > 0) {
+  // A company with less than a year behind it has no earlier year for its next quarter
+  if (slots.length > 0 && last - past[0].day >= 250) {
     // A warning some weeks before the results is filed the same way. The one that came every year is the real one.
     const close = slots.filter(day => day - slots[0] <= 35);
     const likely = close.filter(day => near(day - 2 * YEAR, 10) !== null);
