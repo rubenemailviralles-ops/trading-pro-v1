@@ -9,11 +9,12 @@ import { readData } from '../storage';
 import { checkJournals } from '../checkData';
 import { KeyForm } from './KeyForm';
 import { signedR, toneOf } from './shell/Today';
+import { localeOr } from '../i18n';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const formatDate = (date: string, withYear = false) =>
-  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: withYear ? 'numeric' : undefined });
+  new Date(`${date}T00:00:00Z`).toLocaleDateString(localeOr('en-GB'), { timeZone: 'UTC', day: 'numeric', month: 'short', year: withYear ? 'numeric' : undefined });
 
 const habitKey = (habit: Habit) => `${habit.kind}:${habit.label}`;
 const setupKey = (setup: Setup) => `setup:${setup.system}|${setup.pair}|${setup.session}`;

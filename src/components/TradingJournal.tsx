@@ -26,6 +26,7 @@ import {
   Sparkles,
   Smile
 } from 'lucide-react';
+import { localeOr } from '../i18n';
 import {
   ResponsiveContainer,
   LineChart,
@@ -934,7 +935,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                           <span className="block text-[8.5px] font-mono text-zinc-550 uppercase tracking-wider font-semibold">Logged Thought Process :</span>
                           
                           {hasNotes ? (
-                            <p className="text-[10px] text-zinc-350 leading-relaxed bg-black/30 p-2.5 rounded-lg border border-zinc-850/50 font-sans italic relative">
+                            <p translate="no" className="text-[10px] text-zinc-350 leading-relaxed bg-black/30 p-2.5 rounded-lg border border-zinc-850/50 font-sans italic relative">
                               {trade.notes}
                             </p>
                           ) : (
@@ -1251,8 +1252,8 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                       {monthlySummary.daysBreakdown.map((row) => {
                         // Formatting short date
                         const d = new Date(row.date);
-                        const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
-                        const monthName = d.toLocaleDateString('en-US', { month: 'short' });
+                        const dayName = d.toLocaleDateString(localeOr('en-US'), { weekday: 'short' });
+                        const monthName = d.toLocaleDateString(localeOr('en-US'), { month: 'short' });
                         
                         return (
                           <div 
