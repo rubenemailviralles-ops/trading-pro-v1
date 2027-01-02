@@ -295,6 +295,15 @@ const DRAWN_WORDS: [string, DrawnKind | 'any', boolean?][] = [
   ['horizontal (?:lines?|levels?)', 'level'], ['(?:key |support |resistance |support (?:and|or|&) resistance )*(?:levels?|support|resistance)', 'level', true], ['lines?|drawings?', 'any', true],
 ];
 
+/** Ready-made drawings by their own names, and what each is to the test. Only with "my", as most are also the name of a pattern that the app finds by itself. */
+const MY_DRAWINGS: [RegExp, string][] = ([
+  ['box', '(?:bullish |bearish )?(?:breaker|order)(?: ?blocks?)?|(?:bullish |bearish )?fair value gaps?|fvgs?|trading ranges?'],
+  ['chart pattern', '(?:double|triple) (?:tops?|bottoms?)|cup(?:s)? (?:and|&) handles?|(?:bull(?:ish)?|bear(?:ish)?) flags?|(?:rising |falling )?wedges?|(?:bullish |bearish )?(?:gartley|bat|butterfly|crab|shark|quasimodo)s?(?: patterns?)?|wolfe waves?'],
+  ['fib levels', 'fib(?:onacci)? targets?|optimal trade entr(?:y|ies)|ote(?: zones?)?|premium (?:and|&) discount|(?:standard )?deviation projections?|risk ladders?|measured moves?'],
+  ['horizontal level', '(?:buy|sell)[- ]?side liquidity(?: levels?| lines?)?'],
+  ['trend line', '(?:bos|choch|sweep)(?: lines?)?'],
+] as const).map(([one, names]) => [new RegExp(String.raw`\b(my|our)(?: own)?(?: drawn)? (?:${names})\b`, 'gi'), `$1 ${one}`]);
+
 const MOST_EARLIER = 400; // candles
 
 interface Context { sides: Side[]; isExit: boolean; isNegative: boolean; isFilter: boolean; isNew: boolean }
@@ -352,7 +361,8 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
   const numbersIn = (text: string) => [...text.matchAll(/\d+/g)].map(m => Number(m[0]));
 
   // --- Spelling and phrases ---
-  const corrected = correct(plain(readNames(sentence)), NAME_WORDS);
+  const said = isStrategy ? MY_DRAWINGS.reduce((t, [pattern, to]) => t.replace(pattern, to), sentence) : sentence;
+  const corrected = correct(plain(readNames(said)), NAME_WORDS);
   let text = words(LONG_NAMES.reduce((t, [pattern, to]) => t.replace(pattern, to), corrected.text).replace(/(\d, )(\d{1,3}), {1,2}(emas?|smas?)/g, '$1$2 $3'));
   let wantsBand = false;
   text = text.replace(MICHAEL, () => { wantsBand = true; return place([add('ema', [12], 0), add('ema', [21], 0)]); });
