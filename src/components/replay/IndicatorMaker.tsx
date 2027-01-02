@@ -455,6 +455,12 @@ export const Signals: React.FC<StepProps & { title?: string; hint?: string; head
                       {typeof rule.right === 'number' && <NumberField label={`${side} rule ${i + 1}: number`} className="maker-number" value={rule.right} isWhole={false} onChange={right => setRule(i, { ...rule, right })} />}
                     </>
                   )}
+                  {rule.waits && (
+                    <span className="maker-within">
+                      then waits for the other rules
+                      <button type="button" className="underline" onClick={() => setRule(i, { ...rule, waits: undefined })}>all on one candle</button>
+                    </span>
+                  )}
                   {rule.within !== undefined && (
                     <span className="maker-within">
                       in the last <NumberField label={`${side} rule ${i + 1}: candles back`} className="maker-number" value={rule.within} min={1} max={500} isWhole onChange={within => setRule(i, { ...rule, within })} /> candles
