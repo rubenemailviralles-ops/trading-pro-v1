@@ -5453,5 +5453,20 @@
 "{0}Non ancora nota",
 "Ha una foto",
 "Operazione {0}, {1}, {2}",
-"Altro"
+"Altro",
+"Mostra un altro grafico. Puoi aggiungerne quanti ne vuoi",
+"Prezzi: {0}. Se una candela tocca sia il tuo stop loss che il bersaglio, lo stop loss conta. I mercati senza secondi i prezzi si muovono una volta al minuto.",
+"Prezzi: {0}. Se una candela tocca sia il tuo stop loss che il bersaglio, lo stop loss conta. Tutti i grafici stanno sempre nello stesso momento. I mercati senza secondi i prezzi si muovono una volta al minuto.",
+"I mercati senza secondi i prezzi si muovono una volta al minuto.",
+"Questo mercato inizia a 1 minuto, poiché nessuno dà i suoi prezzi al secondo gratuitamente. Crypto, oro, EUR/USD su Binance e le azioni e gli indici senza chiave scendono a 1 secondo.",
+"Ora di inizio, in UTC",
+"Un grafico in meno",
+"Un grafico in più",
+"Le mosse in pochi secondi sono piccole, quindi le commissioni possono richiedere molto più di quanto fa un'operazione. Usa stop larghe o imposta le tasse su ciò che paghi veramente.",
+"Non ci sono prezzi gratuiti di {0} sotto un minuto. Scegli 1m o più.",
+"6 ore",
+"12 ore",
+"3 giorni",
+"Questo mercato non ha prezzi gratuiti di 1 secondo, quindi la sua candela più breve è di 1 minuto. Crypto, oro, EUR/USD su Binance, e le azioni e gli indici che non hanno bisogno di un avvio chiave a 1 secondo.",
+"Su candele così brevi, le tasse possono costare più di quanto guadagna un'operazione. Utilizzare uno stop loss più ampio, o inserire le tasse che si paga."
 ]

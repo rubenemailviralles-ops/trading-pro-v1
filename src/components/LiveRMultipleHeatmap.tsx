@@ -1,4 +1,5 @@
 import { ModalPortal } from './ModalPortal';
+import { axisTicks } from '../axisTicks';
 import React, { useState, useMemo, useEffect } from 'react';
 import { LiveTrade, LiveTradeStatus } from '../types';
 import { 
@@ -894,6 +895,7 @@ export const LiveRMultipleHeatmap: React.FC<LiveRMultipleHeatmapProps> = ({ trad
                     <CartesianGrid strokeDasharray="3 3" stroke="#27272a" opacity={0.4} />
                     <XAxis 
                       dataKey="index" 
+                      ticks={axisTicks(chartPoints, 'index')}
                       stroke="#52525b" 
                       fontSize={9} 
                       tickLine={false}

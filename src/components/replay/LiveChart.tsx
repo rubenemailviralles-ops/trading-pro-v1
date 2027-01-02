@@ -14,8 +14,8 @@ import { averageRange, Candle, checkLevels, DEFAULT_PLAN, Direction, ExitPlan, m
 import { keptMoves, Moves, movesOf, movesWithout, NO_MOVES, planMoves } from '../../replay/trails';
 import { readExitPlans, saveExitPlans } from '../../replay/exitPlans';
 import { advance, drawnStart, isPairOf, marketOf, openedAt, pricesBetween, pricesSince, Progress, toPosition } from '../../replay/live';
-import { findMarket, findTimeframe, MARKETS, TIMEFRAMES } from '../../replay/markets';
-import { nextView, Shown, Slot, SLOTS } from '../../replay/useReplays';
+import { findMarket, findTimeframe, fitTimeframe, atLeastMinute, MARKETS, timeframesOf } from '../../replay/markets';
+import { freeSlot, nextView, Others, Shown, Slot, withShown } from '../../replay/useReplays';
 import { onOpenMarket } from '../../alerts/openMarket';
 import { checkNow, readOpenTrades, useTradeProgress } from '../../alerts/trades';
 import { useChartAlerts } from '../../alerts/useChartAlerts';
@@ -35,12 +35,13 @@ import { ChartFooter, TradePanelButton } from './ChartFooter';
 import { CloseSwitch, WaitingTrade } from './CloseTrade';
 import { CompareButton } from './CompareTools';
 import { useFullScreen } from '../../hooks/useFullScreen';
+import { useKept } from '../../hooks/useKept';
 import { DrawButton, DrawingBar, DrawingLayer, DrawnTrade, useDrawingKeys } from './DrawingLayer';
-import { IndicatorButtons, IndicatorChips, IndicatorDialogs, useIndicatorTools } from './IndicatorTools';
+import { IndicatorButtons, IndicatorChips, IndicatorDialogs, useIndicatorTools, useMainTools } from './IndicatorTools';
 import { draftLevels, positionLevels } from './levels';
 import { MarketPicker } from './MarketPicker';
 import { createLink } from './chartLink';
-import { LivePane, LivePaneHeader, NoPrices, PaneComparison, useLivePane } from './LivePane';
+import { LivePane, LivePaneHeader, LivePaneKeeper, NoPrices, PaneComparison, useLivePane } from './LivePane';
 import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
 import { tr } from '../../i18n';
 import { Draft, entryOf, TradeTicket } from './TradeTicket';
@@ -102,52 +103,66 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   const openTrades = useMemo(() => liveTrades.filter(t => t.status === 'active'), [liveTrades]);
   const [saved] = useState(readView);
   /** What each place for a chart shows. The first always has something. */
-  const [shown, setShown] = useState<(Shown | null)[]>(() => [
-    { market: findMarket(saved.marketId ?? (openTrades[0] && marketOf(openTrades[0].pair)?.id) ?? MARKETS[0].id), view: findTimeframe(saved.timeframeId ?? '15m') },
-    ...SLOTS.slice(1).map(slot => { const other = saved.others?.[slot - 1]; return other ? { market: findMarket(other.marketId), view: findTimeframe(other.timeframeId) } : null; }),
-  ]);
-  const visible = SLOTS.filter(slot => shown[slot]);
+  const [shown, setShown] = useState<[Shown, ...Others]>(() => {
+    const fitted = (marketId: string, timeframeId: string): Shown => { const market = findMarket(marketId); return { market, view: fitTimeframe(market, findTimeframe(timeframeId)) }; };
+    return [
+      fitted(saved.marketId ?? (openTrades[0] && marketOf(openTrades[0].pair)?.id) ?? MARKETS[0].id, saved.timeframeId ?? '15m'),
+      ...(saved.others ?? []).map(other => other && fitted(other.marketId, other.timeframeId)),
+    ];
+  });
+  const [kept, keepPane] = useKept<LivePane>();
+  const visible: Slot[] = shown.flatMap((s, slot) => (s && (slot === 0 || kept.has(slot)) ? [slot] : []));
   const isSplit = visible.length > 1;
   /** The chart that the trade form, the tools and the keys belong to */
   const [pickedSlot, setPickedSlot] = useState<Slot>(0);
-  const active: Slot = shown[pickedSlot] ? pickedSlot : 0;
+  const active: Slot = visible.includes(pickedSlot) ? pickedSlot : 0;
   const { market, view: timeframe } = shown[active]!;
   const timeframeId = timeframe.id;
-  const put = (slot: Slot, next: Shown | null) => setShown(list => list.map((s, i) => (i === slot ? next : s)));
+  const put = (slot: Slot, next: Shown | null) => {
+    const fitted = next && { ...next, view: fitTimeframe(next.market, next.view) };
+    setShown(([first, ...others]) => (slot === 0 ? [fitted ?? first, ...others] : [first, ...withShown(others, slot, fitted)]));
+  };
   const setTimeframeId = (id: string, slot = active) => put(slot, { ...shown[slot]!, view: findTimeframe(id) });
   const newTradeSystem = systems.find(s => s.id === systemId) ?? systems[0];
   // Starts on demo. Real is only ever chosen by hand, and only for as long as the app stays open.
   const [sendTo, setSendTo] = useState<SendTo>(saved.sendTo ?? (saved.isJournalOnly ? 'journal' : 'demo'));
   /** New trades wait until the candle on the chart closes */
-  const [isAtClose, setIsAtClose] = useState(saved.isAtClose === true);
+  const [wantsClose, setWantsClose] = useState(saved.isAtClose === true);
+  /** Candles of seconds are over before an order could get there */
+  const canWait = timeframe.seconds >= 60;
+  /** The candles that a trailing stop follows, which are read now and then */
+  const trailSeconds = atLeastMinute(timeframe).seconds;
+  const isAtClose = wantsClose && canWait;
   useEffect(() => {
     const [first, ...others] = shown.map(s => s && { marketId: s.market.id, timeframeId: s.view.id });
-    saveSetting(VIEW_SETTING, JSON.stringify({ ...first, others, sendTo: sendTo === 'real' ? 'demo' : sendTo, isAtClose }));
-  }, [shown, sendTo, isAtClose]);
+    saveSetting(VIEW_SETTING, JSON.stringify({ ...first, others, sendTo: sendTo === 'real' ? 'demo' : sendTo, isAtClose: wantsClose }));
+  }, [shown, sendTo, wantsClose]);
 
   useEffect(() => onMarketChange?.(market.pair), [market.pair, onMarketChange]);
 
   const { timezone, hasNews } = useChartLook();
   const firstTools = useIndicatorTools();
-  const toolsOf = [firstTools, useIndicatorTools(undefined, firstTools, 1, 'live'), useIndicatorTools(undefined, firstTools, 2, 'live'), useIndicatorTools(undefined, firstTools, 3, 'live')];
-  const panes = [useLivePane(0, shown[0], toolsOf[0], timezone), useLivePane(1, shown[1], toolsOf[1], timezone), useLivePane(2, shown[2], toolsOf[2], timezone), useLivePane(3, shown[3], toolsOf[3], timezone)] as const;
-  const { live: { key: viewKey, candles, drawn, error }, tools, drawings } = panes[active];
-  const compareError = visible.map(slot => panes[slot].compareError).find(Boolean);
+  const mainTools = useMainTools(firstTools);
+  const firstPane = useLivePane(0, shown[0], firstTools, timezone);
+  const panes = new Map<Slot, LivePane>(visible.map(slot => [slot, slot === 0 ? firstPane : kept.get(slot)!]));
+  const activePane = panes.get(active)!;
+  const { live: { key: viewKey, candles, drawn, error }, tools, drawings } = activePane;
+  const compareError = visible.map(slot => panes.get(slot)!.compareError).find(Boolean);
   const [link] = useState(createLink);
   const frame = useRef<HTMLDivElement>(null);
-  const full = useFullScreen(frame, panes[0].live.drawn.length > 0);
+  const full = useFullScreen(frame, firstPane.live.drawn.length > 0);
   const { isFull: isFocused } = full;
   const [isPanelOpen, setIsPanelOpen] = useState(false);
 
   const { digits } = market;
   const newsDates = useNews();
-  const newsOf = useMemo(() => new Map(visible.map(slot => [slot, hasNews ? eventsFor(newsDates, currenciesOf(shown[slot]!.market.pair)) : []])), [hasNews, newsDates, shown]);
+  const newsOf = useMemo(() => new Map(visible.map(slot => [slot, hasNews ? eventsFor(newsDates, currenciesOf(shown[slot]!.market.pair)) : []])), [hasNews, newsDates, shown, visible.length]);
   const asClock = (seconds: number) => `${zonedText(seconds, timezone, { weekday: 'short', hour: '2-digit', minute: '2-digit' })} ${offsetText(timezone, seconds)}`;
   useDrawingKeys(drawings, tools.isDialogOpen);
   const last: Candle | undefined = candles[candles.length - 1];
   const price = last?.close ?? 0;
-  const alerts = useChartAlerts({ drawings, market, timeframe, price: last ? price : null });
-  const isMoving = last !== undefined && last.time + timeframe.seconds * 2 > Date.now() / 1000;
+  const alerts = useChartAlerts({ drawings, market, timeframe: atLeastMinute(timeframe), price: last ? price : null });
+  const isMoving = last !== undefined && last.time + Math.max(60, timeframe.seconds * 2) > Date.now() / 1000;
 
   // --- Open trades in this market ---
   const tradesHere = useMemo(() => openTrades.filter(t => isPairOf(market, t.pair)), [openTrades, market]);
@@ -325,7 +340,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
     setClosing(null);
     setClosed(null);
     setDraft({
-      direction, entry: '', ...planMoves(newPlan, timeframe.seconds),
+      direction, entry: '', ...planMoves(newPlan, trailSeconds),
       stop: (price - side * risk).toFixed(digits),
       target: targetR === null ? '' : (price + side * risk * targetR).toFixed(digits),
     });
@@ -338,7 +353,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
     setClosing(null);
     setClosed(null);
     // The broker fills at its own price of that moment
-    setDraft({ direction, entry: goesToBroker || isAtClose ? '' : entry.toFixed(digits), stop: stop.toFixed(digits), target: target === null ? '' : target.toFixed(digits), ...(target === null ? planMoves(plan, timeframe.seconds) : NO_MOVES) });
+    setDraft({ direction, entry: goesToBroker || isAtClose ? '' : entry.toFixed(digits), stop: stop.toFixed(digits), target: target === null ? '' : target.toFixed(digits), ...(target === null ? planMoves(plan, trailSeconds) : NO_MOVES) });
     drawings.setTool(null);
   };
 
@@ -358,7 +373,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       status: 'active', notes: notes.trim(), date: at.slice(0, 10), time: at.slice(11, 16), tags: [],
       // Rules nobody looked at are unknown, not broken
       ...(checkedRules.length > 0 ? { rulesFollowed: rules.filter(r => checkedRules.includes(r)), rulesBroken: rules.filter(r => !checkedRules.includes(r)) } : {}),
-      chart: { stop: round(stop), ...(target === null ? keptMoves(planMoves(plan, timeframe.seconds)) : {}), since, marketId: market.id },
+      chart: { stop: round(stop), ...(target === null ? keptMoves(planMoves(plan, trailSeconds)) : {}), since, marketId: market.id },
     };
     if (trade.stopLoss === trade.entryPrice) {
       setOrderProblem('The stop is at the entry. Make the drawing a little taller first.');
@@ -489,8 +504,8 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
 
   const removeLevel = (name: LevelName) => {
     if (name !== 'target') return;
-    if (selected) moveLevels({ target: null, ...(fixedStopAt || !position ? {} : movesWithout(position, ticketPlan, timeframe.seconds)) });
-    else setDraft(current => current && { ...current, target: '', ...movesWithout(current, ticketPlan, timeframe.seconds) });
+    if (selected) moveLevels({ target: null, ...(fixedStopAt || !position ? {} : movesWithout(position, ticketPlan, trailSeconds)) });
+    else setDraft(current => current && { ...current, target: '', ...movesWithout(current, ticketPlan, trailSeconds) });
   };
 
   /** Backtest trades of the chosen system, to see where they were on the live charts */
@@ -515,9 +530,9 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       return [entry, { time: candleOf(end), direction: t.direction!, text: `Test ${signedR(Number(t.rMultiple))}`, isExit: true }];
     })];
   };
-  const firstTimes = visible.map(slot => panes[slot].live.drawn[0]?.time).join();
+  const firstTimes = visible.map(slot => panes.get(slot)!.live.drawn[0]?.time).join();
   // The charts draw them again for a new list, so it stays the same between prices
-  const markersOf = useMemo(() => new Map(visible.map(slot => [slot, markersOn(panes[slot])])), [liveTrades, shown, firstTimes, showsTests, tests]);
+  const markersOf = useMemo(() => new Map(visible.map(slot => [slot, markersOn(panes.get(slot)!)])), [liveTrades, shown, firstTimes, showsTests, tests]);
   const testsHere = showsTests ? (tests ?? []).filter(t => t.pair && isPairOf(market, t.pair)).length : 0;
   /** An open trade also shows on the other charts of its market. It is changed on the chart that was picked. */
   const levelsOn = (slot: Slot): Level[] => {
@@ -539,15 +554,12 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   const select = (slot: Slot) => {
     if (!isSplit || slot === active) return;
     const { tool } = drawings;
-    if (tool) { drawings.setTool(null); panes[slot].drawings.setTool(tool); }
+    if (tool) { drawings.setTool(null); panes.get(slot)!.drawings.setTool(tool); }
     settle();
     setPickedSlot(slot);
   };
   const addChart = () => {
-    const slot = SLOTS.find(s => !shown[s]);
-    if (!slot) return;
-    toolsOf[slot].reload();
-    put(slot, { market, view: nextView(visible.map(s => shown[s]!.view)) });
+    put(freeSlot(shown.slice(1)), { market, view: nextView(visible.map(s => shown[s]!.view), timeframesOf(market)) });
   };
   const closeChart = (slot: Slot) => {
     if (slot === active) { settle(); setPickedSlot(0); }
@@ -620,7 +632,8 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
   );
 
   return (
-    <div ref={frame} className={`live-chart ${isFocused ? 'is-focused' : ''} ${isPanelOpen ? 'has-panel' : ''} ${isSplit ? `is-split has-${visible.length}` : ''}`}>
+    <div ref={frame} className={`live-chart ${isFocused ? 'is-focused' : ''} ${isPanelOpen ? 'has-panel' : ''} ${isSplit ? `is-split has-${visible.length} ${visible.length > 4 ? 'is-many' : ''}` : ''}`}>
+      {shown.map((s, slot) => s && slot > 0 && <LivePaneKeeper key={slot} slot={slot} shown={s} main={mainTools} timezone={timezone} publish={keepPane} />)}
       <div className="live-body">
         <div className="live-main">
           <header className="replay-toolbar live-toolbar">
@@ -633,14 +646,14 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
               </span>
             </div>
             {!isSplit && <div className="replay-segment is-compact live-timeframes" role="group" aria-label="Candle size">
-              {TIMEFRAMES.map(t => <button key={t.id} type="button" aria-pressed={timeframeId === t.id} onClick={() => setTimeframeId(t.id)}>{t.label}</button>)}
+              {timeframesOf(market).map(t => <button key={t.id} type="button" aria-pressed={timeframeId === t.id} onClick={() => setTimeframeId(t.id)}>{t.label}</button>)}
             </div>}
             <div className="live-tools">
-              {visible.length < SLOTS.length && <button type="button" onClick={addChart} className="replay-icon" aria-label="Add a chart" title="Show another chart beside this one, up to four"><Columns2 className="w-4 h-4" /></button>}
+              <button type="button" onClick={addChart} className="replay-icon" aria-label="Add a chart" title="Show one more chart. You can add as many as you like"><Columns2 className="w-4 h-4" /></button>
               <DrawButton drawings={drawings} />
               <AlertButton alerts={alerts} />
               <IndicatorButtons tools={tools} />
-              <CompareButton market={market} compared={panes[active].compared} onPick={panes[active].compareWith} />
+              <CompareButton market={market} compared={activePane.compared} onPick={activePane.compareWith} />
               {newTradeSystem && <button type="button" aria-pressed={showsTests} onClick={() => setShowsTests(!showsTests)} className="replay-icon" aria-label="Backtest trades" title={`Show the backtest trades of ${newTradeSystem.name} on the chart`}><History className="w-4 h-4" /></button>}
               {isFocused && <TradePanelButton isOpen={isPanelOpen} onToggle={() => setIsPanelOpen(!isPanelOpen)} />}
               <button type="button" onClick={full.toggle} className="replay-icon is-full" aria-label={isFocused ? 'Leave full screen' : 'Full screen'} title={isFocused ? 'Leave full screen (Esc)' : 'Full screen'}>
@@ -652,7 +665,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
             {drawn.length > 0 && drawings.prefs.isBarShown && <DrawingBar drawings={drawings} />}
             <div className="replay-panes">
               {visible.map((slot, i) => {
-                const pane = panes[slot];
+                const pane = panes.get(slot)!;
                 const { market: own, timeframe: size, live } = pane;
                 const isActive = slot === active;
                 return (
@@ -702,7 +715,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
           {last && <ChartFooter drawings={drawings} pair={market.pair} />}
           {last && error && <p role="alert" className="px-3 py-2 text-xs text-rose-400">{error.message}</p>}
           {compareError && <p role="alert" className="px-3 py-2 text-xs text-rose-400">{compareError}</p>}
-          {visible.map(slot => <PaneComparison key={slot} pane={panes[slot]} />)}
+          {visible.map(slot => <PaneComparison key={slot} pane={panes.get(slot)!} />)}
         </div>
 
         <aside className="live-side" aria-label="Trade">
@@ -795,10 +808,10 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
                 </div>
               )}
               {!selected && <TicketGuards guards={guards} trades={liveTrades} system={newTradeSystem} to={to} risk={risk} onRisk={setRisk} hasDraft={draft !== null} wrong={wrong} />}
-              {!selected && last && <CloseSwitch isOn={isAtClose} onChange={setIsAtClose} timeframe={timeframe} lastOpened={last.time} to={goesToBroker ? chosen!.name : null} />}
+              {!selected && last && canWait && <CloseSwitch isOn={isAtClose} onChange={setWantsClose} timeframe={timeframe} lastOpened={last.time} to={goesToBroker ? chosen!.name : null} />}
               <TradeTicket
                 key={selected?.id ?? 'new'}
-                price={price} digits={digits} draft={selected || !draft ? null : goesToBroker ? { ...draft, entry: '', trail: null, breakEvenR: null } : isAtClose ? { ...draft, entry: '' } : draft} position={selected ? position : null} plan={ticketPlan} seconds={timeframe.seconds} trailedBy={ticketBroker?.name} systemName={ticketSystem?.name} onSavePlan={savePlan}
+                price={price} digits={digits} draft={selected || !draft ? null : goesToBroker ? { ...draft, entry: '', trail: null, breakEvenR: null } : isAtClose ? { ...draft, entry: '' } : draft} position={selected ? position : null} plan={ticketPlan} seconds={trailSeconds} trailedBy={ticketBroker?.name} systemName={ticketSystem?.name} onSavePlan={savePlan}
                 onDraft={next => { setDraft(next); if (!next) setPicked(null); }} onPick={pick} onPlace={place} onMoveLevels={levels => moveLevels(fixedStopAt ? { ...levels, trailR: null } : levels)}
                 isAtClose={isAtClose} fixedStopAt={fixedStopAt} onClose={() => setClosing({ id: selected!.id, price: price.toFixed(digits) })}
                 order={orderPlan ? {

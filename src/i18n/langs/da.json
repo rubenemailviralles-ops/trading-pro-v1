@@ -5453,5 +5453,20 @@
 "{0}No note endnu",
 "Har et billede",
 "Handel {0}, {1}, {2}",
-"Mere"
+"Mere",
+"Vis endnu et diagram. Du kan tilføje så mange som du vil",
+"Priser: {0}. Hvis et stearinlys rører både dit stoptab og mål, tæller stoptabet. Markeder uden sekunder stiger priserne en gang i minuttet.",
+"Priser: {0}. Hvis et stearinlys rører både dit stoptab og mål, tæller stoptabet. Alle diagrammer står altid på samme tidspunkt. Markeder uden sekunder stiger priserne en gang i minuttet.",
+"Markeder uden sekunder stiger priserne en gang i minuttet.",
+"Dette marked starter ved 1 minut, da ingen giver sine priser i den anden gratis. Crypto, guld, EUR / USD på Binance og aktier og indekser uden en nøgle går ned til 1 sekund.",
+"Starttidspunktet i UTC",
+"Et diagram mindre",
+"Et diagram mere",
+"Bevægelser inden for få sekunder er små, så gebyrer kan tage langt mere end en handel gør. Brug brede stop, eller sæt gebyrerne til, hvad du virkelig betaler.",
+"Der er ingen gratis priser på {0} under et minut. Vælg 1m eller længere.",
+"6 timer",
+"12 timer",
+"3 dage",
+"Dette marked har ingen gratis 1-sekunders priser, så dens korteste stearinlys er 1 minut. Crypto, guld, EUR / USD på Binance, og de aktier og indekser, der ikke behøver nogen nøglestart på 1 sekund.",
+"På stearinlys så korte, kan gebyrer koste mere end en handel tjener. Brug et bredere stoptab, eller indtast de gebyrer, du betaler."
 ]

@@ -708,7 +708,7 @@ export const copyRecipe = (recipe: Recipe, name = recipe.name): Recipe => ({ ...
 export const cleanRecipes = (saved: unknown): Recipe[] => (Array.isArray(saved) ? saved : []).flatMap((r): Recipe[] => {
   if (!r || typeof r.id !== 'string' || typeof r.name !== 'string' || !Array.isArray(r.parts)) return [];
   const list = <T,>(value: T[] | undefined) => (Array.isArray(value) ? value.filter(Boolean) : []);
-  return [tidy({
+  try { return [tidy({
     id: r.id, name: r.name,
     parts: list<Part>(r.parts).flatMap((p): Part[] => {
       if (!p.code && !isCodeId(String(p.indicator))) return [p];
@@ -716,7 +716,7 @@ export const cleanRecipes = (saved: unknown): Recipe[] => (Array.isArray(saved) 
       return code ? [{ ...p, code, indicator: registerCode(code) }] : [];
     }).map(p => ({ ...p, inputs: p.inputs ?? {}, styles: p.styles ?? {}, timeframe: Number(p.timeframe) || 0, smooth: Number(p.smooth) || 0, isFitted: Boolean(p.isFitted) })),
     mixes: list<Mix>(r.mixes), bands: list<Band>(r.bands), signals: { buy: list<Rule>(r.signals?.buy), sell: list<Rule>(r.signals?.sell) },
-  })];
+  })]; } catch { return []; /* one that is damaged does not take the others along */ }
 });
 
 const singles = new Map<string, Recipe>();

@@ -1,4 +1,5 @@
 import { ModalPortal } from './ModalPortal';
+import { axisTicks } from '../axisTicks';
 import React, { useState, useMemo } from 'react';
 import { BacktestTrade } from '../types';
 import { 
@@ -1094,6 +1095,7 @@ export const OperationalEdges: React.FC<OperationalEdgesProps> = ({
                     <CartesianGrid stroke="#1c1917" strokeDasharray="3 3" />
                     <XAxis 
                       dataKey="index" 
+                      ticks={axisTicks(modalData.chartPoints, 'index')}
                       stroke="#52525b" 
                       fontSize={8} 
                       tickLine={false}

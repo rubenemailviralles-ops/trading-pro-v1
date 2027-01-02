@@ -2,8 +2,6 @@ import { Candle, groupCandles } from './engine';
 import { Timeframe, TIMEFRAMES } from './markets';
 import { drawRecipe, isOnPrice, linesOf, partOf, Recipe, RecipeDrawing, Ref, Rule, sizeOfExtra } from './recipe';
 
-export const MOST_FRAMES = 4;
-
 /** Candles of one size, and which of the tested candles each of them is made of. */
 export interface Frame {
   seconds: number;
@@ -77,7 +75,7 @@ export const sizeOfRule = (recipe: Recipe, { left, right }: Rule): number => Mat
 /** Every candle size that the strategy looks at, the traded one first. */
 export const sizesOf = (recipe: Recipe, rules: Rule[], timeframe: Timeframe): Timeframe[] => {
   const used = new Set([...recipe.parts.map(p => p.timeframe), ...rules.map(r => sizeOfRule(recipe, r))]);
-  return [timeframe, ...TIMEFRAMES.filter(t => t.seconds > timeframe.seconds && used.has(t.seconds))].slice(0, MOST_FRAMES);
+  return [timeframe, ...TIMEFRAMES.filter(t => t.seconds > timeframe.seconds && used.has(t.seconds))];
 };
 
 /** One chart of a test: a candle size, and the strategy's lines that belong on it. */

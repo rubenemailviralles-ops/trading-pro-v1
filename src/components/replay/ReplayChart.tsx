@@ -11,6 +11,7 @@ import { Candle, Direction } from '../../replay/engine';
 import { ChartType, heikinAshi, isLightColor, LineLook, resolveLook, useChartLook } from '../../replay/chartLook';
 import { offsetText, zonedFormats, zonedScale, zonedText } from '../../replay/timezone';
 import { ActiveIndicator, findIndicator, findRecipe } from '../../replay/indicators';
+import { pineSize } from '../../replay/markets';
 import { NewsEvent } from '../../news/types';
 import { nameOf } from '../../news/news';
 import { calculateRecipe, drawnForRecipe, drawsOnPrice, Recipe, RecipeDrawing } from '../../replay/recipe';
@@ -102,7 +103,6 @@ const SERIES = { candles: CandlestickSeries, bars: BarSeries, line: LineSeries, 
 const LINE_STYLES: Record<LineLook, LineStyle> = { dashed: LineStyle.Dashed, dotted: LineStyle.Dotted, solid: LineStyle.Solid };
 
 const formatVolume = (v: number) => Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(v);
-const chartTimeframe = (seconds: number) => (seconds >= 86400 ? '1D' : String(seconds / 60));
 
 /** The place of a candle in the list, or -1. */
 export const indexOfTime = (candles: Candle[], time: number): number => {
@@ -137,6 +137,11 @@ const Prices: React.FC<PricesProps> = ({ candles, digits, up, down, listen }) =>
     </>
   );
 };
+
+/** A table of an indicator stays empty where there are too few candles to say anything, instead of showing NaN. */
+const withoutGaps = <T extends { tables?: { cells: { text: string }[] }[] }>(result: T): T => (result.tables ? {
+  ...result, tables: result.tables.map(table => ({ ...table, cells: table.cells.map(cell => (/\bNaN\b/.test(cell.text) ? { ...cell, text: '' } : cell)) })),
+} : result);
 
 /** What a chart showed when it went, for the one that takes its place after going back in time */
 interface Kept { pair: string; seconds: number; first: number; newest: number; span: Span }
@@ -194,9 +199,9 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
   // The chart itself
   useLayoutEffect(() => {
     const isIntraday = () => secondsRef.current < 86400;
-    const { timeFormatter, tickMarkFormatter } = zonedFormats(look.timezone, isIntraday, isDateHidden);
+    const { timeFormatter, tickMarkFormatter } = zonedFormats(look.timezone, isIntraday, isDateHidden, seconds < 60);
     // The type of createChartEx leaves out the formatter, which the time scale does use
-    const timeScale: DeepPartial<TimeScaleOptions> = { tickMarkFormatter, timeVisible: true, secondsVisible: false, rightOffset: 12, barSpacing: 9, minBarSpacing: 0.4, enableConflation: true };
+    const timeScale: DeepPartial<TimeScaleOptions> = { tickMarkFormatter, timeVisible: true, secondsVisible: seconds < 60, rightOffset: 12, barSpacing: 9, minBarSpacing: 0.4, enableConflation: true };
     const created = createChartEx(host.current!, zonedScale(look.timezone, isIntraday), {
       localization: { timeFormatter },
       autoSize: true,
@@ -527,7 +532,7 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
     let isStale = false;
     const bars = candles.map(asBar);
     const context = {
-      timeframe: chartTimeframe(seconds), timezone: 'Etc/UTC', session: '24x7', tickerid: pair, currency: pair.split('/')[1],
+      timeframe: pineSize(seconds), timezone: 'Etc/UTC', session: '24x7', tickerid: pair, currency: pair.split('/')[1],
       mintick: 1 / 10 ** digits, symbolType: 'forex', lastBarConfirmed: !isLive,
       now: isLive ? Date.now() : (candles[candles.length - 1].time + seconds) * 1000,
       foregroundColor: isLight ? '#0f172a' : '#eceff3', backgroundColor: colors.background,
@@ -565,7 +570,7 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
         if (isStale || !loaded) return;
         const values = { ...entry.defaultInputs, ...inputs };
         const isNewPane = !entry.overlay && layer.renderer.series().length === 0;
-        layer.renderer.render(entry, loaded.calculate(bars, values, context), bars, {
+        layer.renderer.render(entry, withoutGaps(loaded.calculate(bars, values, context)), bars, {
           inputs: values, plots, reuseSeries: true, lastValueVisible: !entry.overlay, autoscale: false,
         });
         if (isNewPane) sizePanes();

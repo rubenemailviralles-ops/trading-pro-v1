@@ -3,7 +3,7 @@ import { Pause, Play, Rewind, RotateCcw, SkipForward, X } from 'lucide-react';
 import { useChartLook } from '../../replay/chartLook';
 import { Piece, piecesOf } from '../../replay/drawn';
 import { Candle } from '../../replay/engine';
-import { MOST_FRAMES, sizesOf, viewsOf } from '../../replay/frames';
+import { sizesOf, viewsOf } from '../../replay/frames';
 import { Market, Timeframe, TIMEFRAMES } from '../../replay/markets';
 import { partName, Recipe, RecipeDrawing } from '../../replay/recipe';
 import { chartsOf, useChartStore } from '../../replay/savedCharts';
@@ -46,6 +46,7 @@ interface TestPlayerProps {
 export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, lossColor, onFinish }) => {
   const { setup, recipe, market, timeframe, candles, result, drawing, drawn, chartId } = run;
   const { timezone } = useChartLook();
+  const seconds: Intl.DateTimeFormatOptions = timeframe.seconds < 60 ? { second: '2-digit' } : {};
   const placed = useMemo(() => placeTrades(result.trades, candles, timeframe.seconds), [result, candles, timeframe]);
   const first = useMemo(() => Math.max(1, indexAt(candles, result.from)), [candles, result.from]);
   const fitted = useMemo(() => fitSetup(setup, recipe), [setup, recipe]);
@@ -87,7 +88,7 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
 
   const showTime = useCallback(() => {
     const time = candles[count.current - 1].time;
-    if (clock.current) clock.current.textContent = `${zonedText(time, timezone, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} ${offsetText(timezone, time)}`;
+    if (clock.current) clock.current.textContent = `${zonedText(time, timezone, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', ...seconds })} ${offsetText(timezone, time)}`;
     if (bar.current) bar.current.style.transform = `scaleX(${(count.current - first) / Math.max(1, candles.length - first)})`;
   }, [candles, first, timezone]);
 
@@ -188,7 +189,7 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
   /** As on the clock above the chart, which names the newest candle by when it began */
   const formatAt = (end: number) => {
     const at = end - timeframe.seconds;
-    return `${zonedText(at, timezone, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} ${offsetText(timezone, at)}`;
+    return `${zonedText(at, timezone, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', ...seconds })} ${offsetText(timezone, at)}`;
   };
   const name = isPlaying ? 'Pause' : isFinished ? 'Watch again' : 'Play';
 
@@ -203,7 +204,7 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
             </div>
             {chosen && <p className="text-xs text-zinc-400"><span className={chosen.trade.position.direction === 'long' ? 'text-emerald-400' : 'text-rose-400'}>{chosen.trade.position.direction === 'long' ? 'Buy' : 'Sell'}</span> at <span className="figure">{chosen.trade.position.entry.toFixed(market.digits)}</span>, closed at <span className="figure">{chosen.trade.exit.price.toFixed(market.digits)}</span></p>}
           </header>
-          <div className={`test-stages has-${views.length}`}>
+          <div className={`test-stages has-${views.length} ${views.length > 4 ? 'is-many' : ''}`}>
             {views.map(({ timeframe: size, frame, recipe: own, drawing: lines }, i) => (
               <section key={size.id} className="test-pane" aria-label={`${market.pair} ${size.label}`}>
                 {views.length > 1 && (
@@ -235,8 +236,8 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
           </div>}
           <div className="test-options">
             <span><span>Pause at each trade</span><Toggle label="Pause at each trade" checked={pauses} onChange={isOn => { pausesNow.current = isOn; setPauses(isOn); saveSetting(PAUSES_SETTING, isOn ? '1' : ''); }} /></span>
-            {sizes.length < MOST_FRAMES && addable.length > 0 && (
-              <select aria-label="Add a chart" value="" onChange={e => setSizes([...sizes, TIMEFRAMES.find(t => t.id === e.target.value)!])} className="pane-size">
+            {addable.length > 0 && (
+              <select aria-label="Add a chart" value="" onChange={e => { const size = TIMEFRAMES.find(t => t.id === e.target.value); if (size) setSizes([...sizes, size]); }} className="pane-size">
                 <option value="">Add a chart</option>{addable.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
               </select>
             )}
@@ -351,7 +352,7 @@ const Numbers: React.FC<NumbersProps> = memo(({ placed, count, jumps, isPlaying,
   );
 });
 
-const moment = (seconds: number) => new Date(seconds * 1000).toLocaleString(localeOr('en-GB'), { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+const moment = (seconds: number) => new Date(seconds * 1000).toLocaleString(localeOr('en-GB'), { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit', ...(seconds % 60 ? { second: '2-digit' } : {}), timeZone: 'UTC' });
 
 const TradeRow: React.FC<{ item: PlacedTrade; number: number; isChosen: boolean; onChoose: (trade: PlacedTrade) => void }> = memo(({ item, number, isChosen, onChoose }) => {
   const { trade } = item;

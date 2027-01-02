@@ -5453,5 +5453,20 @@
 "{0}Noch keine Notiz",
 "Hat ein Bild",
 "Trade {0}, {1}, {2}, Deutschland",
-"Mehr"
+"Mehr",
+"Zeige noch ein Diagramm. Sie können so viele hinzufügen, wie Sie möchten",
+"Preise: {0}. Wenn eine Kerze sowohl Ihren Stop-Loss als auch Ihr Ziel berührt, zählt der Stop-Loss. Märkte ohne Sekunden Preise bewegen sich einmal pro Minute.",
+"Preise: {0}. Wenn eine Kerze sowohl Ihren Stop-Loss als auch Ihr Ziel berührt, zählt der Stop-Loss. Alle Charts stehen immer im selben Moment. Märkte ohne Sekunden Preise bewegen sich einmal pro Minute.",
+"Märkte ohne Sekunden Preise bewegen sich einmal pro Minute.",
+"Dieser Markt beginnt bei 1 Minute, da niemand seine Preise bis zur Sekunde kostenlos gibt. Krypto, Gold, EUR/USD auf Binance und die Aktien und Indizes ohne Schlüssel sinken auf 1 Sekunde.",
+"Startzeit, in UTC",
+"Ein Chart weniger",
+"Ein Chart mehr",
+"Bewegungen innerhalb von Sekunden sind klein, so dass Gebühren weit mehr dauern können, als ein Trade macht. Verwenden Sie große Stopps oder stellen Sie die Gebühren auf das ein, was Sie wirklich bezahlen.",
+"Es gibt keine kostenlosen Preise von {0} unter einer Minute. Wählen Sie 1m oder länger.",
+"6 Stunden",
+"12 Stunden",
+"3 Tage",
+"Dieser Markt hat keine kostenlosen 1-Sekunden-Preise, so dass seine kürzeste Kerze 1 Minute ist. Krypto, Gold, EUR/USD auf Binance und die Aktien und Indizes, die keinen Schlüsselstart bei 1 Sekunde benötigen.",
+"Bei diesen Kerzen können Gebühren mehr kosten, als ein Trade verdient. Verwenden Sie einen größeren Stop-Loss oder geben Sie die Gebühren ein, die Sie zahlen."
 ]

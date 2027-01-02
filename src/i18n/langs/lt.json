@@ -5453,5 +5453,20 @@
 "{0}Ne Pastaba dar",
 "Turi savo nuotrauką",
 "Sandoris {0}, {1}, {2}",
-"Daugiau"
+"Daugiau",
+"Parodykite dar vieną diagramą. Galite pridėti tiek, kiek norite",
+"Kainos: {0}. Jei žvakė paliečia tiek jūsų sustojimo praradimą, tiek tikslą, sustojimo nuostoliai yra svarbūs. Rinkos be sekundžių juda kartą per minutę.",
+"Kainos: {0}. Jei žvakė paliečia tiek jūsų sustojimo praradimą, tiek tikslą, sustojimo nuostoliai yra svarbūs. Visos diagramos visada stovi tuo pačiu metu. Rinkos be sekundžių juda kartą per minutę.",
+"Rinkos be sekundžių juda kartą per minutę.",
+"Ši rinka prasideda 1 minutę, nes niekas nesuteikia savo kainų antrą nemokamai. Kripto, aukso, EUR/USD dėl Binance ir akcijų bei indeksų be rakto yra 1 sekundė.",
+"Pradžios laikas, UTC",
+"Viena diagrama mažiau",
+"Viena diagrama daugiau",
+"Judesiai per kelias sekundes yra nedideli, todėl mokesčiai gali užtrukti daug daugiau nei sandoris. Naudokite plačius sustojimus arba nustatykite mokesčius už tai, ką iš tikrųjų mokate.",
+"Nėra nemokamų {0} kainų žemiau vienos minutės. Pasirinkite 1m ar ilgiau.",
+"6 valandos",
+"12 valandos",
+"3 dienos",
+"Ši rinka neturi nemokamų 1 sekundžių kainų, todėl jos trumpiausia žvakė yra 1 minutė. Kripto, aukso, EUR/USD dėl Binance ir akcijų bei indeksų, kuriems nereikia pagrindinio starto nuo 1 sekundės.",
+"Ant žvakių taip trumpai, mokesčiai gali kainuoti daugiau nei sandoris uždirba. Naudokite platesnį sustabdymo nuostolį arba įveskite mokesčius, kuriuos mokate."
 ]

@@ -4,7 +4,7 @@ import { clockIn } from './clock';
 import { dealAt, isDrawn, Piece, usesDrawn } from './drawn';
 import { averageRange, Candle, checkExit, Direction, Exit, ExitReason, followPrice, Position, raiseStop, rMultiple, toBacktestTrade } from './engine';
 import { innerOf, isFound, needsCandles, needsFlow, needsSeconds } from './found';
-import { findMarket, Market, Timeframe, TIMEFRAMES } from './markets';
+import { findMarket, findTimeframe, fitTimeframe, Market, Timeframe, TIMEFRAMES } from './markets';
 import { isTrail, movesOnClose, stopFollower, TRAIL_SIZES, trailLine, trailText } from './trails';
 import { mirrorRef, refName, rulesText, addExtras, findSignals, isExtra, isOnPrice, needsRight, refsOf, setsOf, eventsOf, isPattern, linesOf, partEntry, Recipe, Ref, Rule, Side, sizeOfExtra, TEMPLATES, tidy } from './recipe';
 
@@ -167,6 +167,8 @@ export const DEFAULT_SETUP: StrategySetup = {
 };
 
 export const PERIODS = [
+  // For candles of seconds
+  { days: 1 / 24, label: '1 hour' }, { days: 1 / 4, label: '6 hours' }, { days: 1 / 2, label: '12 hours' }, { days: 1, label: '1 day' }, { days: 3, label: '3 days' },
   { days: 7, label: '1 week' },
   { days: 30, label: '1 month' }, { days: 90, label: '3 months' }, { days: 180, label: '6 months' },
   { days: 365, label: '1 year' }, { days: 730, label: '2 years' }, { days: 1825, label: '5 years' },
@@ -175,7 +177,7 @@ export const PERIODS = [
 /** Enough candles to say something, and few enough to load in seconds. The free Twelve Data plan allows 8 requests a minute. */
 const isRightSize = (days: number, market: Market, timeframe: Timeframe): boolean => {
   const count = (days * 86400) / timeframe.seconds;
-  return count >= 85 && count <= (market.source === 'binance' ? 60_000 : 27_000);
+  return count >= 85 && (days >= 7 || timeframe.seconds < 60) && count <= (market.source === 'binance' ? 60_000 : 27_000);
 };
 
 /** The periods to choose from. One is enough to cover all prices of a market that is new. */
@@ -681,7 +683,7 @@ const cleanTrail = ({ trail, trailR, isStopToSignals }: Partial<StrategySetup>):
 export const cleanSetup = (saved: Partial<StrategySetup> | null | undefined): StrategySetup => {
   const s = saved ?? {};
   const market = findMarket(s.marketId ?? DEFAULT_SETUP.marketId);
-  const timeframe = TIMEFRAMES.find(t => t.id === s.timeframeId) ?? TIMEFRAMES.find(t => t.id === DEFAULT_SETUP.timeframeId)!;
+  const timeframe = fitTimeframe(market, TIMEFRAMES.find(t => t.id === s.timeframeId) ?? findTimeframe(DEFAULT_SETUP.timeframeId));
   return {
     recipeId: typeof s.recipeId === 'string' ? s.recipeId : DEFAULT_SETUP.recipeId, signals: rulesIn(s.signals), marketId: market.id, timeframeId: timeframe.id,
     days: nearestPeriod(positive(s.days, DEFAULT_SETUP.days), market, timeframe),

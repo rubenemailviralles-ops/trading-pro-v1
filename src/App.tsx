@@ -82,6 +82,7 @@ import { SaveStatusBanner } from './components/SaveStatusBanner';
 import { DesktopSidebar } from './components/shell/DesktopSidebar';
 import { TopBar } from './components/shell/TopBar';
 import { MobileHeader, MobileNav } from './components/shell/MobileShell';
+import { SystemPictures } from './components/SystemPictures';
 import { HomeScreenTip } from './components/HomeScreenTip';
 import { StagedPanel } from './components/StagedPanel';
 import { useMediaQuery } from './hooks/useMediaQuery';
@@ -325,12 +326,6 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'predefined_custom_tags',
   'app_block_layouts',
   'replay_indicators',
-  'replay_indicators_2',
-  'replay_indicators_3',
-  'replay_indicators_4',
-  'live_indicators_2',
-  'live_indicators_3',
-  'live_indicators_4',
   'chart_compare',
   'replay_own_indicators',
   'replay_favourites',
@@ -348,6 +343,10 @@ const BACKUP_LOCAL_DATA_KEYS = [
   FOCUS_SETTING,
   MORNING_SETTING
 ];
+
+// Every chart beside the first one has its own list of indicators
+const BACKUP_LOCAL_DATA_PATTERN = /^(?:replay|live)_indicators_\d+$/;
+const isBackupKey = (key: string) => BACKUP_LOCAL_DATA_KEYS.includes(key) || BACKUP_LOCAL_DATA_PATTERN.test(key);
 
 // The sample systems use fixed losses, which older saves may not have. Sample trades have no prices,
 // so trades with an entry price are the user's own and keep their result.
@@ -757,7 +756,7 @@ export default function App() {
     const journals = readData<Record<string, JournalEntry>>('trading_journals_data') ?? {};
 
     const localData: Record<string, string> = {};
-    BACKUP_LOCAL_DATA_KEYS.forEach(key => {
+    Object.keys(localStorage).filter(isBackupKey).forEach(key => {
       const value = localStorage.getItem(key);
       if (value !== null) localData[key] = value;
     });
@@ -828,7 +827,7 @@ export default function App() {
         }
         // Backups made before this section existed leave these values untouched
         if (data.localData) {
-          BACKUP_LOCAL_DATA_KEYS.forEach(key => {
+          Object.keys(data.localData).filter(isBackupKey).forEach(key => {
             const value = data.localData[key];
             if (typeof value === 'string') saveSetting(key, value);
           });
@@ -1288,7 +1287,7 @@ export default function App() {
     if (blockId === 'workspace-header') {
       if (!activeSystem) return null;
       return (
-        <div className="bg-zinc-900 border border-zinc-805 rounded-xl p-4 flex items-center justify-between gap-6 text-left">
+        <div className="bg-zinc-900 border border-zinc-805 rounded-xl p-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-left">
           <div className="flex items-center gap-2.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
             <h3 className="text-xs font-mono font-bold tracking-tight text-zinc-100 uppercase">
@@ -1297,6 +1296,7 @@ export default function App() {
             {hasSamples(activeSystem) && <SampleBadge />}
           </div>
           <span className="text-[10px] font-mono text-zinc-505">Added {dayOf(activeSystem.createdAt)}</span>
+          <SystemPictures key={activeSystem.id} pictures={activeSystem.images} />
         </div>
       );
     }

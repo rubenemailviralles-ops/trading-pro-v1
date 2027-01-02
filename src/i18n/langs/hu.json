@@ -5453,5 +5453,20 @@
 "{0} Még nincs megjegyzés",
 "Van egy képe",
 "Tranzakció {0}, {1}, {2}",
-"Több"
+"Több",
+"Mutass még egy táblázatot. Annyit adhatsz hozzá, amennyit csak szeretnél",
+"Árak: {0}. Ha egy gyertya megérinti mind a stop loss-t, mind a célt, a stop loss számít. A másodperc nélküli piacok az árak percenként egyszer mozognak.",
+"Árak: {0}. Ha egy gyertya megérinti mind a stop loss-t, mind a célt, a stop loss számít. Minden diagram mindig ugyanabban a pillanatban áll. A másodperc nélküli piacok az árak percenként egyszer mozognak.",
+"A másodperc nélküli piacok az árak percenként egyszer mozognak.",
+"Ez a piac 1 percnél kezdődik, mivel senki sem adja meg az árakat a másodiktól ingyen. A kripto, az arany, az EUR/USD a Binance-en és a kulcs nélküli részvények és indexek 1 másodpercre csökkennek.",
+"Kezdési idő, UTC-ben",
+"Egy táblázat kevesebb",
+"Még egy diagram",
+"A másodperceken belüli mozgások kicsik, így a díjak sokkal többet vehetnek igénybe, mint egy tranzakció. Használjon széles megállókat, vagy állítsa be a díjakat arra, amit valójában fizet.",
+"Az {0} árai egy perc alatt vannak. Válasszon 1m-t vagy hosszabb.",
+"6 órák",
+"12 órák",
+"3 napok",
+"Ennek a piacnak nincs ingyenes 1 másodperces ára, így a legrövidebb gyertyája 1 perc. Crypto, arany, EUR/USD a Binance-en, valamint a részvények és indexek, amelyek nem igényelnek kulcsot, 1 másodperccel kezdik.",
+"A gyertyák ilyen rövid, a díjak többe kerülhetnek, mint egy tranzakció. Használjon szélesebb körű stop loss-t, vagy adja meg a fizetett díjakat."
 ]

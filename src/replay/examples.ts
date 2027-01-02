@@ -4,7 +4,7 @@ import { mirrorRule, PERCENTAGES } from './describe';
 import { piecesOf } from './drawn';
 import { averageRange, Candle, Direction, Exit, Position, rMultiple } from './engine';
 import { ActiveIndicator, findIndicator, findRecipe } from './indicators';
-import { findMarket } from './markets';
+import { findMarket, pineSize } from './markets';
 import {
   addExtras, addPart, calculateRecipe, findSignals, eventsOf, isPattern, keepRules, linesOf, needsRight, outputsOf, partEntry, Part, Recipe, Ref, refName, Rule, ruleText, setsOf, Side, tidy, truthOf,
 } from './recipe';
@@ -171,7 +171,7 @@ export const compareExamples = async (
     const at = candles.findIndex(c => c.time + seconds === example.position.openedAt);
     if (at < 60) continue;
     const drawn = piecesOf(drawingsOf(example.marketId), candles, seconds, setup.isDrawnAlways);
-    const { values } = await calculateRecipe(joined, candles, seconds, { timeframe: seconds >= 86400 ? '1D' : String(seconds / 60), timezone: 'Etc/UTC', session: '24x7', lastBarConfirmed: true }, load, drawn);
+    const { values } = await calculateRecipe(joined, candles, seconds, { timeframe: pineSize(seconds), timezone: 'Etc/UTC', session: '24x7', lastBarConfirmed: true }, load, drawn);
     addExtras(values, candles, [...all, ...written.signals.buy, ...written.signals.sell, ...setup.exits.buy, ...setup.exits.sell].flatMap(r => [r.left, r.right]), drawn);
     placed.push({ example, candles, values, at, out: Math.max(at, candles.filter(c => c.time + seconds <= example.exit.time).length - 1) });
   }
