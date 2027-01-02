@@ -165,3 +165,8 @@ button:disabled {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The trader's own pictures of a setup, under its name */
+.system-pictures { flex-basis: 100%; }
+.system-pictures > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; margin-top: 12px; }
+.system-pictures img { width: 100%; max-height: 420px; object-fit: contain; border-radius: 10px; background: rgb(0 0 0 / .2); }

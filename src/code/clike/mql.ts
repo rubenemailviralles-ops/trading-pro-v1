@@ -135,6 +135,8 @@ export const runMql = (input: RunInput, isFive: boolean): CodeResult => {
   let title = '';
   let longest = 0;
   const look = (k: number): Look => {
+    // MetaTrader has room for 512 lines, and ignores a look for any other
+    if (!(k >= 0 && k < 512)) return { label: '', type: 0, color: '', colors: [], width: 1, shift: 0, arrow: 0, empty: null };
     for (let n = looks.length; n <= k; n++) {
       const of = (what: string) => properties.get(`indicator_${what}${n + 1}`) ?? '';
       const words = of('color').split(/\s*,\s*(?!\d)/).map(colorWord).filter(Boolean);

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { IDBFactory } from 'fake-indexeddb';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 // The first test loads the whole app, which can take over five seconds on a busy machine
@@ -99,7 +100,79 @@ it('names the panels of a saved layout the way the app does now', async () => {
   expect(within(layout).queryByText('System Details')).toBeNull();
 });
 
+/** Pictures load here only when their type says so, as a browser does with their content. */
+const loadPictures = () => vi.stubGlobal('Image', class {
+  naturalWidth = 100;
+  naturalHeight = 50;
+  onload = () => {};
+  onerror = () => {};
+  set src(source: string) { queueMicrotask(() => (source.startsWith('data:image/') ? this.onload() : this.onerror())); }
+});
+
+it('shows the pictures that the trader added to a system, and nothing for the ready-made ones', async () => {
+  const { SystemPictures } = await import('./components/SystemPictures');
+  const { container, rerender } = render(<SystemPictures pictures={['breakout_pattern', 'data:image/png;base64,eA==', 'https://example.com/a.png']} />);
+  expect([...container.querySelectorAll('img')].map(i => i.getAttribute('src'))).toEqual(['data:image/png;base64,eA==', 'https://example.com/a.png']);
+  rerender(<SystemPictures pictures={['breakout_pattern', 'reversal_pattern']} />);
+  expect(container.innerHTML).toBe('');
+});
+
+it('keeps pictures picked at the same moment, refuses other files, and keeps the ready-made ones when those are chosen', async () => {
+  loadPictures();
+  const { AddSystemModal } = await import('./components/AddSystemModal');
+  const onSave = vi.fn();
+  const { container } = render(<AddSystemModal onClose={() => {}} onSave={onSave} />);
+  press('My own');
+  const pick = (i: number, type = 'image/png') => fireEvent.change(screen.getByLabelText(`File for picture ${i}`), { target: { files: [new File([`x${i}`], 'a', { type })] } });
+  pick(3, 'text/plain');
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('could not be read'));
+  pick(1); pick(2); pick(3);
+  await waitFor(() => expect(container.querySelectorAll('img')).toHaveLength(3));
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Mine' } });
+  fireEvent.change(screen.getByLabelText('What is the setup?'), { target: { value: 'Breakouts' } });
+  press('Save system');
+  expect(new Set(onSave.mock.lastCall![0].images.filter((i: string) => i.startsWith('data:image/png'))).size).toBe(3);
+  press('Ready-made');
+  press('Save system');
+  expect(onSave.mock.lastCall![0].images).toEqual(['breakout_pattern', 'reversal_pattern', 'trend_pullback_pattern']);
+});
+
+it.each([['cleared', '', 'With notes'], ['changed so that the search no longer finds it', 'Sold the spike', 'All trades']])('goes on in the same trade when its note is %s', async (_, next, shown) => {
+  const { TradingNotesCenter } = await import('./components/TradingNotesCenter');
+  const trades = [3, 2, 1].map(n => ({ ...live[0], id: `n${n}`, tradeNumber: n, notes: `Waited ${n}` })) as never[];
+  const Page = () => {
+    const [list, setList] = useState<any[]>(trades);
+    return <TradingNotesCenter systems={[system] as never} liveTrades={list} onUpdateLiveTrade={t => setList(all => all.map(x => (x.id === t.id ? t : x)))} />;
+  };
+  render(<Page />);
+  press(new RegExp(`^${shown}`));
+  fireEvent.change(screen.getByPlaceholderText('Search trades and notes'), { target: { value: 'Waited' } });
+  press(/Waited 2/);
+  const note = () => screen.getByLabelText<HTMLTextAreaElement>('Notes');
+  fireEvent.change(note(), { target: { value: next } });
+  expect(note().value).toBe(next);
+  fireEvent.change(note(), { target: { value: 'New words' } });
+  expect(screen.getByText('Waited 3')).toBeTruthy();
+  expect(screen.getByText('Waited 1')).toBeTruthy();
+  expect(screen.queryByText('Waited 2')).toBeNull();
+});
+
+it('refuses an Excel workbook instead of importing its bytes', async () => {
+  const { ImportSpreadsheetModal } = await import('./components/ImportSpreadsheetModal');
+  const { container } = render(<ImportSpreadsheetModal onClose={() => {}} />);
+  fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(['PK\u0003\u0004\u0014\0\u0006\0'], 'trades.csv')] } });
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('save it as CSV first'));
+});
+
+it('leaves out damaged weekly reviews', async () => {
+  const { loadReviews } = await import('./reviewStore');
+  const sound = { text: { headline: 'h', summary: 's', focus: ['f'], comments: {} }, costUsd: 0.1, fingerprint: 'x' };
+  localStorage.setItem('weekly_reviews', JSON.stringify({ '2026-12-21': sound, '2026-12-14': {}, '2026-12-07': null, '2026-11-30': { text: 'x' } }));
+  expect(loadReviews()).toEqual({ '2026-12-21': sound });
+});
+
 it('keeps an uploaded picture when a system is added with pictures of its own', async () => {
+  loadPictures();
   const { AddSystemModal } = await import('./components/AddSystemModal');
   const onSave = vi.fn();
   render(<AddSystemModal onClose={() => {}} onSave={onSave} />);
