@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { dayOf, sideOf } from '../words';
 import { Again, BacktestTrade, LiveTrade, TradingSystem, LiveTradeStatus } from '../types';
-import { readPicture } from '../pictures';
 import { useQuickTags } from '../hooks/useQuickTags';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { readNumber, readRecord, saveSetting } from '../storage';
@@ -153,7 +152,6 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   const [firstStop, setFirstStop] = useState('');
   const [isDirectionPicked, setIsDirectionPicked] = useState(false);
   const [notes, setNotes] = useState('');
-  const [liveImage, setLiveImage] = useState('');
   const [tradeDate, setTradeDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [tradeTime, setTradeTime] = useState(() => new Date().toISOString().slice(11, 16));
   const [formTags, setFormTags] = useState('');
@@ -428,20 +426,6 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
     }
   }, [riskPerTrade]);
 
-  const handleLiveFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const field = e.target;
-    const file = field.files?.[0];
-    if (!file) return;
-    try {
-      const picture = await readPicture(file);
-      if (field.files?.[0] === file) setLiveImage(picture);
-    } catch {
-      field.value = '';
-      setFormError('This file could not be read.');
-      setTimeout(() => setFormError(null), 4050);
-    }
-  };
-
   React.useEffect(() => {
     if (onlyBlockId === 'new-trade-form' && !showForm) onFormClose?.();
   }, [onlyBlockId, showForm]);
@@ -502,7 +486,6 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
       takeProfit: parsedTP,
       status: 'active',
       notes: notes.trim(),
-      image: liveImage,
       date: tradeDate,
       time: tradeTime && tradeTime.padStart(5, '0'),
       tags: parsedTags,
@@ -522,7 +505,6 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
     setFirstStop('');
     setIsDirectionPicked(false);
     setNotes('');
-    setLiveImage('');
     setFormTags('');
     setCheckedRules([]);
     setTradeDate(new Date().toISOString().split('T')[0]);
@@ -852,50 +834,6 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                       rows={4}
                       className="w-full bg-zinc-950 border border-zinc-800 text-zinc-200 text-xs rounded p-3 focus:outline-none focus:border-zinc-505"
                     />
-                  </div>
-
-                  {/* Attachment Section */}
-                  <div className="bg-zinc-950/45 p-3 rounded-xl border border-zinc-850 space-y-2">
-                    <label className="block text-[11px] font-semibold font-mono text-zinc-300 uppercase tracking-wider">
-                      Chart picture
-                    </label>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <div>
-                        <span className="block text-[10px] text-zinc-500 font-mono mb-1">Link to a picture</span>
-                        <input
-                          type="text"
-                          value={liveImage}
-                          onChange={(e) => setLiveImage(e.target.value)}
-                          placeholder="https://"
-                          className="w-full bg-zinc-950 border border-zinc-800 text-zinc-200 text-xs rounded p-2 focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <span className="block text-[10px] text-zinc-500 font-mono mb-1">Or choose a file</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleLiveFileChange}
-                          className="text-xs text-zinc-400 block w-full file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-[10px] file:font-semibold file:bg-zinc-800 file:text-zinc-200 hover:file:bg-zinc-700 cursor-pointer"
-                        />
-                      </div>
-                    </div>
-
-                    {liveImage && (
-                      <div className="mt-2.5 flex items-center gap-3 bg-zinc-950/80 p-2 rounded border border-zinc-800">
-                        <img src={liveImage} className="w-12 h-12 object-cover rounded" alt="Setup preview" referrerPolicy="no-referrer" />
-                        <div className="text-left">
-                          <span className="block text-[10px] text-zinc-400 font-mono">Picture added</span>
-                          <button 
-                            type="button" 
-                            onClick={() => setLiveImage('')}
-                            className="text-[9px] text-rose-400 font-bold uppercase font-mono hover:underline cursor-pointer"
-                          >
-                            Remove picture
-                          </button>
-                        </div>
-                      </div>
-                    )}
                   </div>
 
                   {/* Tags suggest section */}
