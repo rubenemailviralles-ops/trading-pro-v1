@@ -292,7 +292,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
     direction: draft.direction, stop: parseFloat(draft.stop), target: draft.target.trim() === '' ? null : parseFloat(draft.target), riskPercent: parseFloat(risk),
   } : null;
   const brokerOrder = useBrokerOrder(trading, connectionOf(chosen?.id ?? 'bybit', target ?? 'demo'), symbol, orderPlan);
-  const wrong = guards.check({ systemId: newTradeSystem?.id, to, riskPercent: parseFloat(risk), equity: brokerOrder.quote?.equity });
+  const wrong = guards.check({ systemId: newTradeSystem?.id, to, riskPercent: parseFloat(risk), equity: brokerOrder.quote?.equity, pair: market.pair });
   const lock = guards.lock ?? wrong;
   const { waiting } = closeOrders;
   const isDemo = target === 'demo';

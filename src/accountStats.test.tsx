@@ -89,7 +89,7 @@ it('takes only the trades of the chosen account, whichever way they came in', ()
   expect(isFrom(trades[3], 'bybit:import')).toBe(true);
   expect(measureTrades(trades, 'okx:demo', ago(30)).trades).toBe(1);
   expect(measureTrades(trades, 'okx:real', ago(1)).trades).toBe(0);
-  expect(accountsOf(['okx:demo', 'okx:import', 'okx:real', 'gate:import'])).toEqual(['okx:real', 'gate:import', 'okx:demo']);
+  expect(accountsOf(['okx:demo', 'okx:import', 'okx:real', 'gate:import', 'topstepx:import'])).toEqual(['okx:real', 'gate:import', 'okx:demo']);
 });
 
 describe.each([

@@ -41,7 +41,7 @@ import { ChartCandlestick,
   EyeOff,
   ChevronUp,
   GripVertical,
-  Wallet
+  Landmark, Wallet
 } from 'lucide-react';
 import { LANGUAGES, localeOr, tr, useLanguage } from './i18n';
 import { LanguagePicker } from './components/LanguagePicker';
@@ -50,12 +50,13 @@ import { MorningSetting } from './components/MorningSetting';
 import { FOCUS_SETTING, MORNING_SETTING, opensFirst, readFocus, readMorningSwitch, rememberSeen, saveMorningSwitch } from './morning/settings';
 import { keepSnapshots, readSnapshotSwitch, saveSnapshotSwitch } from './snapshots';
 import { useSnapshots } from './useSnapshots';
-import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBrokerSync } from './brokerSync';
+import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBrokerSync, type Source } from './brokerSync';
+import { accountsOf } from './accountStats';
 import { replaceTrade, tradesOfSystem, useLiveSystem } from './liveSystems';
 import { asLiveTrade } from './tradeAgain';
 import { SystemResults } from './components/SystemResults';
 import { useLossLimit } from './lossLimit';
-import { GUARDS_KEY } from './guards/settings';
+import { GUARDS_KEY, readGuards, useGuardSettings } from './guards/settings';
 import { useRiskGuards } from './guards/useRiskGuards';
 import { useHurryNotice } from './guards/useHurryNotice';
 import { GuardSettings, GuardTab } from './components/guards/GuardSettings';
@@ -125,6 +126,7 @@ const TradingJournal = lazy(() => journal().then(m => ({ default: m.TradingJourn
 const MorningPage = lazy(() => import('./components/MorningPage').then(m => ({ default: m.MorningPage })));
 const reviewPage = () => import('./components/ReviewPage');
 const ReviewPage = lazy(() => reviewPage().then(m => ({ default: m.ReviewPage })));
+const PropPage = lazy(() => import('./components/prop/PropPage').then(m => ({ default: m.PropPage })));
 const AccountPage = lazy(() => import('./components/AccountPage').then(m => ({ default: m.AccountPage })));
 
 /** Downloads the other tabs while the app is idle, so they open at once. Skipped when the user saves data. */
@@ -387,7 +389,7 @@ export default function App() {
   const [selectedSystemId, setSelectedSystemId] = useState<string>(() => systems[0].id);
   const [liveTrades, setLiveTrades] = useState<LiveTrade[]>(() => checkLiveTrades(readData('live_trades_data')));
   const [hasMorning, setHasMorning] = useState(readMorningSwitch);
-  const [activeTab, setActiveTab] = useState<'morning' | 'backtesting' | 'live' | 'notes' | 'journal' | 'review' | 'account'>(() =>
+  const [activeTab, setActiveTab] = useState<'morning' | 'backtesting' | 'live' | 'notes' | 'journal' | 'review' | 'account' | 'prop'>(() =>
     opensFirst(liveTrades.length > 0 || (localStorage.getItem('price_alerts') ?? '[]') !== '[]' || Object.keys(readFocus()).length > 0) ? 'morning' : 'backtesting');
   useEffect(() => { if (activeTab === 'morning') rememberSeen(); }, [activeTab]);
   const switchMorning = (isOn: boolean) => {
@@ -994,9 +996,11 @@ export default function App() {
   const today = useLossLimit(liveTrades, redLimit, riskPerTrade);
   const guards = useRiskGuards(liveTrades, systems, today, Number(riskPerTrade) || 1);
   const [guardTab, setGuardTab] = useState<GuardTab | null>(null);
+  const hasProp = useGuardSettings().prop.isOn;
+  useEffect(() => { if (!hasProp) setActiveTab(tab => (tab === 'prop' ? 'live' : tab)); }, [hasProp]);
   const openCount = liveTrades.filter(t => t.status === 'active').length;
   const trading = useBrokerTrading(liveTrades, setLiveTrades, hasBrokers, guards.lock?.reason ?? null, ({ trade, account, riskPercent, equity }) =>
-    guards.check({ systemId: trade.systemId, to: account, riskPercent, equity, accountId: trade.propAccount ?? null })?.reason ?? null);
+    guards.check({ systemId: trade.systemId, to: account, riskPercent, equity, accountId: trade.propAccount ?? null, pair: trade.pair })?.reason ?? null);
   useHurryNotice(liveTrades);
   const [importedNote, setImportedNote] = useState<string | null>(null);
   useEffect(() => {
@@ -1007,7 +1011,7 @@ export default function App() {
   const tellImported = (count: number, source: string) => setImportedNote(`${count} ${count === 1 ? 'trade' : 'trades'} imported from ${source}.`);
   const brokerSync = useBrokerSync({ liveTrades, onChange: setLiveTrades, systems, isOn: hasBrokers, tradeKeys: trading.keys, onImported: tellImported });
   // The account page is there while a broker is connected
-  const hasAccount = hasBrokers && Object.keys(brokerSync.keys).length > 0;
+  const hasAccount = hasBrokers && accountsOf(Object.keys(brokerSync.keys) as Source[]).length > 0;
   hasAccountRef.current = hasAccount;
   useEffect(() => { if (!hasAccount) setActiveTab(tab => (tab === 'account' ? 'live' : tab)); }, [hasAccount]);
 
@@ -1102,7 +1106,7 @@ export default function App() {
       const target = e.target as HTMLElement;
       const isTyping = target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
       if (isTyping || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('#application-container .fixed.inset-0')) return;
-      const tab = e.key === '0' ? (hasMorningRef.current ? 'morning' as const : undefined) : (['backtesting', 'live', 'notes', 'journal', 'review', ...(hasAccountRef.current ? ['account' as const] : [])] as const)[Number(e.key) - 1];
+      const tab = e.key === '0' ? (hasMorningRef.current ? 'morning' as const : undefined) : (['backtesting', 'live', 'notes', 'journal', 'review', ...(hasAccountRef.current ? ['account' as const] : []), ...(readGuards().prop.isOn ? ['prop' as const] : [])] as const)[Number(e.key) - 1];
       if (tab) {
         setActiveTab(tab);
         window.scrollTo(0, 0);
@@ -1794,6 +1798,7 @@ export default function App() {
     { tab: 'journal' as const, label: 'Daily journal', icon: <BookOpen className="w-4 h-4 shrink-0" /> },
     { tab: 'review' as const, label: 'Review', icon: <CalendarCheck className="w-4 h-4 shrink-0" /> },
     ...(hasAccount ? [{ tab: 'account' as const, label: 'Account', icon: <Wallet className="w-4 h-4 shrink-0" /> }] : []),
+    ...(hasProp ? [{ tab: 'prop' as const, label: 'Prop firms', icon: <Landmark className="w-4 h-4 shrink-0" /> }] : []),
   ];
 
   const openTab = (tab: typeof activeTab) => {
@@ -1802,7 +1807,9 @@ export default function App() {
   };
   const sidebarItems = [
     ...(hasMorning ? [{ tab: 'morning' as const, label: 'Morning page', icon: <Sunrise className="w-4 h-4 shrink-0" />, shortcut: 0, group: 'Trade' }] : []),
-    ...navItems.map((item, i) => ({ ...item, shortcut: i + 1, group: ['backtesting', 'live'].includes(item.tab) ? 'Trade' : 'Learn' })),
+    ...navItems.map((item, i) => ({ ...item, shortcut: i + 1, group: ['backtesting', 'live', 'prop'].includes(item.tab) ? 'Trade' : 'Learn' }))
+      // Its number comes last, so the other pages keep theirs, but it belongs with the pages for trading
+      .sort((a, b) => Number(b.group === 'Trade') - Number(a.group === 'Trade')),
   ];
 
   return (
@@ -1821,8 +1828,8 @@ export default function App() {
           onOpenSettings={() => setShowSettingsModal(true)}
           today={today}
           openCount={openCount}
-          room={<PropRoom guards={guards} look="card" onOpen={() => setGuardTab('prop')} />}
-          narrowRoom={<PropRoom guards={guards} look="narrow" onOpen={() => setGuardTab('prop')} />}
+          room={<PropRoom guards={guards} look="card" onOpen={() => openTab('prop')} />}
+          narrowRoom={<PropRoom guards={guards} look="narrow" onOpen={() => openTab('prop')} />}
         />
       )}
 
@@ -1831,7 +1838,7 @@ export default function App() {
           title={sidebarItems.find(item => item.tab === activeTab)?.label ?? ''}
           today={today}
           openCount={openCount}
-          room={<PropRoom guards={guards} look="strip" onOpen={() => setGuardTab('prop')} />}
+          room={<PropRoom guards={guards} look="strip" onOpen={() => openTab('prop')} />}
           onOpenSettings={() => setShowSettingsModal(true)}
         />
       )}
@@ -1883,6 +1890,7 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'prop' && <PropPage guards={guards} trades={liveTrades} systems={systems} usualRisk={Number(riskPerTrade) || 1} onChangeTrades={setLiveTrades} onOpenCoolDown={() => setGuardTab('coolDown')} />}
         {activeTab === 'account' && <AccountPage keys={brokerSync.keys} trades={deferredLiveTrades} />}
 
         </Suspense></CrashGuard>
@@ -2181,7 +2189,7 @@ export default function App() {
 
       {guardTab && (
         <CrashGuard name="This window"><Suspense fallback={null}>
-          <RiskGuardsDialog tab={guardTab} guards={guards} trades={liveTrades} systems={systems} usualRisk={Number(riskPerTrade) || 1} onChangeTrades={setLiveTrades} onClose={() => setGuardTab(null)} />
+          <RiskGuardsDialog tab={guardTab} guards={guards} trades={liveTrades} systems={systems} onOpenPage={() => { setGuardTab(null); openTab('prop'); }} onClose={() => setGuardTab(null)} />
         </Suspense></CrashGuard>
       )}
 
