@@ -1,5 +1,6 @@
-import { Broker, BrokerError, BrokerSession, number, OpenPosition, plain, tidy, TradeKey } from './broker';
+import { Broker, BrokerError, BrokerSession, entriesOf, number, OpenPosition, plain, tidy, TradeKey } from './broker';
 import { HeldExit, stopOf, swapExits, targetOf } from './exits';
+import { findStop, PlacedStop } from './history';
 import { ask, Params, parse, sha512Hex, signHex, toQuery } from './http';
 
 // USDT perpetual futures on Gate. https://www.gate.com/docs/developers/apiv4/en/
@@ -22,7 +23,8 @@ const explain = (label: string, message: string): string => {
 };
 
 interface Position { contract: string; size: number | string; leverage: string; cross_leverage_limit: string; mode: string }
-interface PriceOrder { id: number; trigger: { price: string; rule: number }; initial: { contract: string; size: number; is_close?: boolean; is_reduce_only?: boolean; close?: boolean; reduce_only?: boolean } }
+interface PastPosition { contract: string; time: number; side: 'long' | 'short'; pnl: string; pnl_fee: string; pnl_fund?: string; accum_size: string; long_price: string; short_price: string; first_open_time: number }
+interface PriceOrder { id: number; create_time?: number; trigger: { price: string; rule: number }; initial: { contract: string; size: number; is_close?: boolean; is_reduce_only?: boolean; close?: boolean; reduce_only?: boolean } }
 interface Order { id: number; status: string; size: number; left: number; fill_price: string; tkfr: string; text: string; create_time: number }
 
 async function open({ account, apiKey, key }: TradeKey): Promise<BrokerSession> {
@@ -160,7 +162,7 @@ async function open({ account, apiKey, key }: TradeKey): Promise<BrokerSession> 
     },
 
     readClosing: async (symbol, direction, openedAt) => {
-      const list = await call<{ time: number; side: string; pnl: string; pnl_fee: string; accum_size: string; long_price: string; short_price: string; first_open_time: number }[]>(
+      const list = await call<PastPosition[]>(
         'GET', `${FUTURES}/position_close`, { contract: symbol, limit: 100 });
       const row = list.filter(p => p.side === direction && p.first_open_time >= Math.floor(openedAt / 1000)).sort((a, b) => a.time - b.time)[0];
       if (!row) return null;
@@ -169,6 +171,65 @@ async function open({ account, apiKey, key }: TradeKey): Promise<BrokerSession> 
         size: tidy(Math.abs(number(row.accum_size)) * await worthOf(symbol)), price: number(direction === 'long' ? row.short_price : row.long_price),
         profit: number(row.pnl), fees: -number(row.pnl_fee), at: row.time * 1000,
       };
+    },
+
+    // Gate does not say what a key may do, so this only shows that it can read
+    checkImport: async () => { await call('GET', `${FUTURES}/position_close`, { limit: 1 }); },
+
+    readHistory: async (since, until, onProgress) => {
+      const readAll = async <T,>(path: string, params: Params, isEnough: (page: T[]) => boolean = () => false): Promise<T[]> => {
+        const rows: T[] = [];
+        for (let offset = 0; offset < 10_000; offset += 100) {
+          const page = await call<T[]>('GET', `${FUTURES}${path}`, { ...params, limit: 100, offset });
+          rows.push(...page);
+          if (page.length < 100 || isEnough(page)) break;
+        }
+        return rows;
+      };
+      const closed = await readAll<PastPosition>('/position_close', { from: Math.floor(since / 1000), to: Math.ceil(until / 1000) });
+      onProgress?.(0.5);
+      if (closed.length === 0) return { trades: [], startedEarlier: 0, currency: 'USDT' };
+
+      const oldestOpen = Math.min(...closed.map(p => p.first_open_time)) - 5;
+      // A trade without its stop is still worth having
+      const exits = await readAll<PriceOrder>('/price_orders', { status: 'finished' }, page => page.every(o => (o.create_time ?? 0) < oldestOpen)).catch(() => []);
+      // Rule 2 waits for a lower price, which is the stop of a long. The target of a short does too, but is on the wrong side of a long's entry.
+      const stops: PlacedStop[] = exits.filter(({ initial: i }) => i.is_close || i.is_reduce_only || i.close || i.reduce_only).map(o => ({
+        market: o.initial.contract, direction: o.trigger.rule === 2 ? 'long' : 'short', price: number(o.trigger.price), at: (o.create_time ?? 0) * 1000,
+      }));
+      onProgress?.(0.9);
+      const trades = await Promise.all(closed.map(async p => {
+        const profit = number(p.pnl);
+        const trade = {
+          key: `gate:${p.contract}:${p.side}:${p.first_open_time}`, market: p.contract, symbol: p.contract.replace('_', ''), direction: p.side,
+          // A market that Gate has taken down since has no size to give
+          volume: await worthOf(p.contract).then(worth => tidy(Math.abs(number(p.accum_size)) * worth), () => undefined),
+          entryPrice: number(p.side === 'long' ? p.long_price : p.short_price), exitPrice: number(p.side === 'long' ? p.short_price : p.long_price),
+          openedAt: p.first_open_time * 1000, closedAt: p.time * 1000, timesAreUtc: true, profit: Number(profit.toFixed(2)), fees: Number((-number(p.pnl_fee) - number(p.pnl_fund)).toFixed(4)),
+        };
+        return { ...trade, ...findStop(stops, trade) };
+      }));
+      onProgress?.(1);
+      return { trades, startedEarlier: 0, currency: 'USDT' };
+    },
+
+    readAccount: async () => {
+      const wallet = await call<{ total: string; unrealised_pnl: string; available: string }>('GET', `${FUTURES}/accounts`);
+      const openProfit = number(wallet.unrealised_pnl);
+      return { currency: 'USDT', equity: number(wallet.total) + openProfit, openProfit, available: number(wallet.available) };
+    },
+
+    readLedger: async since => {
+      const rows: { time: number; change: string; type: string }[] = [];
+      const to = Math.ceil((Date.now() + offset) / 1000); // fixed, so that a new row does not move the pages
+      for (let isLast = false; !isLast;) {
+        const page = await call<typeof rows>('GET', `${FUTURES}/account_book`, { from: Math.floor(since / 1000), to, limit: 1000, offset: rows.length });
+        rows.push(...page);
+        isLast = page.length < 1000;
+      }
+      // Points are not money
+      return rows.filter(r => !r.type.startsWith('point')).flatMap(({ time, change, type }) =>
+        entriesOf(Math.round(time * 1000), { [type === 'pnl' ? 'trade' : type === 'fund' ? 'funding' : type === 'fee' || type === 'refr' ? 'fee' : 'transfer']: number(change) }));
     },
   };
 }
@@ -187,4 +248,6 @@ export const gate: Broker = {
     real: ['Open API Management on Gate and create an API v4 key.', 'Set Perpetual Futures to Read and Write, and leave everything else off. The app cannot see whether withdrawals are allowed, so check that yourself.', 'Paste the key and its secret here.'],
   },
   seesWithdrawals: { demo: true, real: false },
+  historyDays: 365,
+  importSteps: ['Open API Management on Gate and create an API v4 key.', 'Set Perpetual Futures to Read Only and leave everything else off. The app cannot see what a Gate key may do, so check that yourself.', 'Paste the key and its secret here.'],
 };

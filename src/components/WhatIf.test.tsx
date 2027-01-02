@@ -20,7 +20,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it('shows the difference in R, and answers again for another rule', () => {
   render(<WhatIf trades={trades} />);
-  expect(screen.getByRole('status').textContent).toContain('+2.00Rbetter with this rule, with 1 trade not taken');
+  expect(screen.getByRole('status').textContent).toContain('+2.00RBetter with this rule1 trade not taken');
   fireEvent.change(screen.getByLabelText('Losses'), { target: { value: '1' } });
   expect(screen.getByRole('status').textContent).toContain('+3.00R');
   fireEvent.change(screen.getByLabelText('Losses'), { target: { value: '5' } });
@@ -30,7 +30,7 @@ it('shows the difference in R, and answers again for another rule', () => {
   const row = within(screen.getByText('Net result').closest('tr')!);
   expect(row.getByText('-1.00R')).toBeTruthy();
   expect(row.getByText('+1.00R')).toBeTruthy();
-  expect(screen.getByText(/4 trades can't prove a rule/)).toBeTruthy();
+  expect(screen.getByText(/So few trades can't prove a rule/)).toBeTruthy();
 });
 
 it('loads no prices until it is asked to', () => {

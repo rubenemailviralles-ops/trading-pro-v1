@@ -27,6 +27,8 @@ export interface Ideas {
 interface Around {
   zone: string;
   isCrypto: boolean;
+  /** What round numbers are apart, when that is not clear from the price */
+  roundStep: number | null;
   /** The main line of an indicator, which is added to the recipe */
   line: (indicator: string, wants?: RegExp) => string;
 }
@@ -40,8 +42,8 @@ const OSCILLATORS: [string, string, RegExp?][] = [
 ];
 const OSCILLATOR = OSCILLATORS.map(o => o[0]).join('|');
 const PLACES = String.raw`asian?|tokyo|london|new york|ny|us|american|european`;
-const CLOCK = String.raw`(\d{1,2})[:h.](\d{2})\s*(am|pm)?`;
-const LOOSE_CLOCK = String.raw`(\d{1,2})(?:[:h.](\d{2}))?\s*(am|pm)?`;
+const CLOCK = String.raw`(\d{1,2})[:h.](\d{2})(?!\d)\s*(am|pm)?`;
+const LOOSE_CLOCK = String.raw`(\d{1,2})(?:[:h.](\d{2}))?(?![.:]?\d)\s*(am|pm)?`;
 const ZONE = String.raw`(?:\s*(utc|gmt|london|new york|ny|est|et|tokyo)(?: time)?)?`;
 
 const minutes = (h: string, m?: string, half?: string) => (half ? (Number(h) % 12) + (half === 'pm' ? 12 : 0) : Number(h)) * 60 + Number(m ?? 0);
@@ -50,7 +52,7 @@ const sessionOf = (name: string) => SPAN_OF[/asia|tokyo/.test(name) ? 'Asian ses
 const ratioOf = (text: string) => { const n = parseFloat(text); const ratio = n > 1.9 ? n / 100 : n; return ({ 0.62: 0.618, 0.38: 0.382, 0.24: 0.236, 0.79: 0.786, 0.78: 0.786, 0.89: 0.886 } as Record<number, number>)[ratio] ?? Number(ratio.toFixed(3)); };
 const SECONDS: Record<string, number> = { m: 60, h: 3600, d: 86400, w: 604800 };
 
-export const readIdeas = (source: string, { zone, isCrypto, line }: Around): Ideas => {
+export const readIdeas = (source: string, { zone, isCrypto, roundStep, line }: Around): Ideas => {
   const ideas: Idea[] = [];
   const spots: string[] = [];
   const assumed: string[] = [];
@@ -69,6 +71,98 @@ export const readIdeas = (source: string, { zone, isCrypto, line }: Around): Ide
     return /high|top/.test(said) && !/low|bottom/.test(said) ? spot(range.high) : /low|bottom/.test(said) && !/high|top/.test(said) ? spot(range.low) : ' @range@ ';
   };
 
+  // --- What was bought and what was sold ---
+  const CVD = String.raw`(?:cvd|cumulative (?:volume )?delta)(?: line)?`;
+  const flow = (word: string, turns: string) => { const isUp = /^(?:pos|bull|green|buy|up|ris)/.test(word); return ` ${spot('delta')} ${turns ? 'crosses' : 'is'} ${isUp ? 'above' : 'below'} 0 `; };
+  const strongFlow = (word: string) => ` ${spot('delta')} is ${/^(?:pos|bull|green|buy)/.test(word) ? `above ${spot('times@2|avgof@20|absdelta')}` : `below ${spot('times@-2|avgof@20|absdelta')}`} `;
+  const BIG = '(?:very |really )?(?:strong(?:ly)?|large|big|high|huge|heavy|aggressive|extreme|spikes?)';
+  take(String.raw`\b(?:(hidden) )?${BULL}(?:(hidden) )?(?:${CVD}|delta) divergences?\b|\b(?:(hidden) )?${BULL}divergences? (?:on|with|in|of|between|from)(?: (?:the|price|and))* (?:${CVD}|delta)\b`, (h1, way1, h2, h3, way2) => { assume('A divergence with what is bought and sold uses the cumulative delta.'); return idea(h1 || h2 || h3 ? 'hidden' : 'div', isUpWord(way1 || way2), { inner: 'cvd' }); });
+  take(/\b(?:volume )?delta (?:is |turns |goes |gets |becomes )*(?:very |strongly |heavily |extremely )(positive|negative|bullish|bearish)\b/g, strongFlow);
+  take(new RegExp(String.raw`\b(?:an? )?${BIG} (positive|negative|bullish|bearish|buying|buy|selling|sell)(?: (?:volume )?delta| pressure| volume| order ?flow)(?: (?:comes? in|appears?|steps? in|shows? up))?\b`, 'g'), strongFlow);
+  take(/\b(?:volume )?(?:delta|order ?flow) (?:is |(turns|goes|flips|becomes|changes)(?: to)? )?(positive|negative|bullish|bearish|green|red)\b/g, (turns, way) => flow(way, turns));
+  take(/\b(?:an? )?(positive|negative|bullish|bearish) (?:volume )?(?:delta|order ?flow)\b/g, way => flow(way, ''));
+  take(/\b(?:there (?:is|are) )?more (?:is |was |being )*(buying|buyers|buy volume|bought|selling|sellers|sell volume|sold)(?: volume)? than (?:buy\w*|sell\w*|bought|sold)(?: volume)?\b/g, way => flow(/^(?:buy|bou)/.test(way) ? 'buy' : 'sell', ''));
+  take(/\b(buyers|sellers) (?:are |is )?(?:in control|dominat\w+|(?:stronger|bigger|more active) than (?:the )?(?:buyers|sellers)|win(?:ning)?|outnumber (?:the )?(?:buyers|sellers)|in charge)\b/g, way => flow(way, ''));
+  take(/\b(\d{2,3}) ?% of (?:the )?volume is (buy\w*|bought|sell\w*|sold)\b|\b(?:buy|buying) volume (?:is )?(?:above|over|more than|at least) (\d{2,3}) ?%(?: of (?:the )?(?:total )?volume)?/g, (n, way, n2) => (n && /^s/.test(way) ? ` ${spot('deltapct')} is below ${100 - Number(n)} ` : ` ${spot('deltapct')} is above ${n || n2} `));
+  // "Delta turns positive above the 50 EMA" is about the delta and about price
+  take(/(@spot_\d+@ +(?:is|crosses) (?:above|below) (?:0|\d+|@spot_\d+@)) +(?=(?:above|below|over|under|at|near) )/g, all => `${all} and price is `);
+  take(/\b(?:buyers absorb(?: (?:the )?(?:selling|sellers))?|sellers (?:are|get|being)(?: being)? absorbed|(?:bullish|sell(?:ing)?) absorption)\b/g, () => idea('absorb', 'up'));
+  take(/\b(?:sellers absorb(?: (?:the )?(?:buying|buyers))?|buyers (?:are|get|being)(?: being)? absorbed|(?:bearish|buy(?:ing)?) absorption)\b/g, () => idea('absorb', 'down'));
+  take(/\b(?:an? |the )?absorption(?: (?:candle|happens|appears))?\b/g, () => idea('absorb', null));
+  take(/\b(?:confirmed (?:by|with) |confirmation (?:from|by|of|with) |with |and )?(?:the )?order ?flow (?:is )?(?:confirm\w*|agree\w*|support\w*|in (?:my|the same|that) (?:favou?r|direction)|confirmation)(?: (?:it|this|the (?:move|trade|direction)))?\b|\b(?:confirmed (?:by|with)|confirmation (?:from|by|of|with)|with)(?: the)? (?:order ?flow|delta)\b/g, all => `${/^(?:with|and|confirm)/.test(all) ? ' and' : ''} ${idea('flow', null)}`);
+  take(new RegExp(String.raw`\b(?:the )?${CVD}(?= |$)`, 'g'), () => spot('cvd'));
+  take(/\b(?:the )?(?:volume |order ?flow )?delta\b(?! (?:neutral|force))/g, () => spot('delta'));
+  take(/\b(?:the )?(?:taker |market |aggressive )?(buy|buying|sell|selling) volume\b/g, way => spot(way.startsWith('buy') ? 'buyvol' : 'sellvol'));
+  if (spots.some(s => /delta|cvd|buyvol|sellvol/.test(s)) || ideas.some(i => /^(?:absorb|flow)$/.test(i.shape) || i.inner === 'cvd')) assume('What is bought and sold comes from Binance: trades at the asking price count as bought, the rest as sold.');
+
+  // --- Where most was traded ---
+  take(/\b(?:the )?(?:(?:previous|last|prior|yesterday'?s?) (?:day'?s? )?)?(?:(vah|value area highs?)|(val|value area lows?)|(?:(?:volume )?points? of control|v?pocs?))\b(?:(?: of| on| from| in)(?: the)?(?: (?:volume )?profile)?(?: (?:of )?(?:the )?(?:last|past|previous) (\d{1,3}) candles)?(?: (?:of )?(?:yesterday|the (?:previous|last) day))?)?/g, (high, low, n) => {
+    assume(n ? 'I spread the volume of each candle over its prices to find where the most was traded.' : 'The volume profile is that of the day before. I spread the volume of each candle over its prices.');
+    if (!n) timeframeId ??= '15m';
+    return `${spot(`${high ? 'vah' : low ? 'val' : 'poc'}${n ? `@${n}` : ''}`)}`;
+  });
+  take(/\b(?:inside|within|in(?:to)?) (?:the )?(?:(?:previous day'?s?|yesterday'?s) )?value area\b/g, () => ` above ${spot('val')} and price is below ${spot('vah')} `);
+
+  // --- Round numbers ---
+  const ROUND = String.raw`(?:(?:an?|the|any|next|nearest|closest|big|major|key) )*(?:(?:round|whole|psychological|psychologic|even)(?: (?:price|number))?(?: (?:numbers?|levels?|figures?|prices?|handles?))?|big figures?|(?:\.?00|000) levels?|(?:multiples?|levels?|steps?) of \$?\d+(?:\.\d+)?|every \$?\d+(?:\.\d+)? (?:dollars?|points?|level))(?: (?:like|such as|for example|e\.?g\.?) (?:\$?\d[\d.]*k?(?: or | and |, | )?)+)?(?: \([^)]*\))?`;
+  if (new RegExp(String.raw`\b${ROUND}`).test(text) && /\b(?:round|whole|psycholog|even (?:number|level)|big figure|00 level|multiples?|levels? of|every \$?\d)/.test(text)) {
+    const said = /\b(?:multiples?|levels?|steps?) of \$?(\d+(?:\.\d+)?)|\bevery \$?(\d+(?:\.\d+)?) (?:dollars?|points?|level)|\bround (?:numbers?|levels?)[^.;]*?\bevery \$?(\d+(?:\.\d+)?)/.exec(text);
+    const step = Number(said?.[1] ?? said?.[2] ?? said?.[3] ?? 0) || roundStep;
+    // "1.1000 round number" names one of them
+    take(String.raw`\b\d+\.?\d*k? (?=(?:big |major )?(?:round|whole|psychological) )`, () => '');
+    const param = (what: string) => `${what}${step ? `-${step}` : ''}`;
+    const level = (edge: string) => spot(`round-${edge}${step ? `@${step}` : ''}`);
+    assume(step ? `I took a round number as every ${step}.` : 'Round numbers are a tenth of the size of the price apart: every 1,000 for Bitcoin at 60,000, and every 10 for a share at 200.');
+    take(String.raw`\b((?:take profits?|(?:profit )?targets?|tp|aim|exit|close)(?: (?:is|at|for|to|on|the trade|it|when|price|reaches|hits|touches))*) ${ROUND}`, order => `${/^(?:exit|close)/.test(order) ? 'take profit' : order.replace(/ (?:when|price|reaches|hits|touches)/g, '')} ${level('over')}`);
+    take(String.raw`\b(stop(?: loss)?(?: (?:is|goes|at|just|a bit))*) (?:below|under|above|over|beyond|behind) ${ROUND}`, order => `${order} below the level `);
+    take(String.raw`\b(?:price |it |the candle |a candle )?(?:is |goes |closes? |crosses |breaks? (?:out )?|moves? |pushes )*(?:(?:up|down) )?(?:above|over|through|below|under|past) ${ROUND}`, () => idea('round', null, { param: param('break') }));
+    take(String.raw`\b(?:price |it )?(?:the )?(?:breaks?(?: ?outs?)?(?: of)?|crosses|clears?) ${ROUND}`, () => idea('round', null, { param: param('break') }));
+    take(String.raw`\b(?:price |it )?(?:bounces?|reject(?:s|ed|ion)?|holds?|turns?|reverses?|reacts?|retests?|pulls? back|comes? back|returns?|support|resistance|a? ?(?:bounce|touch))(?: (?:up|down|back))?(?: (?:off|from|at|to|of|on|by|above|below))*(?: support| resistance)?(?: at)? ${ROUND}`, () => idea('round', null, { param: param('bounce') }));
+    take(String.raw`\b(?:price |it )?(?:is |gets |comes |touches |hits |reaches |tests |taps |trades |close |near |around |at |to |on )+${ROUND}`, all => (/touch|hit|test|tap|reach/.test(all) ? idea('round', null, { param: param('bounce') }) : idea('round', null, { param: param('near') })));
+    take(String.raw`\b${ROUND}`, () => idea('round', null, { param: param('near') }));
+  }
+
+  // --- Elliott waves ---
+  if (/\belliott?\b|\bwaves? ?[1-5]\b|\b(?:five|5|impulse|corrective) waves?\b|\b(?:third|fifth|3rd|5th) wave\b|\babc (?:correction|pattern|pullback)\b/.test(text)) {
+    const wave = (kind: string, way: Idea['way'] = null) => {
+      assume({ 3: 'I trade wave 3 when price closes past the end of wave 1, after a wave 2 that gave back 38 to 90% of it.', 5: 'I trade wave 5 once the end of wave 4 is clear, which is 4 candles later. Wave 4 may not come back into wave 1.', end: 'Five waves are complete once the end of the fifth is clear, which is 4 candles later.', c: 'An ABC correction is complete once the end of C is clear, which is 4 candles later.' }[kind]!);
+      assume('People count waves differently. I use the firm rules only: wave 2 stays within wave 1, wave 3 is not the shortest and wave 4 stays out of wave 1.');
+      return idea('wave', way, { param: kind });
+    };
+    const DONE = String.raw`(?:ends?|ended|is (?:over|done|complete[d]?|finished|ending)|completes?|completed|finish(?:es|ed)?|are (?:complete[d]?|done|finished))`;
+    const E = String.raw`(?:an? |the )?(?:elliott? )?`;
+    take(/\bwave (one|two|three|four|five)\b/g, n => `wave ${['one', 'two', 'three', 'four', 'five'].indexOf(n) + 1}`);
+    take(/\b(?:the )?(1st|2nd|3rd|4th|5th|first|second|third|fourth|fifth) (?:elliott? )?wave\b/g, n => `wave ${/\d/.exec(n)?.[0] ?? ['first', 'second', 'third', 'fourth', 'fifth'].indexOf(n) + 1}`);
+    take(String.raw`\b(?:(?:after|at|the) )*(?:end|completion) of ${E}waves? ?([1-5]|5 waves)\b`, n => `wave ${n[0]} ends`);
+    take(String.raw`\b(?:after )?${E}(?:abc|a-b-c|corrective wave|wave c)(?: (?:correction|pattern|pullback|move))?(?: (?:up|down))?(?: ${DONE})?(?= |$|[,.;])`, () => wave('c'));
+    take(String.raw`\b(?:after )?${E}(?:five|5)(?: elliott?)?(?: impulse)? waves?(?: (up|down))?(?: ${DONE})?(?= |$|[,.;])`, way => wave('end', way === 'up' ? 'down' : way === 'down' ? 'up' : null));
+    take(String.raw`\b(?:after )?${E}wave ?5(?: (?:up|down))? ${DONE}`, () => wave('end'));
+    take(String.raw`\b(?:after )?${E}wave ?4(?: (?:up|down|pullback|correction|retracement|low|high))?(?: ${DONE})?(?= |$|[,.;])`, () => wave('5'));
+    take(String.raw`\b(?:after )?${E}wave ?2(?: (?:up|down|pullback|correction|retracement|low|high))?(?: ${DONE})?(?= |$|[,.;])`, () => wave('3'));
+    take(String.raw`\b(?:(?:start|beginning|begin|break ?out|breakout) of )?${E}wave ?([35])(?: (?:up|down))?(?: (?:starts?|begins?|started|kicks? in|is starting|breaks? out|impulse))?(?= |$|[,.;])`, n => wave(n));
+    take(/\b(?:the )?top of wave ?1\b/g, () => wave('3'));
+    take(String.raw`\b${E}elliott?(?: (?:impulse|wave|waves|theory|count|pattern|setup|correction|wave count))*\b`, () => (ideas.some(i => i.shape === 'wave') ? ' ' : wave('3')));
+  }
+
+  // --- Smaller things ---
+  take(/\b(?:the )?(?:last |previous |this week's )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:'s)? (high|low)\b/g, (day, edge) => { timeframeId ??= '15m'; return spot(`${day.replace(/^tues|^wednes|^thurs|^satur/, d => d.slice(0, 3))}${edge}`); });
+  take(/\b(?:at )?(?:least )?(\d{1,2}) (?:out )?of (?:the )?(?:last |past |previous )?(\d{1,2}) (?:candles?|bars?|days?)(?: (?:are|were|is|closed|closes))? (green|red|bullish|bearish|up|down)\b|\b(?:at )?(?:least )?(\d{1,2}) (?:out )?of (?:the )?(?:last |past )(\d{1,2}) (green|red) candles\b/g, (a, b, c, d, e, f) => ` ${spot(`${/green|bull|up/.test(c || f) ? 'rises' : 'falls'}@${b || e}`)} is above ${Number(a || d) - 1} `);
+  const REGRESSION = String.raw`(?:linear |lin )?reg(?:ression)? (?:trend )?channel`;
+  const regression = (edge: string, n: string) => { if (!n) assume('I used a regression channel of 100 candles, two standard deviations wide.'); return spot(`regline-${/upper|top|high/.test(edge) ? 'upper' : /lower|bottom|low/.test(edge) ? 'lower' : 'middle'}@${n || 100}`); };
+  take(String.raw`\b(?:the )?(upper|lower|top|bottom|middle|high|low)(?: (?:line|band|edge|side|boundary))?(?: of)?(?: the)? (?:(\d{2,3}) (?:candle |period )?)?${REGRESSION}`, regression);
+  take(String.raw`\b(?:the )?(?:(\d{2,3}) (?:candle |period )?)?${REGRESSION}(?:'s)?(?: (\d{2,3}))? (upper|lower|top|bottom|middle)(?: (?:line|band|edge))?`, (n, m, edge) => regression(edge, n || m));
+  take(/\b(?:on |at )?(?:the )?(?:third|3rd) (?:touch|test|tap|bounce)(?: (?:of|on|off|from|at))?(?: (?:the|a|my))? ?(?=(?:rising |falling |up |down )?trend ?line)/g, () => { assume('A trendline goes through two turns, so its next touch is the third.'); return ' bounces off the '; });
+  take(/\b(?:the )?(?:bollinger |bb )bands? (?:are |is |start(?:s|ing)? to |begin to )*(?:expand\w*|widen\w*|open(?:s|ing)?(?: up)?|get(?:ting)? wider)\b/g, () => ' bollinger bandwidth is rising ');
+  take(/\b(?:the )?(?:bollinger |bb )bands? (?:are |is |start(?:s|ing)? to |begin to )*(?:narrow\w*|tighten\w*|shrink\w*|get(?:ting)? (?:tighter|narrower))\b/g, () => ' bollinger bandwidth is falling ');
+  if (!/\b(?:donchian|keltner|bollinger|regression|trend|parallel|price|dc|kc|commodity) channels?\b|\bchannel index\b|@drawn_/.test(text)) take(/\b(?:the |a |its )?(?:(upper|lower|top|bottom|middle) (?:line |side |edge |end )?(?:of )?(?:the )?)?channel\b(?!s)/g, edge => { assume('You did not say which channel, so I used the Donchian channel: the highest and lowest price of 20 candles.'); return ` ${edge ? `${edge} ` : 'the '}donchian `; });
+
+  take(/^(.*?)\bthe (high|low)(?= *(?:$|[,.;]| and | with | when ))/, (before, edge) => (/\b(?:breaks?|broken|breakout|above|below|sweeps?|takes?(?: out)?)(?: of)? $/.test(before) && !/\bcandles?\b|@|\bstop[^,.;]*$|\btrail[^,.;]*$/.test(before) ? (assume(`You did not say which ${edge}, so I used the ${edge === 'high' ? 'highest' : 'lowest'} price of 20 candles.`), `${before}the 20 candle ${edge}`) : `${before}the ${edge}`));
+  take(/\b(stop(?: loss)?(?: (?:is|goes|placed|just|right|a bit|a little|slightly))*) (below|above|under|over|underneath|beneath)(?= *(?:$|[,.;]|and ))/g, order => `${order} below the low `);
+  take(/\b(buy|sell|long|short) (?:\d+(?:\.\d+)?)(?: (?:units?|contracts?|shares?|coins?|lots?|btc|eth))?(?: of it)? (?=when\b|if\b|once\b|at the\b)/g, side => `${side} `);
+  // The "and" between two lines does not start a new rule
+  take(/\b(?:distance|gap|space|spread|difference) between (?:(?!\b(?:buy|sell|when|stop)\b)[^,;])*? and (?=[^,;]*?\b(?:grow|widen|increas|rising|expand|bigger|larger|wider|shrink|narrow|decreas|falling|smaller|tighten))/g, (...f) => f[f.length - 1].replace(/ and $/, ' vs '));
+  take(/\b((?:the )?[\w ]{2,20}) and ((?:the )?(?:\w+ ){1,3})(?:are |is |keep |start )+(?:to )?(?:moving |spreading |fanning |drifting |getting )(?:further )?(apart|away from each other|out|closer|together)\b/g, (one, two, way) => { const names = one.split(/\b(?:when|if|and|buy|sell)\b/); const first = names.pop()!; return `${one.slice(0, one.length - first.length)} the gap between ${first.trim()} vs ${two.trim()} is ${/closer|together/.test(way) ? 'shrinking' : 'growing'}`; });
+  take(/\b(?:on |at )?(?:the )?(?:third|3rd|second|2nd|fourth|4th) (?:touch|test|tap|bounce)(?: (?:of|on|off|from|at))(?= (?:the |a )?(?:support|resistance|level))/g, () => { assume('I don’t count how often a level was touched before, so this is every touch of it.'); return ' touches '; });
   // --- Words for the same thing ---
   take(/\b(?:goes|moves|turns?|changes?|switch(?:es)?|flips?|crosses)?\s*from (?:red to green|bearish to bullish)\b/g, () => ' turns green ');
   take(/\b(?:goes|moves|turns?|changes?|switch(?:es)?|flips?|crosses)?\s*from (?:green to red|bullish to bearish)\b/g, () => ' turns red ');

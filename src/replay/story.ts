@@ -3,7 +3,7 @@ import { Candle } from './engine';
 import { findAll, innerOf, isFound, isFoundPrice, isHappening, Sketch } from './found';
 import { Frame, frameOf, isWhole, placeOn, sizeOfRule, startOf } from './frames';
 import { Market, Timeframe, TIMEFRAMES } from './markets';
-import { impulseFrom, isOnPrice, midSentence, isPattern, partOf, Recipe, Ref, refName, Rule, ruleText, setsOf, sizeOfExtra, truthOf } from './recipe';
+import { impulseFrom, isOnPrice, midSentence, isPattern, isSignal, partEntry, partOf, Recipe, Ref, refName, Rule, ruleText, setsOf, sizeOfExtra, truthOf } from './recipe';
 import { StrategySetup, StrategyTrade } from './strategy';
 
 /** Something on the chart that a trade is based on. Places are those of the tested candles. */
@@ -128,6 +128,9 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values,
         const isUp = ref.startsWith('impulse-up');
         const start = impulseFrom(frame.candles, last, isUp);
         if (start !== null) marks.push({ seconds, kind: 'box', from: startOf(frame, start), to: end(last), ...range(frame.candles, start, last), label: label(ref), tone: isUp ? 'up' : 'down' });
+      } else if (part && partEntry(part).group !== 'candlestick' && isSignal(recipe, ref)) {
+        // What an indicator marked, on the candle that it did
+        marks.push({ seconds, kind: 'box', from: startOf(frame, last), to: end(last), ...range(frame.candles, last, last), label: label(ref), tone: /-down$/.test(ref) ? 'down' : 'up' });
       } else if (part && isPattern(part)) {
         const first = Math.max(0, last - patternCandles(part.indicator) + 1);
         marks.push({ seconds, kind: 'box', from: startOf(frame, first), to: end(last), ...range(frame.candles, first, last), label: label(ref), tone: /bearish/i.test(part.indicator) ? 'down' : /bullish/i.test(part.indicator) ? 'up' : 'plain' });
@@ -165,30 +168,31 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values,
     const isLong = position.direction === 'long';
     const side = isLong ? 'buy' : 'sell';
     const signal = opened - 1;
+    const coded = trade.asCoded;
     const met = metOn(recipe.signals[side], signal);
     const edge = isLong ? 'low' : 'high';
     const count = Math.round(setup.stopSize);
-    const stopWhy = setup.stopKind === 'swing' ? (count === 1 ? `the ${edge} of the signal candle` : `the ${isLong ? 'lowest low' : 'highest high'} of the last ${count} candles`)
+    const stopWhy = coded ? (coded.stop ? 'set by the code' : 'which only measures the risk, as the code sets no stop') : setup.stopKind === 'swing' ? (count === 1 ? `the ${edge} of the signal candle` : `the ${isLong ? 'lowest low' : 'highest high'} of the last ${count} candles`)
       : setup.stopKind === 'line' && setup.stopRef ? (/^stop-of/.test(setup.stopRef) ? 'just past what gave the signal' : `on ${midSentence(label(setup.stopRef))}`)
         : setup.stopKind === 'range' ? `${setup.stopSize} average candles away` : `${setup.stopSize}${setup.stopKind === 'percent' ? '%' : setup.stopSize === 1 ? ' pip' : ' pips'} away`;
     const marks = [...met.marks];
-    if (setup.stopKind === 'swing' && !trade.asDrawn?.stop) {
+    if (setup.stopKind === 'swing' && !trade.asDrawn?.stop && !coded) {
       let from = signal;
       while (from > opened - count && from > 0 && candles[from][edge] !== position.initialStop) from--;
       marks.push({ seconds: timeframe.seconds, kind: 'line', from, to: opened, price: position.initialStop, label: '', tone: 'down' });
     }
-    const ruled = reason === 'rule' ? metOn(setup.exits[side], closed - 1) : null;
+    const ruled = reason === 'rule' && !coded ? metOn(setup.exits[side], closed - 1) : null;
     const moved = trade.stops.length - 1;
     const why: Record<StrategyTrade['reason'], string> = {
       stop: 'Price hit the stop', trail: `Price hit the stop, which had moved ${moved} ${moved === 1 ? 'time' : 'times'}`, even: 'Price came back to the entry, where the stop had moved to', target: 'Price reached the target', manual: 'Closed',
-      rule: ruled && ruled.lines.length > 0 ? ruled.lines.map((l, i) => (i ? midSentence(l) : l)).join(' and ') : 'A closing rule was met', signal: `The opposite signal came: ${metOn(recipe.signals[isLong ? 'sell' : 'buy'], closed - 1).lines.map(midSentence).join(' and ')}`.replace(/: $/, ''),
+      rule: ruled && ruled.lines.length > 0 ? ruled.lines.map((l, i) => (i ? midSentence(l) : l)).join(' and ') : coded ? 'The code closed it' : 'A closing rule was met', signal: `The opposite signal came: ${metOn(recipe.signals[isLong ? 'sell' : 'buy'], closed - 1).lines.map(midSentence).join(' and ')}`.replace(/: $/, ''),
       time: `The trade was open for ${setup.maxCandles} candles`, end: 'The test ended with the trade still open',
     };
     const story: Story = {
-      signal, marks, setup: met.lines,
+      signal, marks, setup: met.lines.length === 0 && coded ? [`The code opened a ${side}`] : met.lines,
       stop: `${price(position.initialStop)}, ${trade.asDrawn?.stop ? 'where you drew it' : stopWhy}`,
-      target: position.target === null ? null : `${price(position.target)}, ${trade.asDrawn?.target ? 'where you drew it' : trade.goal ? (trade.goal.startsWith('goal-of') ? 'the level that the setup aims for' : `on ${midSentence(label(trade.goal))}`) : setup.targetKind === 'R' ? `${setup.targetR} times the risk` : `${setup.targetR}${setup.targetKind === 'percent' ? '%' : ' pips'} away`}`,
-      exitMarks: ruled?.marks ?? [], exit: `${trade.part ? `${Math.round(trade.part.share * 100)}% was closed at ${price(trade.part.price)} first. ` : ''}${why[reason]} at ${price(exit.price)}${trade.costR >= 0.05 ? `. Fees and spread took ${trade.costR.toFixed(2)}R` : ''}`,
+      target: position.target === null ? null : `${price(position.target)}, ${coded ? 'set by the code' : trade.asDrawn?.target ? 'where you drew it' : trade.goal ? (trade.goal.startsWith('goal-of') ? 'the level that the setup aims for' : `on ${midSentence(label(trade.goal))}`) : setup.targetKind === 'R' ? `${setup.targetR} times the risk` : `${setup.targetR}${setup.targetKind === 'percent' ? '%' : ' pips'} away`}`,
+      exitMarks: ruled?.marks ?? [], exit: `${trade.parts ? `${trade.parts.map((p, i) => `${Math.round(p.share * 100)}%${i === 0 ? ' was closed' : ''} at ${price(p.price)}`).join(', ')} first. ` : ''}${why[reason]} at ${price(exit.price)}${trade.costR >= 0.05 ? `. Fees and spread took ${trade.costR.toFixed(2)}R` : ''}`,
     };
     told.set(trade, story);
     return story;

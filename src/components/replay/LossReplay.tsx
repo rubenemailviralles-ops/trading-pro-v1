@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Pause, Play, SkipForward, X } from 'lucide-react';
-import { averageRange, DEFAULT_PLAN, Direction, groupCandles, trailWithout } from '../../replay/engine';
+import { averageRange, DEFAULT_PLAN, Direction, groupCandles } from '../../replay/engine';
+import { planMoves } from '../../replay/trails';
 import { readExitPlans } from '../../replay/exitPlans';
 import { openedAt } from '../../replay/live';
 import { baseFor, findTimeframe, Timeframe, TIMEFRAMES } from '../../replay/markets';
@@ -119,7 +120,7 @@ const OneLoss: React.FC<OneLossProps> = ({ trade, place, score, onAnswer, onNext
     const risk = Math.max(trade.stopLoss && trade.entryPrice > 0 ? Math.abs(trade.entryPrice - trade.stopLoss) : averageRange(pane.candles) * 1.5, 2 / 10 ** digits);
     pane.setDraft({
       direction, stop: (pane.price - side * risk).toFixed(digits),
-      target: plan.targetR === null ? '' : (pane.price + side * risk * plan.targetR).toFixed(digits), trailR: plan.targetR === null ? trailWithout(null, plan) : plan.trailR,
+      target: plan.targetR === null ? '' : (pane.price + side * risk * plan.targetR).toFixed(digits), ...planMoves(plan, view),
     });
   };
 
@@ -232,7 +233,7 @@ const OneLoss: React.FC<OneLossProps> = ({ trade, place, score, onAnswer, onNext
             )}
             {isOff && !position && <p className="text-xs text-amber-400">The price of your old trade doesn't fit this moment. Check its pair, date and time in the log. Times are in UTC.</p>}
             <TradeTicket
-              price={pane.price} digits={digits} draft={pane.draft} position={position} plan={plan} onSavePlan={() => {}}
+              price={pane.price} digits={digits} draft={pane.draft} position={position} plan={plan} seconds={view} onSavePlan={() => {}}
               onDraft={pane.setDraft} onPick={pick} onPlace={pane.place} onMoveLevels={pane.moveLevels} onClose={replay.closeTrade}
             />
             {!position && !pane.draft && <button type="button" onClick={skip} className="replay-button w-full">Skip this trade</button>}
@@ -267,7 +268,7 @@ const Verdict: React.FC<{ trade: LiveTrade; done: Done; onNext?: () => void; onC
           </div>
         ))}
       </dl>
-      {trade.notes.trim() && <div className="space-y-1 text-xs"><p className="text-zinc-500">Your note from then</p><p className="max-h-40 overflow-y-auto whitespace-pre-wrap text-zinc-300">{trade.notes}</p></div>}
+      {trade.notes.trim() && <div className="space-y-1 text-xs"><p className="text-zinc-500">Your note from then</p><p translate="no" className="max-h-40 overflow-y-auto whitespace-pre-wrap text-zinc-300">{trade.notes}</p></div>}
       <div className="grid gap-2">
         {onNext && <button type="button" autoFocus onClick={onNext} className="replay-button is-strong w-full">Next loss <ArrowRight className="w-4 h-4" /></button>}
         <button type="button" autoFocus={!onNext} onClick={onClose} className={`replay-button w-full ${onNext ? '' : 'is-strong'}`}>{onNext ? 'Stop here' : 'Done'}</button>

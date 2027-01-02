@@ -10,6 +10,9 @@ import { nextTradeNumber, sortChronologically } from '../analytics';
 import { PerformanceBreakdown } from './PerformanceBreakdown';
 import { PositionSizer } from './PositionSizer';
 import { NewsWarning } from './NewsWarning';
+import { LockNote } from './guards/TicketGuards';
+import { RiskGuards } from '../guards/useRiskGuards';
+import { SimilarTradesCheck } from './SimilarTradesCheck';
 import { SetupChecklist } from './SetupChecklist';
 import { SystemSelect } from './SystemSelect';
 import { AgainButton, LossesButton } from './TradeAgain';
@@ -23,6 +26,7 @@ import { DataFiltersSection, SystemDetailsSection } from './StatsCard';
 import { getSessionForTime } from '../sessions';
 import { MonthlyCalendar } from './MonthlyCalendar';
 import { CumulativeCurveProgression } from './EquityAndMonteCarloSuite';
+import { localeOr } from '../i18n';
 
 interface LiveTradesTrackerProps {
   systems: TradingSystem[];
@@ -36,7 +40,7 @@ interface LiveTradesTrackerProps {
   setRedLimit?: React.Dispatch<React.SetStateAction<number | ''>> | ((val: number | '') => void);
   riskPerTrade?: number | '';
   setRiskPerTrade?: React.Dispatch<React.SetStateAction<number | ''>> | ((val: number | '') => void);
-  isLossLimitReached?: boolean;
+  guards?: RiskGuards;
   onlyBlockId?: string;
   onUpdateSystemRules?: (systemId: string, rules: string[]) => void;
   /** The system that new trades go to */
@@ -72,7 +76,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   setRedLimit: propSetRedLimit,
   riskPerTrade: propRiskPerTrade,
   setRiskPerTrade: propSetRiskPerTrade,
-  isLossLimitReached = false,
+  guards,
   onlyBlockId,
   onUpdateSystemRules,
   tradeSystemId,
@@ -143,6 +147,9 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   const [entryPrice, setEntryPrice] = useState('');
   const [stopLoss, setStopLoss] = useState('');
   const [takeProfit, setTakeProfit] = useState('');
+  /** Where the stop was at first, for a trade whose stop is already in profit */
+  const [firstStop, setFirstStop] = useState('');
+  const [isDirectionPicked, setIsDirectionPicked] = useState(false);
   const [notes, setNotes] = useState('');
   const [liveImage, setLiveImage] = useState('');
   const [tradeDate, setTradeDate] = useState(() => new Date().toISOString().split('T')[0]);
@@ -287,7 +294,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
 
   // Quick helper to format date title
   const formatCalendarMonthYear = (date: Date) => {
-    return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }).toUpperCase();
+    return date.toLocaleDateString(localeOr('en-US'), { month: 'long', year: 'numeric' }).toUpperCase();
   };
 
   // Generate calendar cells
@@ -381,14 +388,13 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   React.useEffect(() => {
     const ep = parseFloat(entryPrice);
     const sl = parseFloat(stopLoss);
-    if (!isNaN(ep) && !isNaN(sl)) {
-      if (sl > ep) {
-        setDirection('short');
-      } else if (sl < ep) {
-        setDirection('long');
-      }
-    }
-  }, [entryPrice, stopLoss]);
+    if (isDirectionPicked || isNaN(ep)) return;
+    // The stop can have been moved into profit, which the take profit never is at a loss
+    const tp = parseFloat(takeProfit);
+    if (!isNaN(tp) && tp !== ep && tp > 0) setDirection(tp > ep ? 'long' : 'short');
+    else if (!isNaN(sl) && sl !== ep) setDirection(sl > ep ? 'short' : 'long');
+  }, [entryPrice, stopLoss, takeProfit, isDirectionPicked]);
+  const isStopInProfit = direction === 'long' ? parseFloat(stopLoss) >= parseFloat(entryPrice) : parseFloat(stopLoss) <= parseFloat(entryPrice);
 
   React.useEffect(() => {
     saveSetting('live_daily_balances', JSON.stringify(dailyBalances));
@@ -452,10 +458,6 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
     return () => window.removeEventListener('keydown', closeOnEscape, true);
   }, [showForm]);
 
-  const lossLimitWarning = isLossLimitReached && (
-    <p role="status" className="live-real text-left">You reached your daily loss limit, so trading is over for today. Only log a trade here that you already made.</p>
-  );
-
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     const activeSystemId = systemId || (systems[0] ? systems[0].id : '');
@@ -475,7 +477,9 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
       return;
     }
 
-    const problem = parsedEntry === parsedSL ? 'The stop loss is at the entry, so there is no risk to measure the result by.'
+    const parsedFirst = isStopInProfit ? parseFloat(firstStop) : parsedSL;
+    const problem = !(direction === 'long' ? parsedFirst < parsedEntry : parsedFirst > parsedEntry)
+      ? `Your stop is already ${parsedSL === parsedEntry ? 'at your entry' : 'in profit'}. Fill in where it was at first, ${direction === 'long' ? 'below' : 'above'} the entry, so the result can be measured. If this was a ${direction === 'long' ? 'short' : 'long'} trade, change the direction.`
       : parsedTP !== undefined && (direction === 'long' ? parsedTP <= parsedEntry : parsedTP >= parsedEntry)
         ? `The take profit of a ${direction} trade must be ${direction === 'long' ? 'above' : 'below'} the entry.` : null;
     if (problem) {
@@ -495,14 +499,16 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
       pair: pair.trim().toUpperCase() || 'EUR/USD',
       direction,
       entryPrice: parsedEntry,
-      stopLoss: parsedSL,
+      stopLoss: parsedFirst,
       takeProfit: parsedTP,
       status: 'active',
       notes: notes.trim(),
       image: liveImage,
       date: tradeDate,
       time: tradeTime,
-      tags: parsedTags
+      tags: parsedTags,
+      // The stop is there from now on. Before, it may not have been
+      ...(isStopInProfit ? { chart: { stop: parsedSL, since: Math.floor(Date.now() / 1000) } } : {}),
     };
     const rules = systems.find(s => s.id === activeSystemId)?.rules ?? [];
     if (rules.length > 0) {
@@ -514,6 +520,8 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
     setEntryPrice('');
     setStopLoss('');
     setTakeProfit('');
+    setFirstStop('');
+    setIsDirectionPicked(false);
     setNotes('');
     setLiveImage('');
     setFormTags('');
@@ -687,7 +695,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                   </>
                 )}
                 <form onSubmit={handleCreate} className={`p-6 space-y-4 text-left ${chart ? 'pt-3' : 'max-h-[80vh] overflow-y-auto'}`}>
-                  {lossLimitWarning}
+                  {guards && <LockNote lock={guards.lock} />}
                   {formError && (
                     <p role="alert" className="p-3 border border-rose-500 text-rose-400 rounded-lg text-xs">{formError}</p>
                   )}
@@ -722,7 +730,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                       <div className="flex gap-1 bg-zinc-950 p-1 rounded border border-zinc-800">
                         <button
                           type="button"
-                          onClick={() => setDirection('long')}
+                          onClick={() => { setDirection('long'); setIsDirectionPicked(true); }}
                           className={`flex-1 py-1 text-center font-mono text-xs rounded transition-all cursor-pointer ${
                             direction === 'long' 
                               ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-900/45 font-bold' 
@@ -733,7 +741,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setDirection('short')}
+                          onClick={() => { setDirection('short'); setIsDirectionPicked(true); }}
                           className={`flex-1 py-1 text-center font-mono text-xs rounded transition-all cursor-pointer ${
                             direction === 'short' 
                               ? 'bg-rose-500/10 text-rose-455 border border-rose-955 font-bold' 
@@ -769,6 +777,21 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                       />
                     </div>
 
+                    {isStopInProfit && (
+                      <div>
+                        <label htmlFor="first-stop" className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">First stop, before you moved it</label>
+                        <input
+                          id="first-stop"
+                          type="number"
+                          step="any"
+                          value={firstStop}
+                          onChange={(e) => setFirstStop(e.target.value)}
+                          placeholder="0.0"
+                          className="w-full bg-zinc-950 border border-zinc-800 text-zinc-200 text-xs rounded p-2 focus:outline-none focus:border-zinc-505"
+                        />
+                      </div>
+                    )}
+
                     <div>
                       <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Take Profit</label>
                       <input
@@ -802,8 +825,9 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                       />
                     </div>
 
-                    <PositionSizer pair={pair} entryPrice={entryPrice} stopLoss={stopLoss} takeProfit={takeProfit} riskPerTrade={riskPerTrade} />
+                    <PositionSizer pair={pair} entryPrice={entryPrice} stopLoss={isStopInProfit ? firstStop : stopLoss} takeProfit={takeProfit} riskPerTrade={riskPerTrade} />
                     <NewsWarning pair={pair} className="md:col-span-3" />
+                    <SimilarTradesCheck trades={liveTrades} pair={pair} direction={direction} time={tradeTime} className="md:col-span-3" />
 
                     {formSystem && onUpdateSystemRules && (
                       <SetupChecklist
@@ -1121,7 +1145,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                               <button
                                 onClick={() => {
                                   setEditingExitId(trade.id);
-                                  setExitPrice(trade.takeProfit !== undefined ? trade.takeProfit.toString() : '');
+                                  setExitPrice(String(trade.takeProfit ?? trade.chart?.trailedTo ?? (trade.chart?.stop !== trade.stopLoss ? trade.chart?.stop : undefined) ?? ''));
                                   setExitStatus('won');
                                 }}
                                 className="px-3.5 py-1.5 rounded-lg border border-zinc-800 bg-zinc-805 hover:bg-zinc-700 text-zinc-100 font-mono text-[11px] font-semibold transition-all cursor-pointer shadow"
@@ -1285,7 +1309,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                             <div className="px-5 py-2.5 bg-zinc-950/20">
                               <p className="text-[11px] text-zinc-400 font-mono">
                                 <span className="text-zinc-550 font-semibold uppercase mr-1.5">Notes:</span> 
-                                {trade.notes}
+                                <span translate="no">{trade.notes}</span>
                               </p>
                             </div>
                           )}
@@ -1455,7 +1479,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                                     onChange={(e) => {
                                       const exitVal = parseFloat(e.target.value);
                                       if (!isNaN(exitVal)) {
-                                        const { status, rMultiple } = computeOutcomeAndR(trade, exitVal, trade.status);
+                                        const { status, rMultiple } = computeOutcomeAndR(trade, exitVal);
                                         onUpdateLiveTrade({ ...trade, exitPrice: exitVal, rMultiple, status });
                                       } else {
                                         onUpdateLiveTrade({ ...trade, exitPrice: undefined, rMultiple: undefined });
@@ -1855,7 +1879,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                     <div className="border-b border-zinc-850 pb-2">
                       <span className="block text-[9px] font-mono font-bold text-zinc-500 uppercase tracking-wider">This day</span>
                       <h5 className="text-[12px] font-mono font-bold text-zinc-150 uppercase tracking-tight mt-0.5 flex items-center justify-between">
-                        <span>{new Date(selectedCalendarDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                        <span>{new Date(selectedCalendarDate + 'T00:00:00').toLocaleDateString(localeOr('en-US'), { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                         {(() => {
                           const cellTrades = liveTrades.filter(t => t.date === selectedCalendarDate);
                           const dayR = cellTrades.reduce((sum, t) => sum + (t.status !== 'active' ? (t.rMultiple || 0) : 0), 0);

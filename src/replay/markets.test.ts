@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { isPairOf, marketOf } from './live';
-import { CATEGORIES, findMarket, findTimeframe, MARKETS, TIMEFRAMES } from './markets';
+import { CATEGORIES, findMarket, findTimeframe, knownMarkets, MARKETS, TIMEFRAMES } from './markets';
 import { randomStart } from './prices';
 
 describe('markets', () => {
   it('has unique ids and markets in every category', () => {
     expect(new Set(MARKETS.map(m => m.id)).size).toBe(MARKETS.length);
-    CATEGORIES.forEach(c => expect(MARKETS.filter(m => m.category === c.id).length).toBeGreaterThan(5));
+    CATEGORIES.forEach(c => expect(knownMarkets().filter(m => m.category === c.id).length).toBeGreaterThan(5));
   });
 
   it('keeps the markets that saved charts and brokers refer to', () => {

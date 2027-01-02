@@ -1,10 +1,18 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import {readLanguage, showLanguage, useLanguage} from './i18n';
 import {CrashGuard} from './components/CrashGuard';
 import {loadAppData, readData} from './storage';
 import './index.css';
 import './polish.css';
+import './account.css';
+import './iphone.css';
+import './morning.css';
+import './guards.css';
+import {prepareIphone} from './iphone';
+
+prepareIphone();
 
 /** A backup that Settings can restore, for when the app itself no longer opens. */
 const downloadData = () => {
@@ -17,6 +25,9 @@ const downloadData = () => {
   link.click();
 };
 
+/** A new language starts the app anew, as parts of it keep what they have drawn. */
+const AppInLanguage = () => <App key={useLanguage()} />;
+
 const root = createRoot(document.getElementById('root')!);
 
 // Having the font before the first draw avoids laying out the whole dashboard twice
@@ -25,11 +36,15 @@ const fontReady = Promise.race([
   new Promise(resolve => setTimeout(resolve, 300)),
 ]);
 
-Promise.all([loadAppData(), fontReady]).then(
+// Without its texts, such as when offline, the app opens in English
+const language = readLanguage();
+const languageReady = language === 'en' ? true : showLanguage(language);
+
+Promise.all([loadAppData(), fontReady, languageReady]).then(
   () => root.render(
     <StrictMode>
       <CrashGuard name="The app" actions={<button type="button" className="replay-button" onClick={downloadData}>Download my data</button>}>
-        <App />
+        <AppInLanguage />
       </CrashGuard>
     </StrictMode>,
   ),

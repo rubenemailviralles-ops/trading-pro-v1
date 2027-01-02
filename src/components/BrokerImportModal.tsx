@@ -3,9 +3,9 @@ import { CheckCircle2, Download, TrendingDown, TrendingUp, Upload, X } from 'luc
 import { applyImport, BrokerClock, DateOrder, decodeFile, formatMoney, ImportError, ImportRow, parseBrokerFile, planImport } from '../brokerImport';
 import { saveSetting } from '../storage';
 import { LiveTrade, TradingSystem } from '../types';
-import type { BybitSync } from '../bybitSync';
+import type { BrokerSync } from '../brokerSync';
 import { BrokerTrading } from '../useBrokerTrading';
-import { BybitPanel } from './BybitPanel';
+import { AutoImportPanel } from './AutoImportPanel';
 import { BrokerTradePanel } from './BrokerTradePanel';
 import { ModalPortal } from './ModalPortal';
 import { signedR, toneOf } from './shell/Today';
@@ -50,14 +50,16 @@ interface BrokerImportModalProps {
   liveTrades: LiveTrade[];
   onChange: (trades: LiveTrade[]) => void;
   onClose: () => void;
-  bybit: BybitSync;
+  sync: BrokerSync;
   trading: BrokerTrading;
   /** Off hides every connection, and leaves only importing a file. */
   hasConnections: boolean;
+  /** Opened to place trades, so that comes first. */
+  isForTrading?: boolean;
 }
 
 /** Adds finished trades from a broker's history file to the live journal, after a review. */
-export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, liveTrades, onChange, onClose, bybit, trading, hasConnections }) => {
+export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, liveTrades, onChange, onClose, sync, trading, hasConnections, isForTrading = false }) => {
   const [saved] = useState(loadSettings);
   const [source, setSource] = useState<{ name: string; text: string } | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
@@ -208,9 +210,9 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
               {error && <p role="alert" className="p-3 border border-rose-500 text-rose-400 rounded-lg text-xs leading-relaxed">{error}</p>}
               {hasConnections && (
                 <>
-                  <BrokerTradePanel trading={trading} />
-                  <h3 className="text-xs font-semibold text-zinc-200">Import past trades automatically</h3>
-                  <BybitPanel systems={systems} bybit={bybit} />
+                  {isForTrading && <BrokerTradePanel trading={trading} />}
+                  <AutoImportPanel systems={systems} sync={sync} />
+                  {!isForTrading && <BrokerTradePanel trading={trading} />}
                   <h3 className="text-xs font-semibold text-zinc-200">Or import a file</h3>
                 </>
               )}

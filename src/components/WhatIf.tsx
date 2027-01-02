@@ -7,32 +7,32 @@ import { ReplayProgress, replayTrades } from '../whatIfPrices';
 import { signedR, toneOf } from './shell/Today';
 
 const KINDS: { kind: Rule['kind']; label: string }[] = [
-  { kind: 'losses', label: 'stopped for the day after' },
-  { kind: 'most', label: 'took at most' },
-  { kind: 'leave', label: 'left out every trade with' },
-  { kind: 'hold', label: 'held on until the stop or' },
-  { kind: 'entry', label: 'moved the stop to the entry at' },
-  { kind: 'trail', label: 'dropped the target and trailed the stop by' },
+  { kind: 'losses', label: 'Stop for the day after losses' },
+  { kind: 'most', label: 'Limit my trades per day' },
+  { kind: 'leave', label: 'Leave out some trades' },
+  { kind: 'hold', label: 'Hold to the stop or the target' },
+  { kind: 'entry', label: 'Move the stop to the entry' },
+  { kind: 'trail', label: 'Trail the stop, without a target' },
 ];
 const LEAVE_GROUPS: { by: LeaveKey; label: string }[] = [
   { by: 'weekday', label: 'Weekday' }, { by: 'session', label: 'Session' }, { by: 'pair', label: 'Pair' },
   { by: 'direction', label: 'Direction' }, { by: 'tag', label: 'Tag' }, { by: 'mistake', label: 'Mistake' },
 ];
 const UNKNOWN = ['No pair', 'No time logged', 'No date logged', 'No tags', 'No mistakes logged'];
-const PROBLEMS: Record<Problem, (n: string) => string> = {
-  date: n => `${n} no date`,
-  details: n => `${n} no pair, entry, stop, date or time`,
-  duration: n => `${n} no exit price or duration`,
-  target: n => `${n} no target`,
-  prices: n => `${n} no prices in the app`,
-  mismatch: n => `${n} an entry that doesn't fit the prices at that time (times are in UTC)`,
+/** Whole sentences, so that each can be translated. */
+const PROBLEMS: Record<Problem, (n: number) => string> = {
+  date: n => `${n} kept the real result: no date.`,
+  details: n => `${n} kept the real result: the pair, entry, stop, date or time is missing.`,
+  duration: n => `${n} kept the real result: no exit price or duration.`,
+  target: n => `${n} kept the real result: no target.`,
+  prices: n => `${n} kept the real result: the app has no prices for them.`,
+  mismatch: n => `${n} kept the real result: the entry doesn't fit the prices at that time. Times are in UTC.`,
 };
 
 const MAX_REPLAYED = 200; // more would take minutes and many requests
 const CHANGES_SHOWN = 6;
 const FEW_TRADES = 30;
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const LEAVE_SEPARATOR = '|';
 
 interface WhatIfProps {
@@ -112,12 +112,11 @@ export const WhatIf: React.FC<WhatIfProps> = ({ trades, isOldestFirst = false })
       {closed.length === 0 ? <p className="py-8 text-center text-xs text-zinc-500">Close a few trades with a result in R first.</p> : (
         <>
           <div className="flex flex-wrap items-center gap-2 text-[13px] text-zinc-300">
-            <span>What if I</span>
             <select aria-label="Rule to change" className="what-if-select" value={kind} onChange={e => { setKind(e.target.value as Rule['kind']); setShowsAll(false); }}>
               {KINDS.map(k => <option key={k.kind} value={k.kind}>{k.label}</option>)}
             </select>
             {kind === 'losses' && number('losses', [1, 2, 3, 4, 5], n => (n === 1 ? '1 loss' : `${n} losses`), 'Losses')}
-            {kind === 'most' && number('most', [1, 2, 3, 4, 5, 8, 10], n => `${plural(n, 'trade')} a day`, 'Trades a day')}
+            {kind === 'most' && number('most', [1, 2, 3, 4, 5, 8, 10], n => (n === 1 ? '1 trade a day' : `${n} trades a day`), 'Trades a day')}
             {kind === 'leave' && (
               <select aria-label="Trades to leave out" className="what-if-select" value={leave} onChange={e => setLeft(e.target.value)}>
                 {groups.map(g => <optgroup key={g.by} label={g.label}>{g.options.map(([name, count]) => <option key={name} value={`${g.by}${LEAVE_SEPARATOR}${name}`}>{name} ({count})</option>)}</optgroup>)}
@@ -131,7 +130,6 @@ export const WhatIf: React.FC<WhatIfProps> = ({ trades, isOldestFirst = false })
             )}
             {kind === 'entry' && number('entry', [0.5, 1, 1.5, 2, 3], n => `${n}R profit`, 'Profit to reach first')}
             {kind === 'trail' && number('trail', [0.5, 1, 1.5, 2, 3], n => `${n}R`, 'Trailing distance')}
-            <span className="-ml-1">?</span>
           </div>
 
           {needsPrices(rule) && !result && (
@@ -142,7 +140,7 @@ export const WhatIf: React.FC<WhatIfProps> = ({ trades, isOldestFirst = false })
                     <p>{progress.isWaiting ? 'The price service allows a few requests a minute. Going on in a moment…' : `Replaying trade ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`}</p>
                     <div className="h-1 rounded-full bg-zinc-800 overflow-hidden"><div className="h-full" style={{ width: `${(progress.done / progress.total) * 100}%`, backgroundColor: 'var(--win-color)' }} /></div>
                   </div>
-                ) : <p>This replays {closed.length > MAX_REPLAYED ? `your newest ${MAX_REPLAYED} trades` : plural(closed.length, 'trade')} on the real prices after each entry.</p>}
+                ) : <p>This replays your trades on the real prices after each entry.</p>}
               {(error || !hasAsked) && <button type="button" onClick={() => { setHasAsked(true); setAttempt(attempt + 1); }} className="replay-button is-strong">{error ? 'Try again' : 'Replay my trades'}</button>}
             </div>
           )}
@@ -159,7 +157,7 @@ interface ResultProps { result: ReturnType<typeof compareOutcomes>; count: numbe
 const Result: React.FC<ResultProps> = ({ result: { was, now, changes, problems }, count, isCut, isReplayed, showsAll, onShowAll }) => {
   const difference = now.totalR - was.totalR;
   const isSame = Math.abs(difference) < 0.005;
-  const problemTexts = (Object.entries(problems) as [Problem, number][]).map(([problem, n]) => PROBLEMS[problem](n === 1 ? '1 has' : `${n} have`));
+  const problemTexts = (Object.entries(problems) as [Problem, number][]).map(([problem, n]) => PROBLEMS[problem](n));
   const skipped = changes.filter(c => c.now === null).length;
   const open = changes.filter(c => c.isOpen).length;
   const rows = [
@@ -170,10 +168,10 @@ const Result: React.FC<ResultProps> = ({ result: { was, now, changes, problems }
   ];
   const notes = [
     isCut && `Only your newest ${count} trades are replayed.`,
-    problemTexts.length > 0 && `Some trades keep their real result: ${problemTexts.join(', ')}.`,
-    open > 0 && `${plural(open, 'trade')} would still be open and ${open === 1 ? 'counts' : 'count'} at the latest price.`,
+    ...problemTexts,
+    open > 0 && `Still open, counted at the latest price: ${open}.`,
     isReplayed && 'If one candle reaches both the stop and the target, the stop counts.',
-    count < FEW_TRADES && `${plural(count, 'trade')} can't prove a rule. Treat this as a hint until you have at least ${FEW_TRADES}.`,
+    count < FEW_TRADES && `So few trades can't prove a rule. Treat this as a hint until you have at least ${FEW_TRADES}.`,
   ].filter(Boolean);
 
   return (
@@ -182,7 +180,8 @@ const Result: React.FC<ResultProps> = ({ result: { was, now, changes, problems }
         <div className="space-y-3">
           <p role="status">
             <strong className={`figure block text-3xl font-semibold ${isSame ? 'text-zinc-200' : toneOf(difference)}`}>{isSame ? 'No change' : signedR(difference)}</strong>
-            <span className="text-xs text-zinc-400">{isSame ? 'This rule would have given the same result.' : `${difference > 0 ? 'better' : 'worse'} with this rule${skipped ? `, with ${plural(skipped, 'trade')} not taken` : ''}`}</span>
+            <span className="text-xs text-zinc-400">{isSame ? 'This rule would have given the same result.' : difference > 0 ? 'Better with this rule' : 'Worse with this rule'}</span>
+            {skipped > 0 && <span className="block text-xs text-zinc-500">{skipped === 1 ? '1 trade not taken' : `${skipped} trades not taken`}</span>}
           </p>
           <table className="w-full text-xs tabular-nums">
             <thead><tr className="text-zinc-500 border-b border-zinc-800"><th className="py-1.5 font-medium text-left"><span className="sr-only">Number</span></th><th className="py-1.5 font-medium text-right">Real</th><th className="py-1.5 font-medium text-right">With the rule</th></tr></thead>
@@ -218,7 +217,7 @@ const Result: React.FC<ResultProps> = ({ result: { was, now, changes, problems }
           {!showsAll && changes.length > CHANGES_SHOWN && <button type="button" onClick={onShowAll} className="replay-button mt-2">{changes.length > MAX_REPLAYED ? `Show the ${MAX_REPLAYED} biggest changes` : `Show all ${changes.length}`}</button>}
         </div>
       )}
-      {notes.length > 0 && <p className="text-xs text-zinc-500">{notes.join(' ')}</p>}
+      {notes.length > 0 && <div className="space-y-0.5 text-xs text-zinc-500">{notes.map(note => <p key={String(note)}>{note}</p>)}</div>}
     </>
   );
 };
