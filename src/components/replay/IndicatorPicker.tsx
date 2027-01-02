@@ -32,11 +32,22 @@ const AddedCount: React.FC<{ count: number }> = ({ count }) => (count === 0 ? nu
 const FAVOURITES = 'Favourites';
 /** What traders, trading forums and well-known traders talk about most */
 const POPULAR = 'Popular with traders';
-const POPULAR_IDS = [
-  'own-smart-money', 'own-order-blocks', 'own-gaps', 'own-structure', 'own-liquidity', 'own-killzones', 'own-previous-levels', 'own-volume-profile', 'own-squeeze', 'own-wave-suite', 'own-wave-trend', 'own-atr-trail', 'own-lorentzian', 'own-kernel', 'own-nine-count',
+/** Lists by what people look for. Each says which indicators it holds, the best known first. */
+const LISTS: Record<string, string[]> = {
+  [POPULAR]: [
+  'own-smart-money', 'own-ict-concepts', 'own-order-blocks', 'own-gaps', 'own-structure', 'own-liquidity', 'own-liquidity-channels', 'own-killzones', 'own-previous-levels', 'own-volume-profile', 'own-squeeze', 'own-wave-suite', 'own-wave-trend', 'own-atr-trail', 'own-lorentzian', 'own-kernel', 'own-nine-count',
   'own-trendlines', 'own-opening-range', 'own-central-pivot', 'own-tdi', 'own-qqe', 'own-trend-template', 'own-pocket-pivot', 'own-darvas', 'own-signal-targets', 'own-ssl', 'own-half-trend', 'own-range-filter', 'alpha-trend', 'optimized-trend-tracker', 'support-resistance-channels', 'multi-zigzag-harmonic-patterns',
   'bull-market-support-band', 'supertrend', 'vwap', 'ichimoku', 'rsi', 'macd', 'bb',
-];
+  ],
+  'ICT and liquidity': [
+    'own-ict-concepts', 'own-smart-money', 'own-ict-2022', 'own-ict-silver-bullet', 'own-killzones', 'own-gaps', 'own-order-blocks', 'own-liquidity-channels', 'own-liquidity-pools', 'own-liquidity', 'own-ict-breaker', 'own-ict-inversion', 'own-ict-cisd', 'own-ict-bpr', 'own-ict-unicorn',
+    'own-ict-power-of-three', 'own-ict-judas', 'own-ict-daily-bias', 'own-ict-opening-gaps', 'own-ict-projections', 'own-ict-quarters', 'own-ict-macros', 'own-ict-candle-range', 'own-ict-displacement', 'own-ict-volume-imbalance', 'own-ict-ipda', 'own-structure', 'own-discount', 'own-false-break', 'own-previous-levels',
+    'own-liquidity-clusters', 'own-trend-channels', 'own-liquidation-levels',
+  ],
+  'The Real World': [
+    'own-michael-bands', 'own-structure-momentum', 'own-previous-levels', 'own-structure', 'own-trend-probability', 'own-for-loop', 'own-squeeze-levels', 'own-squeeze', 'ema', 'rsi', 'macd', 'own-divergences', 'own-smooth-ha', 'supertrend', 'aroon', 'own-z-score', 'own-volume-profile',
+  ],
+};
 
 interface IndicatorPickerProps {
   title?: string;
@@ -66,10 +77,17 @@ export const IndicatorPicker: React.FC<IndicatorPickerProps> = ({ title = 'Indic
   const isOverview = !category && words.length === 0;
   const recipes = own ? [MICHAELS_BANDS.recipe, ...own.recipes].filter(r => matches(r.name)) : [];
   const standard = indicators.filter(i => matches([i.name, i.shortName, i.category, ...(i.aliases ?? []), i.credit?.title ?? '', i.credit?.author ?? ''].join(' ')));
+  // What is called by the words comes before what only mentions them
+  const asked = words.join(' ');
+  const rank = (i: IndicatorEntry) => {
+    const called = [i.name, i.shortName, ...(i.aliases ?? [])].map(n => n.toLowerCase());
+    return called.slice(0, 2).includes(asked) ? 0 : called.includes(asked) ? 1 : called[0].startsWith(asked) ? 2 : called.some(n => n.startsWith(asked)) ? 3 : 4;
+  };
+  if (asked) standard.sort((a, b) => rank(a) - rank(b));
   const starredRecipes = recipes.filter(r => isStarred(r.id));
   const starred = standard.filter(i => isStarred(i.id));
-  const ownFound = category === FAVOURITES ? starredRecipes : category ? [] : recipes;
-  const found = category === FAVOURITES ? starred : category === POPULAR ? POPULAR_IDS.flatMap(id => standard.find(i => i.id === id) ?? []) : standard.filter(i => !category || i.category === category);
+  const ownFound = category === FAVOURITES ? starredRecipes : category === 'The Real World' ? recipes.filter(r => r.id === MICHAELS_BANDS.recipe.id) : category ? [] : recipes;
+  const found = category === FAVOURITES ? starred : category && LISTS[category] ? LISTS[category].flatMap(id => standard.find(i => i.id === id) ?? []) : standard.filter(i => !category || i.category === category);
   const countOf = (id: string) => active.filter(a => a.id === id).length;
 
   const starButton = (id: string, name: string) => (
@@ -130,7 +148,7 @@ export const IndicatorPicker: React.FC<IndicatorPickerProps> = ({ title = 'Indic
           />
         </label>
         <div className="replay-categories flex gap-1.5 overflow-x-auto" role="group" aria-label="Kind of indicator">
-          {[null, FAVOURITES, POPULAR, ...CATEGORIES.filter(c => indicators.some(i => i.category === c))].map(name => (
+          {[null, FAVOURITES, ...Object.keys(LISTS), ...CATEGORIES.filter(c => indicators.some(i => i.category === c))].map(name => (
             <button key={name ?? 'all'} type="button" aria-pressed={category === name} onClick={() => setCategory(name)} className={`replay-chip is-small ${category === name ? 'is-selected' : ''}`}>{name === FAVOURITES && <Star className="inline w-3 h-3 mr-1 -mt-0.5" />}{name ?? 'All'}</button>
           ))}
         </div>

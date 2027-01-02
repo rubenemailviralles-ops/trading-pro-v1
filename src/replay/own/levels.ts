@@ -2,7 +2,7 @@ import type { BoxData } from 'oakscriptjs';
 import { clockIn } from '../clock';
 import { AMBER, BLUE, DOWN, empty, fill, GREY, int, line, make, never, Own, pick, Prices, TEAL, UP, VIOLET, num } from './kit';
 
-const NEW_YORK = 'America/New_York';
+export const NEW_YORK = 'America/New_York';
 /** The sessions that day traders wait for, in minutes of New York time */
 const ZONES = [
   { id: 'asia', name: 'Asia', from: 1200, to: 1440, color: VIOLET }, { id: 'london', name: 'London', from: 120, to: 300, color: BLUE },
@@ -12,9 +12,9 @@ const OPENS: Record<string, [zone: string, minute: number]> = {
   'New York stocks, 09:30': [NEW_YORK, 570], 'New York, 08:00': [NEW_YORK, 480], 'London, 08:00': ['Europe/London', 480], 'Tokyo, 09:00': ['Asia/Tokyo', 540], 'Midnight UTC': ['UTC', 0],
 };
 
-interface Span { from: number; to: number; high: number; low: number }
+export interface Span { from: number; to: number; high: number; low: number }
 /** The high and low between two times of each day. A candle belongs to it when any of it falls inside. */
-const spansOf = (p: Prices, zone: string, from: number, to: number) => {
+export const spansOf = (p: Prices, zone: string, from: number, to: number) => {
   const all: Span[] = [];
   const now: (Span | null)[] = []; // the one that is going on
   const done: (Span | null)[] = []; // the last that has ended
@@ -87,7 +87,7 @@ export const LEVELS: Own[] = [
     },
   },
   {
-    id: 'own-previous-levels', name: 'Previous day, week and month', shortName: 'Previous levels', category: 'Trend', overlay: true, aliases: ['previous day high low', 'pdh pdl', 'pdh', 'pdl', 'daily weekly monthly levels'],
+    id: 'own-previous-levels', name: 'Previous day, week and month', shortName: 'Previous levels', category: 'Trend', overlay: true, aliases: ['previous day high low', 'ict previous day levels', 'daily levels', 'pdh pdl', 'pdh', 'pdl', 'daily weekly monthly levels'],
     description: 'Highs and lows of yesterday, last week and last month, and the opens of today and this week.',
     inputs: [],
     lines: [
