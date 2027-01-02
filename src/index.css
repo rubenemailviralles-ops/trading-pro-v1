@@ -2995,20 +2995,6 @@ button.chart-open {
   border-color: #f59e0b;
 }
 
-/* Time left on the candle, on the price scale below the last price */
-.price-countdown {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 4;
-  padding: 0.125rem 0;
-  line-height: 1.2;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  visibility: hidden;
-  pointer-events: none;
-}
-
 /* Trade levels drawn over the chart */
 .replay-level {
   --level: var(--color-zinc-400);
