@@ -1,6 +1,7 @@
 import { registerIndicator } from 'lightweight-charts-indicators/loader';
 import type { IndicatorRegistryEntry } from 'lightweight-charts-indicators';
 import { calculateOwn, inputsOf, Own, OwnEvent } from './kit';
+import type { OpenEvent } from '../open';
 import { LEVELS } from './levels';
 import { MOMENTUM } from './momentum';
 import { STRUCTURE } from './structure';
@@ -11,10 +12,12 @@ export const OWN: Own[] = [...TREND, ...MOMENTUM, ...VOLUME, ...STRUCTURE, ...LE
 
 /** What an indicator of the app can say on top of those of the library */
 export interface Extras {
-  events?: OwnEvent[];
+  events?: (OwnEvent | OpenEvent)[];
   aliases?: string[];
-  /** Who wrote it, when its licence asks for that */
-  credit?: { author: string; title: string; licence: string };
+  /** The plots that have a value of their own. All of them, when left out. */
+  lines?: string[];
+  /** Who wrote it, under which licence, and where its code can be read */
+  credit?: { author: string; title: string; licence: string; link: string; source: string };
 }
 
 export const OWN_ENTRIES: (Omit<IndicatorRegistryEntry, 'calculate' | 'createRun'> & Extras)[] = OWN.map(own => {

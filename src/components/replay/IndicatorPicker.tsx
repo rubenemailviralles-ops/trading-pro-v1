@@ -58,7 +58,7 @@ export const IndicatorPicker: React.FC<IndicatorPickerProps> = ({ title = 'Indic
   const matches = (text: string) => words.every(word => text.toLowerCase().includes(word));
   const isOverview = !category && words.length === 0;
   const recipes = own ? [MICHAELS_BANDS.recipe, ...own.recipes].filter(r => matches(r.name)) : [];
-  const standard = indicators.filter(i => matches(`${i.name} ${i.shortName} ${i.category}`));
+  const standard = indicators.filter(i => matches([i.name, i.shortName, i.category, ...(i.aliases ?? []), i.credit?.title ?? '', i.credit?.author ?? ''].join(' ')));
   const starredRecipes = recipes.filter(r => isStarred(r.id));
   const starred = standard.filter(i => isStarred(i.id));
   const ownFound = category === FAVOURITES ? starredRecipes : category ? [] : recipes;

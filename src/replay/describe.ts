@@ -3,9 +3,10 @@ import { WEEK } from './engine';
 import { isFound } from './found';
 import { DrawnKind } from './drawn';
 import { IDEA_NAMES, IDEA_NOTES, ideaRef, Ideas, readIdeas, topOf } from './ideas';
+import { CODES, isAdded, readNames } from './named';
 import { defaultCost, pipOf, SESSIONS, StrategySetup, TradingHours } from './strategy';
 import {
-  addPart, DOWN, emptyRecipe, isExtra, isHiddenInput, isOnPrice, isPattern, mirrorRef, outputsOf, Part, PART_INDICATORS, partEntry, partName, Recipe, Ref, refName, Rule, Side, sizeOfExtra, Test, tidy, UP,
+  addPart, DOWN, emptyRecipe, eventsOf, isExtra, isHiddenInput, isOnPrice, isPattern, mirrorRef, outputsOf, Part, PART_INDICATORS, partEntry, partName, Recipe, Ref, refName, Rule, Side, sizeOfExtra, Test, tidy, UP,
 } from './recipe';
 import { findMarket, Market, MARKETS, TIMEFRAMES } from './markets';
 
@@ -47,8 +48,9 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').rep
 const byLength = (a: string, b: string) => b.length - a.length;
 const oneOf = (names: string[]) => [...names].sort(byLength).map(escape).join('|');
 
-const NAMES = new Map<string, string>();
+const NAMES = new Map<string, string>(CODES);
 for (const entry of PART_INDICATORS) {
+  if (isAdded(entry)) continue;
   if (entry.group === 'candlestick') {
     const [, pattern, mood] = /^(.*?)(?: \((\w+)\))?$/.exec(entry.name.toLowerCase())!;
     if (mood) { NAMES.set(`${mood} ${pattern}`, entry.id); NAMES.set(`${pattern} ${mood}`, entry.id); }
@@ -269,7 +271,7 @@ export const mirrorRule = (recipe: Recipe, rule: Rule, addPattern: (id: string, 
   const about = left.replace(/~\d+$/, '').split('|').pop()!; // what it is worked out from, if it is
   const part = recipe.parts.find(p => about.startsWith(`${p.key}:`));
   if (/^(?:volume|volavg@\d+|size|width@\d+)$/.test(about) || (part && STRENGTHS.test(part.indicator)) || (part?.indicator === 'dmi' && about.endsWith(':plot0'))) return rule;
-  if (test === 'appears' && part) {
+  if (test === 'appears' && part && partEntry(part).group === 'candlestick') {
     const other = counterpart(part.indicator);
     return outputsOf(other).length > 0 ? { ...rule, left: `${addPattern(other, part.timeframe)}:${outputsOf(other)[0].id}` } : rule;
   }
@@ -349,7 +351,7 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
   const numbersIn = (text: string) => [...text.matchAll(/\d+/g)].map(m => Number(m[0]));
 
   // --- Spelling and phrases ---
-  const corrected = correct(plain(sentence), NAME_WORDS);
+  const corrected = correct(plain(readNames(sentence)), NAME_WORDS);
   let text = words(LONG_NAMES.reduce((t, [pattern, to]) => t.replace(pattern, to), corrected.text).replace(/(\d, )(\d{1,3}), {1,2}(emas?|smas?)/g, '$1$2 $3'));
   let wantsBand = false;
   text = text.replace(MICHAEL, () => { wantsBand = true; return place([add('ema', [12], 0), add('ema', [21], 0)]); });
@@ -847,6 +849,13 @@ const interpret = (sentence: string, market: Market, zone: string, isStrategy: b
     const shapeAt = operands.findIndex(o => { const [key] = keysOf(o[1], side); return key !== undefined && isPattern(partAt(key)); });
     if (shapeAt > 0 && /^(?:candles?|price)$/.test(operands[0][1])) operands.splice(0, shapeAt);
     const keys = keysOf(/#\d+#/.exec(operands[0]?.[1] ?? '')?.[0], side);
+    // "Wave trend gives a buy signal", and for what only ever gives signals, just its name
+    const fires = /@fires(up|down)?@/.exec(piece);
+    const signals = keys.length > 0 && partEntry(partAt(keys[0])).group !== 'candlestick' ? eventsOf(partAt(keys[0]).indicator) : [];
+    if (signals.length > 0 && (fires || isPattern(partAt(keys[0])))) {
+      const way = fires?.[1] ?? (/\b(?:falling|crosses below|down)\b/.test(piece) || (!isUp && !/\b(?:rising|crosses above|up)\b/.test(piece)) ? 'down' : 'up');
+      return [rule(`${keys[0]}:${(signals.find(e => e.id.endsWith(`-${way}`)) ?? signals[0]).id}`, 'appears')];
+    }
     if (keys.length > 0 && isPattern(partAt(keys[0]))) {
       // "A hammer at support" is the candle and the place
       const place = operands[1] && /\b(at|on|near|off|from|around|above|below|under|over|touching)\b/.exec(piece.slice(operands[0].index));

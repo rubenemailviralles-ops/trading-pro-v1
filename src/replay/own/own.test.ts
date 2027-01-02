@@ -5,6 +5,7 @@ import { Candle } from '../engine';
 import { findMarket, findTimeframe } from '../markets';
 import { addPart, calculateRecipe, emptyRecipe, eventsOf, linesOf, mirrorRef, PART_INDICATORS, Recipe, rulesText } from '../recipe';
 import { DEFAULT_SETUP, runStrategy, signalsFor, suggestSignals } from '../strategy';
+import { OPEN } from '../open';
 import { OWN } from '.';
 
 /** Prices that trend, turn, go quiet and jump, so that everything gets a reason to speak */
@@ -22,10 +23,13 @@ const pricesOf = (count: number, seconds: number, seed = 11): Candle[] => {
   });
 };
 const hours = pricesOf(2400, 3600);
+const days = pricesOf(900, 86_400, 3);
 const quarters = pricesOf(1600, 900, 5);
 const run = (recipe: Recipe, candles: Candle[], seconds: number) => calculateRecipe(recipe, candles, seconds, {
   timeframe: String(seconds / 60), timezone: 'Etc/UTC', session: '24x7', tickerid: 'BTC/USD', currency: 'USD', mintick: 0.01, symbolType: 'crypto', lastBarConfirmed: true, now: (candles[candles.length - 1].time + seconds) * 1000,
 }, loadIndicator as never);
+
+const EACH = [...OWN, ...OPEN];
 
 describe('the app’s own indicators', () => {
   it('have names and ids of their own', () => {
@@ -40,9 +44,9 @@ describe('the app’s own indicators', () => {
 
   it('have a value for each line and a time for each event', async () => {
     const silent: string[] = [];
-    for (const { id } of OWN) {
+    for (const { id } of EACH) {
       const recipe = addPart(emptyRecipe(id), id);
-      const all = [(await run(recipe, hours, 3600)).values, (await run(recipe, quarters, 900)).values];
+      const all = [(await run(recipe, hours, 3600)).values, (await run(recipe, quarters, 900)).values, (await run(recipe, days, 86_400)).values];
       linesOf(id).forEach(o => { if (!all.some(v => v[`p1:${o.id}`].some(Number.isFinite))) silent.push(`${id} ${o.id}`); });
       eventsOf(id).forEach(o => { if (!all.some(v => v[`p1:${o.id}`].includes(1))) silent.push(`${id} ${o.id}`); });
     }
@@ -52,7 +56,7 @@ describe('the app’s own indicators', () => {
 
   it('never use a candle that is still to come', async () => {
     const changed: string[] = [];
-    for (const { id } of OWN) {
+    for (const { id } of EACH) {
       const recipe = addPart(emptyRecipe(id), id);
       for (const [candles, seconds] of [[hours, 3600], [quarters, 900]] as const) {
         const full = (await run(recipe, candles, seconds)).values;
@@ -71,7 +75,7 @@ describe('the app’s own indicators', () => {
   it('does without volume, and with few candles', async () => {
     const quiet = hours.slice(0, 700).map(c => ({ ...c, volume: 0 }));
     const flat = hours.slice(0, 300).map(c => ({ ...c, open: 5, high: 5, low: 5, close: 5 }));
-    for (const { id } of OWN) for (const candles of [quiet, flat, hours.slice(0, 1), hours.slice(0, 3)]) await run(addPart(emptyRecipe(id), id), candles, 3600);
+    for (const { id } of EACH) for (const candles of [quiet, flat, hours.slice(0, 1), hours.slice(0, 3)]) await run(addPart(emptyRecipe(id), id), candles, 3600);
   }, 60_000);
 });
 

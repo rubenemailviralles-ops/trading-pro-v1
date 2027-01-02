@@ -5,6 +5,7 @@ import { Candle, groupCandles } from './engine';
 import { foundName, foundValues, impulseFrom, innerOf, isFound, isFoundPrice, isHappening, isLasting, mirrorFound } from './found';
 import { INDICATORS, IndicatorEntry } from './catalogue';
 import { sizeLabel } from './markets';
+import type { OpenEvent } from './open';
 
 export { impulseFrom };
 
@@ -88,9 +89,10 @@ const listOutputs = (entry: IndicatorEntry): Output[] => {
   if (entry.group === 'candlestick') return [{ id: 'pattern', title: entry.name, color: UP, isEvent: true }];
   // Drawn as two lines that take turns
   if (entry.id === 'supertrend') return [{ id: 'line', title: 'Supertrend', color: LINE_COLORS[0] }];
-  if (entry.events || entry.group === 'custom') {
+  if (entry.events || entry.lines || entry.group === 'custom') {
+    const shown = entry.lines ? entry.lines.map(id => entry.plotConfig.find(p => p.id === id)!) : entry.plotConfig;
     return [
-      ...entry.plotConfig.filter(p => !UNUSABLE.includes(`${entry.id}:${p.id}`)).map((p): Output => ({ id: p.id, title: p.title, color: p.color, style: p.style, isHidden: p.display === 'none', mirror: (p as { mirror?: string }).mirror })),
+      ...shown.map((p): Output => ({ id: p.id, title: p.title, color: p.color, style: p.style, isHidden: p.display === 'none', mirror: (p as { mirror?: string }).mirror })),
       ...(entry.events ?? []).map(({ id, title }): Output => {
         const other = /-up$/.test(id) ? id.replace(/up$/, 'down') : id.replace(/down$/, 'up');
         return { id, title, color: /-down$/.test(id) ? DOWN : UP, isEvent: true, mirror: other !== id && entry.events!.some(e => e.id === other) ? other : undefined };
@@ -322,6 +324,14 @@ export const partName = (part: Part): string => {
   return [timeframe, entry.shortName, number && String(part.inputs[number.id] ?? number.defval)].filter(Boolean).join(' ');
 };
 
+/** Names what happens itself, so "appears" would be one word too many */
+const isSaying = (part: Part, output: Output) => Boolean(output.isEvent) && partEntry(part).group !== 'candlestick';
+export const isSayingRef = (recipe: Recipe, ref: Ref): boolean => {
+  const part = partOf(recipe, ref);
+  const output = part && outputsOf(part.indicator).find(o => o.id === splitRef(ref)[1]);
+  return Boolean(part && output && isSaying(part, output));
+};
+
 export const refName = (recipe: Recipe, ref: Ref): string => {
   if (ref in PRICES) return PRICES[ref];
   if (isExtra(ref)) return extraName(ref, inner => refName(recipe, inner));
@@ -329,6 +339,7 @@ export const refName = (recipe: Recipe, ref: Ref): string => {
   if (part) {
     const outputs = outputsOf(part.indicator);
     const output = outputs.find(o => o.id === splitRef(ref)[1]);
+    if (output && isSaying(part, output)) return `${partName(part)}: ${/^[A-Z][a-z ]/.test(output.title) ? output.title[0].toLowerCase() + output.title.slice(1) : output.title}`;
     return outputs.length > 1 && output && output.title !== partEntry(part).shortName ? `${partName(part)}, ${output.title}` : partName(part);
   }
   const mix = recipe.mixes.find(m => m.key === splitRef(ref)[0]);
@@ -337,7 +348,7 @@ export const refName = (recipe: Recipe, ref: Ref): string => {
 
 export const ruleText = (recipe: Recipe, { left, test, right, within }: Rule): string => {
   const recently = within ? ` in the last ${within} candles` : '';
-  if (test === 'appears') return `${refName(recipe, left)}${isDrawn(left) || isHappening(left) ? '' : ' appears'}${recently}`;
+  if (test === 'appears') return `${refName(recipe, left)}${isDrawn(left) || isHappening(left) || isSayingRef(recipe, left) ? '' : ' appears'}${recently}`;
   const start = `${refName(recipe, left)} ${TESTS[test]}`;
   return (needsRight(test) ? `${start} ${typeof right === 'number' ? right : refName(recipe, right)}` : start) + recently;
 };
@@ -443,6 +454,16 @@ const findSet = (rules: Rule[], values: Record<Ref, number[]>, count: number): n
 export const drawnRefs = (recipe: Recipe): string[] => usesDrawn([...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]));
 export const drawnForRecipe = (recipe: Recipe, drawings: unknown[], candles: Candle[], seconds: number): Piece[] => (drawnRefs(recipe).length > 0 ? piecesOf(drawings, candles, seconds) : []);
 
+/** When an indicator of the library said so, by its alerts and by the shapes it draws, such as "circle:aboveBar" */
+const eventTimes = (event: OpenEvent, result?: IndicatorResult): Set<number> => {
+  const [shape, position] = event.shape?.split(':') ?? [];
+  const alerts = (result as { alerts?: { id: string; times: number[] }[] } | undefined)?.alerts ?? [];
+  return new Set([
+    ...alerts.filter(a => event.alerts?.includes(a.id)).flatMap(a => a.times.map(Number)),
+    ...(result?.markers ?? []).filter(m => m.shape === shape && (!position || m.position === position)).map(m => Number(m.time)),
+  ]);
+};
+
 export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds: number, context: Record<string, unknown>, load: Load, drawn: Piece[] = []): Promise<RecipeDrawing> => {
   const values: Record<Ref, number[]> = {
     close: candles.map(c => c.close), open: candles.map(c => c.open), high: candles.map(c => c.high), low: candles.map(c => c.low), volume: candles.map(c => c.volume),
@@ -462,6 +483,11 @@ export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds
     const read = (id: string): number[] => {
       if (id === 'pattern') {
         const times = new Set(result?.markers?.map(m => Number(m.time)));
+        return longer.map(c => (times.has(c.time) ? 1 : 0));
+      }
+      const event = entry.events?.find(e => e.id === id);
+      if (event && ('alerts' in event || 'shape' in event)) {
+        const times = eventTimes(event, result);
         return longer.map(c => (times.has(c.time) ? 1 : 0));
       }
       const at = new Map(result?.plots[id]?.map(v => [Number(v.time), v.value]));

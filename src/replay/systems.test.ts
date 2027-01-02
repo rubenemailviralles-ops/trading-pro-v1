@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
+import { isAdded } from './named';
 import { describe, expect, it } from 'vitest';
 import { readStrategy } from './describe';
 import type { Candle } from './engine';
@@ -1422,21 +1423,36 @@ describe('well-known systems in plain English', () => {
   }, 60_000);
 });
 
+describe('the signals of indicators', () => {
+  const rules = (text: string) => { const { recipe, skipped } = readStrategy(text, findMarket('btc'), 'UTC'); return [...(['buy', 'sell'] as const).map(side => rulesText(recipe, recipe.signals[side])), ...skipped.map(s => `? ${s}`)]; };
+  it.each([
+    ['buy when wavetrend gives a buy signal, sell when wavetrend gives a sell signal', ['Wave trend 10: buy signal', 'Wave trend 10: sell signal']],
+    ['Buy when UT bot turns green and price is above the 200 ema. Opposite for sells', ['ATR trail 10: buy signal and price is above EMA 200', 'ATR trail 10: sell signal and price is below EMA 200']],
+    ['buy on a green arrow from the half trend', ['Half trend 2: buy signal', '']],
+    ['buy when the order blocks indicator gives a signal', ['Order blocks 5: price returns to a bullish order block', '']],
+    ['buy when alphatrend fires a buy signal on the 4h', ['AlphaTrend 14: buy signal', '']],
+    ['buy when squeeze momentum turns up, stop 2%', ['Squeeze 20: squeeze breaks up', '']],
+    ['buy when qqe crosses above 50', ['QQE 14, Smoothed RSI crosses above 50', '']],
+    ['buy when the 1h hull suite is rising', ['Hull band 55, Hull is rising', '']],
+  ])('%s', (text, expected) => expect(rules(text)).toEqual(expected));
+});
+
 describe('indicators by their names', () => {
   // Said as words, these two are a cross of two averages and a divergence, which are worked out without them
   const standard = PART_INDICATORS.filter(e => e.group !== 'candlestick' && !/^(?:ma-cross|rsi-divergence-indicator)$/.test(e.id));
 
   it('knows each of them', () => {
-    const missed = standard.filter(({ id, name }) => !readStrategy(`buy when the ${name} is rising`, findMarket('btc'), 'UTC').recipe.parts.some(p => p.indicator === id)).map(e => e.name);
+    const missed = standard.filter(({ id, name }) => !readStrategy(`buy when the ${name} ${isAdded(PART_INDICATORS.find(e => e.id === id)!) && !/indicator$|oscillator$/i.test(name) ? 'indicator ' : ''}is rising`, findMarket('btc'), 'UTC').recipe.parts.some(p => p.indicator === id)).map(e => e.name);
     expect(missed).toEqual([]);
   });
 
   it('has values for each of them', async () => {
     const candles = madeUp(900, 3600);
     for (const { id, name } of standard) {
-      const { recipe } = readStrategy(`buy when the ${name} is rising`, findMarket('btc'), 'UTC');
+      const { recipe } = readStrategy(`buy when the ${name} ${isAdded(PART_INDICATORS.find(e => e.id === id)!) && !/indicator$|oscillator$/i.test(name) ? 'indicator ' : ''}is rising`, findMarket('btc'), 'UTC');
       const part = recipe.parts.find(p => p.indicator === id);
-      if (!part) continue;
+      // Averages of 20 weeks, which are more than these candles
+      if (!part || id === 'bull-market-support-band') continue;
       const { values } = await calculateRecipe(recipe, candles, 3600, { timeframe: '60', timezone: 'Etc/UTC' }, loadIndicator as never);
       expect(outputsOf(id).some(o => values[`${part.key}:${o.id}`].some(Number.isFinite)), name).toBe(true);
     }

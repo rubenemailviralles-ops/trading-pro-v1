@@ -8,7 +8,7 @@ import { ActiveIndicator } from '../../replay/indicators';
 import { TIMEFRAMES } from '../../replay/markets';
 import { isHappening as isFoundEvent, MENU_SHAPES } from '../../replay/found';
 import {
-  addMix, addPart, EXTRAS, eventsOf, isExtra, isHiddenLine, isSignal, linesOf, keepRules, clashingParts, copyRecipe, DOWN, emptyRecipe, isHiddenInput, isOnPrice, isPattern, Mix, MIXES, MixKind, needsRight, outputsOf, Part, PART_INDICATORS, partEntry,
+  addMix, addPart, EXTRAS, eventsOf, isExtra, isHiddenLine, isSayingRef, isSignal, linesOf, keepRules, clashingParts, copyRecipe, DOWN, emptyRecipe, isHiddenInput, isOnPrice, isPattern, Mix, MIXES, MixKind, needsRight, outputsOf, Part, PART_INDICATORS, partEntry,
   partName, partOf, PRICES, Recipe, RecipeDrawing, Ref, refName, refsOf, removePiece, Rule, Side, TEMPLATES, Test, TESTS, UP, drawnRefs,
 } from '../../replay/recipe';
 import { IndicatorPicker } from './IndicatorPicker';
@@ -410,7 +410,7 @@ export const Signals: React.FC<StepProps & { title?: string; hint?: string; head
                   <RefSelect recipe={recipe} refs={refs} shapes={MENU_SHAPES} value={rule.left} label={`${side} rule ${i + 1}: line`} onChange={left => {
                     setRule(i, isHappening(left) ? { ...rule, left, test: 'appears', right: 0 } : { ...rule, left, test: rule.test === 'appears' ? 'rising' : rule.test });
                   }} />
-                  {isPatternRule ? !isDrawn(rule.left) && !isFoundEvent(rule.left) && <span className="text-[13px] text-zinc-400">appears</span> : (
+                  {isPatternRule ? !isDrawn(rule.left) && !isFoundEvent(rule.left) && !isSayingRef(recipe, rule.left) && <span className="text-[13px] text-zinc-400">appears</span> : (
                     <select aria-label={`${side} rule ${i + 1}: test`} value={rule.test} onChange={e => setRule(i, { ...rule, test: e.target.value as Test })} className="maker-select">
                       {Object.entries(TESTS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                     </select>

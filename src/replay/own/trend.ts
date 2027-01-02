@@ -1,5 +1,5 @@
 import {
-  ago, AMBER, atr, BLUE, both, crossesDown, crossesUp, DOWN, ema, empty, fill, GREY, highest, hma, int, line, lowest, make, minus, num, Own, pick, Prices, SIGNALS, smoother, sma, stdev, trueRange, turns, UP, VIOLET, wayColors, wma,
+  ago, AMBER, atr, BLUE, both, crossesDown, crossesUp, DOWN, ema, empty, fill, GREY, highest, hma, int, line, lowest, make, minus, num, Own, pick, Prices, rsi, SIGNALS, smoother, sma, stdev, stoch, trueRange, turns, UP, VIOLET, wayColors, wma,
 } from './kit';
 
 const [UP_FILL, DOWN_FILL] = [`${UP}30`, `${DOWN}30`];
@@ -252,6 +252,44 @@ export const TREND: Own[] = [
       const room = sma(middle.map((m, i) => Math.abs(p.close[i] - m)), length).map(r => r * size);
       const [top, bottom] = [both(middle, room, (m, r) => m + r), minus(middle, room)];
       return { lines: { middle, top, bottom }, events: { 'signal-up': crossesUp(p.close, bottom), 'signal-down': crossesDown(p.close, top) } };
+    },
+  },
+  {
+    id: 'own-lorentzian', name: 'Lorentzian nearest neighbours', shortName: 'Lorentzian', category: 'Trend', overlay: true, aliases: ['lorentzian classification', 'lorentzian', 'machine learning', 'ai signals'],
+    description: 'Looks up the moments in the past that were most like now, and goes with what the price did after them.',
+    inputs: [int('count', 'Moments to go by', 8, 1, 50), int('back', 'Candles to look back', 2000, 100, 5000), num('width', 'Smoothness of the line', 8, 1, 50, 0.5)],
+    lines: [line('kernel', 'Kernel line', BLUE), line('vote', 'Vote', VIOLET, { display: 'none' })], events: SIGNALS,
+    work: (p, { count, back, width }) => {
+      const AHEAD = 4;
+      // Each on a scale of about 0 to 100, and sampled every few candles, as neighbours in time are nearly the same moment
+      const features = [rsi(p.close, 14), rsi(p.close, 9), stoch(p.close, p.high, p.low, 20), both(both(ema(p.close, 10), ema(p.close, 21), (a, b) => a - b), atr(p, 14), (gap, size) => 50 + (size > 0 ? gap / size : 0) * 20), both(atr(p, 5), atr(p, 50), (a, b) => (b > 0 ? a / b : 1) * 50)].map(f => Float64Array.from(f));
+      const first = Math.max(...features.map(f => f.findIndex(v => Number.isFinite(v))), 0);
+      const isKnown = features.every(f => f.some(v => Number.isFinite(v)));
+      const near = new Float64Array(count);
+      const moves = new Int8Array(count);
+      const vote = make(p.n, i => {
+        if (!isKnown || i < first + AHEAD + count * AHEAD) return NaN;
+        let found = 0;
+        // Only moments whose outcome was known by now
+        for (let j = Math.max(first, Math.ceil((i - back) / AHEAD) * AHEAD); j + AHEAD <= i; j += AHEAD) {
+          let distance = 0;
+          for (const f of features) distance += Math.log(1 + Math.abs(f[i] - f[j]));
+          if (found === count && !(distance < near[count - 1])) continue;
+          let at = found < count ? found++ : count - 1;
+          for (; at > 0 && near[at - 1] > distance; at--) { near[at] = near[at - 1]; moves[at] = moves[at - 1]; }
+          near[at] = distance;
+          moves[at] = Math.sign(p.close[j + AHEAD] - p.close[j]);
+        }
+        let sum = 0;
+        for (let k = 0; k < found; k++) sum += moves[k];
+        return sum;
+      });
+      const weights = Array.from({ length: Math.ceil(width * 5) }, (_, k) => (1 + (k * k) / (16 * width * width)) ** -8);
+      const total = weights.reduce((a, b) => a + b, 0);
+      const kernel = make(p.n, i => (i < weights.length ? NaN : weights.reduce((sum, w, k) => sum + p.close[i - k] * w, 0) / total));
+      const slope = kernel.map((k, i) => Math.sign(k - kernel[i - 1]) || 0);
+      const way = held(vote.map((v, i) => (v > 0 && slope[i] > 0 ? 1 : v < 0 && slope[i] < 0 ? -1 : 0)));
+      return { lines: { kernel, vote }, colors: { kernel: wayColors(slope) }, events: turns(way) };
     },
   },
   {
