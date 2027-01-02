@@ -332,11 +332,12 @@ class Thinkscript extends Reader {
     if (name === 'nan') return NA;
     if (name === 'if') { this.i--; return this.choice(); }
     const own = this.local(name);
-    if (this.is('.') && !(this.known.has(own) && !this.words.has(own))) {
+    const isSetting = ['averagetype', 'aggregationperiod', 'color'].includes(name) && !this.plots.has(own);
+    if (this.is('.') && (isSetting || !(this.known.has(own) && !this.words.has(own)))) {
       const part = this.peek().low;
       if (name === 'double') { this.i += 2; return part === 'nan' ? NA : part === 'pi' ? id('math.pi') : num(part === 'positive_infinity' ? Infinity : -Infinity); }
       if (this.words.has(own)) { this.i += 2; return text(this.peek(-1).v); }
-      if (['averagetype', 'ordertype', 'crossingdirection', 'paintingstrategy', 'curve', 'sound', 'alert', 'location', 'priceType'].includes(name)) { this.i += 2; return text(part); }
+      if (['averagetype', 'ordertype', 'crossingdirection', 'paintingstrategy', 'curve', 'sound', 'alert', 'location', 'pricetype'].includes(name)) { this.i += 2; return text(part); }
       if (name === 'color') { this.i += 2; return text(COLORS[part] ?? '#2196F3'); }
       if (name === 'aggregationperiod') { this.i += 2; if (!FRAMES[part]) throw unsupported(`I don’t know AggregationPeriod.${part.toUpperCase()}.`, line); return text(FRAMES[part]); }
     }

@@ -1,7 +1,7 @@
 import { runScript } from '../pine/engine';
 import type { Node } from '../pine/parse';
 import { CodeError, CodeResult, RunInput, unsupported } from '../types';
-import { ago, all, bb, bin, C, call, decl, dmi, enter, flag, H, HOUR_MINUTE, id, item, keepVar, L, leave, macd, mean, Meanings, NA, not, num, O, pick, Reader, set, text, tokenize, V, when } from './common';
+import { ago, all, bb, bin, C, call, decl, dmi, enter, flag, H, id, keepVar, L, leave, macd, mean, Meanings, NA, not, num, O, pick, Reader, set, text, tokenize, V, when } from './common';
 
 /** EasyLanguage, of TradeStation, and PowerLanguage, of MultiCharts. */
 
@@ -36,7 +36,6 @@ class EasyLanguage extends Reader {
   private readonly lists = new Set<string>();
   private readonly plots = new Map<string, { title: string; color: string }>();
   private hasOrders = false;
-  private isOnPrice = false;
   private copies = 0;
   constructor(source: string) {
     super(tokenize(source, { language: 'EasyLanguage', comments: /^(?:\{[^}]*\}|\/\/.*)/, ops: ['<>', '>=', '<=', '+=', '-=', '*=', '/=', '+', '-', '*', '/', '=', '<', '>', '(', ')', '[', ']', ',', ';', ':', '.', '#', '%', '&'], names: /^[\p{L}_@][\p{L}\p{N}_.#]*/u }));
@@ -44,7 +43,7 @@ class EasyLanguage extends Reader {
   read(): Node[] {
     while (!this.isDone) this.body.push(...this.statement());
     this.plots.forEach(({ title, color }, name) => this.body.push(call('plot', [id(name), text(title), text(color)])));
-    return [call('app.title', [text(''), flag(this.hasOrders || this.isOnPrice), flag(this.hasOrders)]), ...this.starts, ...[...this.plots.keys()].map(p => decl(p, NA)), ...(this.hasOrders ? [call('app.clear', [])] : []), ...this.body];
+    return [call('app.title', [text(''), this.hasOrders ? flag(true) : NA, flag(this.hasOrders)]), ...this.starts, ...[...this.plots.keys()].map(p => decl(p, NA)), ...(this.hasOrders ? [call('app.clear', [])] : []), ...this.body];
   }
   private own(name: string) { return `v_${name.replace(/[^\p{L}\p{N}_]/gu, '_')}`; }
 
@@ -150,13 +149,8 @@ class EasyLanguage extends Reader {
     while (this.take(',')) { const e = this.expression(); if (e.t === 'lit' && typeof e.v === 'string') { if (e.v.startsWith('#')) color = e.v; else title = e.v; } }
     this.need(')');
     this.end();
-    if (!this.plots.has(name)) { this.plots.set(name, { title, color: color || ['#2196F3', '#F59E0B', '#A855F7', '#14B8A6'][this.plots.size % 4] }); if (this.usesPrice(value)) this.isOnPrice = true; }
+    if (!this.plots.has(name)) { this.plots.set(name, { title, color: color || ['#2196F3', '#F59E0B', '#A855F7', '#14B8A6'][this.plots.size % 4] }); }
     return [set(name, value, line)];
-  }
-  /** Averages and bands lie on the price. Anything that counts or divides does not. */
-  private usesPrice(node: Node): boolean {
-    const words = JSON.stringify(node);
-    return /"(?:close|open|high|low|hl2)"/.test(words) && !/"(?:rsi|macd|stoch|cci|roc|change|mfi|wpr|dmi|stdev|volume)"|"op":"[/-]"/.test(words.replace(/"name":"ta".*?"name":"(sma|ema|highest|lowest|wma)"/g, '')) || /v_(?:upper|lower|avg|mid)/.test(words);
   }
 
   private order(line: number): Node[] {
@@ -254,6 +248,5 @@ class EasyLanguage extends Reader {
     return mean(known, args, line);
   }
 }
-void HOUR_MINUTE; void item;
 
-export const runEasyLanguage = (input: RunInput): CodeResult => runScript({ version: 5, body: new EasyLanguage(input.text).read() }, input);
+export const runEasyLanguage = (input: RunInput): CodeResult => runScript({ version: 0, body: new EasyLanguage(input.text).read() }, input);

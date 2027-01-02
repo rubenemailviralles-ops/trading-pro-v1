@@ -631,7 +631,10 @@ add('app.protect', 'id,loss,profit,trail', (e, [id, loss, profit, trail]) => () 
 /** The first signal after the other one, without those that repeat it */
 add('app.exrem', 'a,b', (_, [a, b]) => { let isOn = false; return () => { const [x, y] = [isTrue(a!()), isTrue(b!())]; const is = x && !isOn; if (x) isOn = true; if (y && !x) isOn = false; return is; }; });
 add('app.flip', 'a,b', (_, [a, b]) => { let isOn = false; return () => { const [x, y] = [isTrue(a!()), isTrue(b!())]; if (x) isOn = true; else if (y) isOn = false; return isOn; }; });
-add('app.title', 'title,onprice,strategy', (e, [title, on, isStrategy]) => { e.title = String(title?.() ?? ''); e.onPrice = on?.() === true; e.isStrategy = isStrategy?.() === true; return () => NaN; });
+add('app.title', 'title,onprice,strategy', (e, [title, on, isStrategy]) => { e.title = String(title?.() ?? ''); const isOn = on?.(); e.onPrice = typeof isOn === 'boolean' ? isOn : null; e.isStrategy = isStrategy?.() === true; return () => NaN; });
+/** As in the languages where a value that is not known yet leaves the other one */
+add('app.max', 'a,b', (_, [a, b]) => () => { const [x, y] = [a!(), b!()]; return isNa(x) ? y : isNa(y) ? x : Math.max(x, y); });
+add('app.min', 'a,b', (_, [a, b]) => () => { const [x, y] = [a!(), b!()]; return isNa(x) ? y : isNa(y) ? x : Math.min(x, y); });
 add('app.note', 'text', (e, [text]) => { e.notes.add(String(text!())); return () => NaN; });
 add('app.held', '', e => () => { const lot = e.broker.lots[0]; return lot ? e.at - lot.entryAt : 0; });
 /** Whether something was true on any of the last candles */

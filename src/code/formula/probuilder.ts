@@ -1,7 +1,7 @@
 import { runScript } from '../pine/engine';
 import type { Node } from '../pine/parse';
 import { CodeError, CodeResult, RunInput, unsupported } from '../types';
-import { ago, all, bb, bin, C, call, dema, dmi, enter, flag, H, id, item, keepVar, L, leave, macd, NA, not, num, O, Reader, set, tema, text, tokenize, V, when } from './common';
+import { ago, bb, bin, C, call, dema, dmi, enter, flag, H, id, item, keepVar, L, leave, macd, NA, not, num, O, Reader, set, tema, text, tokenize, V, when } from './common';
 
 /** ProBuilder and ProOrder, of ProRealTime. */
 
@@ -22,7 +22,7 @@ const KNOWN: Record<string, Maker> = {
   sar: p => call('ta.sar', [p[0], p[1], p[2]]), supertrend: p => item(call('ta.supertrend', [p[0], p[1]]), 0), donchianup: p => call('ta.highest', [H, p[0]]), donchiandown: p => call('ta.lowest', [L, p[0]]), donchianchannelup: p => call('ta.highest', [H, p[0]]), donchianchanneldown: p => call('ta.lowest', [L, p[0]]), chandemomentum: avg('ta.cmo'), trix: (p, s) => call('ta.roc', [call('ta.ema', [call('ta.ema', [call('ta.ema', [s, p[0]]), p[0]]), p[0]]), n(1)]), dhigh: p => day('high', p[0]), dlow: p => day('low', p[0]), dclose: p => day('close', p[0]), dopen: p => day('open', p[0]),
 };
 const day = (what: string, back: Node): Node => (back.t === 'lit' && back.v === 0 ? (what === 'open' ? call('ta.valuewhen', [call('timeframe.change', [text('D')]), O, n(0)]) : what === 'close' ? C : call('app.sofar', [text(what)])) : call('request.security', [id('syminfo.tickerid'), text('D'), ago(id(what), bin('-', back, n(1)))]));
-const MATHS: Record<string, string> = { abs: 'math.abs', max: 'math.max', min: 'math.min', square: 'sq', sqrt: 'math.sqrt', exp: 'math.exp', log: 'math.log', round: 'math.round', floor: 'math.floor', ceil: 'math.ceil', sgn: 'math.sign', sin: 'math.sin', cos: 'math.cos', atan: 'math.atan', pow: 'math.pow', barssince: 'ta.barssince' };
+const MATHS: Record<string, string> = { abs: 'math.abs', max: 'app.max', min: 'app.min', square: 'sq', sqrt: 'math.sqrt', exp: 'math.exp', log: 'math.log', round: 'math.round', floor: 'math.floor', ceil: 'math.ceil', sgn: 'math.sign', sin: 'math.sin', cos: 'math.cos', atan: 'math.atan', pow: 'math.pow', barssince: 'ta.barssince' };
 const COLORS: Record<string, string> = { red: '#F23645', green: '#22C55E', blue: '#2196F3', yellow: '#FDD835', orange: '#FF9800', white: '#FFFFFF', black: '#787B86', cyan: '#00BCD4', magenta: '#E040FB', purple: '#9C27B0' };
 
 class ProBuilder extends Reader {
@@ -36,9 +36,7 @@ class ProBuilder extends Reader {
   }
   read(): Node[] {
     const body = this.until();
-    const words = JSON.stringify(this.lines);
-    const isOnPrice = this.hasOrders || (!/"(?:rsi|macd|stoch|cci|roc|change|mfi|wpr|dmi|volume|cmo|tern)"/.test(JSON.stringify(body) + words));
-    return [call('app.title', [text(''), flag(isOnPrice), flag(this.hasOrders)]), ...this.starts, ...(this.hasOrders ? [call('app.clear', [])] : []), ...body, ...this.lines];
+    return [call('app.title', [text(''), this.hasOrders ? flag(true) : NA, flag(this.hasOrders)]), ...this.starts, ...(this.hasOrders ? [call('app.clear', [])] : []), ...body, ...this.lines];
   }
   /** Statements up to one of these words, which is left to be read */
   private until(...ends: string[]): Node[] {
@@ -139,7 +137,7 @@ class ProBuilder extends Reader {
     this.hasOrders = true;
     const isStop = this.take('stop');
     if (!isStop) this.need('target');
-    const how = this.name().low;
+    const how = (this.take('%') ? '%' : '') + this.name().low;
     const isTrail = /trailing/.test(how);
     const isPrice = this.take('breakeven');
     if (isPrice || this.is('breakeven')) throw unsupported('SET STOP BREAKEVEN can’t be run yet. Use the app’s own break-even setting.', line);
@@ -200,5 +198,4 @@ class ProBuilder extends Reader {
     return id(`v_${low}`, line);
   }
 }
-void all;
-export const runProBuilder = (input: RunInput): CodeResult => runScript({ version: 5, body: new ProBuilder(input.text).read() }, input);
+export const runProBuilder = (input: RunInput): CodeResult => runScript({ version: 0, body: new ProBuilder(input.text).read() }, input);

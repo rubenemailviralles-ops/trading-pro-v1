@@ -578,14 +578,34 @@ export class Engine {
     return this;
   }
 
+  /** The code does not say where its lines go */
+  private get isAuto() { return this.onPrice === null && this.script.version === 0; }
+
   result(): CodeResult {
     const events = this.events.filter(e => e.at.length > 0 || e.side);
+    // Languages that do not say where their lines belong: on the price, if they keep close to it
+    if (this.isAuto) this.lines.forEach(l => { l.onPrice = keepsToPrice(l.values, this.p.close); });
     return {
-      title: this.title, isStrategy: this.isStrategy, onPrice: this.onPrice ?? false, inputs: this.inputs, lines: this.lines, levels: this.levels, fills: this.fills,
+      title: this.title, isStrategy: this.isStrategy, onPrice: this.onPrice ?? (this.lines.length === 0 || this.lines.some(l => l.onPrice)), inputs: this.inputs, lines: this.lines, levels: this.levels, fills: this.fills,
       events, trades: this.broker.trades, drawn: drawnOf(this), notes: [...this.notes],
     };
   }
 }
+
+/** Whether a line lies around the price */
+export const keepsToPrice = (values: number[], close: number[]): boolean => {
+  const step = Math.max(1, Math.floor(values.length / 400));
+  let [near, seen] = [0, 0];
+  for (let i = values.length - 1; i >= 0; i -= step) if (Number.isFinite(values[i])) { seen++; if (Math.abs(values[i] / close[i] - 1) < 0.3) near++; }
+  if (seen < 3 || near / seen < 0.9) return false;
+  // An index such as 50 can lie near a price of 50 by chance. It does not go along with it.
+  const known = values.flatMap((v, i) => (i % step === 0 && Number.isFinite(v) ? [[v, close[i]]] : []));
+  const mean = (k: number) => known.reduce((s, x) => s + x[k], 0) / known.length;
+  const [a, b] = [mean(0), mean(1)];
+  const of = (f: (x: number[]) => number) => known.reduce((s, x) => s + f(x), 0);
+  const [va, vb] = [of(x => (x[0] - a) ** 2), of(x => (x[1] - b) ** 2)];
+  return va === 0 || vb === 0 || of(x => (x[0] - a) * (x[1] - b)) / Math.sqrt(va * vb) > 0.2;
+};
 
 export const runScript = (script: Script, input: RunInput): CodeResult => {
   const engine = new Engine(script, input, input.candles);

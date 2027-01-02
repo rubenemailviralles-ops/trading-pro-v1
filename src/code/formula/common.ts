@@ -31,7 +31,12 @@ export const item = (tuple: Node, n: number): Node => call('app.item', [tuple, n
 export const all = (...nodes: Node[]): Node => nodes.reduce((a, b) => bin('and', a, b));
 export const LONG = id('strategy.long');
 export const SHORT = id('strategy.short');
-export const enter = (isLong: boolean, line?: number, named: Record<string, Node | undefined> = {}): Node => call('strategy.entry', [text(isLong ? 'L' : 'S'), isLong ? LONG : SHORT], line, named);
+export const enter = (isLong: boolean, line?: number, named: Record<string, Node | undefined> = {}): Node => {
+  const order = call('strategy.entry', [text(isLong ? 'L' : 'S'), isLong ? LONG : SHORT], line, named);
+  // An order at a price that is not known yet is no order
+  const prices = Object.values(named).filter((x): x is Node => x !== undefined);
+  return prices.length === 0 ? order : when(all(...prices.map(x => not(call('na', [x])))), [order], null, line);
+};
 export const leave = (isLong: boolean, line?: number): Node => call('strategy.close', [text(isLong ? 'L' : 'S')], line);
 
 export interface Token { k: 'num' | 'str' | 'id' | 'op' | 'nl' | 'end'; v: string; /** in small letters, as most of these languages do not tell them apart */ low: string; line: number; isSpaced: boolean }

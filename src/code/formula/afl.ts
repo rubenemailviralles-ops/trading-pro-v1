@@ -20,7 +20,7 @@ const ref = (x?: Node, back?: Node): Node => {
   return ago(x, raw);
 };
 const shared: Meanings = {
-  ref, hhv: 'ta.highest', llv: 'ta.lowest', sum: 'math.sum', stdev: (x, l) => call('ta.stdev', [x, l]), cum: 'ta.cum', barssince: 'ta.barssince', abs: 'math.abs', sqrt: 'math.sqrt', log: 'math.log', exp: 'math.exp', max: 'math.max', min: 'math.min', round: 'math.round', int: 'int', floor: 'math.floor', ceil: 'math.ceil', sin: 'math.sin', cos: 'math.cos', sign: 'math.sign',
+  ref, hhv: 'ta.highest', llv: 'ta.lowest', sum: 'math.sum', stdev: (x, l) => call('ta.stdev', [x, l]), cum: 'ta.cum', barssince: 'ta.barssince', abs: 'math.abs', sqrt: 'math.sqrt', log: 'math.log', exp: 'math.exp', max: 'app.max', min: 'app.min', round: 'math.round', int: 'int', floor: 'math.floor', ceil: 'math.ceil', sin: 'math.sin', cos: 'math.cos', sign: 'math.sign',
   hhvbars: (x, l) => neg(call('ta.highestbars', [x, l])), llvbars: (x, l) => neg(call('ta.lowestbars', [x, l])), obv: () => id('ta.obv'), tema: (x, l) => tema(x!, l!), dema: (x, l) => dema(x!, l!), pdi: l => dmi(l ?? n(14), 0), mdi: l => dmi(l ?? n(14), 1), adx: l => dmi(l ?? n(14), 2), cci: l => call('ta.cci', [id('hlc3'), l ?? n(14)]), mfi: l => call('ta.mfi', [id('hlc3'), l ?? n(14)]), atr: l => call('ta.atr', [l ?? n(14)]),
   sar: (a, b) => call('ta.sar', [a ?? n(0.02), a ?? n(0.02), b ?? n(0.2)]), highest: 'ta.max', lowest: 'ta.min', prec: 'math.round',
 };
@@ -29,18 +29,20 @@ const AFL: Meanings = {
   bbandtop: (x, l, k) => bb(x ?? C, l ?? n(15), k ?? n(2)), bbandbot: (x, l, k) => bb(x ?? C, l ?? n(15), neg(k ?? n(2))), stochk: (l, k) => fastK(l ?? n(14), k ?? n(3)), stochd: (l, k, d) => call('ta.sma', [fastK(l ?? n(14), k ?? n(3)), d ?? n(3)]), roc: (x, l) => call('ta.roc', [x, l]), linearreg: (x, l) => call('ta.linreg', [x, l, n(0)]), linregslope: (x, l) => bin('-', call('ta.linreg', [x, l, n(0)]), call('ta.linreg', [x, l, n(1)])), correlation: 'ta.correlation',
   exrem: 'app.exrem', flip: 'app.flip', valuewhen: (c, x, k) => call('ta.valuewhen', [c, x, bin('-', k ?? n(1), n(1))]), hold: (c, l) => call('app.within', [c, l]), barindex: () => id('bar_index'), nz: 'nz', isnull: 'na', null: () => NA, percentrank: 'ta.percentrank', frac: x => bin('-', x!, call('int', [x])), timenum: () => call('app.hhmmss', []), datenum: () => bin('+', bin('+', bin('*', bin('-', id('year'), n(1900)), n(10000)), bin('*', id('month'), n(100))), id('dayofmonth')),
   dayofweek: () => bin('-', id('dayofweek'), n(1)), day: () => id('dayofmonth'), month: () => id('month'), year: () => id('year'), hour: () => id('hour'), minute: () => id('minute'), insideday: () => all(bin('<', H, ago(H, 1)), bin('>', L, ago(L, 1))), gapup: () => bin('>', L, ago(H, 1)), gapdown: () => bin('<', H, ago(L, 1)), name: () => id('syminfo.ticker'), interval: () => call('timeframe.in_seconds', []),
-  trix: l => call('ta.roc', [call('ta.ema', [call('ta.ema', [call('ta.ema', [C, l ?? n(9)]), l ?? n(9)]), l ?? n(9)]), n(1)]), writeval: x => call('str.tostring', [x]), numtostr: x => call('str.tostring', [x]), tick: () => id('syminfo.mintick'),
+  trix: l => call('ta.roc', [call('ta.ema', [call('ta.ema', [call('ta.ema', [C, l ?? n(9)]), l ?? n(9)]), l ?? n(9)]), n(1)]), writeval: x => call('str.tostring', [x]), numtostr: x => call('str.tostring', [x]), strformat: x => (x?.t === 'lit' ? text(String(x.v).replace(/\s*[({\[]?%[-+.\d]*[a-z].*$/i, '')) : text('')), _section_name: () => text(''), _param_values: () => text(''), _default_name: () => text(''), encodecolor: () => text(''), tick: () => id('syminfo.mintick'),
 };
 const AFL_COLORS: Record<string, string> = { red: '#F23645', darkred: '#880E4F', green: '#22C55E', brightgreen: '#00E676', darkgreen: '#15803D', lime: '#84CC16', blue: '#2196F3', lightblue: '#90CAF9', darkblue: '#311B92', yellow: '#FDD835', orange: '#FF9800', lightorange: '#FFCC80', white: '#FFFFFF', black: '#787B86', pink: '#F48FB1', violet: '#9C27B0', aqua: '#00BCD4', turquoise: '#26A69A', gold: '#F59E0B', brown: '#8D6E63', grey50: '#787B86', lightgrey: '#B2B5BE', darkgrey: '#434651' };
 const SKIPPED = ['_section_begin', '_section_end', 'setchartoptions', 'setoption', '_n', 'title', 'addcolumn', 'addtextcolumn', 'settradedelays', 'setbarsrequired', 'setformulaname', 'setsortcolumns', 'plotgrid', 'plotohlc', 'enabletextoutput', 'graphxspace', 'printf', 'setbacktestmode', 'alertif', 'setpositionsize', 'plottext', 'requesttimedrefresh', 'say', '_trace', 'plotforeign'];
 const SIDES = ['buy', 'sell', 'short', 'cover'] as const;
 const LABELS = { buy: 'Buy', sell: 'Sell', short: 'Short', cover: 'Cover' };
 
+/** The words of a name that is put together */
+const titleOf = (node?: Node): string => (!node ? '' : node.t === 'lit' ? String(node.v).replace(/\s*[({\[]?%[-+.\d]*[a-z].*$/i, '').trim() : node.t === 'bin' ? titleOf(node.a) || titleOf(node.b) : '');
+
 class Afl extends Reader {
   private readonly vars = new Set<string>();
   private readonly funcs = new Set<string>();
   private readonly starts: Node[] = [];
-  private isOnPrice: boolean | null = null;
   private plots = 0;
   private inputs = 0;
   private stops: Node[] = [];
@@ -58,7 +60,7 @@ class Afl extends Reader {
       ...(this.vars.has('buy') ? [when(all(id('v_buy'), ...(this.vars.has('sell') ? [not(id('v_sell'))] : [])), [enter(true)])] : []), ...(this.vars.has('short') ? [when(all(id('v_short'), ...(this.vars.has('cover') ? [not(id('v_cover'))] : [])), [enter(false)])] : []),
       ...this.stops, ...used.map(s => call('app.event', [id(`v_${s}`), text(LABELS[s]), text({ buy: 'buy', sell: 'close-buy', short: 'sell', cover: 'close-sell' }[s])])),
     ];
-    return [call('app.title', [text(''), flag(this.isOnPrice ?? true), flag(isStrategy)]), ...this.starts, ...body, ...trades];
+    return [call('app.title', [text(''), NA, flag(isStrategy)]), ...this.starts, ...body, ...trades];
   }
   private own(name: string) { return `v_${name.replace(/^~/, 'x')}`; }
   private block(): Node[] {
@@ -67,7 +69,13 @@ class Afl extends Reader {
     while (!this.take('}')) { if (this.isDone) throw this.unexpected('“}” was expected'); body.push(...this.statement()); }
     return body;
   }
-  private statement(): Node[] {
+  private know(low: string) {
+    if (this.vars.has(low)) return;
+    this.vars.add(low);
+    if (this.depth === 0) this.starts.push({ t: 'decl', names: [this.own(low)], keep: false, value: NA });
+  }
+  private statement(): Node[] { const made = this.single(); return [...this.given.splice(0), ...made]; }
+  private single(): Node[] {
     const { line, low } = this.now;
     if (this.take(';')) return [];
     if (this.is('{')) return this.block();
@@ -85,7 +93,7 @@ class Afl extends Reader {
       const name = this.own(low);
       const value = op === '=' ? given : bin(op[0], id(name), given, line);
       const isNew = !this.vars.has(low);
-      if (isNew && this.depth === 0) { this.vars.add(low); this.starts.push({ t: 'decl', names: [name], keep: false, value: NA }); }
+      this.know(low);
       return [isNew && this.depth > 0 ? decl(name, value, line) : set(name, value, line)];
     }
     if (this.now.k !== 'id') throw this.unexpected('A statement was expected');
@@ -121,10 +129,8 @@ class Afl extends Reader {
   private plot(args: Node[], line: number): Node[] {
     const [value, title, color, style] = args;
     if (!value || (value.t === 'id' && value.name === 'close' && /candle|64|128/.test(JSON.stringify(style ?? '')))) return [];
-    const words = JSON.stringify(value);
-    if (this.isOnPrice === null) this.isOnPrice = !/"(?:rsi|macd|stoch|cci|roc|mfi|wpr|dmi|volume|obv|change|cum)"/.test(words) && !(value.t === 'id' && /rsi|macd|osc|mom|hist/.test(value.name));
     const shape = JSON.stringify(style ?? '');
-    return [call('plot', [value, title?.t === 'lit' ? title : text(`Line ${++this.plots}`), color && (color.t === 'lit' || color.t === 'tern') ? color : text('#2196F3')], line, { style: id(/histogram/.test(shape) ? 'plot.style_histogram' : /area/.test(shape) ? 'plot.style_area' : /dots|noline/.test(shape) ? 'plot.style_circles' : 'plot.style_line') })];
+    return [call('plot', [value, titleOf(title) ? text(titleOf(title)) : text(`Line ${++this.plots}`), color && (color.t === 'lit' || color.t === 'tern') ? color : text('#2196F3')], line, { style: id(/histogram/.test(shape) ? 'plot.style_histogram' : /area/.test(shape) ? 'plot.style_area' : /dots|noline/.test(shape) ? 'plot.style_circles' : 'plot.style_line') })];
   }
   private stop([type, mode, amount]: Node[], line: number): Node[] {
     const word = (x?: Node) => (x?.t === 'lit' ? String(x.v) : '');
@@ -141,7 +147,17 @@ class Afl extends Reader {
     while (!this.take(')')) { args.push(this.expression()); if (!this.is(')')) this.need(','); }
     return args;
   }
-  expression(): Node { return this.level(0); }
+  /** Plot( x = MA(C, 9) ) gives x its value on the way */
+  private readonly given: Node[] = [];
+  expression(): Node {
+    const { line, low } = this.now;
+    if (this.now.k !== 'id' || this.peek().v !== '=') return this.level(0);
+    this.i += 2;
+    const value = this.expression();
+    this.know(low);
+    this.given.push(set(this.own(low), value, line));
+    return id(this.own(low), line);
+  }
   private level(level: number): Node {
     const { line } = this.now;
     if (level === 0) { let a = this.level(1); while (this.take('or', '||', '|')) a = bin('or', a, this.level(1), line); return a; }
@@ -176,7 +192,7 @@ class Afl extends Reader {
     if (PRICES[low] && !this.is('(')) return { ...PRICES[low], line };
     if (/^color/.test(low)) return text(AFL_COLORS[low.slice(5)] ?? (this.is('(') ? (this.args(), '#2196F3') : '#2196F3'));
     if (/^(?:style|shape|stoptype|stopmode|sigscaled|scorenorotate)/.test(low)) return text(low);
-    if (['timeframeset', 'timeframecompress', 'timeframeexpand', 'foreign', 'setforeign', 'createobject', 'zig', 'peak', 'trough', 'peakbars', 'troughbars', 'lastvalue', 'staticvarget', 'begin​value'].includes(low)) {
+    if (['timeframeset', 'timeframecompress', 'timeframeexpand', 'foreign', 'setforeign', 'createobject', 'zig', 'peak', 'trough', 'peakbars', 'troughbars', 'lastvalue', 'staticvarget', 'beginvalue'].includes(low)) {
       throw unsupported(['zig', 'peak', 'trough', 'peakbars', 'troughbars', 'lastvalue'].includes(low) ? `“${token.v}” looks at later candles, so it changes its past. That can’t be known while trading, so the app does not run it.` : `“${token.v}” can’t be run yet.`, line);
     }
     const known = AFL[low];
@@ -194,7 +210,7 @@ class Afl extends Reader {
     return id(name, line);
   }
 }
-export const runAfl = (input: RunInput): CodeResult => runScript({ version: 5, body: new Afl(input.text).read() }, input);
+export const runAfl = (input: RunInput): CodeResult => runScript({ version: 0, body: new Afl(input.text).read() }, input);
 
 // --- MetaStock ----------------------------------------------------------------
 
@@ -227,9 +243,7 @@ class MetaStock extends Reader {
       this.lines.push(call('plot', [value, text(v.length > 1 && value.t === 'id' ? v : `Line ${this.lines.length + 1}`), text(['#2196F3', '#F59E0B', '#A855F7', '#14B8A6'][this.lines.length % 4])], line));
     }
     const has = Object.keys(sides).length > 0;
-    const words = JSON.stringify(this.lines);
-    const isOnPrice = has || (/"(?:close|hl2|high|low|hlc3)"/.test(words) && !/"(?:rsi|macd|stoch|cci|roc|mfi|wpr|dmi|volume|tern|cmo)"|"op":"(?:>|<|and|or|==|\/)"/.test(words) && !/"name":"v_/.test(words));
-    return [call('app.title', [text(''), flag(isOnPrice), flag(has)]), ...this.starts, ...body, ...this.lines,
+    return [call('app.title', [text(''), NA, flag(has)]), ...this.starts, ...body, ...this.lines,
       ...(sides.sell ? [when(sides.sell, [leave(true)])] : []), ...(sides.cover ? [when(sides.cover, [leave(false)])] : []), ...(sides.buy ? [when(sides.buy, [enter(true)])] : []), ...(sides.short ? [when(sides.short, [enter(false)])] : [])];
   }
   /** The lines under a heading such as “Enter Long:”. The last value is the signal. */
@@ -281,7 +295,7 @@ class MetaStock extends Reader {
     const args: Node[] = [];
     const words: string[] = [];
     if (this.take('(')) while (!this.take(')')) {
-      const only = this.now.k === 'id' && [',', ')'].includes(this.peek().v) && !PRICES[this.now.low] && !this.vars.has(this.now.low) && !METASTOCK[this.now.low] ? this.now.low : '';
+      const only = this.now.k === 'id' && [',', ')'].includes(this.peek().v) && !PRICES[this.now.low] && !this.vars.has(this.now.low) && !METASTOCK[this.now.low] && this.now.low !== 'prev' ? this.now.low : '';
       words.push(only || (this.now.k === 'id' ? this.now.low : ''));
       if (only) { this.i++; args.push(text(only)); } else args.push(this.expression());
       if (!this.is(')')) this.need(',');
@@ -300,5 +314,4 @@ class MetaStock extends Reader {
     return mean(known, args, line);
   }
 }
-export const runMetaStock = (input: RunInput): CodeResult => runScript({ version: 5, body: new MetaStock(input.text).read() }, input);
-void O;
+export const runMetaStock = (input: RunInput): CodeResult => runScript({ version: 0, body: new MetaStock(input.text).read() }, input);
