@@ -44,6 +44,19 @@ const LISTS: Record<string, string[]> = {
     'own-ict-power-of-three', 'own-ict-judas', 'own-ict-daily-bias', 'own-ict-opening-gaps', 'own-ict-projections', 'own-ict-quarters', 'own-ict-macros', 'own-ict-candle-range', 'own-ict-displacement', 'own-ict-volume-imbalance', 'own-ict-ipda', 'own-structure', 'own-discount', 'own-false-break', 'own-previous-levels',
     'own-liquidity-clusters', 'own-trend-channels', 'own-liquidation-levels',
   ],
+  // The 10 most viewed and then the 10 most trusted of each, from public sources
+  YouTube: [
+    'all-patterns', 'own-chart-patterns', 'macd', 'own-false-break', 'own-supply-demand', 'support-resistance-channels', 'auto-fib-retracement', 'own-five-ema', 'own-smart-money', 'bb',
+    'donchian', 'rsi', 'connors-rsi', 'ichimoku', 'supertrend', 'ema', 'vwap', 'own-opening-range', 'atr', 'adx',
+  ],
+  Instagram: [
+    'auto-fib-retracement', 'all-patterns', 'own-smart-money', 'rsi', 'own-supply-demand', 'elliot-wave-impulse', 'macd', 'ichimoku', 'ema', 'support-resistance-channels',
+    'own-ict-concepts', 'own-liquidity-pools', 'own-vwap-bands', 'own-opening-range', 'seasonality', 'own-breakout-channels', 'own-structure', 'own-pocket-pivot', 'own-false-break', 'own-previous-levels',
+  ],
+  Discord: [
+    'own-smart-money', 'support-resistance-with-breaks-and-retests', 'own-trendlines', 'own-volume-boxes', 'own-liquidity', 'own-kernel', 'own-breakout-channels', 'own-signal-targets', 'own-fractal-model', 'own-wave-suite',
+    'own-ict-quarters', 'own-vector-zones', 'own-market-maker', 'own-tdi', 'own-opening-range', 'pivot-points-standard', 'macd', 'rsi', 'vwap', 'own-wave-trend',
+  ],
   'The Real World': [
     'own-michael-bands', 'own-structure-momentum', 'own-previous-levels', 'own-structure', 'own-trend-probability', 'own-for-loop', 'own-squeeze-levels', 'own-squeeze', 'ema', 'rsi', 'macd', 'own-divergences', 'own-smooth-ha', 'supertrend', 'aroon', 'own-z-score', 'own-volume-profile',
   ],

@@ -1735,6 +1735,8 @@ describe('The ICT, liquidity and Real World indicators by their names', () => {
   it.each([
     ['Buy when liquidity channels gives a buy signal, sell when it gives a sell signal', ['Liquidity channels 10: sell-side liquidity is taken and price closes back', 'Liquidity channels 10: buy-side liquidity is taken and price closes back']],
     ['Buy when the ICT indicator gives a buy signal. Sell when it gives a sell signal', ['ICT 5: market structure shifts up', 'ICT 5: market structure shifts down']],
+    ['Buy when the chart patterns indicator gives a buy signal, sell when it gives a sell signal', ['Chart patterns 5: price breaks out of a pattern upwards', 'Chart patterns 5: price breaks out of a pattern downwards']],
+    ['Buy when Waddah Attar gives a buy signal', ['Explosion 20: an up move beyond the explosion line and the dead zone', '']],
     ['Buy on unicorn model buy signal', ['Unicorn 3: price returns to a bullish unicorn', '']],
     ['When Michael’s bands turn green buy, when they turn red sell', ['EMA 12 crosses above EMA 21', 'EMA 12 crosses below EMA 21']],
     ['Buy when WaveTrend gives a buy signal, sell when it gives a sell signal', ['Wave trend 10: buy signal', 'Wave trend 10: sell signal']],
