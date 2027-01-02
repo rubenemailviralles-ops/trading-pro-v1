@@ -230,6 +230,15 @@ describe('the page', () => {
   };
   const press = (name: string | RegExp) => fireEvent.click(screen.getAllByRole('button', { name })[0]);
 
+  it('offers the brokers that trades are only imported from', () => {
+    saveGuard('prop', { isOn: true });
+    const from = (source: string) => trade(1, '20 10:00', { broker: { key: source, name: source, source } });
+    render(<Page trades={[from('topstepx:import'), from('okx:demo'), from('gone:import')]} />);
+    press('Add your first account');
+    const names = [...(screen.getByLabelText(/Trades come from/) as HTMLSelectElement).options].map(o => o.textContent);
+    expect(names).toEqual(['I choose them myself', 'TopstepX real', 'OKX demo', 'gone real']);
+  });
+
   it('adds three accounts that copy each other, with their fees, and shows every view', async () => {
     saveGuard('prop', { isOn: true });
     const trades = Array.from({ length: 24 }, (_, i) => trade(i % 2 ? 1.5 : -1, `${String(1 + Math.floor(i / 2)).padStart(2, '0')} ${10 + (i % 2)}:00`, { propAccount: undefined }));

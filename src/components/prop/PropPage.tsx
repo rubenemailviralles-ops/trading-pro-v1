@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { accountName } from '../../accountStats';
-import type { Source } from '../../brokerSync';
+import { IMPORTERS } from '../../brokers';
 import { PropState, sourceOf, wholeMoney } from '../../guards/prop';
 import { MoneyKind, PropAccount, saveGuard, useGuardSettings } from '../../guards/settings';
 import { newAccount, newId, stepName } from '../../guards/steps';
@@ -26,7 +25,11 @@ const Card: React.FC<{ account: PropAccount; state: PropState; isShown: boolean;
   </button>
 );
 
-const sourceName = (key: string) => (key.startsWith('file:') ? key.slice(5) : accountName(key as Source));
+const sourceName = (key: string) => {
+  if (key.startsWith('file:')) return key.slice(5);
+  const [id, account] = key.split(':');
+  return `${IMPORTERS.find(b => b.id === id)?.name ?? id} ${account === 'demo' ? 'demo' : 'real'}`;
+};
 
 interface PropPageProps {
   guards: RiskGuards;
