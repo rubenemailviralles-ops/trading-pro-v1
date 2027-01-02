@@ -3,10 +3,11 @@ import { X } from 'lucide-react';
 import { BacktestTrade, LiveTrade } from '../../types';
 import { FullScreen } from '../../hooks/useFullScreen';
 import { useCompareChoice, usePastCandles } from '../../replay/compare';
-import { averageRange, checkLevels, Direction, Exit, ExitPlan, groupCandles, Position, rMultiple, trailAfterMove, trailWithout } from '../../replay/engine';
+import { averageRange, checkLevels, Direction, Exit, ExitPlan, groupCandles, Position, movesAfterMove, rMultiple } from '../../replay/engine';
 import { Example, linesAt } from '../../replay/examples';
 import { indicatorsSettingOf } from '../../replay/indicators';
 import { findTimeframe, Market, TIMEFRAMES } from '../../replay/markets';
+import { Moves, movesWithout, NO_MOVES, planMoves } from '../../replay/trails';
 import { useDrawings } from '../../replay/useDrawings';
 import type { Slot, useReplays } from '../../replay/useReplays';
 import { signedR, toneOf } from '../shell/Today';
@@ -16,6 +17,7 @@ import { IndicatorChips, Tools } from './IndicatorTools';
 import { draftLevels, positionLevels } from './levels';
 import { MarketPicker } from './MarketPicker';
 import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
+import { Picking } from './rewind';
 import { Draft } from './TradeTicket';
 
 const ReplayCamera = lazy(() => import('./SnapshotCamera').then(m => ({ default: m.ReplayCamera })));
@@ -83,20 +85,20 @@ export const useReplayPane = ({ slot, replays, tools, timezone, isSelected, plan
     const entry = revealed[revealed.length - 1].close;
     const side = direction === 'long' ? 1 : -1;
     const risk = Math.max(averageRange(revealed) * 1.5, 2 / 10 ** digits);
-    setDraft({ direction, stop: (entry - side * risk).toFixed(digits), target: plan.targetR === null ? '' : (entry + side * risk * plan.targetR).toFixed(digits), trailR: plan.targetR === null ? trailWithout(null, plan) : plan.trailR });
-  }, [session, digits, plan, setIsPlaying]);
+    setDraft({ direction, stop: (entry - side * risk).toFixed(digits), target: plan.targetR === null ? '' : (entry + side * risk * plan.targetR).toFixed(digits), ...planMoves(plan, view) });
+  }, [session, digits, plan, view, setIsPlaying]);
 
   /** A long or short position drawn on the chart becomes the trade. It is entered at the current price. */
   const takeDrawnTrade = ({ direction, stop, target }: DrawnTrade) => {
     setIsPlaying(false);
-    setDraft({ direction, stop: stop.toFixed(digits), target: target.toFixed(digits), trailR: null });
+    setDraft({ direction, stop: stop.toFixed(digits), target: target === null ? '' : target.toFixed(digits), ...(target === null ? planMoves(plan, view) : NO_MOVES) });
     drawings.setTool(null);
   };
 
   const place = () => {
     if (!draft || !session) return;
     if (isLesson) opening.current = { ...onChart(session.candles[session.shown - 1].time), moves: [] };
-    replay.openTrade(draft.direction, parseFloat(draft.stop), draft.target.trim() === '' ? null : parseFloat(draft.target), draft.trailR);
+    replay.openTrade(draft.direction, parseFloat(draft.stop), draft.target.trim() === '' ? null : parseFloat(draft.target), draft);
     setDraft(null);
   };
 
@@ -105,7 +107,7 @@ export const useReplayPane = ({ slot, replays, tools, timezone, isSelected, plan
     return draft ? draftLevels(draft, price) : [];
   }, [position, draft, price]);
 
-  const moveLevels = (next: Partial<Pick<Position, 'stop' | 'target' | 'trailR'>>) => {
+  const moveLevels = (next: Partial<Pick<Position, 'stop' | 'target'> & Moves>) => {
     // A drag passes many prices on the way to the one that counts
     if (opening.current && next.stop !== undefined) opening.current.moves = [...opening.current.moves.filter(m => m.price !== price), { stop: next.stop, price }];
     replay.moveLevels(next);
@@ -114,7 +116,7 @@ export const useReplayPane = ({ slot, replays, tools, timezone, isSelected, plan
     if (position) {
       const next = { stop: position.stop, target: position.target, [name]: value };
       if (checkLevels(position.direction, price, next.stop, next.target) === null) {
-        moveLevels({ [name]: value, ...(name === 'stop' ? { trailR: trailAfterMove(position, price, value) } : {}) });
+        moveLevels({ [name]: value, ...(name === 'stop' ? movesAfterMove(position, price, value) : {}) });
       }
     } else {
       setDraft(current => current && { ...current, [name]: value.toFixed(digits) });
@@ -122,8 +124,8 @@ export const useReplayPane = ({ slot, replays, tools, timezone, isSelected, plan
   };
   const removeLevel = (name: LevelName) => {
     if (name !== 'target') return;
-    if (position) replay.moveLevels({ target: null, trailR: trailWithout(position.trailR, plan) });
-    else setDraft(current => current && { ...current, target: '', trailR: trailWithout(current.trailR, plan) });
+    if (position) replay.moveLevels({ target: null, ...movesWithout(position, plan, view) });
+    else setDraft(current => current && { ...current, target: '', ...movesWithout(current, plan, view) });
   };
 
   const markers = useMemo((): ChartMarker[] => {
@@ -157,12 +159,13 @@ interface PaneChartProps {
   lossColor: string;
   full?: FullScreen;
   link: ChartLink;
+  picking?: Picking & { clock: number };
   /** In the middle of a chart without prices: that they are loading, or what went wrong */
   children?: React.ReactNode;
 }
 
 /** The chart itself, with its drawings. */
-export const PaneChart: React.FC<PaneChartProps> = ({ pane, isPlaying, isLight, winColor, lossColor, full, link, children }) => {
+export const PaneChart: React.FC<PaneChartProps> = ({ pane, isPlaying, isLight, winColor, lossColor, full, link, picking, children }) => {
   const { session, market, candles, digits, view, levels, markers, tools, drawings, position, compare, compared } = pane;
   const playing = useMemo(() => ({ isPlaying }), [isPlaying]);
   if (!session || !market) return <div className="replay-stage grid place-items-center p-4 text-center">{children}</div>;
@@ -172,7 +175,7 @@ export const PaneChart: React.FC<PaneChartProps> = ({ pane, isPlaying, isLight, 
         viewKey={`${market.id}-${view}-${session.run}`} onReady={drawings.attach}
         candles={candles} digits={digits} seconds={view} pair={market.pair} levels={levels} markers={markers} indicators={tools.shown} recipes={tools.recipes} drawings={drawings.chart?.drawings}
         isLight={isLight} winColor={winColor} lossColor={lossColor} onMoveLevel={pane.moveLevel} onRemoveLevel={pane.removeLevel} onIndicatorFailed={tools.markFailed}
-        replay={playing} legend={which => <IndicatorChips tools={tools} {...which} />} full={full} link={link}
+        replay={playing} legend={which => <IndicatorChips tools={tools} {...which} />} full={full} link={link} picking={picking}
         compare={compare.market ? { pair: compare.market.pair, candles: compared.candles, onRemove: () => compare.choose(null) } : undefined}
       />
       <DrawingLayer drawings={drawings} digits={digits} onTrade={position ? undefined : pane.takeDrawnTrade} />

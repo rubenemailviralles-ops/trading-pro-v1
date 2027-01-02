@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { describe, expect, it } from 'vitest';
+import { recipeOfCode } from '../code/recipeOf';
+import { runCode } from '../code/run';
 import { readStrategy } from './describe';
 import type { Candle } from './engine';
 import { findMarket, findTimeframe } from './markets';
@@ -88,6 +90,19 @@ describe('the search', () => {
     expect(found.unseen!.best.totalR).toBeGreaterThan(found.unseen!.own.totalR);
     expect(judgeFound(found)).toMatchObject({ isAdvised: true });
   });
+
+  it('varies the inputs of code that makes its own trades, and nothing else', async () => {
+    const candles = madeUp(2500);
+    const source = { language: 'pine' as const, inputs: {}, text: '//@version=5\nstrategy("Cross", overlay=true)\nfast = input.int(9, "Fast")\nslow = input.int(21, "Slow")\na = ta.ema(close, fast)\nb = ta.ema(close, slow)\nif ta.crossover(a, b)\n    strategy.entry("L", strategy.long)\nif ta.crossunder(a, b)\n    strategy.entry("S", strategy.short)\nplot(a)\nplot(b)' };
+    const result = await runCode(source, candles, { pair: 'BTC/USDT', digits: 2, seconds: 3600, category: 'crypto', isLive: false });
+    const own: Strategy = { recipe: recipeOfCode(source, result, candles), setup: { ...DEFAULT_SETUP, isOwnTrades: true, trailR: 1 } };
+    const knobs = knobsOf(own);
+    expect(knobs.map(k => k.own)).toEqual([9, 21]);
+    const found = await search(own, [knobs[1].id], candles);
+    expect(found.tried).toBe(5);
+    expect(found.searched.own.trades).toBeGreaterThan(20);
+    expect(new Set(found.values[0].rows.map(r => r.averageR)).size).toBeGreaterThan(2);
+  }, 20_000);
 
   it('can be stopped', async () => {
     const own = strategy(CROSS);

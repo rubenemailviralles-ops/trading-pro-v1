@@ -3,6 +3,7 @@ import { exitMessage, readOpenTrades, saveOpenTrades, TRAIL_STEP_R, toWatched, u
 import { computeOutcomeAndR } from './outcome';
 import { closedByOf, Exit, rMultiple } from './replay/engine';
 import { openedAt } from './replay/live';
+import { movesOf } from './replay/trails';
 import { snapshotMarket } from './snapshots';
 import { LiveTrade } from './types';
 
@@ -14,7 +15,7 @@ export const closeAt = (trade: LiveTrade, exit: Exit, stop: number): LiveTrade =
     ...computeOutcomeAndR(trade, price),
     exitPrice: price,
     duration: Math.max(0, Math.round((time - openedAt(trade)) / 60)),
-    closedBy: closedByOf(exit, trade.chart?.trailR),
+    closedBy: closedByOf(exit, trade.chart),
     needsNote: true,
     chart: { ...trade.chart, since: trade.chart?.since ?? openedAt(trade), stop, trailedTo: undefined, hit: { price, reason: exit.reason === 'target' ? 'target' : 'stop', time } },
   };
@@ -62,7 +63,7 @@ export function useTradeExits(liveTrades: LiveTrade[], onChange: (update: (trade
         replace(trade, closeAt(trade, exit, stop)); // does nothing if the trade has just changed, and is then tried again
         if (told.current.has(key)) return;
         told.current.add(key);
-        const position = { direction: trade.direction, entry: trade.entryPrice, initialStop: trade.stopLoss!, stop, target: trade.takeProfit ?? null, trailR: trade.chart?.trailR ?? null, openedAt: openedAt(trade) };
+        const position = { direction: trade.direction, entry: trade.entryPrice, initialStop: trade.stopLoss!, stop, target: trade.takeProfit ?? null, ...movesOf(trade.chart ?? {}), openedAt: openedAt(trade) };
         tell.current({ ...exitMessage({ id: trade.id, marketId }, position, exit), tradeId: trade.id });
       };
       // Reached before the app closed trades by itself, and still waiting for an answer

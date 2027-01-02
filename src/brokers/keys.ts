@@ -8,6 +8,9 @@ export type Connection = `${BrokerId}:${TradeAccount}`;
 export const connectionOf = (broker: BrokerId, account: TradeAccount): Connection => `${broker}:${account}`;
 export const partsOf = (connection: Connection) => connection.split(':') as [BrokerId, TradeAccount];
 export type TradeKeys = Partial<Record<Connection, TradeKey>>;
+/** A key that only reads the history of a real account. */
+export type ImportConnection = `${BrokerId}:import`;
+export type ImportKeys = Partial<Record<ImportConnection, TradeKey>>;
 
 const KEY_DB = 'trading_pro_keys';
 
@@ -40,3 +43,11 @@ export async function readTradeKeys(): Promise<TradeKeys> {
 }
 export const saveTradeKey = (key: TradeKey) => withKeys('readwrite', store => store.put(key, nameOf(connectionOf(key.broker, key.account))));
 export const forgetTradeKey = (connection: Connection) => withKeys('readwrite', store => store.delete(nameOf(connection)));
+
+const importNameOf = (broker: BrokerId) => `${broker}_import`;
+export async function readImportKeys(): Promise<ImportKeys> {
+  const saved = await Promise.all(BROKERS.map(b => withKeys<TradeKey | undefined>('readonly', store => store.get(importNameOf(b.id)))));
+  return Object.fromEntries(BROKERS.flatMap((b, i) => (saved[i] ? [[`${b.id}:import`, saved[i]]] : [])));
+}
+export const saveImportKey = (key: TradeKey) => withKeys('readwrite', store => store.put(key, importNameOf(key.broker)));
+export const forgetImportKey = (broker: BrokerId) => withKeys('readwrite', store => store.delete(importNameOf(broker)));

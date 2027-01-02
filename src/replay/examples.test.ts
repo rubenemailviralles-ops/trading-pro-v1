@@ -96,6 +96,13 @@ describe('comparing example trades with the rules', () => {
     expect(found.settings.some(s => s.name === 'Break even')).toBe(false);
   });
 
+  it('reads a stop that followed the candles, and a break even', async () => {
+    const at = [300, 420, 510, 640];
+    const found = await compare(at.map(i => buy(i, { trail: { kind: 'swing', size: 2, seconds: 3600 }, breakEvenR: 1 })));
+    expect(found.settings.find(s => s.name === 'Trailing stop')).toMatchObject({ shown: 'Stop follows the swings', change: { trailR: null, trail: { kind: 'swing', size: 2 } } });
+    expect(found.settings.find(s => s.name === 'Break even')).toMatchObject({ change: { breakEvenR: 1 } });
+  });
+
   it('does not take a stop that was moved away for a trailing stop', async () => {
     const wider = (await some()).map(i => { const e = buy(i); return { ...e, moves: [{ stop: e.position.initialStop - 5, price: e.position.entry - 3 }] }; });
     expect((await compare(wider)).settings.find(s => s.name === 'Trailing stop')).toMatchObject({ isSame: true });

@@ -30,6 +30,13 @@ const AddedCount: React.FC<{ count: number }> = ({ count }) => (count === 0 ? nu
 
 /** Stands beside the kinds of indicator, but is a list the user makes */
 const FAVOURITES = 'Favourites';
+/** What traders, trading forums and well-known traders talk about most */
+const POPULAR = 'Popular with traders';
+const POPULAR_IDS = [
+  'own-smart-money', 'own-order-blocks', 'own-gaps', 'own-structure', 'own-liquidity', 'own-killzones', 'own-previous-levels', 'own-volume-profile', 'own-squeeze', 'own-wave-suite', 'own-wave-trend', 'own-atr-trail', 'own-lorentzian', 'own-kernel', 'own-nine-count',
+  'own-trendlines', 'own-opening-range', 'own-central-pivot', 'own-tdi', 'own-qqe', 'own-trend-template', 'own-pocket-pivot', 'own-darvas', 'own-signal-targets', 'own-ssl', 'own-half-trend', 'own-range-filter', 'alpha-trend', 'optimized-trend-tracker', 'support-resistance-channels', 'multi-zigzag-harmonic-patterns',
+  'bull-market-support-band', 'supertrend', 'vwap', 'ichimoku', 'rsi', 'macd', 'bb',
+];
 
 interface IndicatorPickerProps {
   title?: string;
@@ -58,11 +65,11 @@ export const IndicatorPicker: React.FC<IndicatorPickerProps> = ({ title = 'Indic
   const matches = (text: string) => words.every(word => text.toLowerCase().includes(word));
   const isOverview = !category && words.length === 0;
   const recipes = own ? [MICHAELS_BANDS.recipe, ...own.recipes].filter(r => matches(r.name)) : [];
-  const standard = indicators.filter(i => matches(`${i.name} ${i.shortName} ${i.category}`));
+  const standard = indicators.filter(i => matches([i.name, i.shortName, i.category, ...(i.aliases ?? []), i.credit?.title ?? '', i.credit?.author ?? ''].join(' ')));
   const starredRecipes = recipes.filter(r => isStarred(r.id));
   const starred = standard.filter(i => isStarred(i.id));
   const ownFound = category === FAVOURITES ? starredRecipes : category ? [] : recipes;
-  const found = category === FAVOURITES ? starred : standard.filter(i => !category || i.category === category);
+  const found = category === FAVOURITES ? starred : category === POPULAR ? POPULAR_IDS.flatMap(id => standard.find(i => i.id === id) ?? []) : standard.filter(i => !category || i.category === category);
   const countOf = (id: string) => active.filter(a => a.id === id).length;
 
   const starButton = (id: string, name: string) => (
@@ -123,7 +130,7 @@ export const IndicatorPicker: React.FC<IndicatorPickerProps> = ({ title = 'Indic
           />
         </label>
         <div className="replay-categories flex gap-1.5 overflow-x-auto" role="group" aria-label="Kind of indicator">
-          {[null, FAVOURITES, ...CATEGORIES.filter(c => indicators.some(i => i.category === c))].map(name => (
+          {[null, FAVOURITES, POPULAR, ...CATEGORIES.filter(c => indicators.some(i => i.category === c))].map(name => (
             <button key={name ?? 'all'} type="button" aria-pressed={category === name} onClick={() => setCategory(name)} className={`replay-chip is-small ${category === name ? 'is-selected' : ''}`}>{name === FAVOURITES && <Star className="inline w-3 h-3 mr-1 -mt-0.5" />}{name ?? 'All'}</button>
           ))}
         </div>

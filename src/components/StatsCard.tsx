@@ -536,7 +536,12 @@ export const DataFiltersSection: React.FC<DataFiltersSectionProps> = ({
     doc.setTextColor(130, 130, 130);
     doc.text(`Report generated directly from secure web-client cryptographically on ${new Date().toLocaleDateString()}. Confirm details independently if manual corrections exist.`, 15, y);
 
-    doc.save(`ProTradingJournal_Report_${selectedSession}_${timezoneMode}_${new Date().toISOString().split('T')[0]}.pdf`);
+    // Not doc.save(), which opens a new window in an app on the Home Screen of an iPad
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(doc.output('blob'));
+    link.download = `ProTradingJournal_Report_${selectedSession}_${timezoneMode}_${new Date().toISOString().split('T')[0]}.pdf`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   };
 
   return (

@@ -1,4 +1,5 @@
 import type {Plugin} from 'vite';
+import {OPEN} from './src/replay/open';
 
 // Virtual module with the settings of every indicator that chart replay offers.
 const CATALOGUE = 'virtual:indicator-catalogue';
@@ -9,12 +10,14 @@ const NEEDS_OTHER_MARKETS = ['open-interest', 'correlation-coefficient', 'perfor
 /**
  * lightweight-charts-indicators ships about 20 MB of code. Most of it is ports of community
  * scripts that keep their authors' own licences, many of them unclear. This keeps only the
- * MIT-licensed standard indicators and candlestick patterns, each loaded when first used.
+ * MIT-licensed standard indicators and candlestick patterns, and the community scripts of
+ * src/replay/open.ts, whose licences allow it. Each is loaded when first used.
  */
 export function indicatorPlugin(): Plugin {
   const readCatalogue = async () => {
     const {indicatorRegistry} = await import('lightweight-charts-indicators');
-    return indicatorRegistry.filter(e => ['standard', 'candlestick'].includes(e.group) && !NEEDS_OTHER_MARKETS.includes(e.id));
+    const open = new Set(OPEN.map(o => o.id));
+    return indicatorRegistry.filter(e => (open.has(e.id) || ['standard', 'candlestick'].includes(e.group)) && !NEEDS_OTHER_MARKETS.includes(e.id));
   };
 
   return {

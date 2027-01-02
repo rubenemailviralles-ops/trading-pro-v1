@@ -24,7 +24,8 @@ export const LiveAgainstTest: React.FC<LiveAgainstTestProps> = ({ systems, trade
   return (
     <div className="space-y-4 text-left">
       <div>
-        <h4 className="text-xs font-semibold text-zinc-200">Live against test{only && `, ${only.name}`}</h4>
+        <h4 className="text-xs font-semibold text-zinc-200">Live against test</h4>
+        {only && <p translate="no" className="mt-1 text-[13px] font-medium text-zinc-100 break-words">{only.name}</p>}
         {!only && <p className="mt-1 text-xs text-zinc-500">{view === DELETED_SYSTEM ? 'Deleted systems have no test left to compare with.' : 'Whether each system does live what it did in its own backtests.'}</p>}
       </div>
       {only
@@ -47,7 +48,7 @@ const EverySystem: React.FC<Omit<LiveAgainstTestProps, 'view'>> = ({ systems, tr
           <li key={system.id}>
             <button type="button" onClick={() => onView(system.id)}>
               <span className="min-w-0">
-                <span className="against-name">{system.name}</span>
+                <span className="against-name" translate="no">{system.name}</span>
                 <span className={`against-label ${['worse', 'better', 'in-line'].includes(result.status) ? `is-${tone}` : ''}`}>{label}</span>
               </span>
               <span><b className={`figure ${result.live.trades > 0 ? toneOf(result.live.averageR) : 'text-zinc-500'}`}>{PER_TRADE(result.live)}</b><small>Live, per trade</small></span>
@@ -67,7 +68,7 @@ const OneSystem: React.FC<{ system: TradingSystem; trades: LiveTrade[]; onBack?:
   const verdict = judgeAgainst(result);
   const won = (score: RScore) => `${score.winRate.toFixed(0)}%`;
   const rows: [string, (score: RScore) => string][] = [
-    ['Trades', s => String(s.trades)], ['Won', won], ['Average per trade', s => signedR(s.averageR)],
+    ['Trades', s => String(s.trades)], ['Trades won', won], ['Average per trade', s => signedR(s.averageR)],
     ['Average winner', s => signedR(s.averageWin)], ['Average loser', s => signedR(-s.averageLoss || 0)],
   ];
 

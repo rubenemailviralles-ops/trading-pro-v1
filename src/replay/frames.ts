@@ -1,6 +1,6 @@
 import { Candle, groupCandles } from './engine';
 import { Timeframe, TIMEFRAMES } from './markets';
-import { drawRecipe, isOnPrice, outputsOf, partOf, Recipe, RecipeDrawing, Ref, Rule, sizeOfExtra } from './recipe';
+import { drawRecipe, isOnPrice, linesOf, partOf, Recipe, RecipeDrawing, Ref, Rule, sizeOfExtra } from './recipe';
 
 export const MOST_FRAMES = 4;
 
@@ -91,10 +91,10 @@ export const viewsOf = (recipe: Recipe, drawing: RecipeDrawing, candles: Candle[
   const [traded, ...longer] = sizes;
   const shown = new Set(longer.map(t => t.seconds));
   const isElsewhere = (ref: Ref, timeframe: number) => shown.has(timeframe) && !isOnPrice(recipe, ref);
-  const hasElsewhere = recipe.parts.some(p => outputsOf(p.indicator).some(o => isElsewhere(`${p.key}:${o.id}`, p.timeframe)));
+  const hasElsewhere = recipe.parts.some(p => linesOf(p.indicator).some(o => isElsewhere(`${p.key}:${o.id}`, p.timeframe)));
   const own: Recipe = !hasElsewhere ? recipe : {
     ...recipe, parts: recipe.parts.map(p => ({
-      ...p, styles: { ...p.styles, ...Object.fromEntries(outputsOf(p.indicator).filter(o => isElsewhere(`${p.key}:${o.id}`, p.timeframe)).map(o => [o.id, { ...p.styles[o.id], isHidden: true }])) },
+      ...p, styles: { ...p.styles, ...Object.fromEntries(linesOf(p.indicator).filter(o => isElsewhere(`${p.key}:${o.id}`, p.timeframe)).map(o => [o.id, { ...p.styles[o.id], isHidden: true }])) },
     })),
   };
   return [
@@ -102,7 +102,7 @@ export const viewsOf = (recipe: Recipe, drawing: RecipeDrawing, candles: Candle[
     ...longer.map((timeframe): FrameView => {
       const frame = frameOf(candles, traded.seconds, timeframe.seconds);
       const parts = recipe.parts.filter(p => p.timeframe === timeframe.seconds).map(p => ({ ...p, timeframe: 0 }));
-      const refs = new Set(parts.flatMap(p => outputsOf(p.indicator).map(o => `${p.key}:${o.id}`)));
+      const refs = new Set(parts.flatMap(p => linesOf(p.indicator).map(o => `${p.key}:${o.id}`)));
       const mixes = recipe.mixes.filter(m => refs.has(m.left) && refs.has(m.right));
       mixes.forEach(m => refs.add(`${m.key}:mix`));
       const made: Recipe = { ...recipe, parts, mixes, bands: recipe.bands.filter(b => refs.has(b.left) && refs.has(b.right)), signals: { buy: [], sell: [] } };

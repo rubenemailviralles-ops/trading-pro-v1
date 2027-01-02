@@ -1,0 +1,9 @@
+input atrlength = 14; input atrmult = 2.5;
+script MA { input data = close; input len = 20; plot avg = CompoundValue(1, ((len - 1) * avg[1] + data) / len, data); }
+def ma = MA(close, 50).avg;
+def entry = close crosses above ma and volume > Average(volume, 20);
+def atr = Average(TrueRange(high, close, low), atrlength);
+def entryPrice = EntryPrice();
+AddOrder(OrderType.BUY_TO_OPEN, entry, open[-1], 100, Color.GREEN, Color.GREEN, "Long");
+AddOrder(OrderType.SELL_TO_CLOSE, close < entryPrice - atrmult * atr, open[-1], 100, tickColor = Color.RED, arrowColor = Color.RED, name = "Stop");
+AddOrder(OrderType.SELL_TO_CLOSE, close crosses below ma, name = "Exit");

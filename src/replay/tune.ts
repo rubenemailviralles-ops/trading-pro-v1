@@ -3,6 +3,8 @@ import { piecesOf } from './drawn';
 import type { Candle } from './engine';
 import type { Market, Timeframe } from './markets';
 import { calculateRecipe, isHiddenInput, isPattern, needsRight, partEntry, partName, Recipe, Rule, ruleText } from './recipe';
+import { TRAIL_SIZES } from './trails';
+import { codePartOf } from '../code/recipeOf';
 import { fitSetup, runStrategy, signalsFor, StrategyResult, StrategySetup } from './strategy';
 
 /**
@@ -61,7 +63,7 @@ export const knobsOf = (strategy: Strategy): Knob[] => {
   recipe.parts.filter(p => !isPattern(p)).forEach(part => {
     const entry = partEntry(part);
     const inputs = { ...entry.defaultInputs, ...part.inputs };
-    const shown = entry.inputConfig.filter(i => (i.type === 'int' || i.type === 'float') && !isHiddenInput(i.id) && i.display !== 'none' && isInputActive(i, inputs));
+    const shown = entry.inputConfig.filter(i => (i.type === 'int' || i.type === 'float') && !i.options && !isHiddenInput(i.id) && i.display !== 'none' && isInputActive(i, inputs));
     shown.forEach(input => {
       const own = Number(inputs[input.id]);
       const isWhole = input.type === 'int';
@@ -73,6 +75,9 @@ export const knobsOf = (strategy: Strategy): Knob[] => {
       });
     });
   });
+
+  // Code that makes its own trades has its own stops and rules, so only its inputs change anything
+  if (setup.isOwnTrades && codePartOf(recipe)) return knobs.filter(k => k.values.length > 1);
 
   const refs = [...allRules(strategy).flatMap(r => [r.left, String(r.right)]), setup.stopRef ?? ''].join(' ');
   new Set([...refs.matchAll(SPANS)].map(m => Number(m[2])).filter(n => n > 1)).forEach(own => {
@@ -120,6 +125,11 @@ export const knobsOf = (strategy: Strategy): Knob[] => {
   }
   if (setup.trailR !== null) {
     knobs.push({ id: 'trail', name: 'Trailing stop', text: n => `${n}R`, own: setup.trailR, values: around(setup.trailR, WIDE, { min: 0.05 }), apply: (s, trailR) => ({ ...s, setup: { ...s.setup, trailR } }) });
+  }
+  if (setup.trail) {
+    const { kind, size } = setup.trail;
+    const unit = { percent: '%', steps: 'R', atr: ' average ranges', candles: ' candles', swing: ' candles on each side', average: ' EMA' }[kind];
+    knobs.push({ id: 'trail', name: 'Moving stop', text: n => `${n}${unit}`, own: size, values: around(size, WIDE, TRAIL_SIZES[kind]), apply: (s, value) => ({ ...s, setup: { ...s.setup, trail: { kind, size: value } } }) });
   }
   return knobs.filter(k => k.values.length > 1);
 };
@@ -187,6 +197,11 @@ const tester = ({ market, timeframe, drawings }: Prices, candles: Candle[], from
     const key = JSON.stringify(recipe);
     if (last?.key !== key) last = { key, drawing: await calculateRecipe(recipe, candles, timeframe.seconds, context, load, drawn) };
     const fitted = fitSetup(setup, recipe);
+    const coded = setup.isOwnTrades && codePartOf(recipe);
+    if (coded) {
+      const [{ runPart }, { resultOfTrades }] = await Promise.all([import('../code/calculate'), import('../code/trades')]);
+      return resultOfTrades(setup, candles, (await runPart(coded.code, coded.inputs, candles, timeframe.seconds, context)).trades, from, timeframe.seconds);
+    }
     return runStrategy(fitted, candles, signalsFor(fitted, candles, last.drawing, drawn, recipe), from, timeframe, market.digits);
   };
 };

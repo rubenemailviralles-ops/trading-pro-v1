@@ -125,7 +125,7 @@ const FoundSettings: React.FC<{ found: Found; looks: number; isUsed: boolean; on
           </dl>
           <table className="strategy-table">
             <caption>Result after fees</caption>
-            <thead><tr><th scope="col">Prices</th><th scope="col">Yours</th><th scope="col">Best found</th></tr></thead>
+            <thead><tr><th scope="col">Prices</th><th scope="col">Your settings</th><th scope="col">Best found</th></tr></thead>
             <tbody>
               {rows.map(([label, own, best]) => (
                 <tr key={label}><th scope="row">{label}</th>{[own, best].map((s, i) => <td key={i}><span className={toneOf(s.totalR)}>{signedR(s.totalR)}</span><small className="found-detail"><span>{s.trades} {s.trades === 1 ? 'trade' : 'trades'},</span> <span>{s.winRate.toFixed(0)}% won</span></small></td>)}</tr>
@@ -154,7 +154,7 @@ const ValueRow: React.FC<{ knob: Knob; rows: { value: number; averageR: number |
       {rows.map(({ value, averageR }) => (
         <li key={value} className={value === best ? 'is-best' : ''}>
           <span>{knob.text(value)}</span><b className={`figure ${averageR === null ? 'text-zinc-500' : toneOf(averageR)}`}>{averageR === null ? 'Too few' : signedR(averageR)}</b>
-          {(value === best || value === knob.own) && <small>{value === best ? 'Best' : 'Yours'}</small>}
+          {(value === best || value === knob.own) && <small>{value === best ? 'Best value' : 'Your value'}</small>}
         </li>
       ))}
     </ul>

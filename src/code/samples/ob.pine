@@ -1,0 +1,50 @@
+//@version=5
+indicator("Order Block Detector", overlay = true, max_boxes_count = 500, max_labels_count = 500)
+type ob
+    float top
+    float bottom
+    int left
+    bool isBull
+    box bx
+length = input.int(5, 'Volume Pivot Length', minval = 1)
+bull_ext_last = input.int(3, 'Bullish OB', minval = 1, inline = 'bull')
+bg_bull_css = input.color(color.new(#169400, 80), '', inline = 'bull')
+mitigation = input.string('Wick', 'Mitigation Methods', options = ['Wick', 'Close'])
+get_mitigated(array<ob> obs, float target, bool isBull) =>
+    bool hit = false
+    if obs.size() > 0
+        for i = obs.size() - 1 to 0
+            o = obs.get(i)
+            if (isBull and target < o.bottom) or (not isBull and target > o.top)
+                hit := true
+                o.bx.delete()
+                obs.remove(i)
+    hit
+var bulls = array.new<ob>(0)
+var bears = array.new<ob>(0)
+n = bar_index
+os = 0
+upper = ta.highest(length)
+lower = ta.lowest(length)
+os := high[length] > upper ? 0 : low[length] < lower ? 1 : os[1]
+phv = ta.pivothigh(volume, length, length)
+if not na(phv) and os == 1
+    o = ob.new(math.avg(high[length], low[length]), low[length], n - length, true)
+    o.bx := box.new(o.left, o.top, n, o.bottom, border_color = na, bgcolor = bg_bull_css, extend = extend.right)
+    bulls.unshift(o)
+if not na(phv) and os == 0
+    o = ob.new(high[length], math.avg(high[length], low[length]), n - length, false)
+    o.bx := box.new(o.left, o.top, n, o.bottom, border_color = na, bgcolor = color.new(#ff1100, 80), extend = extend.right)
+    bears.unshift(o)
+target_bull = mitigation == 'Close' ? close : low
+target_bear = mitigation == 'Close' ? close : high
+mitigated_bull = get_mitigated(bulls, target_bull, true)
+mitigated_bear = get_mitigated(bears, target_bear, false)
+while bulls.size() > bull_ext_last
+    old = bulls.pop()
+    old.bx.delete()
+alertcondition(mitigated_bull, 'Bullish OB Mitigated', 'Bullish OB mitigated')
+plotshape(mitigated_bear, 'Bearish broken', shape.triangleup, location.belowbar, color.green)
+if barstate.islast
+    var table t = table.new(position.top_right, 1, 1)
+    table.cell(t, 0, 0, "Blocks " + str.tostring(bulls.size()))
