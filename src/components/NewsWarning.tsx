@@ -5,6 +5,7 @@ import { currenciesOf, eventsFor, isShare, nameOf, problemOf, SOON, viewNews, wa
 import { NewsEvent } from '../news/types';
 import { useNews } from '../news/useNews';
 import { useChartLook } from '../replay/chartLook';
+import { EarningsWarning } from './EarningsWarning';
 import { offsetText, zonedText } from '../replay/timezone';
 import { ReplayDialog } from './replay/IndicatorPicker';
 import { localeOr } from '../i18n';
@@ -59,7 +60,7 @@ const NewsDialog: React.FC<{ currencies: string[]; timezone: string; now: number
 /** What big news is close for a market, for just before a trade. It informs and never stops one. */
 export const NewsWarning: React.FC<{ pair: string; className?: string }> = ({ pair, className = '' }) => {
   const news = useNews();
-  const { timezone } = useChartLook();
+  const { timezone, hasNews } = useChartLook();
   const now = Math.floor(useNow().getTime() / 1000);
   const currencies = useMemo(() => currenciesOf(pair), [pair]);
   const [isOpen, setIsOpen] = useState(false);
@@ -71,6 +72,8 @@ export const NewsWarning: React.FC<{ pair: string; className?: string }> = ({ pa
   const later = events.filter(e => e.time - now > SOON);
   const when = (e: NewsEvent) => (e.isAbout ? clockOf(e, timezone) : waitText(e.time - now));
   return (
+    <>
+    {hasNews && isShare(pair) && <EarningsWarning pair={pair} now={now} className={className} />}
     <section aria-label="News" className={`news-warning ${close.length > 0 ? 'is-close' : ''} ${className}`}>
       {close.length > 0 && (
         <div role="status" className="news-close">
@@ -88,9 +91,9 @@ export const NewsWarning: React.FC<{ pair: string; className?: string }> = ({ pa
         </p>
       )}
       {events.length === 0 && gaps.length === 0 && <p className="news-line">No listed {currencies.join(' or ')} news in the next 24 hours.</p>}
-      {isShare(pair) && <p className="news-line">Company results are not listed here.</p>}
       <button type="button" onClick={() => setIsOpen(true)} className="news-open"><CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />Coming news</button>
       {isOpen && <NewsDialog currencies={currencies} timezone={timezone} now={now} onClose={() => setIsOpen(false)} />}
     </section>
+    </>
   );
 };

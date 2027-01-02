@@ -13,7 +13,7 @@ import { offsetText, zonedFormats, zonedScale, zonedText } from '../../replay/ti
 import { ActiveIndicator, findIndicator, findRecipe } from '../../replay/indicators';
 import { pineSize } from '../../replay/markets';
 import { NewsEvent } from '../../news/types';
-import { nameOf } from '../../news/news';
+import { daysText, nameOf } from '../../news/news';
 import { calculateRecipe, drawnForRecipe, drawsOnPrice, Recipe, RecipeDrawing } from '../../replay/recipe';
 import { NewsMark, NewsMarks, placeNews } from './newsMarks';
 import { FullScreen } from '../../hooks/useFullScreen';
@@ -672,7 +672,7 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
         <div role="status" className="news-tip">
           {pointed.events.map(e => (
             <span key={`${e.time}${e.currency}${e.title}`}>
-              <b>{nameOf(e)}</b> {zonedText(e.time, look.timezone, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} {offsetText(look.timezone, e.time)}{e.isAbout && ', time not fixed'}
+              <b>{nameOf(e)}</b> {e.likely ? daysText(e.likely) : <>{zonedText(e.time, look.timezone, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} {offsetText(look.timezone, e.time)}{e.isAbout && ', time not fixed'}</>}
             </span>
           ))}
         </div>

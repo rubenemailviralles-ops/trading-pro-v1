@@ -6,6 +6,8 @@ export interface NewsEvent {
   currency: string;
   /** The publisher names the day but not the minute */
   isAbout?: boolean;
+  /** Worked out from earlier years: the days that are likely, since 1970 */
+  likely?: { from: number; to: number };
 }
 
 /** One publisher's own calendar. */

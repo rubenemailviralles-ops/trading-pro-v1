@@ -80,6 +80,12 @@ export const nameOf = ({ currency, title }: Pick<NewsEvent, 'currency' | 'title'
   return `${PLACES[currency] ?? currency} ${isAcronym ? title : title[0].toLowerCase() + title.slice(1)}`;
 };
 
+/** Such as "28 Jan to 2 Feb", for days since 1970. */
+export const daysText = ({ from, to }: { from: number; to: number }) => {
+  const text = (day: number) => new Date(day * DAY * 1000).toLocaleDateString(localeOr('en-GB'), { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return `${text(from)} to ${text(to)}`;
+};
+
 export const waitText = (seconds: number): string => {
   const minutes = Math.ceil(Math.abs(seconds) / 60);
   const text = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}`;
