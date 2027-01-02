@@ -62,9 +62,11 @@ const EarnedSetup: React.FC<{ guards: RiskGuards; systems: TradingSystem[] }> = 
                 </div>
                 {level.level !== 'full' && <div className="guard-bar"><span style={{ width: `${Math.min(1, level.count / earned.trades) * 100}%` }} /></div>}
                 <small>
-                  {level.level === 'full' ? `${level.count} trades at full size, ${signedR(level.totalR)}.` : `${level.count} of ${earned.trades} trades, ${signedR(level.totalR)}.${level.count >= earned.trades ? ' It goes up once they make a profit.' : ''}`}
-                  {' '}Worst fall {level.dropR.toFixed(1)}R. {level.level === 'demo' ? 'It starts again' : 'It goes down'} past {level.allowedDropR.toFixed(1)}R, {level.hasTest ? 'the worst in its test' : 'as it has no test of 20 trades yet'}.
-                  {level.droppedAt !== null && ` It went down a level on ${new Date(level.droppedAt).toLocaleDateString(localeOr('en-GB'), { day: 'numeric', month: 'long' })}.`}
+                  <span>{level.level === 'full' ? `${level.count} trades at full size, ${signedR(level.totalR)}.` : `${level.count} of ${earned.trades} trades, ${signedR(level.totalR)}.`}</span>{' '}
+                  {level.level !== 'full' && level.count >= earned.trades && <span>It goes up once they make a profit. </span>}
+                  <span>{level.level === 'demo' ? `Worst fall ${level.dropR.toFixed(1)}R. It starts again past ${level.allowedDropR.toFixed(1)}R` : `Worst fall ${level.dropR.toFixed(1)}R. It goes down past ${level.allowedDropR.toFixed(1)}R`}</span>,{' '}
+                  <span>{level.hasTest ? 'the worst in its test' : 'as it has no test of 20 trades yet'}</span>.
+                  {level.droppedAt !== null && <span>{` It went down a level on ${new Date(level.droppedAt).toLocaleDateString(localeOr('en-GB'), { day: 'numeric', month: 'long' })}.`}</span>}
                 </small>
               </li>
             );
