@@ -1688,6 +1688,8 @@ export default function App() {
     };
     return (
       <FirstSteps
+        key={String(isPhone && activeTab === 'live')}
+        isFolded={isPhone && activeTab === 'live'} // the chart comes first there
         onClose={() => welcome.showFirstSteps(false)}
         steps={[
           { title: 'Set up your own system', text: 'Give one way you trade a name, and its results add up.', isDone: welcome.ownSystems.length > 0, onPress: () => setShowAddModal(true) },

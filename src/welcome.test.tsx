@@ -81,6 +81,27 @@ describe('the welcome', () => {
   });
 });
 
+describe('the first steps', () => {
+  const steps = [
+    { title: 'One', text: 'a', isDone: true, onPress: () => {} },
+    { title: 'Two', text: 'b', isDone: false, onPress: () => {} },
+  ];
+  it('fold to one line with the next step, and open on a tap', async () => {
+    const { FirstSteps } = await import('./components/FirstSteps');
+    render(<FirstSteps steps={steps} onClose={() => {}} isFolded />);
+    expect(screen.queryByText('One')).toBeNull();
+    press(/^Two.*1 of 2 done/);
+    expect(screen.getByText('One')).toBeTruthy();
+    press(/^Your first steps/);
+    expect(screen.queryByText('One')).toBeNull();
+  });
+  it('always show that everything is done', async () => {
+    const { FirstSteps } = await import('./components/FirstSteps');
+    render(<FirstSteps steps={steps.map(s => ({ ...s, isDone: true }))} onClose={() => {}} isFolded />);
+    expect(screen.getByText(/You did it/)).toBeTruthy();
+  });
+});
+
 describe('samples', () => {
   it('only takes out what the app made up', async () => {
     const { INITIAL_SYSTEMS } = await import('./data');
