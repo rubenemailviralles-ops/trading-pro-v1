@@ -4,14 +4,14 @@ import {
 } from './kit';
 
 const SHOWN = 12; // zones on the chart at once
-const pair = (id: string, up: string, down: string, mark?: string): OwnEvent[] => [{ id: `${id}-up`, title: up, mark }, { id: `${id}-down`, title: down, mark }];
+export const pair = (id: string, up: string, down: string, mark?: string): OwnEvent[] => [{ id: `${id}-up`, title: up, mark }, { id: `${id}-down`, title: down, mark }];
 
 interface Swing { at: number; price: number; isBroken: boolean }
 /**
  * Breaks of structure: price closes beyond the last swing high or low. Against the trend it is a change of character.
  * A swing counts once `size` candles have closed after it.
  */
-const structureOf = (p: Prices, size: number) => {
+export const structureOf = (p: Prices, size: number) => {
   const [tops, bottoms] = [pivots(p.high, size, size, true), pivots(p.low, size, size, false)];
   const [high, low] = [empty(p.n), empty(p.n)];
   const way = Array<number>(p.n).fill(0);
@@ -37,16 +37,16 @@ const structureOf = (p: Prices, size: number) => {
   return { high, low, way, events, breaks };
 };
 type Structure = ReturnType<typeof structureOf>;
-const breakStrokes = (p: Prices, { breaks }: Structure): LineDrawingData[] => breaks.slice(-40).map(b => ({
+export const breakStrokes = (p: Prices, { breaks }: Structure): LineDrawingData[] => breaks.slice(-40).map(b => ({
   time1: p.time[b.from], price1: b.price, time2: p.time[b.to], price2: b.price, color: b.isUp ? UP : DOWN, width: 1, style: b.isChange ? 'solid' : 'dashed',
 }));
 
-interface Zone { from: number; low: number; high: number; isUp: boolean; isLeft: boolean; wasTouched: boolean; isFlipped?: boolean }
+export interface Zone { from: number; low: number; high: number; isUp: boolean; isLeft: boolean; wasTouched: boolean; isFlipped?: boolean }
 /**
  * Follows zones through the candles after them. Price comes back when it enters one that it had left, and a zone is over
  * once price closes through it.
  */
-const followZones = (p: Prices, found: (Omit<Zone, 'isLeft' | 'wasTouched'> | null)[][], onBroken?: (zone: Zone, i: number) => void, isOver: 'close' | 'fill' = 'close') => {
+export const followZones = (p: Prices, found: (Omit<Zone, 'isLeft' | 'wasTouched'> | null)[][], onBroken?: (zone: Zone, i: number) => void, isOver: 'close' | 'fill' = 'close') => {
   const lines = { bullTop: empty(p.n), bullBottom: empty(p.n), bearTop: empty(p.n), bearBottom: empty(p.n) };
   const back = { up: never(p.n), down: never(p.n) };
   const broken = { up: never(p.n), down: never(p.n) };
@@ -71,17 +71,17 @@ const followZones = (p: Prices, found: (Omit<Zone, 'isLeft' | 'wasTouched'> | nu
   }
   return { lines, back, broken, live };
 };
-const zoneBoxes = (p: Prices, zones: Zone[], text: string, [up, down] = [UP, DOWN]): BoxData[] => zones.slice(-SHOWN).map(z => ({
+export const zoneBoxes = (p: Prices, zones: Zone[], text: string, [up, down] = [UP, DOWN]): BoxData[] => zones.slice(-SHOWN).map(z => ({
   time1: p.time[z.from], time2: p.time[p.n - 1], price1: z.high, price2: z.low, bgColor: `${z.isUp ? up : down}26`, borderColor: `${z.isUp ? up : down}70`, borderWidth: 1, extend: 'right' as const,
   text, textColor: z.isUp ? up : down, textSize: 'small' as const, textHAlign: 'right' as const,
 }));
-const ZONE_LINES = (name: string) => [
+export const ZONE_LINES = (name: string) => [
   line('bullTop', `Top of the bullish ${name}`, UP, { style: 'steplinebr', lineWidth: 1, mirror: 'bearBottom', display: 'none' }), line('bullBottom', `Bottom of the bullish ${name}`, UP, { style: 'steplinebr', lineWidth: 1, mirror: 'bearTop', display: 'none' }),
   line('bearTop', `Top of the bearish ${name}`, DOWN, { style: 'steplinebr', lineWidth: 1, mirror: 'bullBottom', display: 'none' }), line('bearBottom', `Bottom of the bearish ${name}`, DOWN, { style: 'steplinebr', lineWidth: 1, mirror: 'bullTop', display: 'none' }),
 ];
 
 /** The last candle against the move, before the move that broke the structure */
-const blocksOf = (p: Prices, { breaks }: Structure) => {
+export const blocksOf = (p: Prices, { breaks }: Structure) => {
   const found: Omit<Zone, 'isLeft' | 'wasTouched'>[][] = [];
   breaks.forEach(({ from, to, isUp }) => {
     let at = -1;
@@ -94,7 +94,7 @@ const blocksOf = (p: Prices, { breaks }: Structure) => {
   return found;
 };
 /** Three candles of which the outer two do not meet */
-const gapsOf = (p: Prices, size: number) => {
+export const gapsOf = (p: Prices, size: number) => {
   const range = atr(p, 14);
   const found: Omit<Zone, 'isLeft' | 'wasTouched'>[][] = [];
   for (let i = 2; i < p.n; i++) {
@@ -105,7 +105,7 @@ const gapsOf = (p: Prices, size: number) => {
   return found;
 };
 /** Price takes out a swing and closes back on the side that it came from */
-const sweepsOf = (p: Prices, size: number, equal: number) => {
+export const sweepsOf = (p: Prices, size: number, equal: number) => {
   const range = atr(p, 14);
   const events = { 'sweep-up': never(p.n), 'sweep-down': never(p.n), 'equal-up': never(p.n), 'equal-down': never(p.n) };
   const [above, below] = [empty(p.n), empty(p.n)];
@@ -142,14 +142,14 @@ const [OLDER, NEWER] = [GREY, VIOLET];
 
 export const STRUCTURE: Own[] = [
   {
-    id: 'own-structure', name: 'Market structure', shortName: 'Structure', category: 'Trend', overlay: true, aliases: ['bos choch', 'bos and choch'],
+    id: 'own-structure', name: 'Market structure', shortName: 'Structure', category: 'Trend', overlay: true, aliases: ['bos choch', 'bos and choch', 'ict market structure', 'msb indicator', 'mss indicator'],
     description: 'Marks breaks of structure (BOS) and changes of character (CHoCH) at swing highs and lows.',
     inputs: [int('size', 'Candles on each side of a swing', 5, 1, 100)],
     lines: [line('high', 'Last swing high', DOWN, { style: 'steplinebr', lineWidth: 1, mirror: 'low', display: 'none' }), line('low', 'Last swing low', UP, { style: 'steplinebr', lineWidth: 1, mirror: 'high', display: 'none' })], events: STRUCTURE_EVENTS,
     work: (p, { size }) => { const found = structureOf(p, size); return { lines: { high: found.high, low: found.low }, events: found.events, strokes: breakStrokes(p, found) }; },
   },
   {
-    id: 'own-order-blocks', name: 'Order blocks', shortName: 'Order blocks', category: 'Trend', overlay: true, aliases: ['order block indicator'],
+    id: 'own-order-blocks', name: 'Order blocks', shortName: 'Order blocks', category: 'Trend', overlay: true, aliases: ['order block indicator', 'ict order blocks'],
     description: 'The last candle against the move before price broke structure. Shown until price closes through it.',
     inputs: [int('size', 'Candles on each side of a swing', 5, 1, 100)], lines: ZONE_LINES('block'),
     events: [...pair('back', 'Price returns to a bullish order block', 'Price returns to a bearish order block', 'OB'), ...pair('broken', 'Price breaks a bearish order block', 'Price breaks a bullish order block')],
@@ -159,7 +159,7 @@ export const STRUCTURE: Own[] = [
     },
   },
   {
-    id: 'own-gaps', name: 'Fair value gaps', shortName: 'FVG', category: 'Trend', overlay: true, aliases: ['fvg indicator', 'imbalance', 'ifvg'],
+    id: 'own-gaps', name: 'Fair value gaps', shortName: 'FVG', category: 'Trend', overlay: true, aliases: ['fvg indicator', 'imbalance', 'ict fair value gap', 'ict fvg'],
     description: 'Gaps between three candles that price often comes back to, and broken gaps that work the other way (IFVG).',
     inputs: [num('size', 'Smallest size, in ATRs', 0.25, 0, 10, 0.05)], lines: ZONE_LINES('gap'),
     events: [...pair('back', 'Price returns to a bullish gap', 'Price returns to a bearish gap', 'FVG'), ...pair('flip', 'A bearish gap is broken', 'A bullish gap is broken'), ...pair('new', 'New bullish gap', 'New bearish gap')],
@@ -171,7 +171,7 @@ export const STRUCTURE: Own[] = [
     },
   },
   {
-    id: 'own-liquidity', name: 'Liquidity sweeps', shortName: 'Liquidity', category: 'Trend', overlay: true, aliases: ['liquidity sweep indicator', 'liquidity grab', 'stop hunt'],
+    id: 'own-liquidity', name: 'Liquidity sweeps', shortName: 'Liquidity', category: 'Trend', overlay: true, aliases: ['liquidity sweep indicator', 'liquidity grab', 'stop hunt', 'ict liquidity sweep', 'swing failure pattern', 'sfp indicator', 'equal highs and lows'],
     description: 'Marks where price takes the stops beyond a swing high or low and closes back. Also finds equal highs and lows.',
     inputs: [int('size', 'Candles on each side of a swing', 5, 1, 100), num('equal', 'Equal within this many ATRs', 0.1, 0, 2, 0.05)],
     lines: [line('above', 'Nearest untaken high', DOWN, { style: 'steplinebr', lineWidth: 1, linestyle: 'dotted', mirror: 'below' }), line('below', 'Nearest untaken low', UP, { style: 'steplinebr', lineWidth: 1, linestyle: 'dotted', mirror: 'above' })],
@@ -179,7 +179,7 @@ export const STRUCTURE: Own[] = [
     work: (p, { size, equal }) => sweepsOf(p, size, equal),
   },
   {
-    id: 'own-discount', name: 'Premium and discount', shortName: 'Premium', category: 'Channels & Bands', overlay: true, aliases: ['premium discount', 'optimal trade entry indicator'],
+    id: 'own-discount', name: 'Premium and discount', shortName: 'Premium', category: 'Channels & Bands', overlay: true, aliases: ['premium discount', 'optimal trade entry indicator', 'ict optimal trade entry', 'ict ote', 'ict dealing range'],
     description: 'Splits the last range into an expensive and a cheap half, with the optimal trade entry (OTE) zone.',
     inputs: [int('length', 'Candles in the range', 50, 5)],
     lines: [line('high', 'Range high', DOWN, { lineWidth: 1, mirror: 'low' }), line('middle', 'Middle of the range', GREY, { lineWidth: 1 }), line('low', 'Range low', UP, { lineWidth: 1, mirror: 'high' }), line('ote62', 'OTE 62%', AMBER, { lineWidth: 1, style: 'steplinebr' }), line('ote79', 'OTE 79%', AMBER, { lineWidth: 1, style: 'steplinebr' })],
@@ -255,7 +255,7 @@ export const STRUCTURE: Own[] = [
     },
   },
   {
-    id: 'own-false-break', name: 'False breakouts', shortName: 'False break', category: 'Trend', overlay: true, aliases: ['turtle soup', 'false breakout indicator', 'failed breakout'],
+    id: 'own-false-break', name: 'False breakouts', shortName: 'False break', category: 'Trend', overlay: true, aliases: ['turtle soup', 'ict turtle soup', 'false breakout indicator', 'failed breakout'],
     description: 'A new low or high that fails at once. Linda Raschke and Larry Connors call it Turtle Soup.',
     inputs: [int('length', 'Look back', 20, 3), int('apart', 'Least candles since the old edge', 4)],
     lines: [line('high', 'Old high', DOWN, { lineWidth: 1, mirror: 'low' }), line('low', 'Old low', UP, { lineWidth: 1, mirror: 'high' })], events: pair('signal', 'False break of the lows', 'False break of the highs', 'Fail'),
@@ -288,7 +288,7 @@ export const STRUCTURE: Own[] = [
     },
   },
   {
-    id: 'own-smart-money', name: 'Smart money concepts', shortName: 'SMC', category: 'Trend', overlay: true, aliases: ['smc', 'smc indicator', 'ict indicator'],
+    id: 'own-smart-money', name: 'Smart money concepts', shortName: 'SMC', category: 'Trend', overlay: true, aliases: ['smc', 'smc indicator', 'smart money'],
     description: 'Structure, order blocks, fair value gaps, sweeps and the middle of the range in one. What the paid SMC tools are built on.',
     inputs: [int('size', 'Candles on each side of a swing', 5, 1, 100), int('big', 'Same for the larger swings', 25, 2, 200), num('gap', 'Smallest gap, in ATRs', 0.5, 0, 10, 0.05)],
     lines: [
