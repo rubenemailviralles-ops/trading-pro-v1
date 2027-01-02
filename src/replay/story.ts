@@ -3,7 +3,7 @@ import { Candle } from './engine';
 import { findAll, innerOf, isFound, isFoundPrice, isHappening, Sketch } from './found';
 import { Frame, frameOf, isWhole, placeOn, sizeOfRule, startOf } from './frames';
 import { Market, Timeframe, TIMEFRAMES } from './markets';
-import { impulseFrom, isOnPrice, midSentence, isPattern, partOf, Recipe, Ref, refName, Rule, ruleText, setsOf, sizeOfExtra, truthOf } from './recipe';
+import { impulseFrom, isOnPrice, midSentence, isPattern, isSignal, partEntry, partOf, Recipe, Ref, refName, Rule, ruleText, setsOf, sizeOfExtra, truthOf } from './recipe';
 import { StrategySetup, StrategyTrade } from './strategy';
 
 /** Something on the chart that a trade is based on. Places are those of the tested candles. */
@@ -128,6 +128,9 @@ export const storyTeller = ({ setup, recipe, market, timeframe, candles, values,
         const isUp = ref.startsWith('impulse-up');
         const start = impulseFrom(frame.candles, last, isUp);
         if (start !== null) marks.push({ seconds, kind: 'box', from: startOf(frame, start), to: end(last), ...range(frame.candles, start, last), label: label(ref), tone: isUp ? 'up' : 'down' });
+      } else if (part && partEntry(part).group !== 'candlestick' && isSignal(recipe, ref)) {
+        // What an indicator marked, on the candle that it did
+        marks.push({ seconds, kind: 'box', from: startOf(frame, last), to: end(last), ...range(frame.candles, last, last), label: label(ref), tone: /-down$/.test(ref) ? 'down' : 'up' });
       } else if (part && isPattern(part)) {
         const first = Math.max(0, last - patternCandles(part.indicator) + 1);
         marks.push({ seconds, kind: 'box', from: startOf(frame, first), to: end(last), ...range(frame.candles, first, last), label: label(ref), tone: /bearish/i.test(part.indicator) ? 'down' : /bullish/i.test(part.indicator) ? 'up' : 'plain' });
