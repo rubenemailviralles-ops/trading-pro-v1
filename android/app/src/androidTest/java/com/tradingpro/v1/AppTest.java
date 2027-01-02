@@ -122,6 +122,10 @@ public class AppTest {
 
     @Test
     public void backupIsSavedAndRestoredDataSurvivesClosingTheApp() throws Exception {
+        // A new user is asked how to begin. Once answered, the welcome would cover Settings below if it came back.
+        waitFor("!!document.querySelector('.welcome')");
+        tap("Look around first");
+        waitFor("!document.querySelector('.welcome')");
         openSettings();
         tap("Backup JSON");
         Uri backupFile = waitForDownload("trading_vault_backup_%.json");

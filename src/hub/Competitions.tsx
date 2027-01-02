@@ -45,7 +45,7 @@ const untilWhat = (c: Competition, now: number): [string, string] => {
   const phase = phaseOf(c, now);
   if (phase === 'soon') return ['Starts in', shortTime(Date.parse(c.starts_at) - now)];
   if (phase === 'over') return ['Ended', dayAndTime([c.ended_at, c.ends_at].filter((x): x is string => !!x).sort((a, b) => Date.parse(a) - Date.parse(b))[0])];
-  return c.ends_at ? ['Ends in', shortTime(Date.parse(c.ends_at) - now)] : ['Ends', 'When the host ends it'];
+  return c.ends_at ? ['Ends in', shortTime(Date.parse(c.ends_at) - now)] : ['Ends', 'when the host ends it'];
 };
 
 export const CompetitionList: React.FC<{ communityId?: string }> = ({ communityId }) => {
@@ -173,7 +173,7 @@ const Trades: React.FC<{ competition: Competition; board: BoardTrade[]; prices: 
   const price = (v: number | null) => (v === null ? '' : v.toLocaleString('en-US', { maximumFractionDigits: 8 }));
   return (
     <div className="hub-sideways"><table className="hub-table">
-      <thead><tr><th className="is-text">Trader</th><th className="is-text">Trade</th>{isLive && <><th>Entry</th><th>Stop</th><th>Exit</th></>}<th>Result</th><th className="is-text">Status</th></tr></thead>
+      <thead><tr><th className="is-text">Trader</th><th className="is-text">Trade</th>{isLive && <><th className="is-extra">Entry</th><th className="is-extra">Stop</th><th className="is-extra">Exit</th></>}<th>Result</th><th className="is-text">Status</th></tr></thead>
       <tbody>{rows.map(t => {
         const r = t.is_open ? floatingR(t, prices.get(t.pair)) : t.r;
         const left = t.is_open ? timeLeft(competition, t.opened_at, now) : null;
@@ -181,7 +181,7 @@ const Trades: React.FC<{ competition: Competition; board: BoardTrade[]; prices: 
           <tr key={`${t.user_id} ${t.trade_id}`} style={{ opacity: t.counts ? 1 : 0.6 }}>
             <td className="is-text"><button type="button" className="hub-person" onClick={() => go({ page: 'person', id: t.user_id })}><span>{person(t.user_id).name}</span></button></td>
             <td className="is-text">{t.pair || 'Backtest'} {t.direction && <span className={t.direction === 'long' ? 'is-up' : 'is-down'}>{t.direction}</span>}{isLive && <small className="hub-quiet block">{clock(t.opened_at)}{t.source === 'broker' && `, ${t.account ?? ''} broker`}</small>}</td>
-            {isLive && <><td>{price(t.entry)}</td><td>{price(t.stop)}</td><td>{price(t.exit)}</td></>}
+            {isLive && <><td className="is-extra">{price(t.entry)}</td><td className="is-extra">{price(t.stop)}</td><td className="is-extra">{price(t.exit)}</td></>}
             <td className={r === null ? '' : toneOf(r)}>{r === null ? 'Unknown' : signed(r)}{t.money !== null && <small className="hub-quiet block">{signed(t.money, '')} {t.currency}</small>}</td>
             <td className="is-text">{t.why ?? (t.is_open ? left === null ? 'Open' : left > 0 ? `${shortTime(left)} left` : 'Over time' : 'Counts')}</td>
           </tr>
@@ -273,7 +273,7 @@ export const CompetitionPage: React.FC<{ id: string; onJoined: () => void }> = (
     >
       <div className={`hub-contest ${isWide ? 'has-chat' : ''}`}>
         <div className="flex flex-col min-h-0 min-w-0">
-          <div className={shown === 'chat' ? 'px-4 pt-3 pb-1' : 'hidden'}><Choice label="Competition" value={shown} onChange={setTab} options={tabs} /></div>
+          {shown === 'chat' && <div className="px-4 pt-3 pb-1"><Choice label="Competition" value={shown} onChange={setTab} options={tabs} /></div>}
           {shown === 'chat' ? chat : (
             <div className="hub-body">
               <div className="hub-bar">
@@ -315,8 +315,10 @@ export const CompetitionPage: React.FC<{ id: string; onJoined: () => void }> = (
                       <span className="hub-place">{r.trades > 0 ? r.place : ''}</span>
                       <button type="button" className="hub-person" onClick={() => go({ page: 'person', id: r.userId })}><Badge name={person(r.userId).name} hue={person(r.userId).hue} size={32} isHere={here.has(r.userId)} /><span>{person(r.userId).name}<small>{r.hasLeft ? 'Left' : r.trades === 0 ? 'No trade yet' : `${plural(r.trades, 'trade')}, ${Math.round((r.won / r.trades) * 100)}% won`}</small></span></button>
                       <Lane value={r.score} floating={unit === 'R' ? r.floating : 0} from={low} to={high} />
-                      <span className="hub-score"><strong className={toneOf(r.score)}>{signed(r.score, unit)}</strong>{r.open.length > 0 && <small className="hub-quiet">{r.open.length} open {signed(r.floating)}{next !== undefined && <><br /><Timer className="inline w-3 h-3" /> {next > 0 ? shortTime(next) : 'Over time'}</>}</small>}
-                        {runs && r.userId !== me.id && <button type="button" className="hub-icon inline-grid! align-middle" aria-label={`Remove ${person(r.userId).name}`} title="Remove from the competition" onClick={() => setRemoving(r.userId)}><UserMinus className="w-3.5 h-3.5" /></button>}</span>
+                      <div className="flex items-center gap-1">
+                        <span className="hub-score"><strong className={toneOf(r.score)}>{signed(r.score, unit)}</strong>{r.open.length > 0 && <small className="hub-quiet">{r.open.length} open {signed(r.floating)}{next !== undefined && <><br /><Timer className="inline w-3 h-3" /> {next > 0 ? shortTime(next) : 'Over time'}</>}</small>}</span>
+                        {runs && (r.userId !== me.id ? <button type="button" className="hub-icon" aria-label={`Remove ${person(r.userId).name}`} title="Remove from the competition" onClick={() => setRemoving(r.userId)}><UserMinus className="w-3.5 h-3.5" /></button> : <span className="w-9" />)}
+                      </div>
                     </div>
                   );
                 })}</div>

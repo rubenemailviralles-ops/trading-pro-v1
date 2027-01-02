@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Check as CheckIcon, Copy, Flag, Share2, Trash2 } from 'lucide-react';
+import { withoutSamples } from '../welcome';
 import { call, hub, read } from './api';
 import { useHub } from './context';
 import { Choice, Confirm, Curve, Dialog, Empty, Field, Loading, Page, plural, Problem, signed, toneOf, useLoad, useTask } from './parts';
@@ -65,15 +66,15 @@ export const SystemCard: React.FC<{ system: SharedSystem; best?: PersonStats; on
 
 /** Shares one of the trader's own systems: its name, description and rules. Notes, pictures and trades stay private. */
 export const ShareSystem: React.FC<{ communityId?: string; onClose: () => void; onShared: () => void }> = ({ communityId, onClose, onShared }) => {
-  const { systems, home, onUpdateSystem } = useHub();
-  const own = systems.filter(s => !s.sharedId && !s.id.startsWith('competition-'));
+  const { systems, liveTrades, home, onUpdateSystem } = useHub();
+  const own = withoutSamples(systems, liveTrades).filter(s => !s.sharedId && !s.id.startsWith('competition-'));
   const [id, setId] = useState(own[0]?.id ?? '');
   const [place, setPlace] = useState(communityId ?? '');
   const system = own.find(s => s.id === id);
   const [edited, setEdited] = useState<{ id: string; text: string }>();
   const description = edited && edited.id === id ? edited.text : system?.description ?? '';
   const task = useTask();
-  if (!system) return <Dialog title="Share a system" onClose={onClose}><p className="hub-text">All your systems are in the hub already. Make another one on the Backtesting page first.</p></Dialog>;
+  if (!system) return <Dialog title="Share a system" onClose={onClose}><p className="hub-text">You have no system of your own that is not in the hub yet. Make one on the Backtesting page first.</p></Dialog>;
   return (
     <Dialog title="Share a system" onClose={onClose}>
       <form onSubmit={async e => {

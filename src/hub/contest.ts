@@ -27,8 +27,8 @@ export const reportLive = (trade: LiveTrade): TradeReport => {
   };
 };
 
-/** A backtest counts once it has a result. */
-export const reportTest = (trade: BacktestTrade): TradeReport[] => (trade.outcome === '' || trade.rMultiple === '' ? [] : [{
+/** A backtest counts once it has a result in R. */
+export const reportTest = (trade: BacktestTrade): TradeReport[] => (trade.rMultiple === '' ? [] : [{
   trade_id: trade.id, pair: trade.pair ?? '', direction: trade.direction, entry: number(trade.entryPrice), stop: number(trade.stopLoss), exit: number(trade.exitPrice),
   r: number(Number(trade.rMultiple)), source: 'test', is_open: false, opened_at: new Date().toISOString(),
 }]);

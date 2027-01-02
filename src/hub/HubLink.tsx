@@ -12,6 +12,8 @@ import { goOffAir, useOnAir } from './video';
 const AGAIN_MS = 5 * 60_000;
 const STATS_AFTER_MS = 20_000;
 const MOST_AT_ONCE = 100;
+/** A result counts as it is told first, so a backtest waits until its row was left alone for a moment. */
+const TYPED_AFTER_MS = 6000;
 
 type Joined = Entry & { hub_competitions: Competition };
 
@@ -51,28 +53,29 @@ export const HubLink: React.FC<{ systems: TradingSystem[]; liveTrades: LiveTrade
   const told = useRef(new Map<string, string>());
   const [round, setRound] = useState(0);
   useEffect(() => {
-    let again: ReturnType<typeof setTimeout> | undefined;
-    for (const entry of joined) {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const tell = (entry: Joined) => {
       const c = entry.hub_competitions;
       const phase = phaseOf(c, Date.now());
       if (phase === 'soon') {
         const wait = Date.parse(c.starts_at) - Date.now();
-        if (wait < 2 ** 31) again = setTimeout(() => setRound(n => n + 1), wait + 1000);
-        continue;
+        if (wait < 2 ** 31) timers.push(setTimeout(() => setRound(n => n + 1), wait + 1000));
+        return;
       }
       const reports: TradeReport[] = c.kind === 'live' ? sinceJoining(liveTrades, entry).map(reportLive) : (systems.find(s => s.id === contestSystemId(c.id))?.backtests ?? []).flatMap(reportTest);
       const keyOf = (r: TradeReport) => `${c.id} ${r.trade_id}`;
       const stateOf = (r: TradeReport) => JSON.stringify([r.is_open, r.is_open && r.target, r.exit, r.r, r.money]);
       // After the end only trades that were open by then can still change, and the database knows which
       const fresh = reports.filter(r => told.current.get(keyOf(r)) !== stateOf(r)).slice(0, MOST_AT_ONCE);
-      if (fresh.length === 0) continue;
+      if (fresh.length === 0) return;
       fresh.forEach(r => told.current.set(keyOf(r), stateOf(r)));
       call('report_trades', { competition: c.id, trades: fresh }).then(
         () => { if (fresh.length === MOST_AT_ONCE) setRound(n => n + 1); },
         () => { fresh.forEach(r => told.current.delete(keyOf(r))); setTimeout(() => setRound(n => n + 1), 15_000); },
       );
-    }
-    return () => clearTimeout(again);
+    };
+    joined.forEach(entry => { if (entry.hub_competitions.kind === 'live') tell(entry); else timers.push(setTimeout(() => tell(entry), TYPED_AFTER_MS)); });
+    return () => timers.forEach(clearTimeout);
   }, [joined, liveTrades, systems, round]);
 
   // Stats that the trader chose to show follow their trades
