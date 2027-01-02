@@ -1,0 +1,85 @@
+/* iPhone and iPad. index.html marks them, and lets the page reach the edges of the screen there. */
+
+/* Held sideways, the camera and the round corners cover the sides */
+.ios .app-shell,
+.ios .mobile-nav {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* A border, as each window has its own padding. The dimmed background shows through it. */
+.ios .fixed.inset-0:not(.is-focused) {
+  border: 0 solid transparent;
+  border-width: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+/* Windows that rise from the bottom, and messages above the bar, keep clear of the home line */
+@media (max-width: 639px) {
+  .ios .fixed.inset-0.items-end > *,
+  .ios .new-trade-sheet {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+@media (max-width: 1023px) {
+  .ios .fixed.bottom-20 {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* In Safari, vh counts the part behind its bars, which put the close button of tall windows out of reach */
+.ios .max-h-\[70vh\] { max-height: 70dvh; }
+.ios .max-h-\[80vh\] { max-height: 80dvh; }
+.ios .max-h-\[85vh\] { max-height: 85dvh; }
+.ios .max-h-\[90vh\] { max-height: 90dvh; }
+.ios .max-h-\[92vh\] { max-height: 92dvh; }
+.ios .h-\[85vh\] { height: 85dvh; }
+
+/* A long press on a chart moves the crosshair, and does not select or open anything */
+.ios :is(.replay-canvas, .test-stage) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* An iPhone also zooms in on small fields when it is held sideways */
+@media (max-height: 500px) {
+  .ios :is(input, select, textarea) {
+    font-size: 16px !important;
+  }
+}
+
+.home-screen-tip {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.75rem;
+  background-color: var(--color-zinc-900);
+  text-align: left;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--color-zinc-300);
+}
+
+.home-screen-tip ol {
+  display: grid;
+  gap: 0.25rem;
+  padding-left: 1.25rem;
+  list-style: decimal;
+}
+
+.home-screen-tip b {
+  font-weight: 600;
+  color: var(--color-zinc-100);
+}
+
+.theme-light .home-screen-tip {
+  border-color: #cbd5e1;
+  background-color: #ffffff;
+  color: #475569;
+}
+
+.theme-light .home-screen-tip b {
+  color: #0f172a;
+}

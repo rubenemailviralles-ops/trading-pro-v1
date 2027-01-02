@@ -6,12 +6,14 @@ import { addAlert, isWatching, type PriceAlert, removeAlert, startAlert, stopAle
 import { canAlert } from './lines';
 import { saveSetting } from '../storage';
 import { readOpenTrades } from './trades';
+import { isIphone } from '../iphone';
 import { askPhone, isPhoneApp, onPhoneStatus, type PhoneStatus } from './phone';
 
 const ASKED_SETTING = 'open_trades_asked';
 
 export type Permission = 'granted' | 'default' | 'denied' | 'missing';
-const webPermission = (): Permission => ('Notification' in window ? Notification.permission : 'missing');
+// iPhones only show notifications that a server sends
+const webPermission = (): Permission => ('Notification' in window && !isIphone() ? Notification.permission : 'missing');
 
 /** The alerts as the live chart offers them, and whether this device lets them through. */
 export const useChartAlerts = ({ drawings, market, timeframe, price }: { drawings: Drawings; market: Market; timeframe: Timeframe; price: number | null }) => {

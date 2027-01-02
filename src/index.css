@@ -1652,7 +1652,7 @@ td input::-webkit-calendar-picker-indicator {
 .live-price {
   display: grid;
   flex: 1;
-  min-width: 0;
+  min-width: max-content;
   line-height: 1.25;
   color: var(--color-zinc-100);
 }
@@ -1901,53 +1901,20 @@ td input::-webkit-calendar-picker-indicator {
   }
 }
 
-/* Small phones: the price must not touch the buttons */
-@container (max-width: 420px) {
-  .live-toolbar {
-    column-gap: 0.375rem;
-  }
-
-  .panel .live-market {
-    padding: 0 0.125rem;
-    font-size: 0.8125rem !important;
-  }
-
-  .live-price {
-    font-size: 0.875rem;
-  }
-
+/* Too narrow for the price beside the buttons: they get a row of their own */
+@container (max-width: 539px) {
   .live-tools {
-    gap: 0.125rem;
+    width: 100%;
   }
 
-  .live-tools .replay-icon {
-    width: 2rem;
+  .live-tools > * {
+    flex: 1;
   }
 }
 
-@container (max-width: 420px) {
-  .live-status span {
-    display: none;
-  }
-
-  .panel .live-market {
-    width: 5.5rem;
-    font-size: 0.75rem !important;
-  }
-
-  .live-toolbar .live-tools :is(.is-tool, .replay-icon) {
-    width: 1.875rem;
-    padding: 0;
-  }
-
+@container (min-width: 700px) and (max-width: 899px) {
   .live-tools {
-    gap: 1px;
-  }
-}
-
-@container (max-width: 300px) {
-  .live-price {
-    min-width: max-content;
+    width: 100%;
   }
 }
 
@@ -2344,7 +2311,7 @@ td input::-webkit-calendar-picker-indicator {
 .draw-menu section > button {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.625rem;
   width: 100%;
   min-height: 2.25rem;
   padding: 0 0.625rem;
@@ -2375,7 +2342,15 @@ td input::-webkit-calendar-picker-indicator {
   vertical-align: middle;
 }
 
+.draw-menu .tool-icon {
+  flex-shrink: 0;
+  width: 1.375rem;
+  height: 1.375rem;
+  opacity: 0.85;
+}
+
 .draw-menu kbd {
+  margin-left: auto;
   font-size: 0.6875rem;
   font-family: inherit;
   color: var(--color-zinc-500);
@@ -2752,6 +2727,32 @@ button.chart-open {
   .draw-selected {
     overflow-x: auto;
   }
+}
+
+.close-trade {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-zinc-700);
+  border-radius: 0.625rem;
+}
+
+.close-trade.is-real {
+  border-color: #f59e0b;
+}
+
+/* Time left on the candle, on the price scale below the last price */
+.price-countdown {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 4;
+  padding: 0.125rem 0;
+  line-height: 1.2;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* Trade levels drawn over the chart */
@@ -5002,4 +5003,34 @@ li:has(> .replay-row) {
     border-top: 1px solid var(--color-zinc-850);
     background-color: var(--app-bg);
   }
+}
+
+/* Picking the candle to go back to: what comes after it is dimmed */
+.rewind-cut {
+  position: absolute;
+  top: 0;
+  z-index: 12;
+  border-left: 2px solid #38bdf8;
+  background-color: color-mix(in srgb, var(--behind) 62%, transparent);
+  pointer-events: none;
+}
+
+.rewind-bar p {
+  display: grid;
+  margin-right: auto;
+  min-width: 0;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-zinc-400);
+}
+
+.rewind-bar p b {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-zinc-100);
+}
+
+.replay-transport.rewind-bar {
+  flex-wrap: nowrap;
+  min-height: 4rem;
 }

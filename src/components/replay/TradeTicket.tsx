@@ -34,6 +34,8 @@ interface TradeTicketProps {
   order?: { label: string; isReady: boolean; /** Only a press sends it, so the button is not focused */ isManual: boolean; details: React.ReactNode };
   /** The name of a broker that the app cannot trail a stop at, so there is no switch for it */
   fixedStopAt?: string;
+  /** A new trade waits for the candle to close */
+  isAtClose?: boolean;
   /** Extra fields for a new trade, such as the entry rules */
   children?: React.ReactNode;
 }
@@ -93,7 +95,7 @@ const focusOnce = (button: HTMLButtonElement | null) => button?.focus({ preventS
 
 const directionName = (direction: Direction) => (direction === 'long' ? 'Buy' : 'Sell');
 
-export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, position, plan, systemName, onSavePlan, onDraft, onPick, onPlace, onMoveLevels, onClose, order, fixedStopAt, children }) => {
+export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, position, plan, systemName, onSavePlan, onDraft, onPick, onPlace, onMoveLevels, onClose, order, fixedStopAt, isAtClose, children }) => {
   const step = 1 / 10 ** digits;
   const [problem, setProblem] = useState<string | null>(null);
   const targetAt = (trade: Pick<Position, 'direction' | 'entry' | 'initialStop'>, from: number, targetR: number) => {
@@ -147,7 +149,7 @@ export const TradeTicket: React.FC<TradeTicketProps> = ({ price, digits, draft, 
           <button type="button" onClick={() => onPick('short')} className="replay-trade is-sell"><ArrowDown className="w-4 h-4" /> Sell</button>
           <button type="button" onClick={() => onPick('long')} className="replay-trade is-buy"><ArrowUp className="w-4 h-4" /> Buy</button>
         </div>
-        <p className="text-xs text-zinc-500">You trade at the last price, <span className="tabular-nums text-zinc-300">{price.toFixed(digits)}</span>. Next you set your exits.</p>
+        <p className="text-xs text-zinc-500">{isAtClose ? 'You trade at the price when the candle closes.' : <>You trade at the last price, <span className="tabular-nums text-zinc-300">{price.toFixed(digits)}</span>.</>} Next you set your exits.</p>
         {systemName && <p className="text-xs text-zinc-500">{systemName}: {planText(plan)}.</p>}
       </div>
     );

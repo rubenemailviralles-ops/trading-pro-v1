@@ -15,6 +15,9 @@ export class BrokerError extends Error {
   constructor(message: string, readonly code?: number | string, readonly isUnsure = code === undefined) { super(message); }
 }
 
+/** The order is known to have opened nothing, so sending a new one cannot open the trade twice. */
+export class NotOpened extends BrokerError {}
+
 /** Reaches one account at one broker. Saved on this device only, apart from the app's data and never in a backup. */
 export interface TradeKey {
   broker: BrokerId;
@@ -190,6 +193,16 @@ export interface OrderPlan {
   riskPercent: number;
 }
 
+/** The worst price and the largest size that an order may still have. */
+export interface OrderCap {
+  price: number;
+  size: number;
+}
+
+/** The price a new trade gets right now: a buyer pays the higher one of the two. */
+export const entryPrice = ({ bid, ask }: Pick<Quote, 'bid' | 'ask'>, direction: Direction) => (direction === 'long' ? ask : bid);
+export const isWorse = (price: number, than: number, direction: Direction) => (direction === 'long' ? price > than : price < than);
+
 export interface SizedOrder {
   size: string;
   /** The price it should fill at, and the worst one it may fill at. */
@@ -211,13 +224,14 @@ export interface SizedOrder {
 
 /**
  * The largest size that loses no more than the chosen share of the account at the stop, with the fees of both the
- * entry and the exit counted. Gives a text instead when the trade cannot be placed like this.
+ * entry and the exit counted. Gives a text instead when the trade cannot be placed like this. With a cap it never
+ * fills at a worse price than that one.
  */
-export function sizeOrder(quote: Quote, { direction, stop: wantedStop, target: wantedTarget, riskPercent }: OrderPlan, name: string): SizedOrder | string {
+export function sizeOrder(quote: Quote, { direction, stop: wantedStop, target: wantedTarget, riskPercent }: OrderPlan, name: string, cap?: OrderCap): SizedOrder | string {
   const { contract, bid, ask, equity, takerFee, rate, currency } = quote;
   const isLong = direction === 'long';
   const side = isLong ? 1 : -1;
-  const entry = isLong ? ask : bid;
+  const entry = entryPrice(quote, direction);
   const show = (amount: number) => money(amount, currency);
 
   if (quote.hasPosition) return `You already have a ${contract.symbol} trade open on ${name}. Close it first, as ${name} would merge the two and change what you risk.`;
@@ -233,7 +247,7 @@ export function sizeOrder(quote: Quote, { direction, stop: wantedStop, target: w
 
   const distance = Math.abs(entry - Number(stop));
   const lossPerUnit = (distance + takerFee * (entry + Number(stop))) * rate;
-  const size = toStep((equity * riskPercent) / 100 / lossPerUnit, contract.step);
+  const size = toStep(Math.min((equity * riskPercent) / 100 / lossPerUnit, cap?.size ?? Infinity), contract.step);
   const amount = Number(size);
   if (amount < contract.minSize || amount * entry < contract.minValue) {
     const smallest = Math.max(contract.minSize, Number(toStep(contract.minValue / entry, contract.step, Math.ceil)));
@@ -252,9 +266,11 @@ export function sizeOrder(quote: Quote, { direction, stop: wantedStop, target: w
   const loss = amount * lossPerUnit;
   const targetFee = target === null ? null : amount * Number(target) * takerFee * rate;
   const entryFee = value * takerFee;
+  const slack = entry + side * Math.max(distance * ENTRY_SLACK, Number(contract.tick));
+  const worst = cap && isWorse(slack, cap.price, direction) ? cap.price : slack;
   return {
     size, entry, stop, target, value, loss,
-    limit: toStep(entry + side * Math.max(distance * ENTRY_SLACK, Number(contract.tick)), contract.tick, isLong ? v => Math.floor(v + 1e-9) : v => Math.ceil(v - 1e-9)),
+    limit: toStep(worst, contract.tick, isLong ? v => Math.floor(v + 1e-9) : v => Math.ceil(v - 1e-9)),
     lossPercent: (loss * 100) / equity,
     entryFee,
     stopFee: amount * Number(stop) * takerFee * rate,
