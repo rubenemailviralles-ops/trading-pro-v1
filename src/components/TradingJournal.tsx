@@ -601,7 +601,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
             <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-zinc-800">
             
             {/* LEFT PANE: 4 Journal Questionnaire Sheets (Spans 7 Columns on Desktop inner grid) */}
-            <div className="md:col-span-7 p-5 space-y-6">
+            <div className="journal-write md:col-span-7 p-5 space-y-6">
               
               {/* Section 1: Personal Journal */}
               <div className="space-y-2.5">

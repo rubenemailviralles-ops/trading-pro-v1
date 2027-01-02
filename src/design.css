@@ -520,3 +520,12 @@ button:is([class~="bg-zinc-100"], [class~="bg-emerald-500"], [class~="bg-emerald
 @media (max-width: 639px) {
   #block-live-calendar .animate-pulse { display: none; }
 }
+@media (max-width: 639px) { #block-live-calendar [class~="min-h-[56px]"] { padding: 0.25rem; } }
+@media (max-width: 639px) {
+  .live-draw { flex-wrap: wrap; }
+  .live-draw > :is(.is-buy, .is-sell) { flex: 1 1 6.5rem; justify-content: center; min-width: 0; white-space: normal; line-height: 1.2; }
+  .journal-bar { gap: 0.5rem; padding-inline: 0.75rem; }
+  .journal-bar .replay-segment { flex: 1 1 auto; min-width: 0; }
+}
+.theme-light .replay-button[aria-pressed="true"]:not(.is-accent) { color: var(--accent-ink); border-color: var(--accent-ink); }
+.theme-light .journal-write { border-color: #dde4ec; }
