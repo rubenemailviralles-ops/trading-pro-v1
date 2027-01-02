@@ -1,5 +1,6 @@
 package com.tradingpro.v1;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
@@ -14,6 +15,7 @@ import android.os.FileUtils;
 import android.util.Log;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -34,6 +36,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -42,6 +46,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     private static final int PICK_FILE = 1;
+    private static final int REQUEST_CAMERA = 3; // 2 is AlertSetup's
 
     private final ExecutorService fileWriter = Executors.newSingleThreadExecutor();
     private final BrokerRequests brokers = new BrokerRequests();
@@ -50,6 +55,7 @@ public class MainActivity extends Activity {
     private AlertSetup alerts;
     private WebView webView;
     private ValueCallback<Uri[]> pendingPick;
+    private PermissionRequest pendingCamera;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -133,6 +139,34 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == AlertSetup.REQUEST_NOTIFICATIONS) {
             alerts.onNotificationsAnswered(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
+        } else if (requestCode == REQUEST_CAMERA && pendingCamera != null) {
+            answerCamera(pendingCamera);
+            pendingCamera = null;
+        }
+    }
+
+    /** What Android calls the camera or microphone that the page asks for. Null for anything else. */
+    private static String permissionFor(String resource) {
+        switch (resource) {
+            case PermissionRequest.RESOURCE_VIDEO_CAPTURE: return Manifest.permission.CAMERA;
+            case PermissionRequest.RESOURCE_AUDIO_CAPTURE: return Manifest.permission.RECORD_AUDIO;
+            default: return null;
+        }
+    }
+
+    /** Gives the page the camera and microphone as far as the user allowed them. */
+    private void answerCamera(PermissionRequest request) {
+        List<String> allowed = new ArrayList<>();
+        for (String resource : request.getResources()) {
+            String permission = permissionFor(resource);
+            if (permission != null && checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+                allowed.add(resource);
+            }
+        }
+        if (allowed.isEmpty()) {
+            request.deny();
+        } else {
+            request.grant(allowed.toArray(new String[0]));
         }
     }
 
@@ -211,6 +245,37 @@ public class MainActivity extends Activity {
     }
 
     private class AppChromeClient extends WebChromeClient {
+        @Override
+        public void onPermissionRequest(PermissionRequest request) {
+            if (!Uri.parse(WebApp.ORIGIN).getHost().equals(request.getOrigin().getHost())) {
+                request.deny();
+                return;
+            }
+            List<String> missing = new ArrayList<>();
+            for (String resource : request.getResources()) {
+                String permission = permissionFor(resource);
+                if (permission != null && checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+                    missing.add(permission);
+                }
+            }
+            if (missing.isEmpty()) {
+                answerCamera(request);
+                return;
+            }
+            if (pendingCamera != null) {
+                pendingCamera.deny();
+            }
+            pendingCamera = request;
+            requestPermissions(missing.toArray(new String[0]), REQUEST_CAMERA);
+        }
+
+        @Override
+        public void onPermissionRequestCanceled(PermissionRequest request) {
+            if (request == pendingCamera) {
+                pendingCamera = null;
+            }
+        }
+
         @Override
         public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
             if (pendingPick != null) {

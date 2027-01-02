@@ -38,7 +38,8 @@ import { ChartCandlestick,
   Eye,
   EyeOff,
   ChevronUp,
-  GripVertical
+  GripVertical,
+  Globe
 } from 'lucide-react';
 import { LANGUAGES, getTranslation } from './translations';
 import { ChartNewsSetting } from './components/ChartNewsSetting';
@@ -72,6 +73,7 @@ import { MobileHeader, MobileNav } from './components/shell/MobileShell';
 import { HomeScreenTip } from './components/HomeScreenTip';
 import { StagedPanel } from './components/StagedPanel';
 import { useMediaQuery } from './hooks/useMediaQuery';
+import { isCloudOn } from './cloud/config';
 import { useWelcome } from './useWelcome';
 import { hasJournal, hasSamples, isSampleTrade, WELCOME_KEY } from './welcome';
 import { Welcome } from './components/Welcome';
@@ -106,6 +108,10 @@ const ChartReplay = lazy(() => import('./components/replay/ChartReplay').then(m 
 const journal = () => import('./components/TradingJournal');
 const TradingJournal = lazy(() => journal().then(m => ({ default: m.TradingJournal })));
 const weeklyReview = () => import('./components/WeeklyReview');
+// The traders hub needs the online storage, so without one it is not offered and never downloaded
+const Hub = lazy(() => import('./hub/Hub').then(m => ({ default: m.Hub })));
+// It runs unseen beside every page, so without a connection the app simply goes on without it
+const HubLink = lazy(() => import('./hub/HubLink').then(m => ({ default: m.HubLink }), () => ({ default: () => null })));
 const WeeklyReview = lazy(() => weeklyReview().then(m => ({ default: m.WeeklyReview })));
 
 /** Downloads the other tabs while the app is idle, so they open at once. Skipped when the user saves data. */
@@ -226,7 +232,7 @@ const ZONES: { zone: BlockZone; label: string; className: string }[] = [
   { zone: 'lower', label: 'Lower pair', className: 'zone-lower' },
 ];
 
-const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal', review: 'Review' };
+const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal', review: 'Review', hub: 'Hub' };
 
 // Phones show one group of panels at a time, because all of them make a very long page
 const PHONE_GROUPS = [
@@ -315,7 +321,7 @@ const loadSystems = (): TradingSystem[] => {
 
 export default function App() {
   const { quickTags, addQuickTag, removeQuickTag, resetToDefault } = useQuickTags();
-  const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review'>('backtesting');
+  const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review' | 'hub'>('backtesting');
   const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison' | 'replay' | 'strategy'>('individual');
   
   // App state
@@ -1007,13 +1013,13 @@ export default function App() {
   const openNewTradeRef = useRef(openNewTrade);
   openNewTradeRef.current = openNewTrade;
 
-  // Shortcuts: 1-5 switch section, N logs a live trade
+  // Shortcuts: 1-6 switch section, N logs a live trade
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const isTyping = target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
       if (isTyping || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('#application-container .fixed.inset-0')) return;
-      const tab = (['backtesting', 'live', 'notes', 'journal', 'review'] as const)[Number(e.key) - 1];
+      const tab = (['backtesting', 'live', 'notes', 'journal', 'review', ...(isCloudOn ? ['hub' as const] : [])] as const)[Number(e.key) - 1];
       if (tab) {
         setActiveTab(tab);
         window.scrollTo(0, 0);
@@ -1670,7 +1676,8 @@ export default function App() {
     { tab: 'notes' as const, label: 'Trade notes', icon: <Notebook className="w-4 h-4 shrink-0" /> },
     { tab: 'journal' as const, label: 'Daily journal', icon: <BookOpen className="w-4 h-4 shrink-0" /> },
     { tab: 'review' as const, label: 'Weekly review', icon: <CalendarCheck className="w-4 h-4 shrink-0" /> },
-  ].map(item => lang === 'en' || item.tab === 'review' ? item : { ...item, label: getTranslation(lang, item.tab === 'backtesting' ? 'backtestShort' : `${item.tab}Short`) });
+    ...(isCloudOn ? [{ tab: 'hub' as const, label: 'Traders hub', icon: <Globe className="w-4 h-4 shrink-0" /> }] : []),
+  ].map(item => lang === 'en' || item.tab === 'review' || item.tab === 'hub' ? item : { ...item, label: getTranslation(lang, item.tab === 'backtesting' ? 'backtestShort' : `${item.tab}Short`) });
 
   return (
     <div 
@@ -1737,6 +1744,26 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'hub' && (
+          <Hub
+            systems={systems}
+            liveTrades={liveTrades}
+            onAddSystem={system => setSystems(prev => [...prev, system])}
+            onUpdateSystem={(id, change) => setSystems(prev => prev.map(s => (s.id === id ? { ...s, ...change } : s)))}
+            onOpenSystem={(id, where) => {
+              if (where === 'live') {
+                if (id) liveSystem.setView(id);
+                setPhoneGroup(LIVE_CHART_GROUP);
+              } else {
+                setSelectedSystemId(id);
+                setBacktestSubTab('individual');
+              }
+              setActiveTab(where);
+              window.scrollTo(0, 0);
+            }}
+          />
+        )}
+
         </Suspense></CrashGuard>
       </main>
 
@@ -1749,7 +1776,7 @@ export default function App() {
 
       {!isDesktop && (
         <MobileNav
-          items={navItems.map(item => ({ ...item, label: lang === 'en' || item.tab === 'review' ? MOBILE_LABELS[item.tab] : item.label }))}
+          items={navItems.map(item => ({ ...item, label: lang === 'en' || item.tab === 'review' || item.tab === 'hub' ? MOBILE_LABELS[item.tab] : item.label }))}
           activeTab={activeTab}
           onSelectTab={(tab) => {
             setActiveTab(tab);
@@ -1758,6 +1785,8 @@ export default function App() {
           onNewTrade={openNewTrade}
         />
       )}
+
+      {isCloudOn && <CrashGuard name="The traders hub"><Suspense fallback={null}><HubLink systems={systems} liveTrades={liveTrades} /></Suspense></CrashGuard>}
 
       {showNewTrade && (
         <CrashGuard name="This window"><Suspense fallback={null}>
