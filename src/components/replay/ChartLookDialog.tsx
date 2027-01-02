@@ -124,7 +124,7 @@ export const ChartLookDialog: React.FC<ChartLookDialogProps> = ({ isLight, winCo
             </Row>
             <Row label="Open, high, low and close">{toggle('Open, high, low and close', 'hasPrices')}</Row>
             <Row label="Line at the last price">{toggle('Line at the last price', 'hasPriceLine')}</Row>
-            <Row label="Time until the candle closes (live chart)">{toggle('Time until the candle closes', 'hasCountdown')}</Row>
+            <Row label="Time left on the candle, below the price (live chart)">{toggle('Time left on the candle', 'hasCountdown')}</Row>
             <Row label="Big news events (live chart)">{toggle('Big news events', 'hasNews')}</Row>
             <Row label="Time zone">
               <select aria-label="Time zone" value={look.timezone} onChange={e => saveLook({ ...look, timezone: e.target.value })} className="look-select draw-wide">

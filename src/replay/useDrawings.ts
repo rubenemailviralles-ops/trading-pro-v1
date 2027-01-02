@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
+import type { IChartApi, ISeriesApi, Logical, SeriesType } from 'lightweight-charts';
 import { Drawing, DrawingManager, DrawingKind, DrawingStyle, factoryStyleFor, MagnetMode, setDefaultStyleOverride, TableCellRef } from 'lightweight-charts-drawing';
 import { saveSetting } from '../storage';
 import { Candle } from './engine';
-import { ToolId } from './drawingTools';
+import { PlacedTool, ToolId } from './drawingTools';
+import { finished, previewOf, styleOf, toolOf } from './placing';
+import { findPreset, type Preset, presetOf } from './presets';
 import { chartsOf, freeName, newChartId, openChart, Place, readCharts, SavedChart, saveCharts, useChartStore, withChart, withOpen, withoutChart } from './savedCharts';
 import { zoneOf } from './timezone';
 
@@ -11,13 +13,15 @@ const PREFS_SETTING = 'drawing_prefs';
 const STYLES_SETTING = 'drawing_styles';
 const SAVE_MS = 300;
 const UNDO_STEPS = 60;
+const HOLD_MS = 500; // a finger that rests this long on a take profit removes it
+const STEADY = 10; // pixels
 
 interface Prefs {
   isBarShown: boolean;
   magnet: MagnetMode;
   keepsTool: boolean;
   /** The last tool used of each group, which its button starts again */
-  recent: Record<string, DrawingKind>;
+  recent: Record<string, PlacedTool>;
 }
 
 const readJson = <T,>(key: string, usual: T): T => {
@@ -31,8 +35,13 @@ const readJson = <T,>(key: string, usual: T): T => {
 
 const readStyles = () => readJson<Partial<Record<string, DrawingStyle>>>(STYLES_SETTING, {});
 
+/** The ready-made drawing that is being placed, whose look the preview has */
+let placing: Preset | undefined;
+const lookOf = (preset: Preset): DrawingStyle => { const own = readStyles()[preset.id]; return own ? { ...styleOf(preset), ...own } : styleOf(preset); };
+
 /** New drawings look as the user last set for that tool. Trade drawings start from the user's own account and risk. */
 setDefaultStyleOverride(kind => {
+  if (placing && toolOf(placing.id) === kind) return placing.stamp ? previewOf(placing) : lookOf(placing);
   const own = readStyles()[kind];
   const isTrade = kind === 'long-position' || kind === 'short-position';
   if (!isTrade) return own;
@@ -82,6 +91,7 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
   const known = useRef('');
   const isLoading = useRef(false);
   const isErasing = useRef(false);
+  const preset = useRef<Preset | undefined>(undefined);
   /** A text is one step together with its words, not an empty one first */
   const isPlacingText = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -169,10 +179,16 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
       }
       setSelected(ids.flatMap(id => created.get(id) ?? []));
     });
-    created.on('tool', kind => { if (!isErasing.current) setToolState(kind); });
+    created.on('tool', kind => { 
+      if (!kind) preset.current = placing = undefined;
+      if (!isErasing.current) setToolState(preset.current?.id ?? kind);
+    });
     created.on('visibility', setIsVisible);
     let lastAdded = '';
-    created.on('add', d => { lastAdded = d.id; });
+    created.on('add', d => {
+      lastAdded = d.id;
+      if (preset.current && created.tool() === d.kind) created.update(finished(d, preset.current, data.current.candles, lookOf(preset.current)));
+    });
     created.on('textEdit', (d, at) => {
       const isNew = d.id === lastAdded && !d.text;
       isPlacingText.current = isNew;
@@ -182,11 +198,69 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
     created.on('tableEdit', (d, cell, box) => setEditing({
       id: d.id, x: box.left, y: box.top, isNew: false, text: d.style.tableCells?.[cell[0]]?.[cell[1]] ?? '', cell: { ref: cell, width: box.width, height: box.height },
     }));
+    /** The long or short position whose take profit is at this point of the screen */
+    const targetAt = ({ clientX, clientY }: MouseEvent): Drawing | undefined => {
+      const box = api.chartElement().getBoundingClientRect();
+      const [x, y] = [clientX - box.left, clientY - box.top];
+      const bars = data.current.candles;
+      const last = bars.length - 1;
+      const placeOf = (time: number) => {
+        const size = bars[last].time - bars[last - 1].time;
+        const at = time > bars[last].time ? last + (time - bars[last].time) / size : bars.findIndex(c => c.time >= time);
+        return api.timeScale().logicalToCoordinate(at as Logical) ?? NaN;
+      };
+      if (last < 1 || created.tool() !== null || !created.drawingsVisible()) return undefined;
+      return created.drawings().slice().reverse().find(d => {
+        const trade = tradeOf(d);
+        if (!trade || trade.target === null || d.locked || d.hidden || d.points.length < 2) return false;
+        const [from, to] = d.points.slice(0, 2).map(p => placeOf(Number(p.time)));
+        const [entry, target] = [trade.entry, trade.target].map(price => Number(series.priceToCoordinate(price)));
+        const up = Math.sign(entry - target);
+        // Its words are just past the line
+        return x >= Math.min(from, to) - 6 && x <= Math.max(from, to) + 6 && (entry - y) * up > 6 && (y - target) * up > -26;
+      });
+    };
+    const dropTarget = (id: string) => {
+      const drawing = created.get(id);
+      if (!drawing || !tradeOf(drawing)?.target) return;
+      created.update(withTarget(drawing, false));
+      created.select([id]);
+    };
+    const gestures = new AbortController();
+    let hold: { id: string; x: number; y: number; isDone: boolean; timer: ReturnType<typeof setTimeout> } | null = null;
+    const endHold = () => {
+      if (!hold) return;
+      const { id, isDone, timer } = hold;
+      clearTimeout(timer);
+      hold = null;
+      // The finger may have moved a little, which puts the drawing back as it was when it was touched
+      if (isDone) setTimeout(() => dropTarget(id));
+    };
+    const listen = <K extends keyof WindowEventMap>(on: Window | HTMLElement, name: K, tell: (e: WindowEventMap[K]) => void) =>
+      on.addEventListener(name, tell as EventListener, { capture: true, signal: gestures.signal });
+    listen(api.chartElement(), 'contextmenu', e => {
+      const drawing = targetAt(e);
+      if (!drawing && !hold) return;
+      e.preventDefault();
+      if (drawing && !hold) dropTarget(drawing.id);
+    });
+    listen(api.chartElement(), 'pointerdown', e => {
+      endHold();
+      const drawing = e.pointerType !== 'mouse' && e.isPrimary ? targetAt(e) : undefined;
+      if (!drawing) return;
+      const { id } = drawing;
+      hold = { id, x: e.clientX, y: e.clientY, isDone: false, timer: setTimeout(() => { if (hold) hold.isDone = true; dropTarget(id); }, HOLD_MS) };
+    });
+    listen(window, 'pointermove', e => { if (hold && !hold.isDone && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > STEADY) endHold(); });
+    listen(window, 'pointerup', endHold);
+    listen(window, 'pointercancel', endHold);
     setIsVisible(true);
     setToolState(null);
     isErasing.current = false;
     loadOpen();
     return () => {
+      gestures.abort();
+      clearTimeout(hold?.timer);
       flush();
       created.destroy();
       if (manager.current === created) manager.current = null;
@@ -215,8 +289,14 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
   }, [chart, load]);
 
   useEffect(() => {
+    // Phones can end an app that is out of view without saying so
+    const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
     window.addEventListener('pagehide', flush);
-    return () => window.removeEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onHide);
+    };
   }, [flush]);
 
   useEffect(() => {
@@ -240,7 +320,9 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
     isErasing.current = false;
     manager.current.select([]);
     isErasing.current = next === 'eraser';
-    manager.current.setTool(next === 'eraser' ? null : next, glyph ? { glyph } : undefined);
+    const wanted = next ? findPreset(next) : undefined;
+    preset.current = placing = wanted;
+    manager.current.setTool(!next || next === 'eraser' ? null : toolOf(next), glyph ? { glyph } : undefined);
     setToolState(next);
   };
 
@@ -288,14 +370,18 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
     toggleLocked: () => { each(d => ({ ...d, locked: !isLocked })); setIsLocked(!isLocked); },
     /** Uses this look for every new drawing of its kind. */
     keepStyle: (d: Drawing) => {
-      const { text: _text, stopLevel: _stop, profitLevel: _target, tableCells: _cells, angle: _angle, ...style } = d.style;
-      saveSetting(STYLES_SETTING, JSON.stringify({ ...readStyles(), [d.kind]: style }));
+      const made = presetOf(d);
+      const { text, stopLevel: _stop, profitLevel: _target, tableCells: _cells, angle: _angle, ...style } = d.style.profitLevel === 0 ? withTarget(d, true).style : d.style;
+      saveSetting(STYLES_SETTING, JSON.stringify({ ...readStyles(), [made?.id ?? d.kind]: made ? { ...style, text } : style }));
     },
     resetStyle: (d: Drawing) => {
-      const { [d.kind]: _own, ...rest } = readStyles();
+      const made = presetOf(d);
+      const { [made?.id ?? d.kind]: _own, ...rest } = readStyles();
       saveSetting(STYLES_SETTING, JSON.stringify(rest));
+      if (made) { change({ ...d, style: styleOf(made) }); return; }
       const { text, stopLevel, profitLevel, tableCells, angle } = d.style;
-      change({ ...d, style: { ...factoryStyleFor(d.kind), ...JSON.parse(JSON.stringify({ text, stopLevel, profitLevel, tableCells, angle })) } });
+      const next = { ...d, style: { ...factoryStyleFor(d.kind), ...JSON.parse(JSON.stringify({ text, stopLevel, profitLevel, tableCells, angle })) } };
+      change(profitLevel === 0 ? withTarget(next, false) : next);
     },
     startText: (d: Drawing) => setEditing({ id: d.id, x: 40, y: 60, isNew: false, text: d.text ?? '' }),
     finishText: (text: string | null) => {
@@ -331,12 +417,25 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
 
 export type Drawings = ReturnType<typeof useDrawings>;
 
-/** The prices of a long or short position drawing, to trade it as drawn. */
-export const tradeOf = (d: Drawing): { direction: 'long' | 'short'; entry: number; stop: number; target: number; drawing: Drawing } | null => {
-  if (d.kind !== 'long-position' && d.kind !== 'short-position') return null;
+const isTrade = (d: Drawing) => d.kind === 'long-position' || d.kind === 'short-position';
+
+/** What the drawing says about its take profit, which means nothing once that is gone */
+const TARGET_STATS = ['tpPriceOffset', 'tpPercentOffset', 'tpTickOffset', 'tpAmount', 'tpPL', 'openClosePL', 'riskRewardRatio'] as const;
+
+/** A long or short position with or without its take profit. Without one, its profit area has no height. */
+export const withTarget = (d: Drawing, isOn: boolean): Drawing => {
+  const { profitLevel: _old, positionStats, ...style } = d.style;
+  const stats = Object.fromEntries(Object.entries(positionStats ?? {}).filter(([name]) => !(TARGET_STATS as readonly string[]).includes(name)));
+  const own = isOn ? { ...stats, tpTickOffset: false, tpAmount: false, tpPL: true } : { ...stats, ...Object.fromEntries(TARGET_STATS.map(name => [name, false])) };
+  return { ...d, style: { ...style, positionStats: own, profitLevel: isOn ? (style.stopLevel ?? 0) * 2 : 0 } } as Drawing;
+};
+
+/** The prices of a long or short position drawing, to trade it as drawn. The target is null once it was taken away. */
+export const tradeOf = (d: Drawing): { direction: 'long' | 'short'; entry: number; stop: number; target: number | null; drawing: Drawing } | null => {
+  if (!isTrade(d)) return null;
   const { stopLevel, profitLevel } = d.style;
-  if (!stopLevel || !profitLevel) return null;
+  if (!stopLevel || profitLevel === undefined) return null;
   const entry = d.points[0].price;
   const side = d.kind === 'long-position' ? 1 : -1;
-  return { direction: side === 1 ? 'long' : 'short', entry, stop: entry - side * stopLevel, target: entry + side * profitLevel, drawing: d };
+  return { direction: side === 1 ? 'long' : 'short', entry, stop: entry - side * stopLevel, target: profitLevel > 0 ? entry + side * profitLevel : null, drawing: d };
 };

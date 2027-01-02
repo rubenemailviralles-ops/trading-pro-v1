@@ -1,5 +1,6 @@
 import { betaTool } from '@anthropic-ai/sdk/helpers/beta/json-schema';
 import { clientFor, costOf, explain, MODEL } from './reviewWriter';
+import { DECLINED, INCOMPLETE, STOPPED } from './questionStore';
 import { Check, listTrades, LookUp, overview, readJournal, scoreTrades, SPLIT_KEYS, TradeData } from './tradeQuestions';
 
 // Loaded only when the trader asks something, like the review writer.
@@ -131,9 +132,9 @@ export const answerQuestion = async ({ apiKey, question, data, language, earlier
     if (stopReason !== 'end_turn' || !answer.trim()) throw new Error(`No usable answer: ${stopReason}`);
     return { answer: answer.trim(), costUsd };
   } catch (error) {
-    if (signal.aborted) throw new Error('Stopped. Anthropic still charges for what was done until then.');
+    if (signal.aborted) throw new Error(STOPPED);
     console.error('Could not answer the question', error);
-    throw error instanceof Declined ? new Error('Claude declined to answer this. Try asking it another way.') : explain(error, 'The answer came back incomplete. Try again.');
+    throw error instanceof Declined ? new Error(DECLINED) : explain(error, INCOMPLETE);
   }
 };
 

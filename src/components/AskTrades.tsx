@@ -3,17 +3,19 @@ import { ArrowUp, ChevronDown, Sparkles, Square, Trash2 } from 'lucide-react';
 import { checkJournals } from '../checkData';
 import { Answered, ask, getQuestions, removeAnswer, stopAsking, subscribeQuestions } from '../questionStore';
 import { getApiKey, isAiOn, setAiOn, setApiKey } from '../reviewStore';
+import { localeOr, tr } from '../i18n';
 import { readData } from '../storage';
 import { Check, suggestions, TradeData } from '../tradeQuestions';
 import { LiveTrade, TradingSystem } from '../types';
 import { signedR, toneOf } from './shell/Today';
-import { KeyForm, Switch } from './WeeklyReview';
+import { KeyForm } from './KeyForm';
+import { Switch } from './WeeklyReview';
 
 const MAX_LENGTH = 1000;
 
 /** Bold words inside a line. Everything else the AI writes is shown as plain text. */
 const Words: React.FC<{ text: string }> = ({ text }) => (
-  <>{text.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i} className="font-semibold text-zinc-100">{part}</strong> : part))}</>
+  <>{text.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i} translate="no" className="font-semibold text-zinc-100">{part}</strong> : part && <span key={i} translate="no">{part}</span>))}</>
 );
 
 /** Paragraphs and simple lists. */
@@ -40,11 +42,14 @@ const Answer: React.FC<{ text: string }> = ({ text }) => {
   );
 };
 
+/** "Live trades, Weekday: Friday". The parts are translated one by one, as their mix is never the same. */
+const wordsOf = (check: Check) => check.about.map(({ text, values }) => tr(text) + (values ? `: ${values.map(tr).join(' / ')}` : '')).join(', ');
+
 const CheckDetail: React.FC<{ check: Check }> = ({ check }) => (
   <li className="space-y-2">
     <p className="text-xs text-zinc-300 break-words">
-      {check.title}
-      {check.total && <span className="text-zinc-500">. {check.total.trades} trades, {check.total.winRatePct}% won, <span className="tabular-nums">{signedR(check.total.netR)}</span></span>}
+      <span translate="no">{wordsOf(check)}</span>
+      {check.total && <span className="ml-2 text-zinc-500">{check.total.trades} trades, {check.total.winRatePct}% won, <span className="tabular-nums">{signedR(check.total.netR)}</span></span>}
     </p>
     {check.tables.map(table => (
       <table key={table.by} className="w-full text-xs tabular-nums">
@@ -76,16 +81,16 @@ const AnswerCard: React.FC<{ item: Answered }> = ({ item }) => {
   return (
     <article className="panel" aria-label={item.question}>
       <div className="space-y-3">
-        <h3 className="text-[15px] font-semibold text-zinc-100 break-words">{item.question}</h3>
+        <h3 className="text-[15px] font-semibold text-zinc-100 break-words" translate="no">{item.question}</h3>
         <Answer text={item.answer} />
         <div className="flex items-center gap-3 pt-1 text-xs text-zinc-500">
           {item.checks.length > 0 && (
             <button type="button" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)} className="flex items-center gap-1 min-h-8 text-zinc-300 cursor-pointer">
-              What it looked at <ChevronDown className={`w-3.5 h-3.5 ${isOpen ? 'rotate-180' : ''}`} />
+              Where this answer comes from <ChevronDown className={`w-3.5 h-3.5 ${isOpen ? 'rotate-180' : ''}`} />
             </button>
           )}
           <span className="ml-auto text-right">
-            {new Date(item.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, cost ${item.costUsd.toFixed(2)}
+            {new Date(item.at).toLocaleDateString(localeOr('en-GB'), { day: 'numeric', month: 'short' })}, cost ${item.costUsd.toFixed(2)}
           </span>
           <button type="button" aria-label="Delete this answer" title="Delete this answer" onClick={() => removeAnswer(item.id)} className="grid place-items-center w-8 h-8 -mr-2 cursor-pointer">
             <Trash2 className="w-3.5 h-3.5" />
@@ -143,7 +148,7 @@ export const AskTrades: React.FC<AskTradesProps> = ({ trades, systems, language 
             )}
             {isOn && !apiKey && (
               <KeyForm
-                purpose="To answer questions, the app needs your own Anthropic key. Anthropic sells credit from $5, and a question usually uses a few cents."
+                about="To answer questions, the app needs your own Anthropic key. Anthropic sells credit from $5, and a question usually uses a few cents."
                 onSaved={setKey}
               />
             )}
@@ -162,7 +167,7 @@ export const AskTrades: React.FC<AskTradesProps> = ({ trades, systems, language 
       </div>
 
       <div className="min-w-0 space-y-4">
-        <section className="panel" aria-label="Ask a question">
+        <section className="panel" aria-label="Ask about your trades">
           <div className="space-y-3">
             <div className="space-y-0.5">
               <h2 className="text-lg font-semibold text-zinc-100">Ask about your trades</h2>
@@ -191,13 +196,13 @@ export const AskTrades: React.FC<AskTradesProps> = ({ trades, systems, language 
                   {running ? (
                     <button type="button" aria-label="Stop" onClick={stopAsking} className="grid place-items-center w-11 h-11 shrink-0 rounded-lg border border-zinc-800 text-zinc-200 cursor-pointer"><Square className="w-4 h-4" /></button>
                   ) : (
-                    <button type="submit" aria-label="Ask" disabled={!isReady || !draft.trim()} className="sidebar-primary grid place-items-center w-11 h-11 shrink-0 rounded-lg cursor-pointer disabled:opacity-50 disabled:cursor-default"><ArrowUp className="w-5 h-5" /></button>
+                    <button type="submit" aria-label="Ask a question" disabled={!isReady || !draft.trim()} className="sidebar-primary grid place-items-center w-11 h-11 shrink-0 rounded-lg cursor-pointer disabled:opacity-50 disabled:cursor-default"><ArrowUp className="w-5 h-5" /></button>
                   )}
                 </form>
                 {!running && (
-                  <div className="flex flex-wrap gap-2" role="group" aria-label="Ideas">
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Suggested questions">
                     {ideas.map(idea => (
-                      <button key={idea} type="button" disabled={!isReady} onClick={() => send(idea)} className="replay-chip text-left text-[13px] disabled:opacity-50 disabled:cursor-default">{idea}</button>
+                      <button key={idea} type="button" disabled={!isReady} onClick={() => send(tr(idea))} className="replay-chip text-left text-[13px] disabled:opacity-50 disabled:cursor-default">{idea}</button>
                     ))}
                   </div>
                 )}
@@ -209,11 +214,11 @@ export const AskTrades: React.FC<AskTradesProps> = ({ trades, systems, language 
         {running && (
           <section className="panel" aria-label="Answer in progress" aria-busy="true">
             <div className="space-y-3">
-              <h3 className="text-[15px] font-semibold text-zinc-100 break-words">{running.question}</h3>
+              <h3 className="text-[15px] font-semibold text-zinc-100 break-words" translate="no">{running.question}</h3>
               {running.text ? <Answer text={running.text} /> : (
                 <p role="status" className="flex items-start gap-2 text-sm text-zinc-400 break-words">
                   <Sparkles className="w-4 h-4 mt-0.5 shrink-0 text-purple-400 animate-pulse" />
-                  {running.checks.length ? `Looked at: ${running.checks.at(-1)!.title}` : 'Looking through your trades…'}
+                  {running.checks.length ? <span translate="no">{wordsOf(running.checks.at(-1)!)}</span> : 'Looking through your trades…'}
                 </p>
               )}
             </div>
@@ -223,7 +228,7 @@ export const AskTrades: React.FC<AskTradesProps> = ({ trades, systems, language 
         {failed && !running && (
           <section className="panel" aria-label="Not answered">
             <div className="space-y-2">
-              <h3 className="text-[15px] font-semibold text-zinc-100 break-words">{failed.question}</h3>
+              <h3 className="text-[15px] font-semibold text-zinc-100 break-words" translate="no">{failed.question}</h3>
               <p role="alert" className="text-sm text-rose-400">{failed.message}</p>
               <button type="button" disabled={!isReady} onClick={() => send(failed.question)} className="min-h-8 text-xs text-zinc-200 underline underline-offset-4 cursor-pointer disabled:opacity-50">Ask again</button>
             </div>

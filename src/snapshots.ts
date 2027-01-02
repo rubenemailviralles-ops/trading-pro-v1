@@ -1,5 +1,5 @@
 import { isPairOf, openedAt } from './replay/live';
-import { findTimeframe, Market, MARKETS, Timeframe } from './replay/markets';
+import { findTimeframe, knownMarkets, Market, Timeframe } from './replay/markets';
 import { readPriceKey } from './replay/prices';
 import { openChart, readCharts } from './replay/savedCharts';
 import { saveSetting } from './storage';
@@ -30,7 +30,7 @@ export const snapshotTimeframe = (): Timeframe => findTimeframe(readView().timef
 
 /** The market to draw a pair from. Some pairs have two sources, so the one the trader uses goes first. */
 export const snapshotMarket = (pair: string, tradedOn?: string): Market | undefined => {
-  const fits = MARKETS.filter(m => isPairOf(m, pair) && (m.source === 'binance' || readPriceKey() !== ''));
+  const fits = knownMarkets().filter(m => isPairOf(m, pair) && (m.source === 'binance' || readPriceKey() !== ''));
   const { marketId } = readView();
   return fits.find(m => m.id === tradedOn) ?? fits.find(m => m.id === marketId) ?? fits.find(m => openChart(readCharts(), 'live', m.id)) ?? fits[0];
 };
@@ -56,7 +56,7 @@ export const missingSnapshot = (trade: LiveTrade, now: number, seenClosing?: num
 /** Why a new trade has no picture, worded for the trader, or null if there is nothing to say. */
 export const whyNoSnapshot = (trade: LiveTrade, now = Date.now() / 1000): string | null => {
   if (!readSnapshotSwitch() || !missingSnapshot(trade, now) || snapshotMarket(trade.pair, trade.chart?.marketId)) return null;
-  return MARKETS.some(m => isPairOf(m, trade.pair))
+  return knownMarkets().some(m => isPairOf(m, trade.pair))
     ? `Chart pictures of ${trade.pair} need a free Twelve Data key. Choose ${trade.pair} on the live chart to add one.`
     : `The app has no prices for ${trade.pair}, so it cannot make chart pictures of this trade.`;
 };

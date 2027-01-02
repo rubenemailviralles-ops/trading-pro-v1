@@ -58,7 +58,7 @@ export function DesktopSidebar<Tab extends string>({
             className={`${row} ${activeTab === tab ? 'sidebar-active' : 'text-zinc-400 hover:text-zinc-100'}`}
           >
             {icon}
-            <span className="hidden xl:inline truncate">{label}</span>
+            <span className="hidden xl:inline min-w-0 text-start leading-tight">{label}</span>
             <Key>{index + 1}</Key>
           </button>
         ))}

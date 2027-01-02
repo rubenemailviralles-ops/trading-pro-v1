@@ -5,9 +5,10 @@ import { offsetText, TIMEZONES } from '../../replay/timezone';
 import { SavedChart } from '../../replay/savedCharts';
 import { Drawings } from '../../replay/useDrawings';
 import { ReplayDialog } from './IndicatorPicker';
+import { localeOr } from '../../i18n';
 
 const countText = (n: number) => `${n} ${n === 1 ? 'drawing' : 'drawings'}`;
-const dayText = (moment: number) => new Date(moment).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const dayText = (moment: number) => new Date(moment).toLocaleDateString(localeOr('en-GB'), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 const ChartRow: React.FC<{ chart: SavedChart; isOpen: boolean; drawings: Drawings; onOpen: () => void }> = ({ chart, isOpen, drawings, onOpen }) => {
   const [name, setName] = useState<string | null>(null);

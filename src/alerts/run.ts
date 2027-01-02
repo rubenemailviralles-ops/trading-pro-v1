@@ -10,7 +10,7 @@ import {
 } from './alerts';
 import { createChecker } from './checker';
 import { exitMessage, readOpenTrades, readTradeProgress, readUrgent, saveTradeProgress } from './trades';
-import { TOOL_NAMES } from '../replay/drawingTools';
+import { toolName } from '../replay/drawingTools';
 
 export interface AlertMessage { id: string; marketId: string; title: string; text: string }
 
@@ -29,7 +29,7 @@ export const messageFor = (alert: PriceAlert, hit: Hit, count: number): AlertMes
     };
   }
   const drawing = drawingOf(alert);
-  const name = (drawing && TOOL_NAMES[drawing.kind]?.toLowerCase()) ?? 'line';
+  const name = (drawing && toolName(drawing)?.toLowerCase()) ?? 'line';
   return { id: alert.id, marketId: market.id, title: `${market.pair} touched your ${name}`, text: `${hit.what ? `The ${hit.what}, at` : 'At'} ${price}, ${at}.` };
 };
 

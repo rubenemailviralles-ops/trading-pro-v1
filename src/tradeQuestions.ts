@@ -48,14 +48,14 @@ const SPLITS = {
   direction: { name: 'Direction', of: (t: Row) => [t.direction ?? 'No direction logged'] },
   session: { name: 'Session', of: (t: Row) => [getSessionForTime(t.time, t.date).replace('Unknown', 'No time logged')] },
   weekday: { name: 'Weekday', of: (t: Row) => [weekdayOf(t.date)] },
-  hour: { name: 'Hour', of: (t: Row) => [hourOf(t.time)] },
+  hour: { name: 'Hour of the day', of: (t: Row) => [hourOf(t.time)] },
   month: { name: 'Month', of: (t: Row) => [t.date.slice(0, 7) || 'No date logged'] },
   tag: { name: 'Tag', of: (t: Row) => (t.tags.length ? t.tags : ['No tags']) },
   mistake: { name: 'Mistake', of: (t: Row) => (t.mistakes.length ? t.mistakes : ['No mistakes logged']) },
   rule_broken: { name: 'Rule not met', of: (t: Row) => (t.rulesBroken.length ? t.rulesBroken : ['None logged']) },
-  plan: { name: 'Plan', of: (t: Row) => [t.plan] },
+  plan: { name: 'Rules followed', of: (t: Row) => [t.plan] },
   result: { name: 'Result', of: (t: Row) => [t.result] },
-  previous_trade: { name: 'Trade before it that day', of: (t: Row) => [t.previous] },
+  previous_trade: { name: 'Result of the previous trade that day', of: (t: Row) => [t.previous] },
   trade_of_day: { name: 'Trade of the day', of: (t: Row) => [t.place] },
   duration: { name: 'Time held', of: (t: Row) => [durationOf(t.duration)] },
   account: { name: 'Account', of: (t: Row) => [t.account] },
@@ -83,7 +83,8 @@ export interface ScoreTable {
 
 /** One thing that was looked up, kept with the answer so that the trader can check it. */
 export interface Check {
-  title: string;
+  /** What was picked, in parts that are translated one by one. */
+  about: { text: string; values?: string[] }[];
   total?: Score;
   tables: ScoreTable[];
 }
@@ -97,7 +98,14 @@ export interface TradeData {
 }
 
 const RESULTS: Record<string, Result> = { won: 'Won', win: 'Won', lost: 'Lost', loss: 'Lost', breakeven: 'Breakeven' };
+const accountOf = ({ broker }: LiveTrade) => {
+  if (!broker) return 'Logged by hand';
+  if (broker.live?.account === 'demo' || broker.source?.endsWith(':demo')) return 'Demo account';
+  return broker.live || broker.source ? 'Real account' : 'Imported from a file';
+};
 const numberOr = (value: number | '' | undefined) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+
+const AFTER: Record<Result, string> = { Won: 'After a win', Lost: 'After a loss', Breakeven: 'After a breakeven' };
 
 const placeInDay = (rows: Omit<Row, 'previous' | 'place'>[]): Row[] => {
   const days = new Map<string, Result[]>();
@@ -108,7 +116,7 @@ const placeInDay = (rows: Omit<Row, 'previous' | 'place'>[]): Row[] => {
     const last = before.at(-1);
     return {
       ...row,
-      previous: last ? `After ${{ Won: 'a win', Lost: 'a loss', Breakeven: 'a breakeven' }[last]}` : 'First of the day',
+      previous: last ? AFTER[last] : 'First trade of the day',
       place: PLACES[before.length] ?? '5th or later',
     };
   });
@@ -127,7 +135,7 @@ const liveRows = ({ trades, systems }: TradeData): Row[] => placeInDay(
       duration: numberOr(t.duration),
       tags: t.tags ?? [], mistakes: t.mistakes ?? [], rulesBroken: t.rulesBroken ?? [],
       plan: followed === undefined ? 'Checklist not used' : followed ? 'Followed every rule' : 'Broke a rule',
-      account: t.broker?.live ? (t.broker.live.account === 'demo' ? 'Demo' : 'Real') : t.broker ? 'Imported' : 'Logged by hand',
+      account: accountOf(t),
       notes: t.notes ?? '',
     };
   }),
@@ -199,15 +207,17 @@ const readDate = (value: unknown, name: string): string | undefined => {
 
 interface Request { source?: unknown; filters?: unknown; from?: unknown; to?: unknown }
 
-/** The trades a request is about, oldest first, and words for what was picked. */
+const datesOf = (from?: string, to?: string): Check['about'] => (from || to ? [{ text: 'Date range', values: [`${from ?? '…'} – ${to ?? '…'}`] }] : []);
+
+/** The trades a request is about, oldest first, and what was picked. */
 const pick = (data: TradeData, request: Request) => {
   const source: Source = request.source === 'backtest' ? 'backtest' : 'live';
   const all = source === 'live' ? liveRows(data) : backtestRows(data);
   const from = readDate(request.from, 'from');
   const to = readDate(request.to, 'to');
-  const words = [source === 'live' ? 'Live trades' : 'Backtests'];
+  const about: Check['about'] = [{ text: source === 'live' ? 'Live trades' : 'Backtests' }];
   let rows = all.filter(t => (!from || t.date >= from) && (!to || (t.date !== '' && t.date <= to)));
-  if (from || to) words.push([from && `from ${from}`, to && `to ${to}`].filter(Boolean).join(' '));
+  about.push(...datesOf(from, to));
 
   asList(request.filters).forEach(item => {
     const { by, is } = (item ?? {}) as { by?: unknown; is?: unknown };
@@ -221,9 +231,9 @@ const pick = (data: TradeData, request: Request) => {
     });
     if (!wanted.length) throw new Error(`The filter on ${by} needs at least one value.`);
     rows = rows.filter(t => (split.of(t) as string[]).some(label => wanted.includes(label)));
-    words.push(`${split.name}: ${wanted.join(' or ')}`);
+    about.push({ text: split.name, values: wanted });
   });
-  return { rows, words, source };
+  return { rows, about, source };
 };
 
 export interface LookUp {
@@ -234,7 +244,7 @@ export interface LookUp {
 }
 
 export const scoreTrades = (data: TradeData, request: Request & { split_by?: unknown }): LookUp => {
-  const { rows, words } = pick(data, request);
+  const { rows, about } = pick(data, request);
   const splits = [...new Set(asList(request.split_by))].map(by => {
     if (!isSplit(by)) throw new Error(`Cannot split by ${JSON.stringify(by)}. Use any of: ${SPLIT_KEYS.join(', ')}.`);
     return by;
@@ -256,7 +266,7 @@ export const scoreTrades = (data: TradeData, request: Request & { split_by?: unk
       },
       tables,
     },
-    check: { title: words.join(', '), total, tables },
+    check: { about, total, tables },
   };
 };
 
@@ -267,7 +277,7 @@ const MAX_LISTED = 40;
 const shorten = (text: string, length: number) => (text.length > length ? `${text.slice(0, length)}… (cut)` : text);
 
 export const listTrades = (data: TradeData, request: Request & { order?: unknown; limit?: unknown; notes_contain?: unknown }): LookUp => {
-  const { rows, words, source } = pick(data, request);
+  const { rows, about, source } = pick(data, request);
   const order = Object.hasOwn(ORDERS, asText(request.order)) ? asText(request.order) as keyof typeof ORDERS : 'newest';
   const search = asText(request.notes_contain);
   let found = search ? rows.filter(t => t.notes.toLowerCase().includes(search.toLowerCase())) : rows;
@@ -292,7 +302,10 @@ export const listTrades = (data: TradeData, request: Request & { order?: unknown
       })),
     },
     check: {
-      title: [`Read ${listed.length} ${source === 'live' ? 'live' : 'backtest'} ${listed.length === 1 ? 'trade' : 'trades'} with notes`, ORDERS[order], ...words.slice(1), ...(search ? [`notes with “${search}”`] : [])].join(', '),
+      about: [
+        { text: source === 'live' ? 'Live trades with their notes' : 'Backtests with their notes', values: [String(listed.length)] },
+        { text: ORDERS[order] }, ...about.slice(1), ...(search ? [{ text: 'Words in the notes', values: [search] }] : []),
+      ],
       tables: [],
     },
   };
@@ -317,7 +330,7 @@ export const readJournal = (data: TradeData, request: { from?: unknown; to?: unk
       })),
     },
     check: {
-      title: [`Read ${days.length} ${days.length === 1 ? 'day' : 'days'} of your journal`, from && `from ${from}`, to && `to ${to}`].filter(Boolean).join(' '),
+      about: [{ text: 'Days in your journal', values: [String(days.length)] }, ...datesOf(from, to)],
       tables: [],
     },
   };
@@ -349,8 +362,9 @@ export const suggestions = (data: TradeData): string[] => {
   const rows = liveRows(data);
   if (!rows.length) return data.systems.some(s => s.backtests.length) ? ['Which of my systems tested best?', 'At which hours do my backtests lose?'] : [];
   const worstDay = tableOf(rows.filter(t => t.date), 'weekday').rows.filter(r => r.trades >= 3 && r.netR < 0).at(-1);
+  const worstDays = worstDay && `${worstDay.label}s`;
   return [
-    worstDay ? `Why do I lose on ${worstDay.label}s?` : 'On which days do I trade best?',
+    worstDays ? `Why do I lose on ${worstDays}?` : 'On which days do I trade best?',
     'Do I trade worse after a loss?',
     'What do my worst losses have in common?',
     rows.some(t => t.plan !== 'Checklist not used') ? 'What does breaking my rules cost me?' : 'Which pair should I stop trading?',

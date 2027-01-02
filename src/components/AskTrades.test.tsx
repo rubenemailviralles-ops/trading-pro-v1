@@ -68,7 +68,7 @@ it('lets Claude look things up, then shows the answer, its figures and its cost'
     .mockImplementationOnce(async () => streamed([{ text: 'You lost **3 of 3** on Fridays.\n\n- Skip <b>one</b> Friday.' }], 'end_turn'));
   fireEvent.click(screen.getByText('Why do I lose on Fridays?'));
   expect((await screen.findByText('3 of 3')).tagName).toBe('STRONG');
-  expect(screen.getByText('Skip <b>one</b> Friday.').tagName).toBe('LI');
+  expect(screen.getByText('Skip <b>one</b> Friday.').parentElement!.tagName).toBe('LI');
   expect(screen.getByText(/cost \$0\.04/)).toBeTruthy();
 
   const results = sent(1).messages.at(-1).content;
@@ -79,7 +79,7 @@ it('lets Claude look things up, then shows the answer, its figures and its cost'
   expect(fetchMock.mock.calls.map(c => String(c[1].body)).join()).not.toContain('PICTURE');
   expect(sent(0).thread).toBeUndefined();
 
-  fireEvent.click(screen.getByText('What it looked at'));
+  fireEvent.click(screen.getByText('Where this answer comes from'));
   expect(screen.getByRole('cell', { name: 'Friday' })).toBeTruthy();
 });
 

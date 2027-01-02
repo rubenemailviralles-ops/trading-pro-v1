@@ -42,12 +42,12 @@ it('scores closed trades by group and keeps an unknown R out of every R figure',
       { label: 'Friday', trades: 4, winRatePct: 0, netR: -2.5, averageR: -0.83, unknownR: 1 },
     ],
   });
-  expect(Object.fromEntries(check.tables[1].rows.map(r => [r.label, r.trades]))).toEqual({ 'First of the day': 3, 'After a loss': 2 });
+  expect(Object.fromEntries(check.tables[1].rows.map(r => [r.label, r.trades]))).toEqual({ 'First trade of the day': 3, 'After a loss': 2 });
 });
 
 it('narrows by any label, whatever its capitals, and by date', () => {
   const { check } = scoreTrades(data, { filters: [{ by: 'weekday', is: ['friday'] }, { by: 'pair', is: ['EUR/USD'] }], from: '2026-12-15' });
-  expect(check.title).toBe('Live trades, from 2026-12-15, Weekday: Friday, Pair: EUR/USD');
+  expect(check.about).toEqual([{ text: 'Live trades' }, { text: 'Date range', values: ['2026-12-15 – …'] }, { text: 'Weekday', values: ['Friday'] }, { text: 'Pair', values: ['EUR/USD'] }]);
   expect(check.total).toMatchObject({ trades: 2, netR: -2 });
   expect(scoreTrades(data, { source: 'backtest' }).check.total).toMatchObject({ trades: 1, netR: 3 });
 });
@@ -65,7 +65,7 @@ it('lists trades with notes, and never pictures or prices', () => {
   expect((answer as any).trades.map((t: any) => t.r)).toEqual([-1, -1]);
   expect(sent).toContain('Wanted it back');
   expect(sent).not.toMatch(/PICTURE|1\.2345/);
-  expect(check.title).toBe('Read 2 live trades with notes, worst first');
+  expect(check.about).toEqual([{ text: 'Live trades with their notes', values: ['2'] }, { text: 'worst first' }]);
   expect((listTrades(data, { notes_contain: 'STOP' }).answer as any).trades).toMatchObject([{ pair: 'XAU/USD', r: 'unknown' }]);
 });
 

@@ -12,6 +12,11 @@ export interface Answered {
   at: number;
 }
 
+// Told to the trader by the writer, and kept here because only this file's texts are translated
+export const STOPPED = 'Stopped. Anthropic still charges for what was done until then.';
+export const DECLINED = 'Claude declined to answer this. Try asking it another way.';
+export const INCOMPLETE = 'The answer came back incomplete. Try again.';
+
 interface Running { question: string; checks: Check[]; text: string }
 
 export interface QuestionState {
@@ -30,7 +35,7 @@ const isAnswered = (value: unknown): value is Answered => {
   const a = value as Answered | null;
   return !!a && typeof a === 'object' && [a.id, a.question, a.answer].every(text => typeof text === 'string')
     && Number.isFinite(a.costUsd) && Number.isFinite(a.at) && Array.isArray(a.checks)
-    && a.checks.every(c => c && typeof c.title === 'string' && Array.isArray(c.tables) && c.tables.every(t => t && Array.isArray(t.rows)));
+    && a.checks.every(c => c && Array.isArray(c.about) && c.about.every(part => typeof part?.text === 'string') && Array.isArray(c.tables) && c.tables.every(t => t && Array.isArray(t.rows)));
 };
 
 const load = (): Answered[] => {
