@@ -8,7 +8,6 @@ import { ReplayDialog } from '../replay/IndicatorPicker';
 import { NumberField, Toggle } from '../replay/IndicatorSettings';
 import { signedR } from '../shell/Today';
 import type { GuardTab } from './GuardSettings';
-import { PropAccounts } from './PropAccounts';
 
 const TABS: [GuardTab, string][] = [['prop', 'Prop firm'], ['coolDown', 'Cool-down'], ['earned', 'Earned risk']];
 const LEVEL_NAMES: Record<Level, string> = { demo: 'Demo', small: 'Small', full: 'Full' };
@@ -80,8 +79,8 @@ const EarnedSetup: React.FC<{ guards: RiskGuards; systems: TradingSystem[] }> = 
 };
 
 export const RiskGuardsDialog: React.FC<{
-  tab: GuardTab; guards: RiskGuards; trades: LiveTrade[]; systems: TradingSystem[]; usualRisk: number; onChangeTrades: (change: (trades: LiveTrade[]) => LiveTrade[]) => void; onClose: () => void;
-}> = ({ tab: first, guards, trades, systems, usualRisk, onChangeTrades, onClose }) => {
+  tab: GuardTab; guards: RiskGuards; trades: LiveTrade[]; systems: TradingSystem[]; onOpenPage: () => void; onClose: () => void;
+}> = ({ tab: first, guards, trades, systems, onOpenPage, onClose }) => {
   const [tab, setTab] = useState(first);
   const { prop } = useGuardSettings();
   return (
@@ -92,7 +91,10 @@ export const RiskGuardsDialog: React.FC<{
       <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-5">
         {tab === 'prop' && <>
           <Switch label="Prop firm mode" text="Keeps each account inside the rules of its firm, and shows what you can still lose." checked={prop.isOn} onChange={isOn => saveGuard('prop', { isOn })} />
-          {prop.isOn && <PropAccounts guards={guards} trades={trades} usualRisk={usualRisk} onChangeTrades={onChangeTrades} />}
+          {prop.isOn && <>
+            <p className="text-[13px] leading-relaxed text-zinc-400">{guards.accounts.length === 0 ? 'Add your account on the prop firm page. The rules of 15 challenges are ready to use.' : 'Your accounts, your chance to pass, and your fees and payouts are on the prop firm page.'}</p>
+            <button type="button" onClick={onOpenPage} className="replay-button is-strong">Open the prop firm page</button>
+          </>}
         </>}
         {tab === 'coolDown' && <CoolDownSetup trades={trades} />}
         {tab === 'earned' && <EarnedSetup guards={guards} systems={systems} />}

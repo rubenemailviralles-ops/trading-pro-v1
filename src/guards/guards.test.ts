@@ -7,7 +7,8 @@ import { BacktestTrade, LiveTrade, TradingSystem } from '../types';
 import { hurriedScore, hurriedTrades, isBigger, recentLoss, usualRisk } from './coolDown';
 import { earnedLevel } from './earned';
 import { firmDay, measureProp, propStop } from './prop';
-import { DEFAULT_GUARDS, endBreak, GUARDS_KEY, parseGuards, PROP_PRESETS, PropAccount, saveGuard, startBreak } from './settings';
+import { DEFAULT_GUARDS, endBreak, GUARDS_KEY, parseGuards, PropAccount, saveGuard, startBreak } from './settings';
+import { newAccount } from './steps';
 import { useRiskGuards } from './useRiskGuards';
 
 process.env.TZ = 'America/Noronha'; // two hours behind UTC, three behind Prague in winter
@@ -20,7 +21,7 @@ const trade = (rMultiple: number, at = '29 12:00', over: Partial<LiveTrade> = {}
   rMultiple, notes: '', date: `2026-12-${at.slice(0, 2)}`, time: at.slice(3), duration: 0, propAccount: 'a', riskPercent: 1, ...over,
 });
 const account = (over: Partial<PropAccount> = {}): PropAccount => ({
-  ...PROP_PRESETS[0].rules, id: 'a', name: 'FTMO', size: 100_000, currency: 'USD', risk: 1, stopAt: 80, since: '2026-12-01', startBalance: 100_000, ...over,
+  ...newAccount(1), dayZone: 'Europe/Prague', bestDay: 50, id: 'a', groupId: 'a', name: 'FTMO', since: '2026-12-01', ...over,
 });
 const state = (trades: LiveTrade[], over: Partial<PropAccount> = {}, now = NOW) => measureProp(account(over), trades, now);
 
