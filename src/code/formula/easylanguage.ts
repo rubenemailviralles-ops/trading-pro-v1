@@ -1,6 +1,6 @@
 import { runScript } from '../pine/engine';
 import type { Node } from '../pine/parse';
-import { CodeError, CodeResult, RunInput, unsupported } from '../types';
+import { bare, CodeError, CodeResult, RunInput, unsupported } from '../types';
 import { ago, all, bb, bin, C, call, decl, dmi, enter, flag, H, id, keepVar, L, leave, macd, mean, Meanings, NA, not, num, O, pick, Reader, set, text, tokenize, V, when } from './common';
 
 /** EasyLanguage, of TradeStation, and PowerLanguage, of MultiCharts. */
@@ -252,3 +252,4 @@ class EasyLanguage extends Reader {
 }
 
 export const runEasyLanguage = (input: RunInput): CodeResult => runScript({ version: 0, body: new EasyLanguage(input.text).read() }, input);
+bare(PRICES, KNOWN, COLORS, STOPS);

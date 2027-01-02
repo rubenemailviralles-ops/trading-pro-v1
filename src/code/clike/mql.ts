@@ -1,7 +1,7 @@
 import type { Candle } from '../../replay/engine';
 import { Broker, Lot } from '../broker';
 import { Prices, pricesOf } from '../series';
-import { CodeError, CodeEvent, CodeInput, CodeLine, CodeResult, InputValue, LineStyle, RunInput, sideOf, unsupported } from '../types';
+import { bare, CodeError, CodeEvent, CodeInput, CodeLine, CodeResult, InputValue, LineStyle, RunInput, sideOf, unsupported } from '../types';
 import { Host, HostFunc, HostName, List, Machine, Ref, textOf, Thing } from './machine';
 import { CParser, Type } from './parse';
 import { Frame, frameOf, reachOf, Study } from './studies';
@@ -529,3 +529,4 @@ const OPTIONS: Record<string, string[]> = { ENUM_MA_METHOD: ['MODE_SMA', 'MODE_E
 const OBJECT = /^(?:OBJ|OBJPROP|CHART|CORNER|ANCHOR|ALIGN|BORDER|SYMBOL_ARROW|FILE|CP|MB|ID|ERR|REASON|TERMINAL|MQL|FW|TESTER|STAT|COLOR|KEYEVENTF|OBJECT|POINTER|SIGNAL|CHARTEVENT|DOUBLE_VALUE|TRADE_RETCODE|SYMBOL|ACCOUNT)_[A-Z0-9_]+$/;
 const objects = new Map<number, number>();
 const objectNumber = (name: string): number => { let v = 1000; for (const c of name) v = (v * 31 + c.charCodeAt(0)) % 1_000_003; if (/^OBJ_ARROW_(?:BUY|UP|THUMB_UP)$/.test(name)) objects.set(v, 1); if (/^OBJ_ARROW_(?:SELL|DOWN|THUMB_DOWN)$/.test(name)) objects.set(v, -1); return v; };
+bare(WEB, MINUTES, OPTIONS);

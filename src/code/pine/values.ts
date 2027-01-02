@@ -1,3 +1,4 @@
+import { bare } from '../types';
 import type { LabelData } from 'oakscriptjs';
 import type { Drawn } from '../types';
 import type { Engine } from './engine';
@@ -150,3 +151,4 @@ export const drawnOf = (e: Engine): Drawn => {
     })).filter(l => l.points.length > 1),
   };
 };
+bare(COLORS);

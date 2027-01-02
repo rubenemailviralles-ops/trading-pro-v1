@@ -2,7 +2,7 @@ import type { Candle } from '../replay/engine';
 import { languageOf } from './languages';
 import { keepsToPrice } from './pine/engine';
 import type { ReadLanguage } from './read';
-import {
+import { bare,
   CodeEnv, CodeError, CodeEvent, CodeInput, CodeLine, CodeResult, CodeSource, CodeTrade, ExitWhy, LanguageId, LineStyle, RunInput,
 } from './types';
 
@@ -225,3 +225,4 @@ export const changesPast = (now: CodeResult, before: CodeResult, until: number):
   });
 };
 export type { LanguageId };
+bare(NAMED);

@@ -1,6 +1,6 @@
 import { runScript } from '../pine/engine';
 import type { Node } from '../pine/parse';
-import { CodeError, CodeResult, RunInput, unsupported } from '../types';
+import { bare, CodeError, CodeResult, RunInput, unsupported } from '../types';
 import { ago, all, bb, bin, C, call, decl, dema, dmi, enter, flag, H, id, L, leave, macd, mean, Meanings, NA, not, num, O, pick, Reader, set, tema, text, tokenize, V, when } from './common';
 
 /** AFL, of AmiBroker, and the formulas of MetaStock, which look much alike. */
@@ -421,3 +421,4 @@ class MetaStock extends Reader {
   }
 }
 export const runMetaStock = (input: RunInput): CodeResult => runScript({ version: 0, body: new MetaStock(input.text).read() }, input);
+bare(PRICES, shared, AFL, AFL_COLORS, METASTOCK, AVERAGES);

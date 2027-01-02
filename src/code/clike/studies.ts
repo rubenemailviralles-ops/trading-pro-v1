@@ -1,3 +1,4 @@
+import { bare } from '../types';
 import type { Candle } from '../../replay/engine';
 import { Prices, TA } from '../series';
 
@@ -148,3 +149,4 @@ export const frameOf = (candles: Candle[], seconds: number): Frame => {
   });
   return { bars, of, starts };
 };
+bare(STUDIES);

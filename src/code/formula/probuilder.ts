@@ -1,6 +1,6 @@
 import { runScript } from '../pine/engine';
 import type { Node } from '../pine/parse';
-import { CodeError, CodeResult, RunInput, unsupported } from '../types';
+import { bare, CodeError, CodeResult, RunInput, unsupported } from '../types';
 import { ago, bb, bin, C, call, dema, dmi, enter, flag, H, id, item, keepVar, L, leave, macd, NA, not, num, O, Reader, set, tema, text, tokenize, V, when } from './common';
 
 /** ProBuilder and ProOrder, of ProRealTime. */
@@ -200,3 +200,4 @@ class ProBuilder extends Reader {
   }
 }
 export const runProBuilder = (input: RunInput): CodeResult => runScript({ version: 0, body: new ProBuilder(input.text).read() }, input);
+bare(PRICES, WORDS, KNOWN, MATHS, COLORS);

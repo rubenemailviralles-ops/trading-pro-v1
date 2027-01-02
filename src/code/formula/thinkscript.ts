@@ -1,6 +1,6 @@
 import { runScript } from '../pine/engine';
 import type { Node } from '../pine/parse';
-import { CodeError, CodeResult, RunInput, unsupported } from '../types';
+import { bare, CodeError, CodeResult, RunInput, unsupported } from '../types';
 import { ago, all, Arg, bb, bin, C, call, decl, dmi, enter, flag, H, id, item, L, leave, macd, NA, not, num, pick, Reader, set, text, tokenize, V, when } from './common';
 
 /** thinkScript, of thinkorswim. */
@@ -391,3 +391,4 @@ class Thinkscript extends Reader {
 }
 
 export const runThinkscript = (input: RunInput): CodeResult => runScript({ version: 5, body: new Thinkscript(input.text).read() }, input);
+bare(PRICES, FRAMES, COLORS, KNOWN, PARTS);

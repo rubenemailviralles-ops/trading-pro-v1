@@ -1,5 +1,5 @@
 import { isNewPeriod, TA } from '../series';
-import { CodeError, CodeEvent, CodeInput, InputValue, LineStyle, sideOf, unsupported } from '../types';
+import { bare, CodeError, CodeEvent, CodeInput, InputValue, LineStyle, sideOf, unsupported } from '../types';
 import { type Engine, type Ev, Made, readFrame } from './engine';
 import type { Node } from './parse';
 import { clockAt, colorOrNull, COLORS, Draw, faded, isInSession, isNa, isTrue, momentIn, partsOf, rgb, textOf } from './values';
@@ -744,3 +744,4 @@ add('app.hhmmss', '', e => () => { const d = new Date(e.p.time[e.at] * 1000); re
 /** The high or low of this day until now */
 add('app.sofar', 'what', (e, [what]) => { let best = NaN; const isHigh = what!() === 'high'; return () => { const v = isHigh ? e.p.high[e.at] : e.p.low[e.at]; best = isNewPeriod(e.p, 'day') || isNa(best) ? v : isHigh ? Math.max(best, v) : Math.min(best, v); return best; }; });
 add('app.ama', 'source,factor', (_, [x, k]) => { let v = NaN; return () => { const s = x!(); v = isNa(v) ? s : v + k!() * (s - v); return v; }; });
+bare(CLOCK, STYLES, SHAPES, DRAWN, ofTrade, ofOpen, VARIABLES, OLD_NAMES, OLD_CALLS, ALIASES);

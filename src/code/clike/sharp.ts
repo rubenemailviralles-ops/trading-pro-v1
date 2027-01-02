@@ -1,7 +1,7 @@
 import { Broker } from '../broker';
 import { keepsToPrice } from '../pine/engine';
 import { Prices, pricesOf } from '../series';
-import { CodeError, CodeEvent, CodeInput, CodeLine, CodeResult, InputValue, LineStyle, RunInput, sideOf, unsupported } from '../types';
+import { bare, CodeError, CodeEvent, CodeInput, CodeLine, CodeResult, InputValue, LineStyle, RunInput, sideOf, unsupported } from '../types';
 import { formatted, Host, HostFunc, HostName, List, Machine, Obj, textOf, Thing } from './machine';
 import { Account, Ticket } from './mql';
 import { Class, CParser, Field, Type } from './parse';
@@ -417,3 +417,4 @@ const runCtrader = (input: RunInput): CodeResult => {
   const levels = (cls.notes.find(x => x.name === 'Levels')?.args ?? []).map(a => ({ price: n(machine.constant(a.value)), title: '', color: '#787B86' }));
   return finish(words(cls.name), isRobot, isOverlay || isRobot, made.inputs, lines, levels, [...marks.values()].map(m => ({ ...m, at: [...m.at].sort((a, b) => a - b) })), broker, notes);
 };
+bare(WEB, NINJA, CTRADER);

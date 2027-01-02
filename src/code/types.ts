@@ -130,3 +130,6 @@ export const sideOf = (text: string): CodeEvent['side'] => {
 };
 
 export interface RunInput { candles: Candle[]; env: CodeEnv; text: string; inputs: Record<string, InputValue> }
+
+/** Takes what every object has (“constructor” and the like) out of lists of names that code may ask for */
+export const bare = (...lists: object[]) => lists.forEach(list => Object.setPrototypeOf(list, null));

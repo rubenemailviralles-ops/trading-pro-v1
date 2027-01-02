@@ -1,3 +1,4 @@
+import { bare } from './types';
 import type { Candle } from '../replay/engine';
 
 /**
@@ -338,3 +339,4 @@ export const TA: Record<string, (p: Prices) => Calc> = {
   nvi: p => { let n = 1; return () => { const { at } = p; if (at > 0 && p.volume[at] < p.volume[at - 1]) n *= p.close[at] / p.close[at - 1]; return n; }; },
   pvi: p => { let n = 1; return () => { const { at } = p; if (at > 0 && p.volume[at] > p.volume[at - 1]) n *= p.close[at] / p.close[at - 1]; return n; }; },
 };
+bare(TA);
