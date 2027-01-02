@@ -3,10 +3,11 @@ import { X } from 'lucide-react';
 import { BacktestTrade, LiveTrade } from '../../types';
 import { FullScreen } from '../../hooks/useFullScreen';
 import { useCompareChoice, usePastCandles } from '../../replay/compare';
-import { averageRange, checkLevels, Direction, Exit, ExitPlan, groupCandles, Position, rMultiple, trailAfterMove, trailWithout } from '../../replay/engine';
+import { averageRange, checkLevels, Direction, Exit, ExitPlan, groupCandles, Position, movesAfterMove, rMultiple } from '../../replay/engine';
 import { Example, linesAt } from '../../replay/examples';
 import { indicatorsSettingOf } from '../../replay/indicators';
 import { findTimeframe, Market, TIMEFRAMES } from '../../replay/markets';
+import { Moves, movesWithout, NO_MOVES, planMoves } from '../../replay/trails';
 import { useDrawings } from '../../replay/useDrawings';
 import type { Slot, useReplays } from '../../replay/useReplays';
 import { signedR, toneOf } from '../shell/Today';
@@ -84,20 +85,20 @@ export const useReplayPane = ({ slot, replays, tools, timezone, isSelected, plan
     const entry = revealed[revealed.length - 1].close;
     const side = direction === 'long' ? 1 : -1;
     const risk = Math.max(averageRange(revealed) * 1.5, 2 / 10 ** digits);
-    setDraft({ direction, stop: (entry - side * risk).toFixed(digits), target: plan.targetR === null ? '' : (entry + side * risk * plan.targetR).toFixed(digits), trailR: plan.targetR === null ? trailWithout(null, plan) : plan.trailR });
-  }, [session, digits, plan, setIsPlaying]);
+    setDraft({ direction, stop: (entry - side * risk).toFixed(digits), target: plan.targetR === null ? '' : (entry + side * risk * plan.targetR).toFixed(digits), ...planMoves(plan, view) });
+  }, [session, digits, plan, view, setIsPlaying]);
 
   /** A long or short position drawn on the chart becomes the trade. It is entered at the current price. */
   const takeDrawnTrade = ({ direction, stop, target }: DrawnTrade) => {
     setIsPlaying(false);
-    setDraft({ direction, stop: stop.toFixed(digits), target: target.toFixed(digits), trailR: null });
+    setDraft({ direction, stop: stop.toFixed(digits), target: target === null ? '' : target.toFixed(digits), ...(target === null ? planMoves(plan, view) : NO_MOVES) });
     drawings.setTool(null);
   };
 
   const place = () => {
     if (!draft || !session) return;
     if (isLesson) opening.current = { ...onChart(session.candles[session.shown - 1].time), moves: [] };
-    replay.openTrade(draft.direction, parseFloat(draft.stop), draft.target.trim() === '' ? null : parseFloat(draft.target), draft.trailR);
+    replay.openTrade(draft.direction, parseFloat(draft.stop), draft.target.trim() === '' ? null : parseFloat(draft.target), draft);
     setDraft(null);
   };
 
@@ -106,7 +107,7 @@ export const useReplayPane = ({ slot, replays, tools, timezone, isSelected, plan
     return draft ? draftLevels(draft, price) : [];
   }, [position, draft, price]);
 
-  const moveLevels = (next: Partial<Pick<Position, 'stop' | 'target' | 'trailR'>>) => {
+  const moveLevels = (next: Partial<Pick<Position, 'stop' | 'target'> & Moves>) => {
     // A drag passes many prices on the way to the one that counts
     if (opening.current && next.stop !== undefined) opening.current.moves = [...opening.current.moves.filter(m => m.price !== price), { stop: next.stop, price }];
     replay.moveLevels(next);
@@ -115,7 +116,7 @@ export const useReplayPane = ({ slot, replays, tools, timezone, isSelected, plan
     if (position) {
       const next = { stop: position.stop, target: position.target, [name]: value };
       if (checkLevels(position.direction, price, next.stop, next.target) === null) {
-        moveLevels({ [name]: value, ...(name === 'stop' ? { trailR: trailAfterMove(position, price, value) } : {}) });
+        moveLevels({ [name]: value, ...(name === 'stop' ? movesAfterMove(position, price, value) : {}) });
       }
     } else {
       setDraft(current => current && { ...current, [name]: value.toFixed(digits) });
@@ -123,8 +124,8 @@ export const useReplayPane = ({ slot, replays, tools, timezone, isSelected, plan
   };
   const removeLevel = (name: LevelName) => {
     if (name !== 'target') return;
-    if (position) replay.moveLevels({ target: null, trailR: trailWithout(position.trailR, plan) });
-    else setDraft(current => current && { ...current, target: '', trailR: trailWithout(current.trailR, plan) });
+    if (position) replay.moveLevels({ target: null, ...movesWithout(position, plan, view) });
+    else setDraft(current => current && { ...current, target: '', ...movesWithout(current, plan, view) });
   };
 
   const markers = useMemo((): ChartMarker[] => {

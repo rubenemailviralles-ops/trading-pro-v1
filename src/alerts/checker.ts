@@ -1,7 +1,8 @@
-import { type Candle, checkExit, type Exit, followPrice, type Position, rMultiple } from '../replay/engine';
+import { type Candle, checkExit, type Exit, followPrice, type Position, raiseStop, rMultiple } from '../replay/engine';
 import { advance, mergeCandles, pricesBetween } from '../replay/live';
-import { findMarket, findTimeframe, type Market, type Source, type Timeframe } from '../replay/markets';
+import { findMarket, findTimeframe, type Market, type Source, type Timeframe, TIMEFRAMES } from '../replay/markets';
 import { PriceError } from '../replay/prices';
+import { candlesBefore, movesOnClose, stopSteps, type StopStep } from '../replay/trails';
 import type { Recipe, Side } from '../replay/recipe';
 import type { Drawing } from 'lightweight-charts-drawing';
 import {
@@ -83,6 +84,8 @@ export const createChecker = (deps: CheckerDeps) => {
   const reached = new Map<string, number>();
   const failures = new Map<Source, string>();
   const minutes = new Map<string, { from: number; at: number; candles: Candle[] }>();
+  /** Finished candles that the stops of open trades follow */
+  const followed = new Map<string, { from: number; candles: Candle[]; until: number }>();
   let twelveAt = 0;
   let urgentAt = 0;
 
@@ -203,17 +206,52 @@ export const createChecker = (deps: CheckerDeps) => {
   };
 
   /**
+   * Where the stop belongs after each candle that it follows, and until when that is known. Prices after that have to
+   * wait for the next candle, so that none goes by a stop that should have moved.
+   */
+  const stepsOf = async (market: Market, { position, since }: WatchedTrade): Promise<{ steps: StopStep[]; until: number }> => {
+    const { trail } = position;
+    const timeframe = movesOnClose(trail) && TIMEFRAMES.find(t => t.seconds === trail.seconds);
+    if (!timeframe) return { steps: [], until: Infinity };
+    const { seconds } = timeframe;
+    const key = `${market.id}-${timeframe.id}`;
+    // Most markets rest on some days, and then candles reach back further
+    const reach = candlesBefore(trail) * seconds * (market.source === 'binance' ? 1 : 2) + (market.source === 'binance' ? 0 : 4 * 86_400);
+    const from = Math.floor((position.openedAt - reach) / seconds) * seconds;
+    let known = followed.get(key);
+    if (known && known.from > from) known = undefined;
+    if (!known || deps.now() >= known.until) {
+      const fresh = await loadPages(start => deps.load(market, timeframe, start), known?.candles.at(-1)?.time ?? from);
+      const all = mergeCandles(known?.candles ?? [], fresh);
+      const candles = all.filter((c, i) => i < all.length - 1 || c.time + seconds + CLOCK_SLACK <= deps.now());
+      // A candle that has begun ends at its time. Without one, the next begins after a rest and ends at the soonest then.
+      const open = all.length > candles.length ? all[all.length - 1].time + seconds : (Math.floor(deps.now() / seconds) + 1) * seconds;
+      followed.set(key, known = { from, candles, until: open });
+    }
+    return { steps: stopSteps(position, known.candles, market.digits).filter(s => s.time > since), until: known.until };
+  };
+
+  /**
    * Goes past the time in which nothing can have happened, by longer candles. Stops at the first one that reaches a level,
    * so that the short ones can tell what came first in it.
    */
-  const skipAhead = async (market: Market, position: Position, from: number): Promise<{ position: Position; from: number }> => {
+  const skipAhead = async (market: Market, position: Position, from: number, steps: StopStep[]): Promise<{ position: Position; from: number }> => {
     const { seconds } = QUARTER;
     const candles = await loadPages(start => deps.load(market, QUARTER, start), Math.floor(from / seconds) * seconds);
     let current = position;
     let reached = from;
+    let next = 0;
+    const raise = (stop: Position, until: number) => {
+      let raised = stop;
+      for (; steps[next]?.time <= until; next++) raised = raiseStop(raised, steps[next].stop);
+      return raised;
+    };
     for (const candle of candles.slice(0, -1)) {
-      if (checkExit(current, candle, 0)) return { position: current, from: Math.max(from, candle.time) };
-      if (candle.time >= from) current = followPrice(current, candle, market.digits);
+      current = raise(current, candle.time);
+      // The stop can also move within this candle
+      const moved = raise(current, candle.time + seconds - 1);
+      if (checkExit(moved, candle, 0)) return { position: current, from: Math.max(from, candle.time) };
+      current = candle.time >= from ? followPrice(moved, candle, market.digits) : moved;
       reached = candle.time + seconds;
     }
     return { position: current, from: reached };
@@ -222,7 +260,7 @@ export const createChecker = (deps: CheckerDeps) => {
   /** Follows open trades: moves trailing stops, and sees when a stop or target is reached. */
   const checkTrades = async (market: Market, trades: WatchedTrade[]) => {
     const all = deps.readTradeProgress();
-    const states: { trade: WatchedTrade; position: Position; from: number; seen?: Candle }[] = [];
+    const states: { trade: WatchedTrade; position: Position; from: number; seen?: Candle; steps: StopStep[]; until: number }[] = [];
     for (const trade of trades) {
       const known = all[trade.id]?.key === trade.key ? all[trade.id] : undefined;
       let state = { trade, position: known?.position ?? trade.position, from: known?.seen?.time ?? trade.since, seen: known?.seen };
@@ -237,8 +275,9 @@ export const createChecker = (deps: CheckerDeps) => {
           continue;
         }
       }
-      if (deps.now() - state.from > LONG_AGO) state = { trade, seen: undefined, ...await skipAhead(market, state.position, state.from) };
-      states.push(state);
+      const moves = await stepsOf(market, trade);
+      if (deps.now() - state.from > LONG_AGO) state = { trade, seen: undefined, ...await skipAhead(market, state.position, state.from, moves.steps) };
+      states.push({ ...state, ...moves });
     }
     if (states.length === 0) return;
 
@@ -246,14 +285,16 @@ export const createChecker = (deps: CheckerDeps) => {
     const last = candles.at(-1);
     if (!last) return;
     const end = Math.min(deps.now(), last.time + 59);
-    for (const { trade, position, from, seen } of states) {
-      if (last.time < Math.floor(from / 60) * 60) continue;
-      const prices = seen ? pricesBetween(seen, candles, Math.max(seen.time, Math.min(deps.now(), seen.time + 59)))
+    for (const { trade, position, from, seen, steps, until } of states) {
+      const known = candles.filter(c => c.time < until);
+      const newest = known.at(-1);
+      if (!newest || newest.time < Math.floor(from / 60) * 60) continue;
+      const prices = seen ? pricesBetween(seen, known, Math.max(seen.time, Math.min(deps.now(), seen.time + 59)))
         // Of the minute in which the trade began, only the last price is sure to come after that
-        : candles.filter(c => c.time >= Math.floor(from / 60) * 60).map(c => (c.time >= from ? c : { ...c, time: Math.max(from, Math.min(end, c.time + 59)), open: c.close, high: c.close, low: c.close }));
-      const result = advance(position, prices, market.digits);
+        : known.filter(c => c.time >= Math.floor(from / 60) * 60).map(c => (c.time >= from ? c : { ...c, time: Math.max(from, Math.min(end, c.time + 59)), open: c.close, high: c.close, low: c.close }));
+      const result = advance(position, prices, market.digits, steps);
       const hit = result.hit ?? undefined;
-      if (saveTrade(trade, { position: result.position, seen: last, hit }) && hit) deps.onExit(trade, result.position, hit);
+      if (saveTrade(trade, { position: result.position, seen: newest, hit }) && hit) deps.onExit(trade, result.position, hit);
     }
   };
 

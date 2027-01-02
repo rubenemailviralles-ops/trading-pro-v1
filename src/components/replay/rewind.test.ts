@@ -74,10 +74,10 @@ it('loads older prices when the moment is before those on hand', async () => {
 it('keeps an open trade from before the moment with its first stop, and drops a later one', async () => {
   const result = await running();
   play(result, 5);
-  act(() => result.current.charts[0].openTrade('long', 90, 120, null));
+  act(() => result.current.charts[0].openTrade('long', 90, 120, { trailR: null }));
   play(result, 5);
   act(() => result.current.charts[0].moveLevels({ stop: 95 }));
-  act(() => result.current.charts[1].openTrade('short', 110, 80, null));
+  act(() => result.current.charts[1].openTrade('short', 110, 80, { trailR: null }));
   play(result, 5);
   await act(async () => { await result.current.rewind(START + 8 * 300, () => true); });
   expect(result.current.charts[0].session!.position).toMatchObject({ stop: 90, openedAt: START + 5 * 300 });
