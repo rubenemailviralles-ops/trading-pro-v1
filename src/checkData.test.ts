@@ -25,4 +25,18 @@ describe('damaged saved data', () => {
       '2026-05-01': { date: '2026-05-01', personalJournal: '5', marketOpenThoughts: '', tradeExecutionThoughts: '', endOfDayAnalysis: '' },
     });
   });
+
+  it('keeps the sound parts of a followed trade, and its link to the broker', () => {
+    const hit = { price: 0.9, reason: 'stop', time: 1 };
+    const image = { image: 'data:image/webp;base64,AA', at: 1 };
+    const live = { account: 'real', symbol: 'EURUSD', openedAt: 1, risk: NaN };
+    const sound = { ...trade, closedBy: 'trail', snapshots: { open: image, close: null }, chart: { stop: 0.9, since: 1, trail: { kind: 'atr', size: 2, seconds: 3600 }, hit }, broker: { key: 'k', name: 'Bybit', profit: 1, live } };
+    const list = [sound];
+    expect(checkLiveTrades(list)).toBe(list);
+    const [fixed] = checkLiveTrades([{
+      ...sound, closedBy: 5, snapshots: { open: image, close: { at: 1 } },
+      chart: { stop: 0.9, since: 1, trailR: 'x', trail: { kind: 'atr' }, hit: { reason: 'stop', time: 1 } }, broker: { ...sound.broker, profit: 'x' },
+    }]);
+    expect(fixed).toEqual({ ...sound, closedBy: undefined, snapshots: { open: image }, chart: { stop: 0.9, since: 1 }, broker: { key: 'k', name: 'Bybit', live } });
+  });
 });

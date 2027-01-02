@@ -487,7 +487,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
       status: 'active',
       notes: notes.trim(),
       date: tradeDate,
-      time: tradeTime,
+      time: tradeTime && tradeTime.padStart(5, '0'),
       tags: parsedTags,
       // The stop is there from now on. Before, it may not have been
       ...(isStopInProfit ? { chart: { stop: parsedSL, since: Math.floor(Date.now() / 1000) } } : {}),
@@ -789,6 +789,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                       <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Date</label>
                       <input
                         type="date"
+                        required
                         value={tradeDate}
                         onChange={(e) => setTradeDate(e.target.value)}
                         className="w-full bg-zinc-950 border border-zinc-800 text-zinc-200 text-xs rounded p-2 focus:outline-none focus:border-zinc-505 font-mono"
@@ -799,6 +800,8 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                       <label className="block text-[11px] font-mono text-zinc-400 uppercase mb-1">Time (UTC)</label>
                       <input
                         type="text"
+                        pattern="([01]?\d|2[0-3]):[0-5]\d"
+                        title="HH:MM"
                         value={tradeTime}
                         onChange={(e) => setTradeTime(e.target.value)}
                         placeholder="HH:MM"

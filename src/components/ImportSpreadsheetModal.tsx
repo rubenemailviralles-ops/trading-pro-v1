@@ -189,10 +189,10 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const handleCopyTSVClipboard = () => {
+  const handleCopyTSVClipboard = async () => {
     try {
       const tsvContent = convertTradesToTSV(tradesToExport);
-      navigator.clipboard.writeText(tsvContent);
+      await navigator.clipboard.writeText(tsvContent);
       setCopyFeedback('Copied. Paste it in Google Sheets or Excel.');
       setTimeout(() => setCopyFeedback(null), 5000);
     } catch (err) {
@@ -239,6 +239,12 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
         const text = evt.target?.result as string;
         if (!text) {
           setParseError("This file is empty, or it is not a spreadsheet the app can read.");
+          return;
+        }
+
+        // An Excel workbook or a picture, which is no text whatever its name says
+        if (text.includes('\0') || text.startsWith('PK\u0003\u0004')) {
+          setParseError("This file could not be read. Try again, or save it as CSV first.");
           return;
         }
 
