@@ -154,6 +154,22 @@
   text-align: left;
 }
 
+.first-steps.is-folded { padding: 0; }
+
+.first-steps.is-folded button {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  height: 2.75rem;
+  padding: 0 0.75rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.first-steps.is-folded .first-steps-candles { flex-shrink: 0; height: 1.125rem; }
+.first-steps.is-folded .first-steps-candles i { width: 4px; }
+
 .first-steps header { display: flex; align-items: center; gap: 0.75rem; }
 
 .first-steps-candles { display: flex; align-items: flex-end; gap: 3px; height: 1.75rem; }
