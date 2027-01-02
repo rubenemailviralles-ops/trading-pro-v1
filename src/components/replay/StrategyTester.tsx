@@ -22,6 +22,7 @@ import { resultOfTrades } from '../../code/trades';
 import { CodeError } from '../../code/types';
 import { CodeForm, ReadCode, Way, WaySwitch } from '../code/CodeForm';
 import { CodeReport, foundIn } from '../code/CodeReport';
+import { isTrailing, TRAIL_SIZES, TrailKind } from '../../replay/trails';
 import { EquityChart } from '../EquityChart';
 import { signedR, toneOf } from '../shell/Today';
 import { drawnMenu, IndicatorMaker, Signals } from './IndicatorMaker';
@@ -32,6 +33,7 @@ import { MarketPicker } from './MarketPicker';
 import { SampleSystems } from './SampleSystems';
 import { PriceKeyField } from './PriceKeyField';
 import { TestPlayer } from './TestPlayer';
+import { WAYS, wayText } from './TradeTicket';
 import { localeOr } from '../../i18n';
 
 const LOG_LIMIT = 300; // the trade log shows every row at once
@@ -473,7 +475,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
               <Toggle label="Close a part first" checked={setup.partR !== null} onChange={isOn => change({ partR: isOn ? 1 : null })} />
             </div>
             <OptionalR label="Move stop to break even at" value={setup.breakEvenR} fallback={1} onChange={breakEvenR => change({ breakEvenR })} />
-            <OptionalR label="Trailing stop" value={setup.trailR} fallback={1} onChange={trailR => change({ trailR })} />
+            <MovingStopRow setup={setup} onChange={change} />
             <div className="maker-option"><span>Close on the opposite signal</span><Toggle label="Close on the opposite signal" checked={setup.exitsOnOpposite} onChange={exitsOnOpposite => change({ exitsOnOpposite })} /></div></>}
           </div>
 
@@ -604,6 +606,38 @@ const OptionalR: React.FC<{ label: string; value: number | null; fallback: numbe
     <Toggle label={label} checked={value !== null} onChange={isOn => onChange(isOn ? fallback : null)} />
   </div>
 );
+
+/** The same ways to move a stop as a trade has, on the candles of the test. */
+const MovingStopRow: React.FC<{ setup: StrategySetup; onChange: (next: Partial<StrategySetup>) => void }> = ({ setup: { trailR, trail }, onChange }) => {
+  const way = trail?.kind ?? 'R';
+  const limits = trail ? TRAIL_SIZES[trail.kind] : { min: 0.05, max: 100, isWhole: false };
+  return (
+    <>
+      <div className="maker-option">
+        <span className="mr-auto">Trailing stop</span>
+        <Toggle label="Trailing stop" checked={isTrailing({ trailR, trail })} onChange={isOn => onChange({ trailR: isOn ? 1 : null, trail: null })} />
+      </div>
+      {isTrailing({ trailR, trail }) && (
+        <>
+          <div className="maker-option">
+            <select
+              aria-label="How the stop moves" value={way} className="maker-select"
+              onChange={e => {
+                const kind = e.target.value as TrailKind | 'R';
+                onChange(kind === 'R' ? { trailR: 1, trail: null } : { trailR: null, trail: { kind, size: TRAIL_SIZES[kind].usual } });
+              }}
+            >
+              {WAYS.map(([kind, name]) => <option key={kind} value={kind}>{name}</option>)}
+            </select>
+            <NumberField key={way} label="Size of the moving stop" className="maker-number" value={trail?.size ?? trailR ?? 1} min={limits.min} max={limits.max} isWhole={limits.isWhole} onChange={size => onChange(trail ? { trail: { ...trail, size } } : { trailR: size })} />
+            <span className="whitespace-nowrap">{WAYS.find(([kind]) => kind === way)![2]}</span>
+          </div>
+          <p className="pb-2 text-xs leading-relaxed text-zinc-500">{wayText(trail, null)} Moves after each candle, and never back.</p>
+        </>
+      )}
+    </>
+  );
+};
 
 const Tile: React.FC<{ label: string; value: string; detail: string; tone?: string }> = ({ label, value, detail, tone = 'text-zinc-100' }) => (
   <div className="strategy-tile"><span>{label}</span><strong className={`figure ${tone}`}>{value}</strong><small>{detail}</small></div>
