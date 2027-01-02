@@ -138,6 +138,11 @@ const Prices: React.FC<PricesProps> = ({ candles, digits, up, down, listen }) =>
   );
 };
 
+/** A table of an indicator stays empty where there are too few candles to say anything, instead of showing NaN. */
+const withoutGaps = <T extends { tables?: { cells: { text: string }[] }[] }>(result: T): T => (result.tables ? {
+  ...result, tables: result.tables.map(table => ({ ...table, cells: table.cells.map(cell => (/\bNaN\b/.test(cell.text) ? { ...cell, text: '' } : cell)) })),
+} : result);
+
 /** What a chart showed when it went, for the one that takes its place after going back in time */
 interface Kept { pair: string; seconds: number; first: number; newest: number; span: Span }
 /** Time left until the forming candle closes, below the last price on the price scale. The chart puts it in its place. */
@@ -565,7 +570,7 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
         if (isStale || !loaded) return;
         const values = { ...entry.defaultInputs, ...inputs };
         const isNewPane = !entry.overlay && layer.renderer.series().length === 0;
-        layer.renderer.render(entry, loaded.calculate(bars, values, context), bars, {
+        layer.renderer.render(entry, withoutGaps(loaded.calculate(bars, values, context)), bars, {
           inputs: values, plots, reuseSeries: true, lastValueVisible: !entry.overlay, autoscale: false,
         });
         if (isNewPane) sizePanes();

@@ -102,6 +102,8 @@ describe('own indicators', () => {
     expect(cleanRecipes(saved)).toEqual(TEMPLATES.map(t => t.recipe));
     expect(cleanRecipes([{ id: 'x', name: 'x', parts: [{ key: 'p1', indicator: 'gone' }], bands: [{ left: 'p1:plot0', right: 'close' }] }, null, 5])[0]).toMatchObject({ parts: [], bands: [] });
     expect(cleanRecipes('nonsense')).toEqual([]);
+    const good = TEMPLATES[0].recipe;
+    expect(cleanRecipes([{ ...good, id: 'bad', bands: [{ left: 'p1:plot0' }] }, good]).at(-1)).toEqual(good);
   });
 });
 

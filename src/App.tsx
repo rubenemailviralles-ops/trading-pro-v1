@@ -82,6 +82,7 @@ import { SaveStatusBanner } from './components/SaveStatusBanner';
 import { DesktopSidebar } from './components/shell/DesktopSidebar';
 import { TopBar } from './components/shell/TopBar';
 import { MobileHeader, MobileNav } from './components/shell/MobileShell';
+import { SystemPictures } from './components/SystemPictures';
 import { HomeScreenTip } from './components/HomeScreenTip';
 import { StagedPanel } from './components/StagedPanel';
 import { useMediaQuery } from './hooks/useMediaQuery';
@@ -1288,7 +1289,7 @@ export default function App() {
     if (blockId === 'workspace-header') {
       if (!activeSystem) return null;
       return (
-        <div className="bg-zinc-900 border border-zinc-805 rounded-xl p-4 flex items-center justify-between gap-6 text-left">
+        <div className="bg-zinc-900 border border-zinc-805 rounded-xl p-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-left">
           <div className="flex items-center gap-2.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
             <h3 className="text-xs font-mono font-bold tracking-tight text-zinc-100 uppercase">
@@ -1297,6 +1298,7 @@ export default function App() {
             {hasSamples(activeSystem) && <SampleBadge />}
           </div>
           <span className="text-[10px] font-mono text-zinc-505">Added {dayOf(activeSystem.createdAt)}</span>
+          <SystemPictures key={activeSystem.id} pictures={activeSystem.images} />
         </div>
       );
     }

@@ -23,6 +23,13 @@ export function TradingNotesCenter({
   
   // Selected Trade ID State. Defaults to null, we'll compute default active selection in useMemo
   const [selectedTradeId, setSelectedTradeId] = useState<string | null>(null);
+  // The trade being written about stays in the list, or a note that no longer fits the filters would go on in the next trade
+  const [writtenId, setWrittenId] = useState<string | null>(null);
+  const write = (trade: LiveTrade, notes: string) => {
+    setSelectedTradeId(trade.id);
+    setWrittenId(trade.id);
+    onUpdateLiveTrade({ ...trade, notes });
+  };
 
   // Filter and compute matching trades (newest trade numbers first)
   const filteredTrades = useMemo(() => {
@@ -30,26 +37,26 @@ export function TradingNotesCenter({
 
     // Filter by System
     if (selectedSystemId !== 'all') {
-      list = list.filter(t => t.systemId === selectedSystemId);
+      list = list.filter(t => t.systemId === selectedSystemId || t.id === writtenId);
     }
 
     // Filter by Notes Only
     if (showOnlyWithNotes) {
-      list = list.filter(t => (t.notes && t.notes.trim() !== '') || t.image || t.snapshots?.open || t.snapshots?.close);
+      list = list.filter(t => t.id === writtenId || (t.notes && t.notes.trim() !== '') || t.image || t.snapshots?.open || t.snapshots?.close);
     }
 
     // Filter by Search Match (Pair, Trade number, Notes content)
     if (searchQuery.trim() !== '') {
       const q = searchQuery.toLowerCase();
       list = list.filter(t => 
-        t.pair.toLowerCase().includes(q) || 
+        t.id === writtenId || t.pair.toLowerCase().includes(q) || 
         t.tradeNumber.toString().includes(q) || 
         (t.notes && t.notes.toLowerCase().includes(q))
       );
     }
 
     return list;
-  }, [liveTrades, selectedSystemId, showOnlyWithNotes, searchQuery]);
+  }, [liveTrades, selectedSystemId, showOnlyWithNotes, searchQuery, writtenId]);
 
   const pages = usePages<LiveTrade>(filteredTrades, 25);
 
@@ -77,7 +84,7 @@ export function TradingNotesCenter({
             type="text"
             placeholder="Search trades and notes"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setSearchQuery(e.target.value); setWrittenId(null); }}
             className="w-full bg-zinc-900 border border-zinc-800 rounded-lg text-xs pl-9 pr-3.5 py-2 text-zinc-100 outline-none focus:border-zinc-700 font-sans"
           />
         </div>
@@ -87,7 +94,7 @@ export function TradingNotesCenter({
           <select
             aria-label="Trading system"
             value={selectedSystemId}
-            onChange={(e) => setSelectedSystemId(e.target.value)}
+            onChange={(e) => { setSelectedSystemId(e.target.value); setWrittenId(null); }}
             className="w-full bg-zinc-900 border border-zinc-800 text-zinc-300 text-xs font-mono rounded-lg p-2 focus:outline-none focus:border-zinc-700"
           >
             <option value="all">All systems</option>
@@ -98,8 +105,8 @@ export function TradingNotesCenter({
         </div>
 
         <div className="replay-segment" role="group" aria-label="Show">
-          <button type="button" aria-pressed={showOnlyWithNotes} onClick={() => setShowOnlyWithNotes(true)}>With notes ({withNotes})</button>
-          <button type="button" aria-pressed={!showOnlyWithNotes} onClick={() => setShowOnlyWithNotes(false)}>All trades ({liveTrades.length})</button>
+          <button type="button" aria-pressed={showOnlyWithNotes} onClick={() => { setShowOnlyWithNotes(true); setWrittenId(null); }}>With notes ({withNotes})</button>
+          <button type="button" aria-pressed={!showOnlyWithNotes} onClick={() => { setShowOnlyWithNotes(false); setWrittenId(null); }}>All trades ({liveTrades.length})</button>
         </div>
       </div>
 
@@ -123,7 +130,7 @@ export function TradingNotesCenter({
                 const isSelected = activeTrade?.id === t.id;
                 
                 return (
-                  <button key={t.id} type="button" className="trade-row has-note" aria-current={isSelected || undefined} onClick={() => { setSelectedTradeId(t.id); window.scrollTo(0, 0); }}>
+                  <button key={t.id} type="button" className="trade-row has-note" aria-current={isSelected || undefined} onClick={() => { setSelectedTradeId(t.id); if (t.id !== writtenId) setWrittenId(null); window.scrollTo(0, 0); }}>
                     <span>
                       <strong>{t.pair}</strong>
                       <small><b className={t.direction === 'long' ? 'text-emerald-400' : 'text-rose-400'}>{sideOf(t.direction)}</b> {dayOf(t.date)}, {system?.name ?? 'Deleted system'}</small>
@@ -173,7 +180,7 @@ export function TradingNotesCenter({
                   <textarea
                     id="trade-note"
                     value={activeTrade.notes || ''}
-                    onChange={(e) => onUpdateLiveTrade({ ...activeTrade, notes: e.target.value })}
+                    onChange={(e) => write(activeTrade, e.target.value)}
                     placeholder="Why did you take it, how did it go, and what would you do differently?"
                     rows={6}
                     className="w-full bg-zinc-900 border border-zinc-800 rounded-xl text-xs p-3.5 text-zinc-100 outline-none focus:border-zinc-700 resize-none font-sans leading-relaxed"

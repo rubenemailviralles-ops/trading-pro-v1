@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { axisTicks } from '../axisTicks';
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 interface EquityChartProps {
@@ -16,6 +17,7 @@ export const EquityChart: React.FC<EquityChartProps> = ({ values, inDollars }) =
       return { trade, value, peak, gap: [value, peak] };
     });
   }, [values]);
+  const ticks = useMemo(() => axisTicks(data, 'trade'), [data]);
   const last = data[data.length - 1];
   const format = (n: number) => (inDollars ? `$${Math.round(n).toLocaleString()}` : `${Number(n.toFixed(2))}R`);
 
@@ -29,7 +31,7 @@ export const EquityChart: React.FC<EquityChartProps> = ({ values, inDollars }) =
           </linearGradient>
         </defs>
         <CartesianGrid stroke="var(--grid-line)" vertical={false} />
-        <XAxis dataKey="trade" stroke="var(--axis-text)" fontSize={11} tickLine={false} axisLine={false} minTickGap={28} />
+        <XAxis dataKey="trade" ticks={ticks} stroke="var(--axis-text)" fontSize={11} tickLine={false} axisLine={false} minTickGap={28} />
         <YAxis stroke="var(--axis-text)" fontSize={11} tickLine={false} axisLine={false} width={inDollars ? 62 : 44} tickFormatter={format} domain={['auto', 'auto']} />
         <Tooltip
           cursor={{ stroke: 'var(--axis-text)', strokeDasharray: '3 3' }}
