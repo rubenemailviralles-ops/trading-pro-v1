@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Code2, FileUp, MessageSquareText, Play } from 'lucide-react';
 import { guessLanguage, languageOf, LANGUAGES } from '../../code/languages';
+import { isSameWork } from '../../code/recipeOf';
 import type { CodeEnv, CodeResult, CodeSource, LanguageId } from '../../code/types';
 import { CodeError } from '../../code/types';
 import type { Candle } from '../../replay/engine';
@@ -42,6 +43,16 @@ interface CodeFormProps {
   isDisabled?: boolean;
 }
 
+/** Whether other code was put over what was there, instead of a change somewhere in it */
+export const isReplaced = (before: string, after: string): boolean => {
+  const most = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < most && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < most - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  return before.trim().length > 20 && after.trim().length > 20 && start + end < 0.4 * most;
+};
+
 /** Takes the code of an indicator or strategy and runs it. What goes wrong is told here; what works goes on. */
 export const CodeForm: React.FC<CodeFormProps> = ({ initial, load, env, onRead, runLabel = 'Run my code', isDisabled = false }) => {
   const [language, setLanguage] = useState<LanguageId | typeof OTHER>(initial?.language ?? 'pine');
@@ -62,8 +73,10 @@ export const CodeForm: React.FC<CodeFormProps> = ({ initial, load, env, onRead, 
     setText(next);
     setTrouble(null);
     const found = named ?? guessLanguage(next);
-    // Pasting is enough. Who picked a language keeps it, and is told when the code looks like another one.
-    if (found && (named || !isChosen)) setLanguage(found);
+    // Pasting is enough. Who picked a language keeps it, and is told when the code looks like another one. Other code over the old starts anew.
+    const isOther = isReplaced(text, next);
+    if (isOther) setIsChosen(false);
+    if (found && (named || isOther || !isChosen)) setLanguage(found);
   };
   const open = async (file: File | undefined) => {
     if (!file) return;
@@ -80,7 +93,7 @@ export const CodeForm: React.FC<CodeFormProps> = ({ initial, load, env, onRead, 
         setBusy('Claude is translating your code…');
         const { translateToPine } = await import('../../code/translate');
         source = { ...source, text: await translateToPine(getApiKey(), otherName.trim(), text) };
-      } else source = { language, text, inputs: initial?.language === language ? initial.inputs : {} };
+      } else source = { language, text, inputs: initial?.language === language && isSameWork(initial.text, text) ? initial.inputs : {} };
       setBusy('Loading prices…');
       const candles = await load();
       setBusy(source.language === 'python' ? 'Starting Python. The first time takes longer…' : 'Running your code…');

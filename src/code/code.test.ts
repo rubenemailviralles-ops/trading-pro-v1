@@ -2,6 +2,7 @@
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { describe, expect, it, vi } from 'vitest';
 import type { Candle } from '../replay/engine';
+import { isReplaced } from '../components/code/CodeForm';
 import { calculateRecipe, cleanRecipes } from '../replay/recipe';
 import { DEFAULT_SETUP } from '../replay/strategy';
 import { guessLanguage, LANGUAGES } from './languages';
@@ -161,6 +162,17 @@ describe('code can’t reach the app', () => {
     expect(made.trades).toHaveLength(0);
     expect(typeof made.title).toBe('string');
     expect(({} as { polluted?: number }).polluted).toBeUndefined();
+  });
+});
+
+describe('other code over the old', () => {
+  const pine = '//@version=5\nindicator("x")\nplot(ta.sma(close, 20))';
+  it('is told from a change in it', () => {
+    expect(isReplaced(pine, 'import pandas as pd\ndf["a"] = df.Close.rolling(20).mean()')).toBe(true);
+    expect(isReplaced(pine, pine.replace('20', '50'))).toBe(false);
+    expect(isReplaced(pine, `${pine}\nplot(close)`)).toBe(false);
+    expect(isReplaced('', pine)).toBe(false);
+    expect(isReplaced('x = 1', 'x = 12')).toBe(false);
   });
 });
 
