@@ -1,4 +1,5 @@
 import { createHash, createHmac } from 'node:crypto';
+import type { LedgerEntry } from './brokers/broker';
 import { FAKE_SECRET } from './fakeBybit';
 
 // Small stand-ins for the other brokers, for tests only. They check signatures the way each
@@ -15,11 +16,17 @@ abstract class FakeBroker {
   bid = 99_990;
   ask = 100_000;
   equity = 10_000;
-  position: { side: Side; size: number; price: number; openedAt: number } | null = null;
+  position: { side: Side; size: number; price: number; openedAt: number; orderId?: string } | null = null;
   exits: Exit[] = [];
-  closed: { side: Side; size: number; entry: number; exit: number; openedAt: number; at: number }[] = [];
+  closed: { side: Side; size: number; entry: number; exit: number; openedAt: number; at: number; orderId: string }[] = [];
+  /** Every exit that was ever placed. */
+  placed: (Exit & { at: number; side: Side })[] = [];
+  canTrade = true;
   orders = new Map<string, { id: string; size: number; price: number; at: number }>();
   requests: Sent[] = [];
+  openProfit = 0;
+  /** Changes to the balance, oldest first. Each broker lists them in its own words. */
+  ledger: LedgerEntry[] = [];
   /** What goes wrong with the next order. */
   fault: 'none' | 'answerLost' | 'stopRefused' | 'notFilled' = 'none';
   account: 'demo' | 'real' = 'demo';
@@ -39,18 +46,24 @@ abstract class FakeBroker {
     const filled = this.fault === 'notFilled' ? 0 : size;
     const order = { id: this.newId(), size: filled, price, at: Date.now() };
     this.orders.set(linkId, order);
-    if (filled) this.position = { side, size, price, openedAt: Date.now() };
+    if (filled) this.position = { side, size, price, openedAt: Date.now(), orderId: order.id };
     return { filled, price, id: order.id, at: order.at };
   }
   protected addExit(kind: Exit['kind'], price: string) {
     const id = this.newId();
     this.exits.push({ id, kind, price });
+    this.placed.push({ id, kind, price, at: Date.now(), side: this.position!.side });
     return id;
   }
   closeAt(price: number) {
-    const { side, size, price: entry, openedAt } = this.position!;
-    this.closed.push({ side, size, entry, exit: price, openedAt, at: Date.now() + 1 });
+    const { side, size, price: entry, openedAt, orderId = this.newId() } = this.position!;
+    this.closed.push({ side, size, entry, exit: price, openedAt, at: Date.now() + 1, orderId });
     this.position = null;
+  }
+  /** A trade that was placed somewhere else, with a stop right at its entry. */
+  tradeElsewhere(side: Side, size: number, entry: number, exit: number, stop: number, openedAt: number, at: number) {
+    this.closed.push({ side, size, entry, exit, openedAt, at, orderId: this.newId() });
+    this.placed.push({ id: this.newId(), kind: 'stop', price: String(stop), at: openedAt + 1000, side });
   }
   protected isCloser = (side: Side) => this.position !== null && this.position.side !== side;
 
@@ -87,18 +100,21 @@ export class FakeBinance extends FakeBroker {
     const [signed, signature] = url.search.slice(1).split('&signature=');
     if (headers['x-mbx-apikey'] !== 'k') return new Refusal(401, { code: -2015, msg: 'Invalid API-key' });
     if (createHmac('sha256', FAKE_SECRET).update(signed).digest('hex') !== signature) return new Refusal(400, { code: -1022, msg: 'Signature for this request is not valid.' });
-    const trades = () => this.closed.flatMap(c => [
-      { side: c.side === 'long' ? 'BUY' : 'SELL', price: String(c.entry), qty: String(c.size), realizedPnl: '0', commission: String(c.entry * c.size * FEE), commissionAsset: 'USDT', time: c.openedAt },
-      { side: c.side === 'long' ? 'SELL' : 'BUY', price: String(c.exit), qty: String(c.size), realizedPnl: String((c.exit - c.entry) * c.size * (c.side === 'long' ? 1 : -1)), commission: String(c.exit * c.size * FEE), commissionAsset: 'USDT', time: c.at },
-    ]).filter(t => t.time >= Number(query.startTime) && t.time <= Number(query.endTime));
+    const ids = { symbol: 'BTCUSDT', positionSide: 'BOTH' };
+    const trades = () => [...this.closed.flatMap((c, i) => [
+      { ...ids, id: i * 2, orderId: Number(c.orderId), side: c.side === 'long' ? 'BUY' : 'SELL', price: String(c.entry), qty: String(c.size), realizedPnl: '0', commission: String(c.entry * c.size * FEE), commissionAsset: 'USDT', time: c.openedAt },
+      { ...ids, id: i * 2 + 1, orderId: 9000 + i, side: c.side === 'long' ? 'SELL' : 'BUY', price: String(c.exit), qty: String(c.size), realizedPnl: String((c.exit - c.entry) * c.size * (c.side === 'long' ? 1 : -1)), commission: String(c.exit * c.size * FEE), commissionAsset: 'USDT', time: c.at },
+    ]), ...(this.position ? [{
+      ...ids, id: 999, orderId: Number(this.position.orderId), side: this.position.side === 'long' ? 'BUY' : 'SELL', price: String(this.position.price), qty: String(this.position.size), quoteQty: String(this.position.price * this.position.size), realizedPnl: '0', commission: '0', commissionAsset: 'USDT', time: this.position.openedAt,
+    }] : [])].filter(t => t.time >= Number(query.startTime) && t.time <= Number(query.endTime));
     switch (`${method} ${path}`) {
       case 'GET /sapi/v1/account/apiRestrictions':
         if (url.host !== 'api.binance.com' || this.account !== 'real') throw new Error(`Wrong host ${url.host}`);
-        return { enableWithdrawals: this.canWithdraw, enableInternalTransfer: false, permitsUniversalTransfer: false, enableFutures: true };
+        return { enableWithdrawals: this.canWithdraw, enableInternalTransfer: false, permitsUniversalTransfer: false, enableFutures: this.canTrade };
       case 'GET /fapi/v1/positionSide/dual': return { dualSidePosition: this.isHedged };
       case 'GET /fapi/v1/commissionRate': return { takerCommissionRate: String(FEE) };
       case 'GET /fapi/v1/symbolConfig': return [{ symbol: 'BTCUSDT', marginType: 'CROSSED', leverage: 20 }];
-      case 'GET /fapi/v3/account': return { totalMarginBalance: String(this.equity), availableBalance: String(this.equity) };
+      case 'GET /fapi/v3/account': return { totalMarginBalance: String(this.equity), totalUnrealizedProfit: String(this.openProfit), availableBalance: String(this.equity) };
       case 'GET /fapi/v3/positionRisk': return this.position ? [{ symbol: 'BTCUSDT', positionAmt: String(this.position.size * (this.position.side === 'long' ? 1 : -1)) }] : [];
       case 'GET /fapi/v1/openAlgoOrders': return this.exits.map(e => ({ algoId: Number(e.id), orderType: e.kind === 'stop' ? 'STOP_MARKET' : 'TAKE_PROFIT_MARKET', triggerPrice: e.price, reduceOnly: true, closePosition: false }));
       case 'DELETE /fapi/v1/algoOrder': this.exits = this.exits.filter(e => e.id !== query.algoId); return { code: '200' };
@@ -117,7 +133,15 @@ export class FakeBinance extends FakeBroker {
         const order = this.orders.get(query.origClientOrderId);
         return order ? { orderId: Number(order.id), status: order.size ? 'FILLED' : 'EXPIRED', executedQty: String(order.size), avgPrice: String(order.price), time: order.at } : new Refusal(400, { code: -2013, msg: 'Order does not exist.' });
       }
-      case 'GET /fapi/v1/userTrades': return trades();
+      case 'GET /fapi/v1/userTrades':
+        if (query.symbol !== 'BTCUSDT' || Number(query.endTime) - Number(query.startTime) >= 7 * 86_400_000) return new Refusal(400, { code: -4165, msg: 'Invalid time interval' });
+        return trades();
+      case 'GET /fapi/v1/income': if (this.ledger.length > 0) return this.ledger.map((e, i) => ({
+        symbol: '', incomeType: { trade: 'REALIZED_PNL', fee: 'COMMISSION', funding: 'FUNDING_FEE', transfer: 'TRANSFER' }[e.kind], income: String(e.amount), asset: 'USDT', time: e.at, tranId: i, tradeId: '',
+      })).filter(e => e.time >= Number(query.startTime)).slice(0, Number(query.limit)); return trades().map(t => ({ symbol: t.symbol, incomeType: 'COMMISSION', time: t.time }));
+      case 'GET /fapi/v1/allAlgoOrders': return this.placed.filter(e => e.at >= Number(query.startTime) && e.at <= Number(query.endTime)).map(e => ({
+        algoId: Number(e.id), symbol: 'BTCUSDT', side: e.side === 'long' ? 'SELL' : 'BUY', orderType: e.kind === 'stop' ? 'STOP_MARKET' : 'TAKE_PROFIT_MARKET', triggerPrice: e.price, reduceOnly: true, closePosition: false, createTime: e.at,
+      }));
       default: throw new Error(`Binance has no ${method} ${path}`);
     }
   }
@@ -136,16 +160,31 @@ export class FakeOkx extends FakeBroker {
     if (headers['x-simulated-trading'] !== (this.account === 'demo' ? '1' : undefined)) return { code: '50101', msg: 'APIKey does not match current environment.', data: [] };
     const contracts = (size: number) => String(Number((size / 0.01).toFixed(6)));
     switch (`${method} ${path.replace('/api/v5', '')}`) {
-      case 'GET /account/config': return this.ok({ perm: `read_only,trade${this.canWithdraw ? ',withdraw' : ''}`, posMode: this.isHedged ? 'long_short_mode' : 'net_mode', acctLv: '2' });
+      case 'GET /account/config': return this.ok({ perm: `read_only${this.canTrade ? ',trade' : ''}${this.canWithdraw ? ',withdraw' : ''}`, posMode: this.isHedged ? 'long_short_mode' : 'net_mode', acctLv: '2' });
       case 'GET /account/trade-fee': return this.ok({ takerU: String(-FEE) });
       case 'GET /account/balance': return this.ok({ totalEq: String(this.equity), details: [{ ccy: 'USDT', eq: String(this.equity), availEq: String(this.equity) }] });
+      case 'GET /account/bills-archive': {
+        const bills = this.ledger.map((e, i) => ({
+          billId: String(i), ccy: 'USDT', instType: e.kind === 'transfer' ? '' : 'SWAP', ts: String(e.at), type: { trade: '2', fee: '2', funding: '8', transfer: '1' }[e.kind],
+          balChg: String(e.amount), pnl: e.kind === 'trade' || e.kind === 'funding' ? String(e.amount) : '0', fee: e.kind === 'fee' ? String(e.amount) : '0',
+        })).reverse();
+        // Swapping dollars for a coin is listed too, and is no loss
+        const swap = { billId: 'x', ccy: 'USDT', instType: 'SPOT', ts: String(Date.now()), type: '2', balChg: '-500', pnl: '0', fee: '0' };
+        return this.ok(...[...(query.after ? [] : [swap]), ...bills.filter(b => Number(b.ts) >= Number(query.begin) && (!query.after || Number(b.billId) < Number(query.after)))].slice(0, Number(query.limit)));
+      }
       case 'GET /account/leverage-info': return this.ok({ lever: '20' });
-      case 'GET /account/positions': return this.ok(...(this.position ? [{ instId: 'BTC-USDT-SWAP', pos: `${this.position.side === 'long' ? '' : '-'}${contracts(this.position.size)}` }] : []));
+      case 'GET /account/positions': return this.ok(...(this.position ? [{ upl: String(this.openProfit), ccy: 'USDT', instId: 'BTC-USDT-SWAP', posId: '1', cTime: String(this.position.openedAt), pos: `${this.position.side === 'long' ? '' : '-'}${contracts(this.position.size)}` }] : []));
       case 'GET /trade/orders-algo-pending': {
         const [stop, target] = (['stop', 'target'] as const).map(kind => this.exits.filter(e => e.kind === kind));
         const oco = stop.find(s => target.some(t => t.id === s.id));
         if (query.ordType === 'oco') return this.ok(...(oco ? [{ algoId: oco.id, algoClOrdId: oco.name, reduceOnly: 'false', slTriggerPx: oco.price, tpTriggerPx: target.find(t => t.id === oco.id)!.price }] : []));
         return this.ok(...this.exits.filter(e => e.id !== oco?.id).map(e => ({ algoId: e.id, algoClOrdId: e.name ?? '', reduceOnly: String(!e.name), slTriggerPx: e.kind === 'stop' ? e.price : '', tpTriggerPx: e.kind === 'target' ? e.price : '' })));
+      }
+      case 'GET /trade/orders-algo-history': {
+        if (!query.state || !query.ordType) return { code: '50014', msg: 'Parameter state can not be empty.', data: [] };
+        return this.ok(...(query.ordType === 'conditional' && query.state === 'canceled' ? this.placed : []).map(e => ({
+          algoId: e.id, instId: 'BTC-USDT-SWAP', side: e.side === 'long' ? 'sell' : 'buy', slTriggerPx: e.kind === 'stop' ? e.price : '', tpTriggerPx: e.kind === 'target' ? e.price : '', cTime: String(e.at),
+        })));
       }
       case 'POST /trade/cancel-algos': this.exits = this.exits.filter(e => !body.some((b: { algoId: string }) => b.algoId === e.id)); return this.ok({ sCode: '0' });
       case 'POST /trade/order-algo':
@@ -175,7 +214,7 @@ export class FakeOkx extends FakeBroker {
       }
       case 'GET /account/positions-history': return this.ok(...this.closed.map(c => {
         const pnl = (c.exit - c.entry) * c.size * (c.side === 'long' ? 1 : -1);
-        return { direction: c.side, closeAvgPx: String(c.exit), closeTotalPos: contracts(c.size), pnl: String(pnl), realizedPnl: String(pnl - (c.entry + c.exit) * c.size * FEE), cTime: String(c.openedAt), uTime: String(c.at) };
+        return { instId: 'BTC-USDT-SWAP', posId: '1', openAvgPx: String(c.entry), direction: c.side, closeAvgPx: String(c.exit), closeTotalPos: contracts(c.size), pnl: String(pnl), realizedPnl: String(pnl - (c.entry + c.exit) * c.size * FEE), cTime: String(c.openedAt), uTime: String(c.at) };
       }));
       default: throw new Error(`OKX has no ${method} ${path}`);
     }
@@ -201,12 +240,17 @@ export class FakeGate extends FakeBroker {
         : new Refusal(404, { label: 'ORDER_NOT_FOUND', message: 'Order not found' });
     }
     switch (route) {
-      case 'GET /accounts': return { total: String(this.equity), unrealised_pnl: '0', available: String(this.equity), in_dual_mode: this.isHedged };
+      case 'GET /accounts': return { total: String(this.equity - this.openProfit), unrealised_pnl: String(this.openProfit), available: String(this.equity), in_dual_mode: this.isHedged };
+      case 'GET /account_book': return this.ledger.map(e => ({ time: e.at / 1000, change: String(e.amount), type: { trade: 'pnl', fee: 'fee', funding: 'fund', transfer: 'dnw' }[e.kind] })).reverse()
+        .filter(e => e.time >= Number(query.from) && e.time <= Number(query.to)).slice(Number(query.offset), Number(query.offset) + Number(query.limit));
       case 'GET /fee': return { BTC_USDT: { taker_fee: String(FEE) } };
       case 'GET /positions/BTC_USDT': return this.position
         ? { size: contracts(this.position.size) * (this.position.side === 'long' ? 1 : -1), leverage: '0', cross_leverage_limit: '20' }
         : new Refusal(400, { label: 'POSITION_NOT_FOUND', message: '' });
-      case 'GET /price_orders': return this.exits.map(e => ({ id: Number(e.id), trigger: { price: e.price, rule: (e.kind === 'stop') === (this.position?.side !== 'short') ? 2 : 1 }, initial: { contract: 'BTC_USDT', size: 0, is_close: true } }));
+      case 'GET /price_orders': if (query.status === 'finished') return this.placed.map(e => ({
+        id: Number(e.id), create_time: e.at / 1000, trigger: { price: e.price, rule: (e.kind === 'stop') === (e.side === 'long') ? 2 : 1 }, initial: { contract: 'BTC_USDT', size: 0, is_close: true },
+      }));
+        return this.exits.map(e => ({ id: Number(e.id), trigger: { price: e.price, rule: (e.kind === 'stop') === (this.position?.side !== 'short') ? 2 : 1 }, initial: { contract: 'BTC_USDT', size: 0, is_close: true } }));
       case 'POST /price_orders': {
         if (!this.position || !body.initial.close || body.initial.size !== 0) return new Refusal(400, { label: 'INVALID_PARAM_VALUE', message: 'Bad exit' });
         const kind = (body.trigger.rule === 2) === (this.position.side === 'long') ? 'stop' : 'target';
@@ -220,10 +264,10 @@ export class FakeGate extends FakeBroker {
         return { id: Number(order.id), size: body.size, left: order.filled ? 0 : body.size };
       }
       case 'GET /orders': return [];
-      case 'GET /position_close': return this.closed.map(c => {
+      case 'GET /position_close': return this.closed.filter(c => !query.from || (c.at / 1000 >= Number(query.from) && c.at / 1000 <= Number(query.to))).map(c => {
         const fee = (c.entry + c.exit) * c.size * FEE;
         return {
-          side: c.side, accum_size: String(contracts(c.size)), long_price: String(c.side === 'long' ? c.entry : c.exit), short_price: String(c.side === 'long' ? c.exit : c.entry),
+          contract: 'BTC_USDT', side: c.side, accum_size: String(contracts(c.size)), long_price: String(c.side === 'long' ? c.entry : c.exit), short_price: String(c.side === 'long' ? c.exit : c.entry),
           pnl: String((c.exit - c.entry) * c.size * (c.side === 'long' ? 1 : -1) - fee), pnl_fee: String(-fee), first_open_time: Math.floor(c.openedAt / 1000), time: Math.floor(c.at / 1000),
         };
       });
@@ -240,7 +284,7 @@ export class FakeOanda extends FakeBroker {
   yen = 0.006;
   otherAccounts: string[] = [];
   private tradeId = '';
-  protected answer({ method, path, headers, body, url }: Sent): unknown {
+  protected answer({ method, path, query, headers, body, url }: Sent): unknown {
     if (url.host !== (this.account === 'demo' ? 'api-fxpractice.oanda.com' : 'api-fxtrade.oanda.com')) throw new Error(`Wrong host ${url.host}`);
     if (headers.authorization !== 'Bearer token') return new Refusal(401, { errorMessage: 'Insufficient authorization to perform request.' });
     if (path === '/v3/accounts') return { accounts: [{ id: 'mt', tags: ['MT4'] }, { id: '101-1', tags: [] }, ...this.otherAccounts.map(id => ({ id, tags: [] }))] };
@@ -252,12 +296,20 @@ export class FakeOanda extends FakeBroker {
         ? { order: { id: order.id, state: order.size ? 'FILLED' : 'CANCELLED', createTime: new Date(order.at).toISOString(), ...(order.size && { fillingTransactionID: order.id }) } }
         : new Refusal(404, { errorMessage: 'The order ID specified does not exist' });
     }
+    if (route === 'GET /transactions') {
+      const ids = this.ledger.flatMap((e, i) => (e.at >= Date.parse(query.from) ? [i + 1] : []));
+      const size = Number(query.pageSize);
+      return { pages: ids.filter((_, i) => i % size === 0).map(from => `https://api-fxpractice.oanda.com/v3/accounts/101-1/transactions/idrange?from=${from}&to=${Math.min(from + size - 1, ids.at(-1)!)}`) };
+    }
+    if (route === 'GET /transactions/idrange') return { transactions: this.ledger.slice(Number(query.from) - 1, Number(query.to)).map(e => ({
+      time: new Date(e.at).toISOString(), ...{ trade: { pl: String(e.amount), commission: '0' }, fee: { pl: '0', commission: String(-e.amount) }, funding: { financing: String(e.amount) }, transfer: { amount: String(e.amount) } }[e.kind],
+    })) };
     if (route.startsWith('GET /transactions/')) {
       const order = [...this.orders.values()].find(o => o.id === route.split('/').at(-1))!;
       return { transaction: { price: String(order.price), units: String(order.size), commission: '0.0000', tradeOpened: { units: String(order.size), price: String(order.price) } } };
     }
     switch (route) {
-      case 'GET /summary': return { account: { currency: 'EUR', NAV: String(this.equity), marginAvailable: String(this.equity) } };
+      case 'GET /summary': return { account: { currency: 'EUR', NAV: String(this.equity), unrealizedPL: String(this.openProfit), marginAvailable: String(this.equity) } };
       case 'GET /instruments': return { instruments: [{ displayPrecision: 3, tradeUnitsPrecision: 0, minimumTradeSize: '1', maximumOrderUnits: '100000000', marginRate: '0.0333' }] };
       case 'GET /pricing': return { prices: [{ status: 'tradeable', bids: [{ price: String(this.bid) }], asks: [{ price: String(this.ask) }] }], homeConversions: [{ currency: 'JPY', accountLoss: String(this.yen) }, { currency: 'USD', accountLoss: '0.9' }] };
       case 'GET /openTrades': return { trades: this.position ? [{
@@ -285,7 +337,7 @@ export class FakeOanda extends FakeBroker {
         return {};
       case `PUT /trades/${this.tradeId}/close`: this.closeAt(this.position!.side === 'long' ? this.bid : this.ask); this.exits = []; return {};
       case 'GET /trades': return { trades: this.closed.map(c => ({
-        id: this.tradeId, instrument: 'USD_JPY', openTime: new Date(c.openedAt).toISOString(), closeTime: new Date(c.at).toISOString(), initialUnits: `${c.side === 'long' ? '' : '-'}${c.size}`,
+        id: `t${c.orderId}`, instrument: 'USD_JPY', price: String(c.entry), ...(this.placed[0] && { stopLossOrder: { price: this.placed[0].price } }), openTime: new Date(c.openedAt).toISOString(), closeTime: new Date(c.at).toISOString(), initialUnits: `${c.side === 'long' ? '' : '-'}${c.size}`,
         averageClosePrice: String(c.exit), realizedPL: String((c.exit - c.entry) * c.size * this.yen * (c.side === 'long' ? 1 : -1)), financing: '-0.5',
       })) };
       default: throw new Error(`OANDA has no ${route}`);

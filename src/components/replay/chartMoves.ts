@@ -16,6 +16,29 @@ export const changeRange = ({ from, to }: PriceRange, isLog: boolean, change: { 
   return canLog ? { from: Math.exp(middle - half), to: Math.exp(middle + half) } : { from: middle - half, to: middle + half };
 };
 
+/** The candles in view, counted from the first one on the chart. */
+export interface Span { from: number; to: number }
+
+/** The room that the user left after the newest of these candles, or null while that candle is out of view. */
+export const roomAfter = ({ from, to }: Span, count: number): number | null => {
+  const room = to - count;
+  return room >= -0.5 && room <= to - from - 1 ? room : null;
+};
+/** As wide as asked, with the newest candle as far across the screen as the user put it. */
+export const spanAt = (before: Span | null, countBefore: number, count: number, width: number): Span => {
+  const own = before && roomAfter(before, countBefore);
+  const to = count + (before && own !== null ? own * (width / (before.to - before.from)) : Math.max(2, width * USUAL_ROOM));
+  return { from: to - width, to };
+};
+
+/** After going back to an earlier candle: that one stays where it was, but leaves at least half the screen for what led to it. */
+export const spanBack = (before: Span, count: number): Span | null => {
+  const room = roomAfter(before, count);
+  const width = before.to - before.from;
+  const to = count + Math.min(room ?? 0, width / 2);
+  return room === null ? null : { from: to - width, to };
+};
+
 /** Where the chart stands, for its buttons. */
 export interface ChartPlace {
   isAuto: boolean; // the price scale fits itself to the candles
@@ -31,8 +54,15 @@ export const samePlace = (old: ChartPlace, next: ChartPlace) => ((Object.keys(ne
 export interface ChartMoves {
   /** Scrolls to the newest candle and fits the price scale to it. */
   toLatest: () => void;
-  /** Brings the newest candle back in view with the zoom as it is, and the price to the middle if it left. */
-  follow: (count: number, price: number) => void;
+  /** The candles in view now. */
+  span: () => Span | null;
+  /** Before playing: a chart on which the newest price is out of view goes back to fitting the prices. */
+  ready: (count: number, price: number) => void;
+  /**
+   * Keeps the newest candle where the user put it, given what was in view before it came and how many candles there
+   * were. Brings it back if it was out of view, and the price to the middle if it left.
+   */
+  follow: (count: number, price: number, before?: Span | null, countBefore?: number) => void;
   fitPrice: () => void;
   /** Above 1 shows more candles, below 1 fewer. */
   zoom: (by: number) => void;
@@ -111,21 +141,32 @@ export const freeMoves = (chart: IChartApi, series: ISeriesApi<any>, host: HTMLE
   window.addEventListener('pointercancel', onEnd, true);
   host.addEventListener('wheel', onWheel, { capture: true, passive: false });
 
+  const span = (): Span | null => time.getVisibleLogicalRange();
+  /** An automatic scale always shows it. */
+  const isPriceInView = (price: number) => {
+    if (scale().options().autoScale) return true;
+    const y = series.priceToCoordinate(price);
+    return y !== null && y >= paneHeight() * 0.05 && y <= paneHeight() * 0.95;
+  };
   const fitPrice = () => scale().applyOptions({ autoScale: true });
   return {
     fitPrice,
     toLatest: () => { fitPrice(); time.scrollToRealTime(); },
-    follow: (count, price) => {
-      const range = time.getVisibleLogicalRange();
-      if (range) {
-        const width = range.to - range.from;
-        const to = count + Math.max(2, width * USUAL_ROOM);
-        if (Math.abs(to - range.to) > 0.01) time.setVisibleLogicalRange({ from: to - width, to });
+    span,
+    ready: (count, price) => {
+      const now = span();
+      if (!now || roomAfter(now, count) === null || !isPriceInView(price)) fitPrice();
+    },
+    follow: (count, price, before = span(), countBefore = count) => {
+      const now = span();
+      if (now) {
+        const next = spanAt(before, countBefore, count, now.to - now.from);
+        if (Math.abs(next.to - now.to) > 0.01) time.setVisibleLogicalRange(next);
       }
-      if (scale().options().autoScale) return;
+      if (isPriceInView(price)) return;
       const y = series.priceToCoordinate(price);
       const height = paneHeight();
-      if (y !== null && height > 0 && (y < height * 0.12 || y > height * 0.88)) change({ shift: (height / 2 - y) / height });
+      if (y !== null && height > 0) change({ shift: (height / 2 - y) / height });
     },
     zoom: by => {
       const range = time.getVisibleLogicalRange();

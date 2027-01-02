@@ -63,7 +63,7 @@ export const IndicatorSettings: React.FC<IndicatorSettingsProps> = ({ indicator,
   const entry = findIndicator(indicator.id)!;
   const values: Record<string, unknown> = { ...entry.defaultInputs, ...indicator.inputs };
   const setInput = (id: string, value: unknown) => onChange({ ...indicator, inputs: { ...indicator.inputs, [id]: value } });
-  const plots = entry.plotConfig.filter(p => p.display !== 'none' && p.color !== 'transparent');
+  const plots = entry.plotConfig.filter(p => p.display !== 'none' && p.color !== 'transparent' && (entry.lines?.includes(p.id) ?? true));
 
   let group: string | undefined;
   return (
@@ -96,6 +96,11 @@ export const IndicatorSettings: React.FC<IndicatorSettingsProps> = ({ indicator,
             </div>
           );
         })}
+        {entry.credit && (
+          <p className="mt-4 pt-3 border-t border-zinc-800 text-xs leading-relaxed text-zinc-500">
+            “{entry.credit.title}” by {entry.credit.author}, shared under the <a href={entry.credit.link} target="_blank" rel="noreferrer" className="underline">{entry.credit.licence}</a>. <a href={entry.credit.source} target="_blank" rel="noreferrer" className="underline">Read its code</a>
+          </p>
+        )}
       </div>
       <div className="flex gap-2 p-4 border-t border-zinc-800">
         <button type="button" onClick={onRemove} className="replay-button is-danger">Remove</button>

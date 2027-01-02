@@ -1,0 +1,8 @@
+Enter Long:
+Cross(Mov(C,10,E),Mov(C,30,E)) AND ADX(14)>20
+Close Long:
+Cross(Mov(C,30,E),Mov(C,10,E))
+Enter Short:
+Cross(Mov(C,30,E),Mov(C,10,E))
+Close Short:
+Cross(Mov(C,10,E),Mov(C,30,E))

@@ -1,5 +1,5 @@
-import { BrokerTrade } from './brokerImport';
 import { BrokerError as BybitError } from './brokers/broker';
+import { findStop, FinishedPosition, History, HistoryTrade, joinFills, roundPrice } from './brokers/history';
 import { ask as askBroker, parse, signHex, toSigningKey } from './brokers/http';
 
 // Talks to Bybit straight from this device, so the key is never sent anywhere
@@ -15,12 +15,6 @@ export const BYBIT_REGIONS = {
   id: { name: 'Indonesia', api: 'https://api.bybit.id', site: 'https://www.bybit.id' },
 } as const;
 export type BybitRegion = keyof typeof BYBIT_REGIONS;
-
-export interface BybitAccess {
-  region: BybitRegion;
-  apiKey: string;
-  secret: string;
-}
 
 export { BybitError };
 /** Bybit gave up on these itself, so the order may have gone through all the same. */
@@ -85,7 +79,7 @@ const explain = (code: number, message: string): string => {
 const send = async (url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<{ retCode: number; retMsg: string; result: unknown }> =>
   parse('Bybit', await askBroker('Bybit', init.method ?? 'GET', url, init.headers, init.body));
 
-type Request = <T>(path: string, params?: Record<string, string>) => Promise<T>;
+export type Request = <T>(path: string, params?: Record<string, string>) => Promise<T>;
 export interface BybitClient {
   get: Request;
   post: <T>(path: string, body: Record<string, unknown>) => Promise<T>;
@@ -129,18 +123,6 @@ export async function openClient(api: string, apiKey: string, key: CryptoKey): P
   };
 }
 
-const connect = async ({ region, apiKey, secret }: BybitAccess): Promise<Request> =>
-  (await openClient(BYBIT_REGIONS[region].api, apiKey, await toSigningKey(secret))).get;
-
-/** Confirms that a key works and cannot trade or withdraw. */
-export async function checkBybitKey(access: BybitAccess): Promise<void> {
-  const request = await connect(access);
-  const info = await request<{ readOnly: number }>('/v5/user/query-api');
-  if (info.readOnly !== 1) {
-    throw new BybitError('This key can place trades. For your safety, create one set to Read-Only and use that instead.');
-  }
-}
-
 async function readAll<T>(request: Request, path: string, startTime: number, endTime: number, limit: number): Promise<T[]> {
   const items: T[] = [];
   let cursor = '';
@@ -155,8 +137,7 @@ async function readAll<T>(request: Request, path: string, startTime: number, end
 }
 
 /** Reads USDT and USDC futures activity since a moment. */
-export async function readHistory(access: BybitAccess, since: number, until: number, onProgress?: (done: number) => void): Promise<BybitHistory> {
-  const request = await connect(access);
+export async function readHistory(request: Request, since: number, until: number, onProgress?: (done: number) => void): Promise<BybitHistory> {
   const history: BybitHistory = { executions: [], closed: [], orders: [] };
   const jobs: (() => Promise<void>)[] = [];
   for (let start = since; start < until; start += WINDOW) {
@@ -182,109 +163,49 @@ export async function readHistory(access: BybitAccess, since: number, until: num
 
 const SKIPPED = new Set(['Funding', 'SessionSettlePnL', 'MovePosition', 'ForwardSplitSettle', 'ReverseSplitSettle']);
 
-interface OpenPosition {
-  openedAt: number;
-  opened: number;
-  openedValue: number;
-  closed: number;
-  closedValue: number;
-  openOrders: Set<string>;
-  closeOrders: Set<string>;
-}
-
-export interface BybitTrades {
-  trades: BrokerTrade[];
-  /** Positions that were opened before the period, so their entry is unknown. */
-  startedEarlier: number;
-  /** When the oldest position that is still open began. The next sync starts there. */
-  openSince?: number;
-}
-
-/**
- * Bybit lists single fills. A trade here runs from the first fill that opens a
- * position until it is fully closed, however many orders that took.
- */
-export function buildTrades({ executions, closed, orders }: BybitHistory): BybitTrades {
+/** Bybit lists single fills, and the result of each closing order apart from them. */
+export function buildTrades({ executions, closed, orders }: BybitHistory): Omit<History, 'currency'> {
   const pnl = new Map<string, number>();
   closed.forEach(({ symbol, orderId, closedPnl }) => {
     const key = `${symbol}/${orderId}`;
     pnl.set(key, (pnl.get(key) ?? 0) + Number(closedPnl));
   });
   const orderById = new Map(orders.map(order => [order.orderId, order]));
-  const positions = new Map<string, OpenPosition>();
-  const earlier = new Set<string>();
-  const trades: BrokerTrade[] = [];
+  // A stop added after the entry is an order of its own
+  const laterStops = orders.filter(o => /^(Partial)?Stop(Loss)?$/.test(o.stopOrderType ?? '')).map(o => ({
+    market: o.symbol, direction: o.side === 'Sell' ? 'long' as const : 'short' as const, price: Number(o.triggerPrice), at: Number(o.createdTime),
+  }));
 
-  const finish = (symbol: string, direction: 'long' | 'short', position: OpenPosition, closedAt: number) => {
+  const toTrade = ({ symbol, direction, ...position }: FinishedPosition): HistoryTrade => {
     const results = [...position.closeOrders].map(id => pnl.get(`${symbol}/${id}`));
     const firstOrder = [...position.openOrders][0];
     const entryStop = Number(orderById.get(firstOrder)?.stopLoss) || undefined;
-    // A stop added after the entry is an order of its own
-    const laterStop = orders
-      .filter(o => o.symbol === symbol && /^(Partial)?Stop(Loss)?$/.test(o.stopOrderType ?? '') && Number(o.triggerPrice) > 0
-        && o.side === (direction === 'long' ? 'Sell' : 'Buy')
-        && Number(o.createdTime) >= position.openedAt && Number(o.createdTime) <= closedAt)
-      .sort((a, b) => Number(a.createdTime) - Number(b.createdTime))[0];
-    const round = (price: number) => Number(price.toPrecision(10));
     const profit = results.includes(undefined) ? undefined : results.reduce((sum, r) => sum! + r!, 0)!;
     const gross = (position.closedValue - position.openedValue) * (direction === 'long' ? 1 : -1);
-    trades.push({
+    const trade: HistoryTrade = {
       key: `bybit:${symbol}:${direction}:${firstOrder}`,
+      market: symbol,
       symbol: symbol.replace(/PERP$/, 'USDC'),
       direction,
-      volume: round(position.opened),
-      entryPrice: round(position.openedValue / position.opened),
-      exitPrice: round(position.closedValue / position.closed),
-      stopLoss: entryStop ?? (Number(laterStop?.triggerPrice) || undefined),
-      stopIsOriginal: entryStop !== undefined,
+      volume: roundPrice(position.opened),
+      entryPrice: roundPrice(position.openedValue / position.opened),
+      exitPrice: roundPrice(position.closedValue / position.closed),
       openedAt: position.openedAt,
-      closedAt,
+      closedAt: position.closedAt,
       timesAreUtc: true,
       profit: profit === undefined ? undefined : Number(profit.toFixed(2)),
       // Bybit's result already has the fees taken off
       fees: profit === undefined ? undefined : Number((gross - profit).toFixed(4)),
-    });
+    };
+    return { ...trade, ...(entryStop ? { stopLoss: entryStop, stopIsOriginal: true } : { ...findStop(laterStops, trade), stopIsOriginal: false }) };
   };
 
-  [...executions].filter(e => !SKIPPED.has(e.execType))
+  const fills = executions.filter(e => !SKIPPED.has(e.execType))
     .sort((a, b) => Number(a.execTime) - Number(b.execTime) || Number(b.closedSize || 0) - Number(a.closedSize || 0))
-    .forEach(({ symbol, orderId, side, execPrice, execQty, closedSize, execTime }) => {
-      const quantity = Number(execQty);
-      const price = Number(execPrice);
-      const at = Number(execTime);
-      const closing = Math.min(Number(closedSize) || 0, quantity);
-      const opening = quantity - closing;
-
-      if (closing > 0) {
-        const direction = side === 'Sell' ? 'long' : 'short';
-        const key = `${symbol}/${direction}`;
-        const position = positions.get(key);
-        const left = position ? position.opened - position.closed : 0;
-        if (!position || closing > left * 1.000001) {
-          earlier.add(`${key}/${orderId}`);
-          positions.delete(key);
-        } else {
-          position.closed += closing;
-          position.closedValue += closing * price;
-          position.closeOrders.add(orderId);
-          if (position.opened - position.closed <= position.opened * 1e-6) {
-            finish(symbol, direction, position, at);
-            positions.delete(key);
-          }
-        }
-      }
-      if (opening > quantity * 1e-6) {
-        const key = `${symbol}/${side === 'Buy' ? 'long' : 'short'}`;
-        const position = positions.get(key) ?? {
-          openedAt: at, opened: 0, openedValue: 0, closed: 0, closedValue: 0, openOrders: new Set<string>(), closeOrders: new Set<string>(),
-        };
-        position.opened += opening;
-        position.openedValue += opening * price;
-        position.openOrders.add(orderId);
-        positions.set(key, position);
-      }
-    });
-
-  const openTimes = [...positions.values()].map(p => p.openedAt);
-  return { trades, startedEarlier: earlier.size, openSince: openTimes.length ? Math.min(...openTimes) : undefined };
+    .map(e => ({
+      symbol: e.symbol, side: e.side, orderId: e.orderId, price: Number(e.execPrice), size: Number(e.execQty),
+      closing: Math.min(Number(e.closedSize) || 0, Number(e.execQty)), at: Number(e.execTime),
+    }));
+  const { finished, ...rest } = joinFills(fills);
+  return { trades: finished.map(toTrade), ...rest };
 }

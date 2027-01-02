@@ -47,7 +47,7 @@ it('names a trailing stop, and shows where it has moved to while the trade is op
   expect(result.current.trades[0].chart).toMatchObject({ stop: 90, trailedTo: 105, since: NOW - 1800 });
   reach(105, 'stop', 105);
   expect(result.current.trades[0]).toMatchObject({ status: 'won', closedBy: 'trail', rMultiple: 0.5, chart: { stop: 105 } });
-  expect(told.mock.calls[0][0].title).toBe('BTC/USD hit your trailing stop');
+  expect(told.mock.calls[0][0].title).toBe('BTC/USD hit your trailing stop in profit');
 });
 
 it('leaves trades alone that a broker holds, that are old, or that changed since', () => {
@@ -81,4 +81,19 @@ it('no longer asks for a note once one was written elsewhere', () => {
   const closed = trade({ status: 'lost', needsNote: true });
   expect(keepExit({ ...closed, notes: 'Too early' }, closed).needsNote).toBeUndefined();
   expect(keepExit({ ...closed, tags: ['x'] }, closed).needsNote).toBe(true);
+});
+
+it('records the profit of a trade without a take profit whose stop was moved into profit', () => {
+  for (const [direction, stopLoss, stop, rMultiple] of [['long', 90, 115, 1.5], ['short', 110, 92, 0.8]] as const) {
+    localStorage.clear();
+    const { result, told, reach } = start([trade({ direction, stopLoss, takeProfit: undefined, chart: { stop, since: NOW - 1800, marketId: 'btc' } })]);
+    reach(stop, 'stop', stop);
+    expect(result.current.trades[0]).toMatchObject({ status: 'won', rMultiple, exitPrice: stop, closedBy: 'stop' });
+    expect(told.mock.calls[0][0]).toMatchObject({ title: 'BTC/USD hit your stop in profit' });
+    cleanup();
+  }
+  const { result, told, reach } = start([trade({ chart: { stop: 100, since: NOW - 1800, marketId: 'btc', breakEvenR: 1 } })]);
+  reach(100, 'stop', 100);
+  expect(result.current.trades[0]).toMatchObject({ status: 'breakeven', rMultiple: 0 });
+  expect(told.mock.calls[0][0].title).toBe('BTC/USD hit your stop at break even');
 });

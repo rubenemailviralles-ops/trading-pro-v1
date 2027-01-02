@@ -47,7 +47,7 @@ const countAgain = (s: StrategySetup, candles: Candle[], signals: StrategySignal
     if (s.sizing.steps !== null) steps = Math.min(steps, s.sizing.steps);
     const isGrowing = s.sizing.after === 'loss' && s.sizing.kind === 'times' && s.sizing.by > 1 && inRow > 0;
     const start = s.isRiskFixed ? s.balance : isGrowing ? balances[balances.length - inRow] : cash;
-    if (s.sizing.kind === 'add') return Math.min(cash, Math.max(0, (start * (s.riskPct + s.sizing.by * steps)) / 100));
+    if (s.sizing.kind === 'add') return Math.min(cash, (start * Math.max(s.riskPct / 10, s.riskPct + s.sizing.by * steps)) / 100);
     let risk = base(start);
     for (let k = 0; k < steps; k++) risk *= s.sizing.by;
     return Math.min(cash, risk);

@@ -23,12 +23,13 @@ import { ChartCandlestick,
   Notebook, 
   ChevronDown, 
   Settings,
+  Sprout,
   FlaskConical,
   Zap,
   CalendarCheck,
-  Search,
   Sun,
   Moon,
+  Sunrise,
   Database,
   Rewind,
   Download,
@@ -37,18 +38,24 @@ import { ChartCandlestick,
   Eye,
   EyeOff,
   ChevronUp,
-  GripVertical
+  GripVertical,
+  Wallet
 } from 'lucide-react';
-import { LANGUAGES, getTranslation } from './translations';
+import { LANGUAGES, localeOr, tr, useLanguage } from './i18n';
+import { LanguagePicker } from './components/LanguagePicker';
 import { ChartNewsSetting } from './components/ChartNewsSetting';
+import { MorningSetting } from './components/MorningSetting';
+import { FOCUS_SETTING, MORNING_SETTING, opensFirst, readFocus, readMorningSwitch, rememberSeen, saveMorningSwitch } from './morning/settings';
 import { keepSnapshots, readSnapshotSwitch, saveSnapshotSwitch } from './snapshots';
 import { useSnapshots } from './useSnapshots';
-import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } from './bybitSync';
+import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBrokerSync } from './brokerSync';
 import { replaceTrade, tradesOfSystem, useLiveSystem } from './liveSystems';
 import { SystemResults } from './components/SystemResults';
 import { useLossLimit } from './lossLimit';
 import { useBrokerTrading } from './useBrokerTrading';
+import { useCloseOrders } from './useCloseOrders';
 import { REVIEWS_KEY } from './reviewStore';
+import { QUESTIONS_KEY } from './questionStore';
 import { flush, onOtherTab, readData, readNumber, saveData, saveSetting } from './storage';
 import { mergeChanges } from './merge';
 import { checkJournals, checkLiveTrades, checkSystems } from './checkData';
@@ -56,9 +63,10 @@ import { CrashGuard } from './components/CrashGuard';
 import { onOpenMarket, rememberMarket, takeStartMarket } from './alerts/openMarket';
 import { AlertGate } from './components/AlertGate';
 import { addNote, liveNotesNeeded, NotesNeeded, showNote } from './components/NotesNeeded';
+import { NewMarkets } from './components/NewMarkets';
 import { Toasts } from './components/Toasts';
 import { signedR } from './components/shell/Today';
-import { LEVEL_NAMES } from './replay/engine';
+import { levelName } from './replay/engine';
 import { closeToast, notifySystem, showToast } from './toasts';
 import { ExitNotice, keepExit, reopen, useTradeExits } from './useTradeExits';
 import { ClearLiveTrades, isOpenAtBroker } from './components/ClearLiveTrades';
@@ -66,8 +74,14 @@ import { SaveStatusBanner } from './components/SaveStatusBanner';
 import { DesktopSidebar } from './components/shell/DesktopSidebar';
 import { TopBar } from './components/shell/TopBar';
 import { MobileHeader, MobileNav } from './components/shell/MobileShell';
+import { HomeScreenTip } from './components/HomeScreenTip';
 import { StagedPanel } from './components/StagedPanel';
 import { useMediaQuery } from './hooks/useMediaQuery';
+import { useWelcome } from './useWelcome';
+import { hasJournal, hasSamples, isSampleTrade, WELCOME_KEY } from './welcome';
+import { Welcome } from './components/Welcome';
+import { FirstSteps } from './components/FirstSteps';
+import { SampleBadge, SampleNote } from './components/SampleNote';
 
 // Parts of the app that are not on the first screen are downloaded when they are first shown
 const liveTracker = () => import('./components/LiveTradesTracker');
@@ -92,17 +106,20 @@ const liveChart = () => import('./components/replay/LiveChart');
 const LiveChart = lazy(() => liveChart().then(m => ({ default: m.LiveChart })));
 const ChartLookDialog = lazy(() => import('./components/replay/ChartLookDialog').then(m => ({ default: m.ChartLookDialog })));
 const SnapshotCamera = lazy(() => import('./components/replay/SnapshotCamera').then(m => ({ default: m.SnapshotCamera })));
+const LiveAgainstTest = lazy(() => import('./components/LiveAgainstTest').then(m => ({ default: m.LiveAgainstTest })));
 const StrategyTester = lazy(() => import('./components/replay/StrategyTester').then(m => ({ default: m.StrategyTester })));
 const ChartReplay = lazy(() => import('./components/replay/ChartReplay').then(m => ({ default: m.ChartReplay })));
 const journal = () => import('./components/TradingJournal');
 const TradingJournal = lazy(() => journal().then(m => ({ default: m.TradingJournal })));
-const weeklyReview = () => import('./components/WeeklyReview');
-const WeeklyReview = lazy(() => weeklyReview().then(m => ({ default: m.WeeklyReview })));
+const MorningPage = lazy(() => import('./components/MorningPage').then(m => ({ default: m.MorningPage })));
+const reviewPage = () => import('./components/ReviewPage');
+const ReviewPage = lazy(() => reviewPage().then(m => ({ default: m.ReviewPage })));
+const AccountPage = lazy(() => import('./components/AccountPage').then(m => ({ default: m.AccountPage })));
 
 /** Downloads the other tabs while the app is idle, so they open at once. Skipped when the user saves data. */
 const downloadTabs = async () => {
   if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
-  for (const load of [liveChart, liveTracker, notesCenter, journal, weeklyReview]) {
+  for (const load of [liveChart, liveTracker, notesCenter, journal, reviewPage]) {
     try {
       await load();
     } catch {
@@ -142,6 +159,7 @@ const DEFAULT_BLOCKS: BlockLayoutItem[] = [
   { id: 'live-chart', name: 'Live Chart', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 0, tab: 'live', zone: 'top', placement: 2 },
   { id: 'journal-live-journal', name: 'Live Journal', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 1, tab: 'live', zone: 'side' },
   { id: 'live-equity-curve', name: 'Live equity curve', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2, tab: 'live', zone: 'main' },
+  { id: 'live-against-test', name: 'Live against test', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2.5, tab: 'live', zone: 'main' },
   { id: 'active-positions', name: 'Open trades', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 3, tab: 'live', zone: 'main' },
   { id: 'fwd-journal', name: 'Closed trades', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 4, tab: 'live', zone: 'wide' },
   { id: 'live-breakdown', name: 'Results by Pair, Session and Mistake', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5, tab: 'live', zone: 'main' },
@@ -217,15 +235,33 @@ const ZONES: { zone: BlockZone; label: string; className: string }[] = [
   { zone: 'lower', label: 'Lower pair', className: 'zone-lower' },
 ];
 
-const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal', review: 'Review' };
+const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal', review: 'Review', account: 'Account' };
 
 // Phones show one group of panels at a time, because all of them make a very long page
 const PHONE_GROUPS = [
   { id: 'trades', label: 'Trades', blocks: ['systems-sidebar', 'trade-log', 'journal-live-journal', 'live-chart', 'active-positions', 'fwd-journal'] },
-  { id: 'results', label: 'Results', blocks: ['streak', 'metrics', 'system-details', 'pie', 'equity-overlay', 'cumulative-progression', 'live-equity-curve', 'live-breakdown', 'live-streak', 'live-system-details', 'live-metrics', 'live-pie'] },
+  { id: 'results', label: 'Results', blocks: ['streak', 'metrics', 'system-details', 'pie', 'equity-overlay', 'cumulative-progression', 'live-equity-curve', 'live-against-test', 'live-breakdown', 'live-streak', 'live-system-details', 'live-metrics', 'live-pie'] },
   { id: 'timing', label: 'Timing', blocks: ['trade-maturation', 'session-pace', 'hourly-heatmap', 'operational-edges', 'monthly-calendar', 'live-heatmap', 'live-calendar', 'monthly-calendar-live'] },
 ];
 const LIVE_CHART_GROUP = 'trades';
+
+// Tablets and PCs open the results on a short overview. The other views show one group each, or everything.
+const RESULT_VIEWS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'trades', label: 'Trades' },
+  { id: 'results', label: 'Details' },
+  { id: 'timing', label: 'Timing' },
+  { id: 'all', label: 'Everything' },
+];
+const RESULT_VIEW_KEY = 'backtest_result_view';
+const OVERVIEW_BLOCKS = ['system-details', 'cumulative-progression'];
+// The views are for the system picked here, so these stay in all of them
+const ALWAYS_SHOWN_BLOCKS = ['workspace-header', 'backtest-selector', 'systems-sidebar'];
+
+const loadResultView = () => {
+  const saved = localStorage.getItem(RESULT_VIEW_KEY);
+  return RESULT_VIEWS.some(v => v.id === saved) ? saved! : 'overview';
+};
 
 const NO_TRADES: BacktestTrade[] = [];
 
@@ -272,7 +308,10 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'drawing_prefs',
   'price_alerts',
   'drawing_styles',
-  REVIEWS_KEY
+  REVIEWS_KEY,
+  QUESTIONS_KEY,
+  FOCUS_SETTING,
+  MORNING_SETTING
 ];
 
 // The sample systems use fixed losses, which older saves may not have. Sample trades have no prices,
@@ -306,13 +345,22 @@ const loadSystems = (): TradingSystem[] => {
 
 export default function App() {
   const { quickTags, addQuickTag, removeQuickTag, resetToDefault } = useQuickTags();
-  const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review'>('backtesting');
+  const hasAccountRef = useRef(false);
   const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison' | 'replay' | 'strategy'>('individual');
   
   // App state
   const [systems, setSystems] = useState<TradingSystem[]>(loadSystems);
   const [selectedSystemId, setSelectedSystemId] = useState<string>(() => systems[0].id);
   const [liveTrades, setLiveTrades] = useState<LiveTrade[]>(() => checkLiveTrades(readData('live_trades_data')));
+  const [hasMorning, setHasMorning] = useState(readMorningSwitch);
+  const [activeTab, setActiveTab] = useState<'morning' | 'backtesting' | 'live' | 'notes' | 'journal' | 'review' | 'account'>(() =>
+    opensFirst(liveTrades.length > 0 || (localStorage.getItem('price_alerts') ?? '[]') !== '[]' || Object.keys(readFocus()).length > 0) ? 'morning' : 'backtesting');
+  useEffect(() => { if (activeTab === 'morning') rememberSeen(); }, [activeTab]);
+  const switchMorning = (isOn: boolean) => {
+    setHasMorning(isOn);
+    saveMorningSwitch(isOn);
+    if (!isOn) setActiveTab(tab => (tab === 'morning' ? 'live' : tab));
+  };
   
   // Modals / Editors state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -419,6 +467,7 @@ export default function App() {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const isPhone = useMediaQuery('(max-width: 639px)');
   const [phoneGroup, setPhoneGroup] = useState(PHONE_GROUPS[0].id);
+  const [resultView, setResultView] = useState(loadResultView);
   const [showNewTrade, setShowNewTrade] = useState(false);
 
   // A price alert opens its market on the live chart
@@ -439,12 +488,18 @@ export default function App() {
     tradesBefore.current = liveTrades.length;
     setShowNewTrade(true);
   };
-  const [showBrokerImport, setShowBrokerImport] = useState(false);
+  const [showBrokerImport, setShowBrokerImport] = useState<false | 'import' | 'trade'>(false);
   // Only the grip starts a drag, so text inside panels can still be selected
   const [grabbedBlockId, setGrabbedBlockId] = useState<string | null>(null);
 
   const [showLayoutModal, setShowLayoutModal] = useState(false);
   const [showChartLook, setShowChartLook] = useState(false);
+  const welcome = useWelcome(systems, liveTrades, (next, selectId) => {
+    setSystems(next);
+    setSelectedSystemId(id => selectId ?? (next.some(s => s.id === id) ? id : next[0].id));
+    setSelectedSystemIds(ids => ids.filter(id => next.some(s => s.id === id)));
+  });
+
   const [layoutMode, setLayoutMode] = useState<'backtesting' | 'live'>('backtesting');
   const [draggedMainId, setDraggedMainId] = useState<string | null>(null);
   const [draggedModalId, setDraggedModalId] = useState<string | null>(null);
@@ -570,7 +625,7 @@ export default function App() {
 
   // Settings State matching requirements: language, theme (day/night), win/loss colors
   const [theme, setTheme] = useState<'dark' | 'light'>(() => localStorage.getItem('setting_theme') === 'light' ? 'light' : 'dark');
-  const [lang, setLang] = useState<string>(() => localStorage.getItem('setting_lang') || 'en');
+  const lang = useLanguage();
   const [winColor, setWinColor] = useState<string>(() => localStorage.getItem('setting_winColor') || '#10b981');
   const [lossColor, setLossColor] = useState<string>(() => localStorage.getItem('setting_lossColor') || '#f43f5e');
   const [accentColor, setAccentColor] = useState<string>(() => localStorage.getItem('setting_accentColor') || ACCENTS[0].color);
@@ -578,7 +633,6 @@ export default function App() {
   const [redLimit, setRedLimit] = useState<number | ''>(() => readNumber('live_red_limit', 5.0));
   const [riskPerTrade, setRiskPerTrade] = useState<number | ''>(() => readNumber('live_risk_per_trade', 1.0));
   const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [langSearch, setLangSearch] = useState<string>('');
 
   // Save state changes automatically
   useEffect(() => {
@@ -624,11 +678,8 @@ export default function App() {
 
   useEffect(() => {
     saveSetting('setting_theme', theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#ffffff' : '#0a0d13'); // the bar above the page on phones
   }, [theme]);
-
-  useEffect(() => {
-    saveSetting('setting_lang', lang);
-  }, [lang]);
 
   useEffect(() => {
     if (yellowLimit !== '' && !isNaN(yellowLimit)) {
@@ -659,12 +710,6 @@ export default function App() {
 
   // Find active active system
   const activeSystem = systems.find(s => s.id === selectedSystemId) || systems[0];
-
-  const filteredLanguages = LANGUAGES.filter(l => 
-    l.name.toLowerCase().includes(langSearch.toLowerCase()) || 
-    l.nativeName.toLowerCase().includes(langSearch.toLowerCase()) ||
-    l.code.toLowerCase().includes(langSearch.toLowerCase())
-  );
 
   // Export Data as JSON Backup
   const exportToJSON = () => {
@@ -720,7 +765,7 @@ export default function App() {
           journals: checkJournals(data.journals),
         };
         if (restored.systems.length === 0 && !Array.isArray(data.liveTrades) && Object.keys(restored.journals).length === 0) {
-          alert("This is not a backup of this app, so nothing was changed.");
+          alert(tr("This is not a backup of this app, so nothing was changed."));
           return;
         }
         if (restored.systems.length > 0) {
@@ -748,14 +793,15 @@ export default function App() {
           });
         }
       } catch (err) {
-        alert("Failed to restore backup: Invalid JSON backup file.");
+        alert(tr("Failed to restore backup: Invalid JSON backup file."));
         return;
       }
+      saveSetting(WELCOME_KEY, 'import');
       if (await flush()) {
-        alert("Backup restored successfully!");
+        alert(tr("Backup restored successfully!"));
         window.location.reload();
       } else {
-        alert("The backup is open in this tab, but it could not be saved to this browser. Keep the backup file.");
+        alert(tr("The backup is open in this tab, but it could not be saved to this browser. Keep the backup file."));
       }
     };
     reader.readAsText(file);
@@ -883,7 +929,7 @@ export default function App() {
       : s));
     if (!trade.closedBy) return;
     showToast({
-      id: `trade-${trade.id}`, title: `${trade.pair} hit your ${LEVEL_NAMES[trade.closedBy]}`, text: `Closed at ${trade.exitPrice}, ${signedR(Number(trade.rMultiple))}. Add a note about this trade.`,
+      id: `trade-${trade.id}`, title: `${trade.pair} hit your ${levelName(trade.closedBy, Number(trade.rMultiple))}`, text: `Closed at ${trade.exitPrice}, ${signedR(Number(trade.rMultiple))}. Add a note about this trade.`,
       button: 'Add note', onPress: () => showNote(trade.id),
     });
   }, []);
@@ -905,11 +951,22 @@ export default function App() {
     setHasBrokers(isOn);
     saveBrokerSwitch(isOn);
   };
-  const bybit = useBybitSync(liveTrades, setLiveTrades, hasBrokers);
   const today = useLossLimit(liveTrades, redLimit, riskPerTrade);
   const lockedBy = today.isLocked ? today.message : null;
   const openCount = liveTrades.filter(t => t.status === 'active').length;
   const trading = useBrokerTrading(liveTrades, setLiveTrades, hasBrokers, lockedBy);
+  const [importedNote, setImportedNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!importedNote) return;
+    const timer = setTimeout(() => setImportedNote(null), 8000);
+    return () => clearTimeout(timer);
+  }, [importedNote]);
+  const tellImported = (count: number, source: string) => setImportedNote(`${count} ${count === 1 ? 'trade' : 'trades'} imported from ${source}.`);
+  const brokerSync = useBrokerSync({ liveTrades, onChange: setLiveTrades, systems, isOn: hasBrokers, tradeKeys: trading.keys, onImported: tellImported });
+  // The account page is there while a broker is connected
+  const hasAccount = hasBrokers && Object.keys(brokerSync.keys).length > 0;
+  hasAccountRef.current = hasAccount;
+  useEffect(() => { if (!hasAccount) setActiveTab(tab => (tab === 'account' ? 'live' : tab)); }, [hasAccount]);
 
   const [takesSnapshots, setTakesSnapshots] = useState(readSnapshotSwitch);
   const switchSnapshots = (isOn: boolean) => {
@@ -922,6 +979,8 @@ export default function App() {
   const handleAddLiveTrade = useCallback((newTrade: LiveTrade) => {
     setLiveTrades(prev => [newTrade, ...prev]);
   }, []);
+
+  const closeOrders = useCloseOrders(hasBrokers ? trading : null, liveTrades, handleAddLiveTrade);
 
   const handleUpdateLiveTrade = useCallback((updatedTrade: LiveTrade) => {
     setLiveTrades(prev => {
@@ -972,11 +1031,14 @@ export default function App() {
     setSystems(prev => prev.map(s => s.id === systemId ? { ...s, rules } : s));
   }, []);
 
-  const openBrokerImport = useCallback(() => setShowBrokerImport(true), []);
+  const openBrokerImport = useCallback(() => setShowBrokerImport('import'), []);
+  const openBrokerTrading = useCallback(() => setShowBrokerImport('trade'), []);
 
   // Charts and statistics follow the trades a moment later, so typing stays responsive
   const deferredLiveTrades = useDeferredValue(liveTrades);
   const deferredSystems = useDeferredValue(systems);
+  // More than the samples that everyone starts with
+  const hasOwnTrades = liveTrades.length > 0 || hasJournal() || welcome.ownSystems.some(s => s.backtests?.length > 0);
 
   // The Live page can show one system's trades
   const liveSystem = useLiveSystem(systems);
@@ -986,13 +1048,16 @@ export default function App() {
   const openNewTradeRef = useRef(openNewTrade);
   openNewTradeRef.current = openNewTrade;
 
-  // Shortcuts: 1-5 switch section, N logs a live trade
+  const hasMorningRef = useRef(hasMorning);
+  hasMorningRef.current = hasMorning;
+
+  // Shortcuts: 1-5 switch section, 0 opens the morning page, N logs a live trade
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const isTyping = target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
       if (isTyping || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('#application-container .fixed.inset-0')) return;
-      const tab = (['backtesting', 'live', 'notes', 'journal', 'review'] as const)[Number(e.key) - 1];
+      const tab = e.key === '0' ? (hasMorningRef.current ? 'morning' as const : undefined) : (['backtesting', 'live', 'notes', 'journal', 'review', ...(hasAccountRef.current ? ['account' as const] : [])] as const)[Number(e.key) - 1];
       if (tab) {
         setActiveTab(tab);
         window.scrollTo(0, 0);
@@ -1114,7 +1179,7 @@ export default function App() {
                           }`}>
                             {system.name}
                           </h4>
-                          <p className="text-[11px] text-zinc-500 font-sans truncate">{system.description}</p>
+                          <p className="text-[11px] text-zinc-500 font-sans truncate">{hasSamples(system) && <SampleBadge />}{system.description}</p>
                         </div>
 
                         <div className="flex items-center gap-2 flex-shrink-0">
@@ -1183,8 +1248,9 @@ export default function App() {
             <h3 className="text-xs font-mono font-bold tracking-tight text-zinc-100 uppercase">
               {activeSystem.name}
             </h3>
+            {hasSamples(activeSystem) && <SampleBadge />}
           </div>
-          <span className="text-[10px] font-mono text-zinc-505">Added {new Date(activeSystem.createdAt).toLocaleDateString()}</span>
+          <span className="text-[10px] font-mono text-zinc-505">Added {new Date(activeSystem.createdAt).toLocaleDateString(localeOr('') || undefined)}</span>
         </div>
       );
     }
@@ -1451,9 +1517,10 @@ export default function App() {
         onDeleteLiveTrade={handleDeleteLiveTrade}
         onUpdateSystemRules={handleUpdateSystemRules}
         trading={hasBrokers ? trading : null}
+        closeOrders={closeOrders}
         lockedBy={lockedBy}
         riskPerTrade={riskPerTrade === '' ? 1 : riskPerTrade}
-        onOpenBrokers={openBrokerImport}
+        onOpenBrokers={openBrokerTrading}
         onMarketChange={setChartPair}
         systemId={liveSystem.tradeSystemId}
         onSystemChange={liveSystem.setTradeSystemId}
@@ -1466,6 +1533,7 @@ export default function App() {
       // The new trade window has the same chart. Two at once would save over each other's drawings and trades.
       return <>{showNewTrade ? <div className="h-96" /> : renderLiveChart()}<div>{renderNotesNeeded()}</div></>;
     }
+    if (blockId === 'live-against-test') return <LiveAgainstTest systems={deferredSystems} trades={deferredLiveTrades} view={liveSystem.view} onView={liveSystem.setView} />;
     const isEditable = EDITABLE_LIVE_BLOCKS.includes(blockId);
     return (
       <LiveTradesTracker 
@@ -1550,11 +1618,48 @@ export default function App() {
     </div>
   );
 
+  const isInResultView = (id: string) => {
+    if (resultView === 'all' || ALWAYS_SHOWN_BLOCKS.includes(id)) return true;
+    if (resultView !== 'overview') return PHONE_GROUPS.find(g => g.id === resultView)!.blocks.includes(id);
+    // A filter that is on changes the overview's numbers, so it must be in sight
+    return OVERVIEW_BLOCKS.includes(id) || (id === 'metrics' && (selectedSession !== 'all' || selectedTags.length > 0));
+  };
+
+  const renderFirstSteps = () => {
+    const open = (tab: typeof activeTab) => {
+      setActiveTab(tab);
+      window.scrollTo(0, 0);
+    };
+    return (
+      <FirstSteps
+        onClose={() => welcome.showFirstSteps(false)}
+        steps={[
+          { title: 'Set up your own system', text: 'Give one way you trade a name, and its results add up.', isDone: welcome.ownSystems.length > 0, onPress: () => setShowAddModal(true) },
+          {
+            title: 'Take a practice trade', text: 'Go back in time and trade a real chart, candle by candle.',
+            isDone: systems.some(s => s.backtests?.some(t => t.outcome && !isSampleTrade(t))),
+            onPress: () => { setBacktestSubTab('replay'); open('backtesting'); },
+          },
+          welcome.start === 'import'
+            ? { title: 'Bring in your trades', text: 'Choose your history file and check every trade first.', isDone: liveTrades.length > 0, onPress: () => setShowBrokerImport(true) }
+            : { title: 'Log a live trade', text: 'Your pair, entry and stop. The app works out the R.', isDone: liveTrades.length > 0, onPress: openNewTrade },
+          { title: 'Write one line in your journal', text: 'How did today feel? One sentence is enough.', isDone: hasJournal(), onPress: () => open('journal') },
+        ]}
+      />
+    );
+  };
+
+  // The results on screen that are made up
+  const showsSamples = activeTab === 'backtesting' && (
+    backtestSubTab === 'individual' ? hasSamples(activeSystem)
+      : backtestSubTab === 'comparison' && systems.some(s => selectedSystemIds.includes(s.id) && hasSamples(s)));
+
   const renderDashboard = () => {
     const usesGroups = isPhone && (activeTab === 'live' || backtestSubTab === 'individual');
     const isInAnotherGroup = (id: string) => PHONE_GROUPS.some(g => g.id !== phoneGroup && g.blocks.includes(id));
+    const usesViews = !isPhone && activeTab === 'backtesting' && backtestSubTab === 'individual' && systems.length > 0;
     const shown = blockConfigs
-      .filter(block => isBlockShown(block) && !(usesGroups && isInAnotherGroup(block.id)))
+      .filter(block => isBlockShown(block) && !(usesGroups && isInAnotherGroup(block.id)) && (!usesViews || isInResultView(block.id)))
       .sort((a, b) => a.order - b.order);
     // The top strip is drawn first, then the columns side by side
     const ranks = ZONES.flatMap(({ zone }, column) => shown.filter(b => b.zone === zone).map((block, row) => ({ block, row: zone === 'top' ? row : isPhone ? 100 + block.order : 100 * (column > 2 ? 2 : 1) + row })))
@@ -1564,7 +1669,17 @@ export default function App() {
     const systemResults = activeTab === 'live' && systems.length > 0 && (
       <SystemResults trades={liveTrades} systems={systems} view={liveSystem.view} onView={liveSystem.setView} tradeSystemId={liveSystem.tradeSystemId} />
     );
+    // Under the Results, Compare, Replay and Test buttons, unless the user moved or hid those
+    const selector = shown.find(b => b.id === 'backtest-selector' && b.zone === 'top');
+    const viewButtons = usesViews && (
+      <div className="result-views" role="group" aria-label="Show" style={{ order: selector?.order }}>
+        {RESULT_VIEWS.map(({ id, label }) => (
+          <button key={id} type="button" aria-pressed={resultView === id} onClick={() => { setResultView(id); saveSetting(RESULT_VIEW_KEY, id); }}>{label}</button>
+        ))}
+      </div>
+    );
     return (<>
+      {!selector && viewButtons}
       {usesGroups && (
         <div className="phone-groups" role="group" aria-label="Show">
           {PHONE_GROUPS.map(({ id, label }) => (
@@ -1574,12 +1689,13 @@ export default function App() {
       )}
       {activeTab === 'live' && !shown.some(b => b.id === 'live-chart') && liveTrades.some(t => t.needsNote) && <div className="panel mb-4">{renderNotesNeeded()}</div>}
       {!chartFirst && systemResults}
-      <div id={`${activeTab}-grid`} key={activeTab} className="dashboard">
+      <div id={`${activeTab}-grid`} key={activeTab} className="dashboard" data-view={usesViews ? resultView : undefined}>
         {ZONES.map(({ zone, className }) => {
           const panels = shown.filter(b => b.zone === zone);
           return panels.length > 0 && (
             <div key={zone} className={className}>
               {panels.map(block => renderPanel(block, ranks.indexOf(block)))}
+              {zone === 'top' && selector && viewButtons}
               {zone === 'top' && chartFirst && systemResults && <div className="under-chart" style={{ order: panels[0].order }}>{systemResults}</div>}
             </div>
           );
@@ -1617,8 +1733,18 @@ export default function App() {
     { tab: 'live' as const, label: 'Live trades', icon: <Zap className="w-4 h-4 shrink-0" /> },
     { tab: 'notes' as const, label: 'Trade notes', icon: <Notebook className="w-4 h-4 shrink-0" /> },
     { tab: 'journal' as const, label: 'Daily journal', icon: <BookOpen className="w-4 h-4 shrink-0" /> },
-    { tab: 'review' as const, label: 'Weekly review', icon: <CalendarCheck className="w-4 h-4 shrink-0" /> },
-  ].map(item => lang === 'en' || item.tab === 'review' ? item : { ...item, label: getTranslation(lang, item.tab === 'backtesting' ? 'backtestShort' : `${item.tab}Short`) });
+    { tab: 'review' as const, label: 'Review', icon: <CalendarCheck className="w-4 h-4 shrink-0" /> },
+    ...(hasAccount ? [{ tab: 'account' as const, label: 'Account', icon: <Wallet className="w-4 h-4 shrink-0" /> }] : []),
+  ];
+
+  const openTab = (tab: typeof activeTab) => {
+    setActiveTab(tab);
+    window.scrollTo(0, 0);
+  };
+  const sidebarItems = [
+    ...(hasMorning ? [{ tab: 'morning' as const, label: 'Morning page', icon: <Sunrise className="w-4 h-4 shrink-0" />, shortcut: 0 }] : []),
+    ...navItems.map((item, i) => ({ ...item, shortcut: i + 1 })),
+  ];
 
   return (
     <div 
@@ -1627,9 +1753,9 @@ export default function App() {
     >
       {isDesktop && (
         <DesktopSidebar
-          title={getTranslation(lang, 'title')}
-          subtitle={getTranslation(lang, 'sub')}
-          items={navItems}
+          title="PRO TRADING JOURNAL"
+          subtitle="sassy,s trading journal"
+          items={sidebarItems}
           activeTab={activeTab}
           onSelectTab={(tab) => {
             setActiveTab(tab);
@@ -1644,20 +1770,38 @@ export default function App() {
 
       {!isDesktop && (
         <MobileHeader
-          title={getTranslation(lang, 'title')}
+          title="PRO TRADING JOURNAL"
           today={today}
           openCount={openCount}
           onOpenSettings={() => setShowSettingsModal(true)}
+          onOpenMorning={hasMorning ? () => openTab('morning') : undefined}
+          isMorning={activeTab === 'morning'}
         />
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
-      {isDesktop && <TopBar title={navItems.find(item => item.tab === activeTab)?.label ?? ''} />}
+      {isDesktop && <TopBar title={sidebarItems.find(item => item.tab === activeTab)?.label ?? ''} />}
       {/* 3. Main Dashboard Window Area */}
       <main className="flex-grow p-4 md:p-6 lg:p-5 max-w-[2200px] w-full mx-auto min-h-[75vh]">
+        {(activeTab === 'live' || (activeTab === 'backtesting' && backtestSubTab === 'individual')) && <HomeScreenTip canClose hasTrades={hasOwnTrades} onBackup={exportToJSON} />}
+        {/* Not during a replay or a test, which need the room */}
+        {welcome.hasFirstSteps && (activeTab === 'live' || (activeTab === 'backtesting' && ['individual', 'comparison'].includes(backtestSubTab))) && renderFirstSteps()}
+        {showsSamples && <SampleNote onRemove={welcome.removeSamples} />}
         {(activeTab === 'backtesting' || activeTab === 'live') && renderDashboard()}
 
         <CrashGuard name="This page" resetKey={`${activeTab} ${backtestSubTab}`}><Suspense fallback={<p className="p-8 text-center text-sm text-zinc-500">Loading…</p>}>
+        {activeTab === 'morning' && (
+          <MorningPage
+            trades={liveTrades}
+            systems={systems}
+            today={today}
+            limit={Number(redLimit) || 0}
+            riskPerTrade={Number(riskPerTrade) || 1}
+            onStart={() => openTab('live')}
+            onOpenSettings={() => setShowSettingsModal(true)}
+          />
+        )}
+
         {activeTab === 'notes' && (
           <TradingNotesCenter 
             systems={systems} 
@@ -1674,12 +1818,14 @@ export default function App() {
         )}
 
         {activeTab === 'review' && (
-          <WeeklyReview
+          <ReviewPage
             trades={deferredLiveTrades}
             systems={deferredSystems}
             language={LANGUAGES.find(l => l.code === lang)?.name ?? 'English'}
           />
         )}
+
+        {activeTab === 'account' && <AccountPage keys={brokerSync.keys} trades={deferredLiveTrades} />}
 
         </Suspense></CrashGuard>
       </main>
@@ -1693,7 +1839,7 @@ export default function App() {
 
       {!isDesktop && (
         <MobileNav
-          items={navItems.map(item => ({ ...item, label: lang === 'en' || item.tab === 'review' ? MOBILE_LABELS[item.tab] : item.label }))}
+          items={navItems.map(item => ({ ...item, label: MOBILE_LABELS[item.tab] }))}
           activeTab={activeTab}
           onSelectTab={(tab) => {
             setActiveTab(tab);
@@ -1731,6 +1877,15 @@ export default function App() {
         </Suspense></CrashGuard>
       )}
 
+      {welcome.page && (
+        <Welcome
+          welcome={welcome}
+          onImportBroker={() => setShowBrokerImport(true)}
+          onImportSpreadsheet={() => setShowImportSidebarModal(true)}
+          onRestore={importJSON}
+        />
+      )}
+
       {/* 5. Add System Modal Overlay */}
       {showAddModal && (
         <AddSystemModal 
@@ -1739,13 +1894,20 @@ export default function App() {
         />
       )}
 
-      {hasBrokers && bybit.message && !showBrokerImport && (
+      {importedNote && !showBrokerImport && (
         <p role="status" className="fixed inset-x-4 bottom-20 lg:bottom-6 z-40 mx-auto w-fit max-w-sm px-4 py-3 rounded-lg border border-zinc-700 bg-zinc-900 text-xs text-zinc-100 shadow-2xl">
-          {bybit.message}
+          {importedNote}
         </p>
       )}
 
-      {hasBrokers && trading.notice && (
+      {closeOrders.notice && (
+        <div role={closeOrders.notice.isProblem ? 'alert' : 'status'} className={`fixed inset-x-4 bottom-20 lg:bottom-6 z-50 mx-auto flex w-fit max-w-md items-start gap-3 px-4 py-3 rounded-lg border bg-zinc-900 text-xs leading-relaxed text-zinc-100 shadow-2xl ${closeOrders.notice.isProblem ? 'border-rose-500' : 'border-zinc-700'}`}>
+          <span>{closeOrders.notice.text}</span>
+          <button type="button" onClick={closeOrders.clearNotice} className="shrink-0 underline underline-offset-4 cursor-pointer">OK</button>
+        </div>
+      )}
+
+      {hasBrokers && trading.notice && !closeOrders.notice && (
         <div role={trading.notice.isProblem ? 'alert' : 'status'} className={`fixed inset-x-4 bottom-20 lg:bottom-6 z-50 mx-auto flex w-fit max-w-md items-start gap-3 px-4 py-3 rounded-lg border bg-zinc-900 text-xs leading-relaxed text-zinc-100 shadow-2xl ${trading.notice.isProblem ? 'border-rose-500' : 'border-zinc-700'}`}>
           <span>{trading.notice.text}</span>
           <button type="button" onClick={trading.clearNotice} className="shrink-0 underline underline-offset-4 cursor-pointer">OK</button>
@@ -1764,9 +1926,10 @@ export default function App() {
             systems={systems}
             liveTrades={liveTrades}
             onChange={setLiveTrades}
-            bybit={bybit}
+            sync={brokerSync}
             trading={trading}
             hasConnections={hasBrokers}
+            isForTrading={showBrokerImport === 'trade'}
             onClose={() => setShowBrokerImport(false)}
           />
         </Suspense></CrashGuard>
@@ -2027,7 +2190,6 @@ export default function App() {
               <button 
                 onClick={() => {
                   setShowSettingsModal(false);
-                  setLangSearch('');
                 }} 
                 className="text-zinc-500 hover:text-white font-mono text-sm uppercase px-2 py-1 rounded hover:bg-zinc-800 transition-all cursor-pointer"
               >
@@ -2037,6 +2199,7 @@ export default function App() {
 
             {/* Content */}
             <div className="p-5 space-y-6 overflow-y-auto">
+              <HomeScreenTip hasTrades={hasOwnTrades} onBackup={exportToJSON} />
               
               {/* Day / Night Theme */}
               <div className="space-y-2.5">
@@ -2066,6 +2229,24 @@ export default function App() {
                     <span className="leading-tight">DAY MODE</span>
                   </button>
                 </div>
+              </div>
+
+              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
+                <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Getting started</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    welcome.setPage('start');
+                    setShowSettingsModal(false);
+                  }}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl border border-zinc-800 hover:border-zinc-600 text-left transition-all cursor-pointer"
+                >
+                  <Sprout className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <span>
+                    <span className="block text-[13px] font-semibold text-zinc-100">Open the welcome page</span>
+                    <span className="block text-xs text-zinc-500">Import trades, start empty or look around with samples. Your own trades stay.</span>
+                  </span>
+                </button>
               </div>
 
               {/* Layout Customizer Section */}
@@ -2110,7 +2291,7 @@ export default function App() {
                 <div className="flex items-center justify-between gap-4 p-3 rounded-xl border border-zinc-800">
                   <span>
                     <span className="block text-[13px] font-semibold text-zinc-100">Connect a broker</span>
-                    <span className="block text-xs text-zinc-500">Place trades with the broker you choose, and import trades from Bybit. Turning this off hides it and pauses your connections. Trades that are open at a broker stay open.</span>
+                    <span className="block text-xs text-zinc-500">Place trades with the broker you choose, and import the trades you close there. Turning this off hides it and pauses your connections. Trades that are open at a broker stay open.</span>
                   </span>
                   <button type="button" role="switch" aria-label="Broker connections" aria-checked={hasBrokers} onClick={() => switchBrokers(!hasBrokers)} className="replay-switch shrink-0"><span /></button>
                 </div>
@@ -2127,71 +2308,11 @@ export default function App() {
                 </div>
               </div>
 
+              <MorningSetting isOn={hasMorning} onChange={switchMorning} />
+
               <ChartNewsSetting />
 
-              {/* Language Selector with Search */}
-              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
-                <div className="flex justify-between items-center">
-                  <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Active Language</label>
-                  <span className="text-[10px] font-mono font-bold text-emerald-400 uppercase bg-emerald-500/10 px-2 py-0.5 rounded">
-                    Selected: {LANGUAGES.find(l => l.code === lang)?.name || 'English'}
-                  </span>
-                </div>
-
-                {/* Search field */}
-                <div className="relative">
-                  <Search className="absolute left-3 top-2.5 w-4 h-4 text-zinc-500" />
-                  <input
-                    type="text"
-                    placeholder="Search languages..."
-                    value={langSearch}
-                    onChange={(e) => setLangSearch(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs font-mono text-zinc-200 placeholder-zinc-650 focus:outline-none focus:border-zinc-700"
-                  />
-                  {langSearch && (
-                    <button
-                      onClick={() => setLangSearch('')}
-                      className="absolute right-3 top-2 text-xs text-zinc-500 hover:text-zinc-300 font-mono"
-                    >
-                      CLEAR
-                    </button>
-                  )}
-                </div>
-
-                {/* Scrollable Language Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 border border-zinc-850 bg-zinc-950/50 rounded-xl p-2 max-h-40 overflow-y-auto">
-                  {filteredLanguages.length === 0 ? (
-                    <div className="col-span-2 py-4 text-center text-zinc-500 text-xs font-mono">
-                      No matching languages found
-                    </div>
-                  ) : (
-                    filteredLanguages.map((l) => {
-                      const isActive = l.code === lang;
-                      return (
-                        <button
-                          key={l.code}
-                          onClick={() => setLang(l.code)}
-                          className={`flex items-center justify-between p-2 rounded-lg text-left transition-all cursor-pointer ${
-                            isActive
-                              ? 'bg-zinc-800 text-white font-bold'
-                              : 'hover:bg-zinc-800/20 text-zinc-400 hover:text-zinc-200'
-                          }`}
-                        >
-                          <div className="truncate pr-1">
-                            <span className="text-xs block font-mono font-semibold truncate text-zinc-200">{l.name}</span>
-                            <span className="text-[9px] text-zinc-500 font-sans block truncate">{l.nativeName}</span>
-                          </div>
-                          <span className={`text-[9px] font-mono font-bold px-1 py-0.5 rounded ${
-                            isActive ? 'bg-emerald-500/10 text-emerald-400' : 'bg-zinc-904 text-zinc-600'
-                          }`}>
-                            {l.code.toUpperCase()}
-                          </span>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
+              <LanguagePicker />
 
               <div className="space-y-2.5 border-t border-zinc-800/60 pt-5" role="group" aria-label="Accent color">
                 <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Accent Color</p>
@@ -2629,7 +2750,6 @@ export default function App() {
               <button
                 onClick={() => {
                   setShowSettingsModal(false);
-                  setLangSearch('');
                 }}
                 className="w-full py-2.5 bg-zinc-800 hover:bg-zinc-700 hover:text-white text-zinc-200 text-xs font-mono font-bold uppercase rounded-lg transition-all cursor-pointer"
               >
@@ -2643,6 +2763,7 @@ export default function App() {
 
       <SaveStatusBanner onDownloadBackup={exportToJSON} />
       <AlertGate />
+      <NewMarkets />
       <Toasts />
     </div>
   );
