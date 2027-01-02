@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { dayOf } from './words';
 import { TradingSystem, LiveTrade, BacktestTrade, BlockLayoutItem, BlockZone, JournalEntry } from './types';
 import { INITIAL_SYSTEMS } from './data';
 import { useQuickTags } from './hooks/useQuickTags';
@@ -34,7 +35,8 @@ import { ChartCandlestick,
   Rewind,
   Download,
   Upload,
-  Sparkles,
+  LayoutDashboard,
+  X,
   Eye,
   EyeOff,
   ChevronUp,
@@ -147,7 +149,7 @@ const DEFAULT_BLOCKS: BlockLayoutItem[] = [
   { id: 'backtest-selector', name: 'Results, compare, replay and test', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2, tab: 'backtesting', zone: 'top' },
   { id: 'streak', name: 'Win and loss streaks', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 3, tab: 'backtesting', zone: 'side' },
   { id: 'metrics', name: 'Filters', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 4, tab: 'backtesting', zone: 'side' },
-  { id: 'system-details', name: 'System Details', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5, tab: 'backtesting', zone: 'top' },
+  { id: 'system-details', name: 'Summary', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5, tab: 'backtesting', zone: 'top' },
   { id: 'trade-maturation', name: 'How long trades last', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 6, tab: 'backtesting', zone: 'lower' },
   { id: 'session-pace', name: 'Trades by session', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 7, tab: 'backtesting', zone: 'lower' },
   { id: 'pie', name: 'Wins and losses', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 8, tab: 'backtesting', zone: 'side' },
@@ -166,7 +168,7 @@ const DEFAULT_BLOCKS: BlockLayoutItem[] = [
 
   // Live blocks
   { id: 'live-chart', name: 'Live Chart', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 0, tab: 'live', zone: 'top', placement: 2 },
-  { id: 'journal-live-journal', name: 'Live Journal', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 1, tab: 'live', zone: 'side' },
+  { id: 'journal-live-journal', name: 'Add trades', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 1, tab: 'live', zone: 'side' },
   { id: 'live-equity-curve', name: 'Live equity curve', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2, tab: 'live', zone: 'main' },
   { id: 'live-against-test', name: 'Live against test', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 2.5, tab: 'live', zone: 'main' },
   { id: 'active-positions', name: 'Open trades', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 3, tab: 'live', zone: 'main' },
@@ -174,7 +176,7 @@ const DEFAULT_BLOCKS: BlockLayoutItem[] = [
   { id: 'live-breakdown', name: 'Results by Pair, Session and Mistake', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5, tab: 'live', zone: 'main' },
   { id: 'live-what-if', name: 'What if', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 5.5, tab: 'live', zone: 'main' },
   { id: 'live-streak', name: 'Win and loss streaks', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 6, tab: 'live', zone: 'side' },
-  { id: 'live-system-details', name: 'System Details', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 7, tab: 'live', zone: 'top' },
+  { id: 'live-system-details', name: 'Summary', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 7, tab: 'live', zone: 'top' },
   { id: 'live-metrics', name: 'Filters', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 8, tab: 'live', zone: 'side' },
   { id: 'live-pie', name: 'Wins and losses', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 9, tab: 'live', zone: 'side' },
   { id: 'live-heatmap', name: 'Results by hour', visible: true, color: NEUTRAL_OUTLINE, neon: false, order: 10, tab: 'live', zone: 'main' },
@@ -215,10 +217,13 @@ const LEGACY_COLORS: Record<string, string> = {
 };
 
 /** Brings a layout saved by an older version up to date, keeping the user's own choices. */
-const upgradeBlock = (saved: BlockLayoutItem): BlockLayoutItem => saved.zone ? saved : {
-  ...saved,
-  zone: DEFAULT_BLOCKS.find(d => d.id === saved.id)?.zone ?? 'main',
-  color: saved.color === LEGACY_COLORS[saved.id] ? NEUTRAL_OUTLINE : saved.color,
+const upgradeBlock = (stored: BlockLayoutItem): BlockLayoutItem => {
+  const saved = { ...stored, name: DEFAULT_BLOCKS.find(d => d.id === stored.id)?.name ?? stored.name };
+  return saved.zone ? saved : {
+    ...saved,
+    zone: DEFAULT_BLOCKS.find(d => d.id === saved.id)?.zone ?? 'main',
+    color: saved.color === LEGACY_COLORS[saved.id] ? NEUTRAL_OUTLINE : saved.color,
+  };
 };
 
 /** Moves a panel to a new default place once. After that it stays wherever the user puts it. */
@@ -245,15 +250,25 @@ const ZONES: { zone: BlockZone; label: string; className: string }[] = [
   { zone: 'lower', label: 'Lower pair', className: 'zone-lower' },
 ];
 
-const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal', review: 'Review', account: 'Account' };
+const MOBILE_LABELS = { morning: 'Morning', backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal', review: 'Review', account: 'Account' };
 
 // Phones show one group of panels at a time, because all of them make a very long page
 const PHONE_GROUPS = [
-  { id: 'trades', label: 'Trades', blocks: ['systems-sidebar', 'trade-log', 'journal-live-journal', 'live-chart', 'active-positions', 'fwd-journal'] },
-  { id: 'results', label: 'Results', blocks: ['streak', 'metrics', 'system-details', 'pie', 'equity-overlay', 'cumulative-progression', 'what-if', 'live-equity-curve', 'live-against-test', 'live-breakdown', 'live-what-if', 'live-streak', 'live-system-details', 'live-metrics', 'live-pie'] },
-  { id: 'timing', label: 'Timing', blocks: ['trade-maturation', 'session-pace', 'hourly-heatmap', 'operational-edges', 'monthly-calendar', 'live-heatmap', 'live-calendar', 'monthly-calendar-live'] },
+  { id: 'trades', label: 'Trades', blocks: ['systems-sidebar', 'trade-log'] },
+  { id: 'results', label: 'Results', blocks: ['streak', 'metrics', 'system-details', 'pie', 'equity-overlay', 'cumulative-progression', 'what-if'] },
+  { id: 'timing', label: 'Timing', blocks: ['trade-maturation', 'session-pace', 'hourly-heatmap', 'operational-edges', 'monthly-calendar'] },
 ];
-const LIVE_CHART_GROUP = 'trades';
+
+// The live page is shown in parts on every screen. PCs and tablets can also show everything at once.
+const LIVE_VIEWS = [
+  { id: 'trade', label: 'Trade', blocks: ['live-chart', 'active-positions'] },
+  { id: 'history', label: 'History', blocks: ['journal-live-journal', 'fwd-journal'] },
+  { id: 'results', label: 'Results', blocks: ['live-equity-curve', 'live-against-test', 'live-breakdown', 'live-what-if', 'live-streak', 'live-system-details', 'live-metrics', 'live-pie'] },
+  { id: 'timing', label: 'Timing', blocks: ['live-heatmap', 'live-calendar', 'monthly-calendar-live'] },
+  { id: 'all', label: 'Everything', blocks: [] },
+];
+const LIVE_VIEW_KEY = 'live_view';
+const loadLiveView = () => LIVE_VIEWS.find(v => v.id === localStorage.getItem(LIVE_VIEW_KEY))?.id ?? 'trade';
 
 // Tablets and PCs open the results on a short overview. The other views show one group each, or everything.
 const RESULT_VIEWS = [
@@ -272,6 +287,10 @@ const loadResultView = () => {
   const saved = localStorage.getItem(RESULT_VIEW_KEY);
   return RESULT_VIEWS.some(v => v.id === saved) ? saved! : 'overview';
 };
+
+const SETTINGS_GROUPS = [
+  { id: 'look', label: 'Look' }, { id: 'charts', label: 'Charts' }, { id: 'trading', label: 'Trading' }, { id: 'broker', label: 'Broker' }, { id: 'data', label: 'Data' },
+];
 
 const NO_TRADES: BacktestTrade[] = [];
 
@@ -484,13 +503,19 @@ export default function App() {
   const isPhone = useMediaQuery('(max-width: 639px)');
   const [phoneGroup, setPhoneGroup] = useState(PHONE_GROUPS[0].id);
   const [resultView, setResultView] = useState(loadResultView);
+  const [savedLiveView, setSavedLiveView] = useState(loadLiveView);
+  const liveView = isPhone && savedLiveView === 'all' ? 'trade' : savedLiveView;
+  const setLiveView = (id: string) => {
+    setSavedLiveView(id);
+    saveSetting(LIVE_VIEW_KEY, id);
+  };
   const [showNewTrade, setShowNewTrade] = useState(false);
 
   // A price alert opens its market on the live chart
   useEffect(() => {
     const show = (marketId: string) => {
       rememberMarket(marketId);
-      setPhoneGroup(LIVE_CHART_GROUP);
+      setLiveView('trade');
       setActiveTab('live');
       setTimeout(() => document.getElementById('block-live-chart')?.scrollIntoView({ block: 'start' }), 100);
     };
@@ -1020,7 +1045,7 @@ export default function App() {
       ...notice, button: 'Add note',
       onPress: () => {
         setShowNewTrade(false);
-        setPhoneGroup(LIVE_CHART_GROUP);
+        setLiveView('trade');
         setActiveTab('live');
         showNote(notice.tradeId);
       },
@@ -1110,7 +1135,7 @@ export default function App() {
                 <ChevronDown className={`w-4 h-4 transform transition-transform duration-200 ${isSystemsMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
               </button>
               <BookOpen className="w-4 h-4 text-zinc-400 group-hover/title:text-emerald-400 transition-colors" />
-              <span className="text-xs font-bold font-mono uppercase tracking-wider text-zinc-400 group-hover/title:text-zinc-200 transition-colors">Trading Systems</span>
+              <h3 className="text-xs">Trading systems</h3>
             </div>
             
             <div className="flex items-center gap-1.5 shrink-0">
@@ -1126,7 +1151,7 @@ export default function App() {
               <button
                 onClick={() => setShowImportSidebarModal(true)}
                 className="flex items-center gap-1 bg-purple-950/40 hover:bg-purple-900 border border-purple-850 hover:border-purple-700 text-purple-300 font-mono text-[10px] sm:text-[11px] tracking-wide px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg transition-all cursor-pointer"
-                title="Import or Export spreadsheets and backups"
+                title="Import or export trades"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-purple-400" />
                 <span>Import/Export</span>
@@ -1207,7 +1232,7 @@ export default function App() {
                           <span className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded-md ${
                             isSelected ? 'bg-zinc-700 text-zinc-200' : 'bg-zinc-905 text-zinc-500'
                           }`}>
-                            {backtestCount} Trades
+                            {backtestCount} trades
                           </span>
                           
                           {deletingSystemId === system.id ? (
@@ -1271,7 +1296,7 @@ export default function App() {
             </h3>
             {hasSamples(activeSystem) && <SampleBadge />}
           </div>
-          <span className="text-[10px] font-mono text-zinc-505">Added {new Date(activeSystem.createdAt).toLocaleDateString(localeOr('') || undefined)}</span>
+          <span className="text-[10px] font-mono text-zinc-505">Added {dayOf(activeSystem.createdAt)}</span>
         </div>
       );
     }
@@ -1447,7 +1472,7 @@ export default function App() {
 
     // 8. pie
     if (blockId === 'pie') {
-      return <PieChartContent key={`pie-${activeSystem.id}-${activeTab}-${backtestSubTab}`} trades={trades} title={`${activeSystem.name} Outcome Breakdown`} />;
+      return <PieChartContent key={`pie-${activeSystem.id}-${activeTab}-${backtestSubTab}`} trades={trades} title={"Wins and losses"} />;
     }
 
     // 9. equity-overlay
@@ -1648,6 +1673,10 @@ export default function App() {
     return OVERVIEW_BLOCKS.includes(id) || (id === 'metrics' && (selectedSession !== 'all' || selectedTags.length > 0));
   };
 
+  const isInLiveView = (id: string) => liveView === 'all' || LIVE_VIEWS.find(v => v.id === liveView)!.blocks.includes(id)
+    // A filter that is on also hides trades here, so it must be in sight
+    || (id === 'live-metrics' && (selectedLiveSession !== 'all' || selectedLiveTags.length > 0));
+
   const renderFirstSteps = () => {
     const open = (tab: typeof activeTab) => {
       setActiveTab(tab);
@@ -1678,11 +1707,11 @@ export default function App() {
       : backtestSubTab === 'comparison' && systems.some(s => selectedSystemIds.includes(s.id) && hasSamples(s)));
 
   const renderDashboard = () => {
-    const usesGroups = isPhone && (activeTab === 'live' || backtestSubTab === 'individual');
+    const usesGroups = isPhone && activeTab === 'backtesting' && backtestSubTab === 'individual';
     const isInAnotherGroup = (id: string) => PHONE_GROUPS.some(g => g.id !== phoneGroup && g.blocks.includes(id));
     const usesViews = !isPhone && activeTab === 'backtesting' && backtestSubTab === 'individual' && systems.length > 0;
     const shown = blockConfigs
-      .filter(block => isBlockShown(block) && !(usesGroups && isInAnotherGroup(block.id)) && (!usesViews || isInResultView(block.id)))
+      .filter(block => isBlockShown(block) && !(usesGroups && isInAnotherGroup(block.id)) && (!usesViews || isInResultView(block.id)) && (activeTab !== 'live' || isInLiveView(block.id)))
       .sort((a, b) => a.order - b.order);
     // The top strip is drawn first, then the columns side by side
     const ranks = ZONES.flatMap(({ zone }, column) => shown.filter(b => b.zone === zone).map((block, row) => ({ block, row: zone === 'top' ? row : isPhone ? 100 + block.order : 100 * (column > 2 ? 2 : 1) + row })))
@@ -1702,6 +1731,13 @@ export default function App() {
       </div>
     );
     return (<>
+      {activeTab === 'live' && (
+        <div className={isPhone ? 'phone-groups' : 'result-views'} role="group" aria-label="Show">
+          {LIVE_VIEWS.filter(v => !isPhone || v.id !== 'all').map(({ id, label }) => (
+            <button key={id} type="button" aria-pressed={liveView === id} onClick={() => setLiveView(id)}>{label}</button>
+          ))}
+        </div>
+      )}
       {!selector && viewButtons}
       {usesGroups && (
         <div className="phone-groups" role="group" aria-label="Show">
@@ -1712,7 +1748,7 @@ export default function App() {
       )}
       {activeTab === 'live' && !shown.some(b => b.id === 'live-chart') && liveTrades.some(t => t.needsNote) && <div className="panel mb-4">{renderNotesNeeded()}</div>}
       {!chartFirst && systemResults}
-      <div id={`${activeTab}-grid`} key={activeTab} className="dashboard" data-view={usesViews ? resultView : undefined}>
+      <div id={`${activeTab}-grid`} key={activeTab} className="dashboard" data-view={usesViews ? resultView : activeTab === 'live' ? liveView : undefined}>
         {ZONES.map(({ zone, className }) => {
           const panels = shown.filter(b => b.zone === zone);
           return panels.length > 0 && (
@@ -1765,8 +1801,8 @@ export default function App() {
     window.scrollTo(0, 0);
   };
   const sidebarItems = [
-    ...(hasMorning ? [{ tab: 'morning' as const, label: 'Morning page', icon: <Sunrise className="w-4 h-4 shrink-0" />, shortcut: 0 }] : []),
-    ...navItems.map((item, i) => ({ ...item, shortcut: i + 1 })),
+    ...(hasMorning ? [{ tab: 'morning' as const, label: 'Morning page', icon: <Sunrise className="w-4 h-4 shrink-0" />, shortcut: 0, group: 'Trade' }] : []),
+    ...navItems.map((item, i) => ({ ...item, shortcut: i + 1, group: ['backtesting', 'live'].includes(item.tab) ? 'Trade' : 'Learn' })),
   ];
 
   return (
@@ -1780,10 +1816,7 @@ export default function App() {
           subtitle="sassy,s trading journal"
           items={sidebarItems}
           activeTab={activeTab}
-          onSelectTab={(tab) => {
-            setActiveTab(tab);
-            window.scrollTo(0, 0);
-          }}
+          onSelectTab={openTab}
           onNewTrade={openNewTrade}
           onOpenSettings={() => setShowSettingsModal(true)}
           today={today}
@@ -1795,13 +1828,11 @@ export default function App() {
 
       {!isDesktop && (
         <MobileHeader
-          title="PRO TRADING JOURNAL"
+          title={sidebarItems.find(item => item.tab === activeTab)?.label ?? ''}
           today={today}
           openCount={openCount}
           room={<PropRoom guards={guards} look="strip" onOpen={() => setGuardTab('prop')} />}
           onOpenSettings={() => setShowSettingsModal(true)}
-          onOpenMorning={hasMorning ? () => openTab('morning') : undefined}
-          isMorning={activeTab === 'morning'}
         />
       )}
 
@@ -1866,12 +1897,10 @@ export default function App() {
 
       {!isDesktop && (
         <MobileNav
-          items={navItems.map(item => ({ ...item, label: MOBILE_LABELS[item.tab] }))}
+          items={sidebarItems.map(item => ({ ...item, shortLabel: MOBILE_LABELS[item.tab] }))}
+          inMore={isPhone ? ['morning', 'notes', 'review', 'account'] : []}
           activeTab={activeTab}
-          onSelectTab={(tab) => {
-            setActiveTab(tab);
-            window.scrollTo(0, 0);
-          }}
+          onSelectTab={openTab}
           onNewTrade={openNewTrade}
         />
       )}
@@ -1976,55 +2005,25 @@ export default function App() {
 
       {/* Dynamic Layout Customization Modal */}
       {showLayoutModal && (
-        <div id="layout-customizer-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-2xl lg:max-w-4xl overflow-hidden flex flex-col shadow-2xl max-h-[90vh]">
-            
-            {/* Header */}
-            <div className="p-5 border-b border-zinc-800 flex justify-between items-center bg-zinc-950/40">
-              <div className="flex items-center gap-2.5">
-                <Sparkles className="w-5 h-5 text-emerald-400" />
-                <div>
-                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">Change the layout</h3>
-                  <p className="text-[10.5px] text-zinc-550 font-sans mt-0.5">Show, hide, move and color the panels</p>
-                </div>
+        <div id="layout-customizer-modal" className="sheet-backdrop">
+          <div className="sheet is-wide" role="dialog" aria-modal="true" aria-label="Change the layout">
+            <header className="sheet-head">
+              <LayoutDashboard />
+              <div>
+                <h3>Change the layout</h3>
+                <p>Show, hide, move and color the panels</p>
               </div>
-              <button 
-                onClick={() => setShowLayoutModal(false)}
-                className="text-zinc-500 hover:text-white font-mono text-xs uppercase px-2 py-1 rounded hover:bg-zinc-800 transition-all cursor-pointer"
-              >
-                ✕ Close
-              </button>
-            </div>
+              <button type="button" onClick={() => setShowLayoutModal(false)} className="replay-icon" aria-label="Close"><X className="w-4 h-4" /></button>
+            </header>
 
-            {/* Selector Tabs inside modal */}
-            <div className="flex bg-zinc-950/45 p-1 border-b border-zinc-800 shrink-0">
-              <button
-                type="button"
-                onClick={() => setLayoutMode('backtesting')}
-                className={`flex-1 py-1.5 text-center font-mono text-xs font-bold uppercase tracking-wider transition-all border-r border-zinc-850/50 cursor-pointer ${
-                  layoutMode === 'backtesting'
-                    ? 'bg-zinc-905 text-emerald-400 font-extrabold'
-                    : 'text-zinc-500 hover:text-zinc-305'
-                }`}
-              >
-                Backtesting
-              </button>
-              <button
-                type="button"
-                onClick={() => setLayoutMode('live')}
-                className={`flex-1 py-1.5 text-center font-mono text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                  layoutMode === 'live'
-                    ? 'bg-zinc-905 text-emerald-400 font-extrabold'
-                    : 'text-zinc-500 hover:text-zinc-305'
-                }`}
-              >
-                Live trades
-              </button>
+            <div className="sheet-tabs replay-segment">
+              <button type="button" aria-pressed={layoutMode === 'backtesting'} onClick={() => setLayoutMode('backtesting')}>Backtesting</button>
+              <button type="button" aria-pressed={layoutMode === 'live'} onClick={() => setLayoutMode('live')}>Live trades</button>
             </div>
 
             {/* Block control items list */}
-            <div className="p-5 overflow-y-auto space-y-3 flex-grow bg-zinc-955">
-              <div className="space-y-2">
+            <div className="layout-list">
+              <div>
                 {blockConfigs
                   .filter(b => b.tab === layoutMode)
                   .sort((a, b) => a.order - b.order)
@@ -2060,15 +2059,8 @@ export default function App() {
                           setDraggedModalId(null);
                           setDragOverModalId(null);
                         }}
-                        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-3.5 bg-zinc-905 border border-zinc-850/80 rounded-xl shadow-sm transition-all hover:bg-zinc-900 cursor-grab active:cursor-grabbing ${
-                          draggedModalId === block.id ? 'opacity-30 border-dashed border-emerald-500 bg-zinc-900/50' : ''
-                        } ${
-                          dragOverModalId === block.id ? 'border-emerald-500 ring-2 ring-emerald-500 scale-[1.015] z-10 bg-zinc-900' : ''
-                        }`}
-                        style={{
-                          borderColor: block.color || undefined,
-                          boxShadow: block.neon && block.color ? `0 0 10px ${block.color}40, inset 0 0 3px ${block.color}15` : undefined
-                        }}
+                        className={`layout-row ${draggedModalId === block.id ? 'is-dragged' : ''} ${dragOverModalId === block.id ? 'is-target' : ''}`}
+                        style={{ borderColor: getBlockStyle(block).borderColor, boxShadow: getBlockStyle(block).boxShadow }}
                       >
                         {/* Title and visibility switch with drag grip handle */}
                         <div className="flex items-center gap-3">
@@ -2080,10 +2072,10 @@ export default function App() {
                             onClick={() => updateBlockConfig(block.id, { visible: !block.visible })}
                             className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
                               block.visible 
-                                ? 'bg-emerald-505/10 border-emerald-900 text-emerald-400' 
+                                ? 'border-zinc-700 text-zinc-100' 
                                 : 'bg-zinc-950 border-zinc-800 text-zinc-650'
                             }`}
-                            title={block.visible ? "Hide Block" : "Show Block"}
+                            title={block.visible ? "Hide" : "Show"}
                           >
                             {block.visible ? (
                               <Eye className="w-3.5 h-3.5" />
@@ -2099,18 +2091,16 @@ export default function App() {
                         {/* Visual Customizers */}
                         <div className="flex items-center gap-3 self-end sm:self-auto">
                           {/* Colour Wheel Picker */}
-                          <div className="flex items-center gap-1.5 bg-zinc-950 px-2 py-1 rounded-lg border border-zinc-850">
-                            <span className="text-[9px] font-mono text-zinc-550 uppercase tracking-wide">Color:</span>
-                            <div className="relative w-5 h-5 rounded-full border border-zinc-705 overflow-hidden cursor-pointer bg-zinc-900">
+                          <div>
+                            <div className="relative w-6 h-6 rounded-full border border-zinc-705 overflow-hidden cursor-pointer bg-zinc-900">
                               <input 
                                 type="color"
                                 value={block.color}
                                 onChange={(e) => updateBlockConfig(block.id, { color: e.target.value })}
                                 className="absolute inset-0 w-full h-full p-0 m-0 border-0 cursor-pointer opacity-100 scale-150"
-                                title="Choose outline color using color wheel"
+                                title="Outline color" aria-label={`Outline color of ${block.name}`}
                               />
                             </div>
-                            <span className="text-[10px] font-mono text-zinc-400 uppercase">{block.color}</span>
                           </div>
 
                           <select
@@ -2148,7 +2138,7 @@ export default function App() {
                                   ? 'text-zinc-800 cursor-not-allowed opacity-20' 
                                   : 'text-zinc-455 hover:text-white transition-colors'
                               }`}
-                              title="Move block up in workstation stack"
+                              title="Move up"
                             >
                               <ChevronUp className="w-3.5 h-3.5" />
                             </button>
@@ -2161,7 +2151,7 @@ export default function App() {
                                   ? 'text-zinc-800 cursor-not-allowed opacity-20' 
                                   : 'text-zinc-455 hover:text-white transition-colors'
                               }`}
-                              title="Move block down in workstation stack"
+                              title="Move down"
                             >
                               <ChevronDown className="w-3.5 h-3.5" />
                             </button>
@@ -2175,24 +2165,10 @@ export default function App() {
               </div>
             </div>
 
-            {/* Footer */}
-            <div className="p-4 border-t border-zinc-800 flex justify-between items-center bg-zinc-950/40 shrink-0">
-              <button
-                type="button"
-                onClick={resetBlockConfigs}
-                className="px-3 py-1.5 border border-zinc-800 hover:bg-zinc-900 hover:text-white rounded-lg text-[9.5px] font-mono tracking-wider text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer uppercase font-bold"
-              >
-                Reset layout and colors
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowLayoutModal(false)}
-                className="px-4.5 py-1.5 bg-zinc-100 hover:bg-zinc-250 rounded-xl text-xs font-mono text-zinc-950 font-black transition-all cursor-pointer shadow-md uppercase tracking-wider"
-              >
-                Done
-              </button>
-            </div>
-
+            <footer className="sheet-foot">
+              <button type="button" onClick={resetBlockConfigs} className="replay-button mr-auto">Reset</button>
+              <button type="button" onClick={() => setShowLayoutModal(false)} className="replay-button is-strong">Done</button>
+            </footer>
           </div>
         </div>
       )}
@@ -2230,13 +2206,20 @@ export default function App() {
               </button>
             </div>
 
+            <nav className="settings-nav" aria-label="Settings">
+              {SETTINGS_GROUPS.map(({ id, label }) => (
+                <button key={id} type="button" onClick={() => document.getElementById(`settings-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>{label}</button>
+              ))}
+            </nav>
+
             {/* Content */}
-            <div className="p-5 space-y-6 overflow-y-auto">
+            <div className="settings-body">
               <HomeScreenTip hasTrades={hasOwnTrades} onBackup={exportToJSON} />
-              
+              <section id="settings-look" className="settings-group" aria-label="Look">
+                <h4>Look</h4>
               {/* Day / Night Theme */}
               <div className="space-y-2.5">
-                <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Theme Mode (Day / Night)</label>
+                <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Theme</label>
                 <div className="grid grid-cols-2 gap-2 sm:gap-3">
                   <button
                     onClick={() => setTheme('dark')}
@@ -2247,7 +2230,7 @@ export default function App() {
                     }`}
                   >
                     <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-purple-400 shrink-0" />
-                    <span className="leading-tight">NIGHT MODE</span>
+                    <span className="leading-tight">Night</span>
                   </button>
                   
                   <button
@@ -2259,96 +2242,13 @@ export default function App() {
                     }`}
                   >
                     <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500 shrink-0" />
-                    <span className="leading-tight">DAY MODE</span>
+                    <span className="leading-tight">Day</span>
                   </button>
                 </div>
               </div>
 
-              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
-                <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Getting started</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    welcome.setPage('start');
-                    setShowSettingsModal(false);
-                  }}
-                  className="w-full flex items-center gap-3 p-3 rounded-xl border border-zinc-800 hover:border-zinc-600 text-left transition-all cursor-pointer"
-                >
-                  <Sprout className="w-5 h-5 text-emerald-400 shrink-0" />
-                  <span>
-                    <span className="block text-[13px] font-semibold text-zinc-100">Open the welcome page</span>
-                    <span className="block text-xs text-zinc-500">Import trades, start empty or look around with samples. Your own trades stay.</span>
-                  </span>
-                </button>
-              </div>
-
-              {/* Layout Customizer Section */}
-              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
-                <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Dashboard Grid & Elements</label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLayoutMode(activeTab === 'live' ? 'live' : 'backtesting');
-                    setShowLayoutModal(true);
-                    setShowSettingsModal(false);
-                  }}
-                  className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500/10 to-teal-500/10 hover:from-emerald-500/20 hover:to-teal-500/20 border border-emerald-500/30 hover:border-emerald-500/50 p-3 rounded-xl text-[11px] font-mono font-bold tracking-wider text-emerald-400 hover:text-emerald-300 transition-all cursor-pointer shadow-sm uppercase"
-                  title="Configure Screen Layout, Block order, Colors, and Neon outline glow"
-                >
-                  <Sparkles className="w-4 h-4 text-emerald-400 animate-pulse" />
-                  <span>Customize App Layout</span>
-                </button>
-              </div>
-
-              {/* How the replay and live charts look */}
-              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
-                <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Chart customization</label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowChartLook(true);
-                    setShowSettingsModal(false);
-                  }}
-                  className="w-full flex items-center gap-3 p-3 rounded-xl border border-zinc-800 hover:border-zinc-600 text-left transition-all cursor-pointer"
-                >
-                  <ChartCandlestick className="w-5 h-5 text-emerald-400 shrink-0" />
-                  <span>
-                    <span className="block text-[13px] font-semibold text-zinc-100">Change how charts look</span>
-                    <span className="block text-xs text-zinc-500">Candles, colours, background, grid, crosshair and scale</span>
-                  </span>
-                </button>
-              </div>
-
-              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
-                <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Broker connections</p>
-                <div className="flex items-center justify-between gap-4 p-3 rounded-xl border border-zinc-800">
-                  <span>
-                    <span className="block text-[13px] font-semibold text-zinc-100">Connect a broker</span>
-                    <span className="block text-xs text-zinc-500">Place trades with the broker you choose, and import the trades you close there. Turning this off hides it and pauses your connections. Trades that are open at a broker stay open.</span>
-                  </span>
-                  <button type="button" role="switch" aria-label="Broker connections" aria-checked={hasBrokers} onClick={() => switchBrokers(!hasBrokers)} className="replay-switch shrink-0"><span /></button>
-                </div>
-              </div>
-
-              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
-                <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Chart pictures</p>
-                <div className="flex items-center justify-between gap-4 p-3 rounded-xl border border-zinc-800">
-                  <span>
-                    <span className="block text-[13px] font-semibold text-zinc-100">Save a picture with each trade</span>
-                    <span className="block text-xs text-zinc-500">Keeps the chart, with your drawings and indicators, as it was when you opened and closed the trade. You find them with the trade in your journal.</span>
-                  </span>
-                  <button type="button" role="switch" aria-label="Save chart pictures" aria-checked={takesSnapshots} onClick={() => switchSnapshots(!takesSnapshots)} className="replay-switch shrink-0"><span /></button>
-                </div>
-              </div>
-
-              <MorningSetting isOn={hasMorning} onChange={switchMorning} />
-
-              <ChartNewsSetting />
-
-              <LanguagePicker />
-
               <div className="space-y-2.5 border-t border-zinc-800/60 pt-5" role="group" aria-label="Accent color">
-                <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Accent Color</p>
+                <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Accent color</p>
                 <div className="grid grid-cols-3 gap-2">
                   {ACCENTS.map(({ name, color }) => (
                     <button
@@ -2369,13 +2269,13 @@ export default function App() {
 
               {/* Dynamic Win / Loss Colors */}
               <div className="space-y-4 border-t border-zinc-800/60 pt-5">
-                <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest leading-tight">Win / Loss Color Wheel Customizer</label>
+                <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest leading-tight">Win and loss colors</label>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* Win Color Selector */}
                   <div className="p-3 bg-zinc-950/40 border border-zinc-850 rounded-xl space-y-3">
                     <div className="flex justify-between items-center">
-                      <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">Win (Profit) Color</span>
+                      <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">Win</span>
                       <span className="w-3.5 h-3.5 rounded-full border border-zinc-800" style={{ backgroundColor: winColor }} />
                     </div>
 
@@ -2411,7 +2311,7 @@ export default function App() {
                   {/* Loss Color Selector */}
                   <div className="p-3 bg-zinc-950/40 border border-zinc-850 rounded-xl space-y-3">
                     <div className="flex justify-between items-center">
-                      <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">Loss (Deficit) Color</span>
+                      <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">Loss</span>
                       <span className="w-3.5 h-3.5 rounded-full border border-zinc-800" style={{ backgroundColor: lossColor }} />
                     </div>
 
@@ -2446,6 +2346,61 @@ export default function App() {
                 </div>
               </div>
 
+              <LanguagePicker />
+
+              {/* Layout Customizer Section */}
+              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
+                <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Panels</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLayoutMode(activeTab === 'live' ? 'live' : 'backtesting');
+                    setShowLayoutModal(true);
+                    setShowSettingsModal(false);
+                  }}
+                  className="replay-button w-full"
+                  title="Choose what each page shows"
+                >
+                  <span>Change the layout</span>
+                </button>
+              </div>
+              </section>
+              <section id="settings-charts" className="settings-group" aria-label="Charts">
+                <h4>Charts</h4>
+              {/* How the replay and live charts look */}
+              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
+                <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Chart customization</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowChartLook(true);
+                    setShowSettingsModal(false);
+                  }}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl border border-zinc-800 hover:border-zinc-600 text-left transition-all cursor-pointer"
+                >
+                  <ChartCandlestick className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <span>
+                    <span className="block text-[13px] font-semibold text-zinc-100">Change how charts look</span>
+                    <span className="block text-xs text-zinc-500">Candles, colours, background, grid, crosshair and scale</span>
+                  </span>
+                </button>
+              </div>
+
+              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
+                <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Chart pictures</p>
+                <div className="flex items-center justify-between gap-4 p-3 rounded-xl border border-zinc-800">
+                  <span>
+                    <span className="block text-[13px] font-semibold text-zinc-100">Save a picture with each trade</span>
+                    <span className="block text-xs text-zinc-500">Keeps the chart, with your drawings and indicators, as it was when you opened and closed the trade. You find them with the trade in your journal.</span>
+                  </span>
+                  <button type="button" role="switch" aria-label="Save chart pictures" aria-checked={takesSnapshots} onClick={() => switchSnapshots(!takesSnapshots)} className="replay-switch shrink-0"><span /></button>
+                </div>
+              </div>
+
+              <ChartNewsSetting />
+              </section>
+              <section id="settings-trading" className="settings-group" aria-label="Trading">
+                <h4>Trading</h4>
               {/* Daily Drawdown Limits & Custom Risk per Trade Settings */}
               {(() => {
                 const safeYellowForMath = yellowLimit !== '' ? yellowLimit : 2.0;
@@ -2456,7 +2411,7 @@ export default function App() {
 
                 return (
                   <div className="space-y-4 border-t border-zinc-800/60 pt-5">
-                    <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest leading-tight">Live Risk & Drawdown Monitor Limits</label>
+                    <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest leading-tight">Risk limits</label>
                     
                     <div className="grid grid-cols-1 gap-3.5 text-left text-[11px] font-mono">
                       {/* Yellow Limit Slider & Input */}
@@ -2464,7 +2419,7 @@ export default function App() {
                         <div className="flex justify-between items-center">
                           <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
                             <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                            <span>Caution Zone Threshold</span>
+                            <span>Warn me at a loss of</span>
                           </span>
                           <span className="text-amber-400 font-bold font-mono text-[10px]">{yellowLimit !== '' ? yellowLimit : '—'}%</span>
                         </div>
@@ -2515,7 +2470,7 @@ export default function App() {
                           />
                         </div>
                         <p className="text-[9px] text-zinc-500 leading-relaxed font-sans">
-                          Triggers the <span className="text-amber-400 font-semibold font-mono font-bold">Yellow Warning</span>. Perfect for {tradesLossYellow} trades of loss.
+                          A yellow warning shows after about {tradesLossYellow} {tradesLossYellow === 1 ? 'loss' : 'losses'} at your usual risk.
                         </p>
                       </div>
 
@@ -2584,7 +2539,7 @@ export default function App() {
                         <div className="flex justify-between items-center">
                           <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
                             <span className="w-2 h-2 rounded-full bg-purple-500"></span>
-                            <span>Live % Risk per Trade</span>
+                            <span>Risk a trade</span>
                           </span>
                           <span className="text-purple-400 font-bold font-mono text-[10px]">{riskPerTrade !== '' ? riskPerTrade : '—'}%</span>
                         </div>
@@ -2651,11 +2606,10 @@ export default function App() {
               {/* Predefined Custom Entry Tags Templates */}
               <div className="space-y-3 border-t border-zinc-800/60 pt-5 text-left">
                 <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest leading-tight flex items-center gap-1.5">
-                  <span className="w-3.5 h-3.5 rounded border border-purple-500 bg-purple-500/20 text-center text-[9px] font-bold flex items-center justify-center text-purple-400">T</span>
-                  <span>Predefined Suggested Tags</span>
+                  <span>Suggested tags</span>
                 </label>
                 <p className="text-[10px] text-zinc-500 font-sans leading-relaxed">
-                  These custom tags appear as clickable quick suggestions when logging new backtests or live setups. Add or remove templates to fit your workflow.
+                  Tap one of these to add it while you log a trade.
                 </p>
 
                 <div className="flex flex-wrap gap-1.5 bg-zinc-950 p-3 rounded-xl border border-zinc-900">
@@ -2676,7 +2630,7 @@ export default function App() {
                     </span>
                   ))}
                   {quickTags.length === 0 && (
-                    <span className="text-[10px] text-zinc-550 italic font-mono">No predefined tags. Add one below or reset to defaults.</span>
+                    <span className="text-[10px] text-zinc-550 italic font-mono">No tags yet.</span>
                   )}
                 </div>
 
@@ -2684,7 +2638,7 @@ export default function App() {
                   <input
                     type="text"
                     id="setup-settings-new-tag"
-                    placeholder="E.g. High Liquidity, Daily Bias, FOMO"
+                    placeholder="Such as: news, breakout"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
@@ -2709,7 +2663,7 @@ export default function App() {
                       }}
                       className="flex-1 sm:flex-initial bg-zinc-800 hover:bg-zinc-750 text-zinc-200 hover:text-white border border-zinc-700 text-xs font-mono font-bold px-4 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap text-center"
                     >
-                      Add Tag
+                      Add tag
                     </button>
                     <button
                       type="button"
@@ -2723,14 +2677,31 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Data Portability & Backup */}
+              <MorningSetting isOn={hasMorning} onChange={switchMorning} />
+              </section>
+              <section id="settings-broker" className="settings-group" aria-label="Broker">
+                <h4>Broker</h4>
+              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
+                <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Broker connections</p>
+                <div className="flex items-center justify-between gap-4 p-3 rounded-xl border border-zinc-800">
+                  <span>
+                    <span className="block text-[13px] font-semibold text-zinc-100">Connect a broker</span>
+                    <span className="block text-xs text-zinc-500">Place trades with the broker you choose, and import the trades you close there. Turning this off hides it and pauses your connections. Trades that are open at a broker stay open.</span>
+                  </span>
+                  <button type="button" role="switch" aria-label="Broker connections" aria-checked={hasBrokers} onClick={() => switchBrokers(!hasBrokers)} className="replay-switch shrink-0"><span /></button>
+                </div>
+              </div>
+              </section>
+              <section id="settings-data" className="settings-group" aria-label="Data">
+                <h4>Data</h4>
+              {/* Backup */}
               <div className="space-y-3 border-t border-zinc-800/60 pt-5">
                 <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest leading-tight flex items-center gap-1.5">
                   <Database className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Data Portability & Backup</span>
+                  <span>Save and restore</span>
                 </label>
                 <p className="text-[10px] text-zinc-500 font-sans leading-relaxed">
-                  Back up your localized trading performance, systems configuration, backtests, active live trades, and journaling ledger files offline.
+                  Save everything in the app to one file, or bring it back from one.
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -2741,7 +2712,7 @@ export default function App() {
                   >
                     <Download className="w-4 h-4 text-emerald-400" />
                     <span className="text-[10px] font-mono font-bold uppercase tracking-wider block">Backup JSON</span>
-                    <span className="text-[8px] text-zinc-550 font-sans block">Full Vault Snapshot</span>
+                    <span className="text-[8px] text-zinc-550 font-sans block">Everything in one file</span>
                   </button>
 
                   <label
@@ -2749,7 +2720,7 @@ export default function App() {
                   >
                     <Upload className="w-4 h-4 text-purple-400" />
                     <span className="text-[10px] font-mono font-bold uppercase tracking-wider block">Restore JSON</span>
-                    <span className="text-[8px] text-zinc-550 font-sans block">Upload Backup File</span>
+                    <span className="text-[8px] text-zinc-550 font-sans block">From a saved file</span>
                     <input
                       type="file"
                       accept=".json"
@@ -2765,9 +2736,27 @@ export default function App() {
                   >
                     <Download className="w-4 h-4 text-indigo-400" />
                     <span className="text-[10px] font-mono font-bold uppercase tracking-wider block">Download CSV</span>
-                    <span className="text-[8px] text-zinc-550 font-sans block">Excel Ledger Sheet</span>
+                    <span className="text-[8px] text-zinc-550 font-sans block">For Excel</span>
                   </button>
                 </div>
+              </div>
+
+              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
+                <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Getting started</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    welcome.setPage('start');
+                    setShowSettingsModal(false);
+                  }}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl border border-zinc-800 hover:border-zinc-600 text-left transition-all cursor-pointer"
+                >
+                  <Sprout className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <span>
+                    <span className="block text-[13px] font-semibold text-zinc-100">Open the welcome page</span>
+                    <span className="block text-xs text-zinc-500">Import trades, start empty or look around with samples. Your own trades stay.</span>
+                  </span>
+                </button>
               </div>
 
               <ClearLiveTrades liveTrades={liveTrades} onClear={clearLiveTrades} onBackup={exportToJSON} />
@@ -2777,7 +2766,7 @@ export default function App() {
                 Charts: TradingView Lightweight Charts™. Copyright © 2025 TradingView, Inc.{' '}
                 <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer" className="underline underline-offset-2 text-zinc-300">https://www.tradingview.com/</a>
               </p>
-
+              </section>
             </div>
 
             {/* Footer */}
@@ -2788,7 +2777,7 @@ export default function App() {
                 }}
                 className="w-full py-2.5 bg-zinc-800 hover:bg-zinc-700 hover:text-white text-zinc-200 text-xs font-mono font-bold uppercase rounded-lg transition-all cursor-pointer"
               >
-                APPLY & CLOSE SETTINGS
+                Done
               </button>
             </div>
 

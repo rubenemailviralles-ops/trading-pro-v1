@@ -47,7 +47,7 @@ export const StreakProgress: React.FC<StreakProgressProps> = ({ trades, maxCount
             <ChevronDown className={`w-4 h-4 transform transition-transform duration-200 ${isCollapsed ? '-rotate-90 text-zinc-550' : 'text-zinc-400'}`} />
           </button>
           <h4 className="text-xs font-bold font-mono uppercase tracking-wider text-zinc-200 group-hover/title:text-zinc-200 transition-colors">
-            Trade Sequence
+            Last trades
           </h4>
           <span className="text-[10px] font-mono bg-zinc-800/80 text-zinc-400 px-2 py-0.5 rounded-full whitespace-nowrap">
             {trades.length} trades
@@ -97,7 +97,7 @@ export const StreakProgress: React.FC<StreakProgressProps> = ({ trades, maxCount
               id: t.id,
               outcome: t.outcome === 'win' || t.outcome === 'loss' ? t.outcome : 'breakeven',
               r: Number(t.rMultiple) || 0,
-              title: `Trade #${t.tradeNumber}: ${t.rMultiple || 0}R`,
+              title: `Trade ${t.tradeNumber}: ${t.rMultiple || 0}R`,
             }))}
           />
 

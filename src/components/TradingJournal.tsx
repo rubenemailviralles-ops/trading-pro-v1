@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { dayOf, sideOf, statusOf } from '../words';
 import { LiveTrade, TradingSystem, JournalEntry } from '../types';
 import { TradeSnapshots } from './TradeSnapshots';
 import { flush, onOtherTab, readData, saveData } from '../storage';
@@ -442,13 +443,13 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
   const isSelectedEditable = isToday(selectedDate);
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200" id="trading-journal-page">
+    <div className="journal-page" id="trading-journal-page">
       
       {/* 2. Main Workstation Partitioning */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
         {/* LEFT COLUMN: Calendar Picker & Day Navigator (4 Columns on Desktop) */}
-        <div className="lg:col-span-4 bg-zinc-900 border border-zinc-800 rounded-2xl p-5 flex flex-col gap-4">
+        <div className="lg:col-span-4 xl:col-span-3 panel"><div className="flex flex-col gap-3">
           <div 
             className="flex justify-between items-center pb-2 border-b border-zinc-805 cursor-pointer select-none group/nav-date"
             onClick={toggleNavigateDateMinimized}
@@ -457,19 +458,18 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
               <button
                 type="button"
                 className="p-1 hover:bg-zinc-800 rounded text-zinc-400 group-hover/nav-date:text-white transition-all cursor-pointer flex items-center justify-center"
-                title={isNavigateDateMinimized ? "Expand Navigate Date" : "Collapse Navigate Date"}
+                title={isNavigateDateMinimized ? "Show the calendar" : "Hide the calendar"}
               >
                 <ChevronDown className={`w-4 h-4 transform transition-transform duration-200 ${isNavigateDateMinimized ? '-rotate-90 text-zinc-500' : 'text-zinc-400'}`} />
               </button>
-              <CalendarIcon className="w-4 h-4 text-emerald-400" />
               <span className="text-xs font-bold font-mono uppercase tracking-wider text-zinc-400 group-hover/nav-date:text-zinc-200 transition-colors">
-                Navigate Date
+                Pick a day
               </span>
             </div>
             
             {isNavigateDateMinimized ? (
-              <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded border border-emerald-500/15 animate-in fade-in duration-200 font-bold">
-                {selectedDate}
+              <span className="text-[13px] font-medium text-zinc-100">
+                {dayOf(selectedDate)}
               </span>
             ) : (
               <button
@@ -479,7 +479,6 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                 }}
                 className="flex items-center gap-1 bg-zinc-950/60 border border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800 px-2 py-1 rounded-lg text-[10px] font-mono text-zinc-300 hover:text-white transition-all cursor-pointer"
               >
-                <Clock className="w-3 h-3 text-emerald-400" />
                 <span>Today</span>
               </button>
             )}
@@ -488,23 +487,25 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
           {!isNavigateDateMinimized && (
             <div className="space-y-5 animate-in fade-in duration-200">
               {/* Interactive Custom Calendar Widget */}
-              <div className="bg-zinc-950/60 rounded-xl border border-zinc-850 p-4 space-y-4">
+              <div className="space-y-3">
                 
                 {/* Month / Year header navigator */}
                 <div className="flex items-center justify-between">
                   <button 
                     onClick={handlePrevMonth}
+                    aria-label="Month before"
                     className="p-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-white cursor-pointer transition-all"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
                   
                   <span className="text-xs font-bold font-mono text-zinc-250 select-none">
-                    {MONTHS[currentMonth].toUpperCase()} {currentYear}
+                    {MONTHS[currentMonth]} {currentYear}
                   </span>
 
                   <button 
                     onClick={handleNextMonth}
+                    aria-label="Month after"
                     className="p-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-white cursor-pointer transition-all"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -537,114 +538,37 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                             setSelectedDate(cell.dateString);
                           }
                         }}
-                        className={`aspect-square rounded-lg flex flex-col items-center justify-center relative text-xs font-mono font-semibold transition-all cursor-pointer border ${
-                          isCellSelected
-                            ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400 shadow-sm shadow-emerald-500/5 font-black'
-                            : isCellToday
-                            ? 'bg-zinc-800/80 border-zinc-700 text-amber-400'
-                            : 'bg-zinc-900/40 border-transparent text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 hover:border-zinc-800'
-                        }`}
+                        aria-pressed={isCellSelected}
+                        className={`journal-day ${isCellToday ? 'is-today' : ''} ${isJourneled ? 'is-written' : ''}`}
                       >
                         <span>{cell.day}</span>
                         
-                        {/* Logged Indicator dot */}
-                        {isJourneled && (
-                          <span className={`w-1.5 h-1.5 rounded-full absolute bottom-1 ${
-                            isCellSelected ? 'bg-emerald-400' : 'bg-emerald-500/65'
-                          }`} />
-                        )}
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Quick Date Display Card */}
-              <div className="p-4 bg-zinc-950/40 rounded-xl border border-zinc-850 space-y-2.5">
-                <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block">Selected Target Day</span>
-                
-                <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-zinc-200 font-bold">{selectedDate}</span>
-                  {isSelectedEditable ? (
-                    <span className="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/15 flex items-center gap-1">
-                      <Unlock className="w-3 h-3 text-emerald-405" />
-                      <span>Active / Editable</span>
-                    </span>
-                  ) : (
-                    <span className="text-[10px] text-amber-400/80 font-bold bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/15 flex items-center gap-1">
-                      <Lock className="w-3 h-3" />
-                      <span>LOCKED / PAST DAY</span>
-                    </span>
-                  )}
-                </div>
-
-                {/* Instruction or indicator feedback */}
-                {isSelectedEditable ? (
-                  <p className="text-[10.5px] text-zinc-455 font-sans leading-relaxed">
-                    This is today's active trading day log. You can capture, update and save your mindset, pre-market plan, execution friction, and final metrics freely.
-                  </p>
-                ) : (
-                  <p className="text-[10.5px] text-rose-455/80 font-sans leading-relaxed">
-                    Past journal spaces are read-only to enforce absolute professional integrity. You can review your daily performance context and trades below, but editing is locked.
-                  </p>
-                )}
-              </div>
-
-              {/* Core Legend */}
-              <div className="text-[9.5px] font-mono text-zinc-550 space-y-1.5 pt-1">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded bg-emerald-500" />
-                  <span>Green Dot: Day has a written and saved journal log</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded border border-amber-500/20 bg-amber-500/10" />
-                  <span>Amber text: Calibration of Today</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded border border-emerald-500 bg-emerald-500/10" />
-                  <span>Full Ring: Active Selected Target day</span>
-                </div>
-              </div>
+              <p className="text-xs text-zinc-500">{isSelectedEditable ? 'Days with a dot have an entry.' : 'Past days can be read, but not changed.'}</p>
             </div>
           )}
-        </div>
+        </div></div>
 
         {/* RIGHT COLUMN: Unified Workstation Container (8 Columns on Desktop) */}
-        <div className="lg:col-span-8 bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden flex flex-col shadow-xl" id="unified-journal-box">
+        <div className="lg:col-span-8 xl:col-span-9 journal-box" id="unified-journal-box">
           
           {/* Header of workspace - shared across both sub-panels */}
-          <div className="bg-zinc-900 border-b border-zinc-805 p-3 flex flex-wrap items-center justify-between gap-3 animate-in fade-in">
-            <div className="flex bg-zinc-950 p-1 rounded-xl border border-zinc-850">
-              <button
-                onClick={() => setActiveTab('daily')}
-                className={`flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg transition-all cursor-pointer ${
-                  activeTab === 'daily'
-                    ? 'bg-zinc-900 text-emerald-450 border border-zinc-800 shadow-sm'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                <FileText className="w-3.5 h-3.5" />
-                <span>Day</span>
-              </button>
-              
-              <button
-                onClick={() => setActiveTab('monthly')}
-                className={`flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg transition-all cursor-pointer ${
-                  activeTab === 'monthly'
-                    ? 'bg-zinc-900 text-purple-400 border border-zinc-800 shadow-sm'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                <BarChart2 className="w-3.5 h-3.5" />
-                <span>Monthly Summary</span>
-              </button>
+          <div className="journal-bar">
+            <div className="replay-segment" role="group" aria-label="Show">
+              <button type="button" aria-pressed={activeTab === 'daily'} onClick={() => setActiveTab('daily')}>Day</button>
+              <button type="button" aria-pressed={activeTab === 'monthly'} onClick={() => setActiveTab('monthly')}>Month</button>
             </div>
-            
+
             <div className="flex items-center gap-2">
               {activeTab === 'daily' && isSelectedEditable && (
                 <button
                   onClick={handleManualSave}
-                  className="bg-emerald-500 hover:bg-emerald-600 font-mono text-[10.5px] font-bold text-black border border-emerald-400/20 px-3.5 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-md hover:scale-[1.02] active:scale-[0.98]"
+                  className="replay-button is-strong"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>{saveStatus === 'saved' ? 'Saved ✓' : 'Save'}</span>
@@ -654,13 +578,10 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
               <button
                 type="button"
                 onClick={toggleDailyLedgerMinimized}
-                className="p-1.5 bg-zinc-950 hover:bg-zinc-800 border border-zinc-850 hover:border-zinc-750 rounded-xl text-zinc-400 hover:text-white transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
+                className="replay-icon"
                 title={isDailyLedgerMinimized ? "Show" : "Hide"}
               >
                 <ChevronDown className={`w-4 h-4 transform transition-transform duration-200 ${isDailyLedgerMinimized ? '-rotate-90' : ''}`} />
-                <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider hidden sm:inline">
-                  {isDailyLedgerMinimized ? 'Show' : 'Hide'}
-                </span>
               </button>
             </div>
           </div>
@@ -672,7 +593,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                 {activeTab === 'daily' ? 'Day is hidden' : 'Monthly summary is hidden'}
               </h4>
               <p className="text-zinc-500 font-sans text-xs max-w-sm mx-auto leading-relaxed">
-                You have minimized this block. Click the <span className="text-zinc-300 font-mono font-bold">EXPAND</span> button in the header bar above to view setup questionnaires, linked proof, and execution metrics.
+                Press the arrow above to show it again.
               </p>
             </div>
           ) : activeTab === 'daily' ? (
@@ -680,28 +601,21 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
             <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-zinc-800">
             
             {/* LEFT PANE: 4 Journal Questionnaire Sheets (Spans 7 Columns on Desktop inner grid) */}
-            <div className="md:col-span-7 p-5 space-y-6">
+            <div className="journal-write md:col-span-7 p-5 space-y-6">
               
               {/* Section 1: Personal Journal */}
               <div className="space-y-2.5">
-                <div className="flex justify-between items-center">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-zinc-950 flex items-center justify-center text-zinc-450 border border-zinc-850">
-                      <User className="w-4 h-4 text-zinc-400" />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-bold font-mono text-zinc-100 uppercase tracking-tight">1. Personal Journal</h4>
-                      <span className="text-[9px] text-zinc-550 font-mono block leading-none">Mindset, physical readiness, energy & clarity</span>
-                    </div>
-                  </div>
-                  <span className="text-[10px] font-mono text-zinc-500 font-bold bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-855">{activeEntry.personalJournal.length}/1000</span>
+                <div className="journal-question">
+                  <label htmlFor="journal-personalJournal"><b>How do you feel?</b> Sleep, energy and mood</label>
+                  {activeEntry.personalJournal.length > 800 && <span>{activeEntry.personalJournal.length}/1000</span>}
                 </div>
-                
+
                 <textarea
+                  id="journal-personalJournal"
                   value={activeEntry.personalJournal}
                   onChange={(e) => handleUpdateSection('personalJournal', e.target.value)}
                   disabled={!isSelectedEditable}
-                  placeholder={isSelectedEditable ? "Log sleep quality, emotional frictions, anxiety triggers, or focus anchors as you begin the day..." : "No log saved for this section."}
+                  placeholder={isSelectedEditable ? "Slept well? Calm, tired or in a hurry?" : "Nothing was written here."}
                   rows={4}
                   className={`w-full bg-zinc-950 border text-xs p-3.5 rounded-xl text-zinc-250 outline-none focus:border-zinc-700 resize-none font-sans leading-relaxed ${
                     isSelectedEditable ? 'border-zinc-850' : 'border-zinc-850/60 bg-zinc-950/20 text-zinc-400 cursor-not-allowed'
@@ -711,24 +625,17 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
 
               {/* Section 2: Market Open Thoughts */}
               <div className="space-y-2.5">
-                <div className="flex justify-between items-center">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-zinc-950 flex items-center justify-center text-zinc-450 border border-zinc-850">
-                      <Sunrise className="w-4 h-4 text-emerald-400" />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-bold font-mono text-zinc-100 uppercase tracking-tight">2. Market Open Thoughts</h4>
-                      <span className="text-[9px] text-zinc-550 font-mono block leading-none">Plan of attack, high-impact news & levels</span>
-                    </div>
-                  </div>
-                  <span className="text-[10px] font-mono text-zinc-500 font-bold bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-855">{activeEntry.marketOpenThoughts.length}/1000</span>
+                <div className="journal-question">
+                  <label htmlFor="journal-marketOpenThoughts"><b>What is the plan?</b> Setups, levels and news to watch</label>
+                  {activeEntry.marketOpenThoughts.length > 800 && <span>{activeEntry.marketOpenThoughts.length}/1000</span>}
                 </div>
-                
+
                 <textarea
+                  id="journal-marketOpenThoughts"
                   value={activeEntry.marketOpenThoughts}
                   onChange={(e) => handleUpdateSection('marketOpenThoughts', e.target.value)}
                   disabled={!isSelectedEditable}
-                  placeholder={isSelectedEditable ? "What setup triggers are on your bias horizon today? Write resistance/support target levels and news alerts..." : "No log saved for this section."}
+                  placeholder={isSelectedEditable ? "Which setup are you waiting for, and where?" : "Nothing was written here."}
                   rows={4}
                   className={`w-full bg-zinc-950 border text-xs p-3.5 rounded-xl text-zinc-250 outline-none focus:border-zinc-700 resize-none font-sans leading-relaxed ${
                     isSelectedEditable ? 'border-zinc-850' : 'border-zinc-850/60 bg-zinc-950/20 text-zinc-400 cursor-not-allowed'
@@ -738,24 +645,17 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
 
               {/* Section 3: Trade Execution Thoughts */}
               <div className="space-y-2.5">
-                <div className="flex justify-between items-center">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-zinc-950 flex items-center justify-center text-zinc-450 border border-zinc-850">
-                      <Activity className="w-4 h-4 text-amber-500" />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-bold font-mono text-zinc-100 uppercase tracking-tight">3. Trade Execution Thoughts</h4>
-                      <span className="text-[9px] text-zinc-550 font-mono block leading-none">Emotional spikes during exposure & slippages</span>
-                    </div>
-                  </div>
-                  <span className="text-[10px] font-mono text-zinc-500 font-bold bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-855">{activeEntry.tradeExecutionThoughts.length}/1000</span>
+                <div className="journal-question">
+                  <label htmlFor="journal-tradeExecutionThoughts"><b>How did the trades go?</b> Entries, exits and what you felt</label>
+                  {activeEntry.tradeExecutionThoughts.length > 800 && <span>{activeEntry.tradeExecutionThoughts.length}/1000</span>}
                 </div>
-                
+
                 <textarea
+                  id="journal-tradeExecutionThoughts"
                   value={activeEntry.tradeExecutionThoughts}
                   onChange={(e) => handleUpdateSection('tradeExecutionThoughts', e.target.value)}
                   disabled={!isSelectedEditable}
-                  placeholder={isSelectedEditable ? "How did you manage drawdown pressure or late entries? Did you stick to position sizing criteria..." : "No log saved for this section."}
+                  placeholder={isSelectedEditable ? "Did you follow the plan? Where did you not?" : "Nothing was written here."}
                   rows={4}
                   className={`w-full bg-zinc-950 border text-xs p-3.5 rounded-xl text-zinc-250 outline-none focus:border-zinc-700 resize-none font-sans leading-relaxed ${
                     isSelectedEditable ? 'border-zinc-850' : 'border-zinc-850/60 bg-zinc-950/20 text-zinc-400 cursor-not-allowed'
@@ -765,23 +665,15 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
 
               {/* Section 4: End of Day Analysis */}
               <div className="space-y-2.5">
-                <div className="flex justify-between items-center">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-zinc-950 flex items-center justify-center text-zinc-450 border border-zinc-850">
-                      <BarChart2 className="w-4 h-4 text-purple-400" />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-bold font-mono text-zinc-100 uppercase tracking-tight">4. End of Day Analysis</h4>
-                      <span className="text-[9px] text-zinc-550 font-mono block leading-none">Rules compliance score, key lessons & tweaks</span>
-                    </div>
-                  </div>
-                  <span className="text-[10px] font-mono text-zinc-500 font-bold bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-855">{activeEntry.endOfDayAnalysis.length}/1000</span>
+                <div className="journal-question">
+                  <label htmlFor="journal-endOfDayAnalysis"><b>What did you learn?</b> One thing to keep, one thing to change</label>
+                  {activeEntry.endOfDayAnalysis.length > 800 && <span>{activeEntry.endOfDayAnalysis.length}/1000</span>}
                 </div>
 
                 {/* Interactive Discipline Score Rating scale */}
                 <div className="bg-zinc-950/40 border border-zinc-850/80 rounded-xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-mono font-bold text-zinc-400 uppercase tracking-wider text-[10px]">Discipline Score:</span>
+                    <span className="font-mono font-bold text-zinc-400 uppercase tracking-wider text-[10px]">How well did you keep to your rules?</span>
                     <span className={`font-mono font-bold px-2.2 py-0.5 rounded text-[10px] border ${
                       activeEntry.disciplineScore 
                         ? activeEntry.disciplineScore >= 8 
@@ -791,22 +683,18 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                           : 'bg-rose-500/10 text-rose-405 border-rose-500/15'
                         : 'bg-zinc-950 text-zinc-500 border-zinc-850'
                     }`}>
-                      {activeEntry.disciplineScore ? `${activeEntry.disciplineScore} / 10` : 'NOT RATED'}
+                      {activeEntry.disciplineScore ? `${activeEntry.disciplineScore} / 10` : 'Not rated'}
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="journal-scores">
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((score) => (
                       <button
                         key={score}
                         disabled={!isSelectedEditable}
                         onClick={() => handleUpdateDisciplineScore(score)}
-                        className={`w-7 h-7 rounded-lg text-xs font-mono font-bold flex items-center justify-center transition-all ${
-                          activeEntry.disciplineScore === score
-                            ? 'bg-purple-600 border border-purple-400 text-white font-black scale-105'
-                            : 'bg-zinc-950 border border-zinc-850 text-zinc-400 hover:text-zinc-200'
-                        } ${!isSelectedEditable ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:border-zinc-700'}`}
-                        title={isSelectedEditable ? `Rate discipline as ${score}/10` : 'Log is read-only'}
+                        aria-pressed={activeEntry.disciplineScore === score}
+                        title={isSelectedEditable ? `${score} out of 10` : 'Past days cannot be changed'}
                       >
                         {score}
                       </button>
@@ -815,10 +703,11 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                 </div>
                 
                 <textarea
+                  id="journal-endOfDayAnalysis"
                   value={activeEntry.endOfDayAnalysis}
                   onChange={(e) => handleUpdateSection('endOfDayAnalysis', e.target.value)}
                   disabled={!isSelectedEditable}
-                  placeholder={isSelectedEditable ? "Grade your execution discipline today (1-10). Write the prominent core lesson of this daily session..." : "No log saved for this section."}
+                  placeholder={isSelectedEditable ? "What will you do differently tomorrow?" : "Nothing was written here."}
                   rows={4}
                   className={`w-full bg-zinc-950 border text-xs p-3.5 rounded-xl text-zinc-250 outline-none focus:border-zinc-700 resize-none font-sans leading-relaxed ${
                     isSelectedEditable ? 'border-zinc-850' : 'border-zinc-850/60 bg-zinc-950/20 text-zinc-400 cursor-not-allowed'
@@ -832,11 +721,10 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
             <div className="md:col-span-5 p-5 space-y-4 bg-zinc-950/15">
               
               <div className="flex flex-col pb-2 border-b border-zinc-800">
-                <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest leading-none">From your live trades</span>
                 <div className="flex justify-between items-center mt-1.5">
                   <h3 className="text-xs font-bold font-mono text-zinc-200 uppercase">Trades this day</h3>
-                  <span className="text-[10px] font-mono font-bold bg-zinc-900 text-emerald-400 border border-zinc-800 rounded px-2 py-0.5">
-                    {filteredLiveTrades.length} Trades
+                  <span className="text-xs text-zinc-400">
+                    {filteredLiveTrades.length}
                   </span>
                 </div>
               </div>
@@ -845,11 +733,11 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
               {filteredLiveTrades.length > 0 && (
                 <div className="grid grid-cols-2 gap-2 bg-zinc-950/60 border border-zinc-850 rounded-xl p-2.5 font-mono text-[10px]">
                   <div>
-                    <span className="text-zinc-550 block">WIN / LOSS</span>
+                    <span className="text-zinc-550 block">Won and lost</span>
                     <span className="font-bold text-zinc-200">{dailyMetrics.wins}W - {dailyMetrics.losses}L</span>
                   </div>
                   <div>
-                    <span className="text-zinc-550 block">COMBINED RETURN</span>
+                    <span className="text-zinc-550 block">Result</span>
                     <span className={`font-bold ${dailyMetrics.totalR >= 0 ? 'text-emerald-400' : 'text-rose-450'}`}>
                       {dailyMetrics.totalR >= 0 ? `+${dailyMetrics.totalR.toFixed(2)}` : dailyMetrics.totalR.toFixed(2)} R
                     </span>
@@ -860,10 +748,9 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
               {/* Trades Feed list */}
               {filteredLiveTrades.length === 0 ? (
                 <div className="border border-dashed border-zinc-800 bg-zinc-950/20 rounded-xl p-6 text-center space-y-2 py-12">
-                  <AlertCircle className="w-6 h-6 mx-auto text-zinc-650" />
-                  <p className="text-zinc-450 font-sans text-xs font-semibold">No trades this day</p>
+                  <p className="text-zinc-300 text-[13px] font-medium">No trades this day</p>
                   <p className="text-[10px] text-zinc-550 font-sans max-w-[180px] mx-auto leading-relaxed">
-                    No forward live trades match date {selectedDate} in registry. Linked trades render automatically to proof.
+                    Live trades you take on this day show here.
                   </p>
                 </div>
               ) : (
@@ -880,7 +767,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                         {/* Header line */}
                         <div className="flex justify-between items-center text-xs font-mono">
                           <strong className="text-zinc-150">
-                            #{trade.tradeNumber} [{trade.pair}]
+                            {trade.pair}
                           </strong>
 
                           <span className={`text-[8.5px] font-mono font-bold uppercase rounded px-1.5 py-0.5 border ${
@@ -892,7 +779,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                               ? 'bg-zinc-800 text-zinc-350 border-zinc-800'
                               : 'bg-amber-500/10 text-amber-450 border-amber-500/15'
                           }`}>
-                            {trade.status.toUpperCase()}
+                            {statusOf(trade.status)}
                           </span>
                         </div>
 
@@ -905,11 +792,11 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                           <div>
                             <span className="block text-zinc-650 text-[8px] uppercase font-bold">Direction</span>
                             <span className={trade.direction === 'long' ? 'text-emerald-400 font-medium' : 'text-rose-405 font-medium'}>
-                              {trade.direction.toUpperCase()}
+                              {sideOf(trade.direction)}
                             </span>
                           </div>
                           <div>
-                            <span className="block text-zinc-650 text-[8px] uppercase font-bold">R-Multiple</span>
+                            <span className="block text-zinc-650 text-[8px] uppercase font-bold">Result</span>
                             <span className={trade.rMultiple !== undefined && trade.rMultiple > 0 ? 'text-emerald-450 font-bold' : ''}>
                               {trade.rMultiple !== undefined ? `${trade.rMultiple}R` : 'Open'}
                             </span>
@@ -932,7 +819,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
 
                         {/* Extracted thought process block */}
                         <div className="space-y-1">
-                          <span className="block text-[8.5px] font-mono text-zinc-550 uppercase tracking-wider font-semibold">Logged Thought Process :</span>
+                          <span className="block text-[8.5px] font-mono text-zinc-550 uppercase tracking-wider font-semibold">Notes</span>
                           
                           {hasNotes ? (
                             <p translate="no" className="text-[10px] text-zinc-350 leading-relaxed bg-black/30 p-2.5 rounded-lg border border-zinc-850/50 font-sans italic relative">
@@ -940,14 +827,14 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                             </p>
                           ) : (
                             <p className="text-[10.5px] text-zinc-550 bg-black/10 p-2 rounded border border-dashed border-zinc-850/80 font-sans italic text-center">
-                              ⚠ No live thought process notes were saved during the session.
+                              No notes
                             </p>
                           )}
                         </div>
 
                         {/* Associated trade system name */}
                         <div className="text-[8.5px] font-mono text-zinc-550 text-right pt-0.5 truncate">
-                          System: <span className="text-zinc-400">{system?.name || 'Manual Setup'}</span>
+                          System: <span className="text-zinc-400">{system?.name || 'Deleted system'}</span>
                         </div>
                       </div>
                     );
@@ -967,7 +854,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                 
                 {/* Stat 1: Logged Days */}
                 <div className="bg-zinc-950/40 border border-zinc-850 p-3.5 rounded-xl space-y-1.5 shadow-sm">
-                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Journal Logs</span>
+                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Entries</span>
                   <div className="flex items-baseline gap-1">
                     <span className="text-xl font-bold font-mono text-zinc-100">{monthlySummary.loggedCount}</span>
                     <span className="text-[10px] font-mono text-zinc-550">Days</span>
@@ -979,7 +866,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
 
                 {/* Stat 2: Avg Discipline */}
                 <div className="bg-zinc-950/40 border border-zinc-850 p-3.5 rounded-xl space-y-1.5 shadow-sm">
-                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Avg Discipline</span>
+                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Average score</span>
                   <div className="flex items-baseline gap-1">
                     <span className="text-xl font-bold font-mono text-purple-400">{monthlySummary.avgDiscipline.toFixed(1)}</span>
                     <span className="text-[10px] font-mono text-zinc-550">/ 10</span>
@@ -995,7 +882,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
 
                 {/* Stat 3: Total Return */}
                 <div className="bg-zinc-950/40 border border-zinc-850 p-3.5 rounded-xl space-y-1.5 shadow-sm">
-                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Net Return</span>
+                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Result</span>
                   <div className="flex items-baseline gap-1">
                     <span className={`text-xl font-bold font-mono ${monthlySummary.totalR >= 0 ? 'text-emerald-400' : 'text-rose-455'}`}>
                       {monthlySummary.totalR >= 0 ? `+${monthlySummary.totalR.toFixed(2)}` : monthlySummary.totalR.toFixed(2)}
@@ -1009,7 +896,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
 
                 {/* Stat 4: Trade Outcome */}
                 <div className="bg-zinc-950/40 border border-zinc-850 p-3.5 rounded-xl space-y-1.5 shadow-sm">
-                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Win Ratio</span>
+                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest block font-bold leading-none">Win rate</span>
                   <div className="flex items-baseline gap-1">
                     <span className="text-xl font-bold font-mono text-emerald-400">{monthlySummary.winRate.toFixed(1)}%</span>
                   </div>
@@ -1028,7 +915,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                   <div className="flex items-center justify-between border-b border-zinc-855 pb-2">
                     <div className="flex items-center gap-1.5">
                       <Smile className="w-4 h-4 text-purple-400" />
-                      <span className="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Discipline Scores Index</span>
+                      <span className="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Scores</span>
                     </div>
                     <span className="text-[10px] font-mono text-zinc-550 bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-855">1-10 Calibration</span>
                   </div>
@@ -1052,7 +939,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                                 return (
                                   <div className="bg-zinc-950/95 border border-zinc-800 p-2.5 rounded-lg font-mono text-[9.5px] shadow-2xl text-left space-y-1">
                                     <p className="font-bold text-zinc-200 border-b border-zinc-850 pb-1">Day {data.dayNum}</p>
-                                    <p className="text-purple-400 font-bold">Discipline Score: {data.disciplineScore !== null ? `${data.disciplineScore}/10` : 'Not Rated'}</p>
+                                    <p className="text-purple-400 font-bold">Discipline: {data.disciplineScore !== null ? `${data.disciplineScore}/10` : 'Not rated'}</p>
                                     {data.dailyR !== 0 && (
                                       <p className={data.dailyR >= 0 ? "text-emerald-410" : "text-rose-455"}>
                                         Result: {data.dailyR >= 0 ? '+' : ''}{data.dailyR}R
@@ -1071,20 +958,20 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                   </div>
                 </div>
 
-                {/* Visual Chart 2: Cumulative Return Curve */}
+                {/* Visual Chart 2: Result over the month */}
                 <div className="bg-zinc-950/40 border border-zinc-850 p-4 rounded-xl space-y-3 shadow-md">
                   <div className="flex items-center justify-between border-b border-zinc-855 pb-2">
                     <div className="flex items-center gap-1.5">
                       <TrendingUp className="w-4 h-4 text-emerald-400" />
-                      <span className="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Cumulative Return Curve</span>
+                      <span className="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">Result over the month</span>
                     </div>
-                    <span className="text-[10px] font-mono text-zinc-550 bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-855">Yield Curve in R</span>
+                    <span className="text-[10px] font-mono text-zinc-550 bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-855">In R</span>
                   </div>
                   <div className="h-44 w-full">
                     {monthlySummary.chartData.every(d => d.dailyR === 0) ? (
                       <div className="h-full flex flex-col items-center justify-center font-mono text-[10px] text-zinc-600 italic space-y-1 bg-zinc-950/10 border border-dashed border-zinc-850/60 rounded-xl">
-                        <span>No trade results registered this month.</span>
-                        <span className="text-[9px]">Enter forward trades in logging tables automatically.</span>
+                        <span>No results this month</span>
+                        <span className="text-[9px]">Close a live trade to see it here.</span>
                       </div>
                     ) : (
                       <ResponsiveContainer width="100%" height="100%">
@@ -1099,8 +986,8 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                                 return (
                                   <div className="bg-zinc-950/95 border border-zinc-800 p-2.5 rounded-lg font-mono text-[9.5px] shadow-2xl text-left space-y-1">
                                     <p className="font-bold text-zinc-200 border-b border-zinc-850 pb-1">Day {data.dayNum}</p>
-                                    <p className={data.dailyR >= 0 ? 'text-emerald-400' : 'text-rose-455'}>Daily Output: {data.dailyR >= 0 ? '+' : ''}{data.dailyR}R</p>
-                                    <p className="text-zinc-150 font-bold">Cumulative Curve: {data.cumulativeR >= 0 ? '+' : ''}{data.cumulativeR}R</p>
+                                    <p className={data.dailyR >= 0 ? 'text-emerald-400' : 'text-rose-455'}>That day: {data.dailyR >= 0 ? '+' : ''}{data.dailyR}R</p>
+                                    <p className="text-zinc-150 font-bold">Month so far: {data.cumulativeR >= 0 ? '+' : ''}{data.cumulativeR}R</p>
                                   </div>
                                 );
                               }
@@ -1126,13 +1013,13 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
               {/* Rules Discipline vs Performance Correlation matrix */}
               <div className="bg-zinc-950/60 border border-zinc-850 rounded-xl p-4 sm:p-5 space-y-4 shadow-md">
                 <div className="flex flex-col border-b border-zinc-850 pb-2">
-                  <span className="text-[9px] font-mono text-purple-400 uppercase tracking-widest font-bold">Behavioral Edge Calibration</span>
+                  <span className="text-[9px] font-mono text-purple-400 uppercase tracking-widest font-bold">Discipline</span>
                   <div className="flex items-center justify-between mt-1">
                     <h3 className="text-xs font-bold font-mono text-zinc-200 uppercase tracking-wide flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-                      <span>Quantitative Discipline & Edge Correlation</span>
+                      <span>Does discipline pay?</span>
                     </h3>
-                    <span className="text-[10px] font-mono text-zinc-550 italic hidden sm:inline">Discipline leads directly to edge</span>
+                    <span className="text-[10px] font-mono text-zinc-550 italic hidden sm:inline"></span>
                   </div>
                 </div>
 
@@ -1145,24 +1032,24 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-mono font-bold uppercase text-emerald-400 bg-emerald-500/10 px-2 py-0.5 border border-emerald-500/20 rounded flex items-center gap-1">
                         <Smile className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>High Discipline (Score 8 - 10)</span>
+                        <span>Kept to the rules (8 to 10)</span>
                       </span>
                       <span className="text-[10px] font-mono font-bold text-zinc-400 bg-zinc-950 px-2 py-0.5 rounded border border-zinc-850">
-                        {monthlySummary.correlation.high.days} Calendar Days
+                        {monthlySummary.correlation.high.days} days
                       </span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 text-xs font-mono">
                       <div className="bg-zinc-950/50 p-2 rounded-lg border border-zinc-850/40">
-                        <span className="text-[9px] text-zinc-550 block uppercase font-bold">Total Trades</span>
-                        <span className="font-bold text-zinc-200">{monthlySummary.correlation.high.trades} Executed</span>
+                        <span className="text-[9px] text-zinc-550 block uppercase font-bold">Trades</span>
+                        <span className="font-bold text-zinc-200">{monthlySummary.correlation.high.trades}</span>
                       </div>
                       <div className="bg-zinc-950/50 p-2 rounded-lg border border-zinc-850/40">
                         <span className="text-[9px] text-zinc-550 block uppercase font-bold">Win rate</span>
                         <span className="font-bold text-emerald-400">{monthlySummary.correlation.high.winRate.toFixed(1)}%</span>
                       </div>
                       <div className="col-span-2 bg-zinc-950/70 p-2.5 rounded-lg border border-emerald-500/20 flex justify-between items-center">
-                        <span className="text-[9px] text-zinc-400 uppercase font-bold">Total Discipline Return</span>
+                        <span className="text-[9px] text-zinc-400 uppercase font-bold">Result</span>
                         <span className={`text-[13px] font-black font-mono ${monthlySummary.correlation.high.totalR >= 0 ? 'text-emerald-400' : 'text-rose-455'}`}>
                           {monthlySummary.correlation.high.totalR >= 0 ? `+${monthlySummary.correlation.high.totalR.toFixed(2)}` : monthlySummary.correlation.high.totalR.toFixed(2)} R
                         </span>
@@ -1170,7 +1057,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                     </div>
 
                     <p className="text-[10px] text-zinc-400 font-sans leading-relaxed">
-                      Statistically verifies whether premium emotional readiness and strict setup adherence translate to higher win rates and lower drawdown factors.
+                      Your results on days you rated 8 or higher.
                     </p>
                   </div>
 
@@ -1179,26 +1066,26 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                     <div className="absolute top-0 right-0 w-16 h-16 bg-rose-500/5 blur-xl rounded-full" />
                     
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-mono font-bold uppercase text-amber-500 bg-amber-500/10 px-2 py-0.5 border border-amber-500/20 rounded flex items-center gap-1">
-                        <TrendingDown className="w-3.5 h-3.5 text-amber-500" />
-                        <span>Friction / Unrated (Score 1 - 7)</span>
+                      <span className="text-[11px] font-mono font-bold uppercase text-zinc-400 flex items-center gap-1">
+                        <TrendingDown className="w-3.5 h-3.5" />
+                        <span>Less strict or not rated (1 to 7)</span>
                       </span>
                       <span className="text-[10px] font-mono font-bold text-zinc-400 bg-zinc-950 px-2 py-0.5 rounded border border-zinc-850">
-                        {monthlySummary.correlation.low.days} Calendar Days
+                        {monthlySummary.correlation.low.days} days
                       </span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 text-xs font-mono">
                       <div className="bg-zinc-950/50 p-2 rounded-lg border border-zinc-850/40">
-                        <span className="text-[9px] text-zinc-550 block uppercase font-bold">Total Trades</span>
-                        <span className="font-bold text-zinc-200">{monthlySummary.correlation.low.trades} Executed</span>
+                        <span className="text-[9px] text-zinc-550 block uppercase font-bold">Trades</span>
+                        <span className="font-bold text-zinc-200">{monthlySummary.correlation.low.trades}</span>
                       </div>
                       <div className="bg-zinc-950/50 p-2 rounded-lg border border-zinc-850/40">
                         <span className="text-[9px] text-zinc-550 block uppercase font-bold">Win rate</span>
                         <span className="font-bold text-rose-400">{monthlySummary.correlation.low.winRate.toFixed(1)}%</span>
                       </div>
                       <div className="col-span-2 bg-zinc-950/70 p-2.5 rounded-lg border border-rose-500/20 flex justify-between items-center">
-                        <span className="text-[9px] text-zinc-400 uppercase font-bold">Total Friction Return</span>
+                        <span className="text-[9px] text-zinc-400 uppercase font-bold">Result</span>
                         <span className={`text-[13px] font-black font-mono ${monthlySummary.correlation.low.totalR >= 0 ? 'text-emerald-450' : 'text-rose-450'}`}>
                           {monthlySummary.correlation.low.totalR >= 0 ? `+${monthlySummary.correlation.low.totalR.toFixed(2)}` : monthlySummary.correlation.low.totalR.toFixed(2)} R
                         </span>
@@ -1206,7 +1093,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                     </div>
 
                     <p className="text-[10px] text-zinc-450 font-sans leading-relaxed">
-                      Reflects performance intervals where missing logs, rule bending, fatigue, revenge trading, or suboptimal plans increase friction risk.
+                      Your results on all other days.
                     </p>
                   </div>
 
@@ -1219,7 +1106,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                   <div className="flex items-center gap-2">
                     <div className="w-2.5 h-2.5 rounded-full bg-purple-500" />
                     <h3 className="text-xs font-bold font-mono text-zinc-200 uppercase tracking-wide">
-                      Monthly Execution Ledger
+                      Day by day
                     </h3>
                   </div>
                   <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest font-semibold">
@@ -1230,7 +1117,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                 {monthlySummary.daysBreakdown.length === 0 ? (
                   <div className="border border-dashed border-zinc-800 bg-zinc-950/20 rounded-2xl p-10 text-center space-y-3">
                     <AlertCircle className="w-8 h-8 mx-auto text-zinc-500" />
-                    <h4 className="text-zinc-400 font-mono text-xs font-bold uppercase tracking-wider">No Activity Logged</h4>
+                    <h4 className="text-zinc-400 font-mono text-xs font-bold uppercase tracking-wider">Nothing this month</h4>
                     <p className="text-zinc-450 font-sans text-xs max-w-sm mx-auto leading-relaxed">
                       You haven't logged any trades or written journal entries for {MONTHS[currentMonth]} {currentYear} yet. Choose days in the calendar on the left to start planning.
                     </p>
@@ -1242,8 +1129,8 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                     <div className="grid grid-cols-12 gap-2 bg-zinc-950/50 p-3.5 text-[9.5px] font-mono font-bold text-zinc-550 uppercase tracking-wider border-b border-zinc-805">
                       <div className="col-span-3">Date</div>
                       <div className="col-span-2 text-center">Discipline</div>
-                      <div className="col-span-3 text-center">Market Proof</div>
-                      <div className="col-span-3">End Of Day Insight</div>
+                      <div className="col-span-3 text-center">Trades</div>
+                      <div className="col-span-3">Lesson</div>
                       <div className="col-span-1 text-right border-zinc-800">Review</div>
                     </div>
 
@@ -1280,7 +1167,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                                 </span>
                               ) : (
                                 <span className="text-[9px] font-mono text-zinc-600 bg-zinc-900 border border-zinc-850 px-1.5 py-0.5 rounded">
-                                  Not Rated
+                                  Not rated
                                 </span>
                               )}
                             </div>
@@ -1304,7 +1191,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                                 </div>
                               ) : (
                                 <span className="text-[9px] font-mono text-zinc-550 font-semibold italic">
-                                  No Execution logs
+                                  No trades
                                 </span>
                               )}
                             </div>
@@ -1317,7 +1204,7 @@ export function TradingJournal({ systems, liveTrades }: TradingJournalProps) {
                                 </p>
                               ) : (
                                 <span className="text-[9px] text-zinc-600 font-sans italic">
-                                  No daily lesson recorded.
+                                  No lesson
                                 </span>
                               )}
                             </div>

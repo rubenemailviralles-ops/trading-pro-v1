@@ -7,7 +7,7 @@ interface PieChartProps {
   title?: string;
 }
 
-export const PieChartContent: React.FC<PieChartProps> = ({ trades, title = "Trade Outcome Breakdown" }) => {
+export const PieChartContent: React.FC<PieChartProps> = ({ trades, title = "Wins and losses" }) => {
   const [periodValue, setPeriodValue] = useState<number>(100);
   const [periodType, setPeriodType] = useState<'days' | 'trades'>('days');
 
@@ -223,10 +223,10 @@ export const PieChartContent: React.FC<PieChartProps> = ({ trades, title = "Trad
               <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-2 border-b border-zinc-850 pb-2">
                 <div>
                   <span className="text-xs font-semibold text-zinc-300 font-sans flex items-center gap-1.5">
-                    Average R-Multiple over Time
+                    Average result
                   </span>
                   <p className="text-[10px] text-zinc-500">
-                    Configure calculation range
+                    How far back to look
                   </p>
                 </div>
                 
@@ -266,7 +266,7 @@ export const PieChartContent: React.FC<PieChartProps> = ({ trades, title = "Trad
               <div className="flex flex-wrap items-center gap-2">
                 {/* Direct Input */}
                 <div className="flex items-center gap-1.5 bg-zinc-900 border border-zinc-805 rounded px-2 py-1 h-7">
-                  <span className="text-[10px] uppercase font-mono text-zinc-500 font-bold">Range:</span>
+                  <span className="text-[10px] uppercase font-mono text-zinc-500 font-bold">Last</span>
                   <input
                     type="number"
                     min="1"
@@ -328,19 +328,19 @@ export const PieChartContent: React.FC<PieChartProps> = ({ trades, title = "Trad
                   {periodStats.avgR >= 0 ? '+' : ''}{periodStats.avgR.toFixed(2)}R
                 </span>
                 <span className="text-[10px] font-mono text-zinc-500">
-                  Avg. R across {periodStats.count} qualified trades ({periodType === 'days' ? `last ${periodValue} days` : `last ${periodValue} trades`})
+                  a trade, over {periodStats.count} closed trades
                 </span>
               </div>
               
               {/* Diagnostic/Insight label */}
               <p className="text-[10px] text-zinc-400 leading-snug">
                 {periodStats.avgR > 1.2 
-                  ? "🎯 Highly profitable expectation. Standard reward multiple easily outpaces stop loss rate." 
+                  ? "Your wins are much larger than your losses." 
                   : periodStats.avgR > 0 
-                  ? "📈 Net-positive expectation. Winrate & take-profit configurations are stable." 
+                  ? "You make money on the average trade." 
                   : periodStats.count === 0 
-                  ? "Log backtest trades within this range to view active performance." 
-                  : "⚠️ Negative performance expectation. Adjust stop levels or review entry triggers."}
+                  ? "No trades in this time. Pick a longer one." 
+                  : "You lose money on the average trade. Check your stops and entries."}
               </p>
             </div>
           </div>

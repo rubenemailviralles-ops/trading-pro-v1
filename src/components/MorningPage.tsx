@@ -66,7 +66,7 @@ const Focus: React.FC<{ week: string; trades: LiveTrade[]; systems: TradingSyste
             <input
               type="text" aria-label="Your focus this week" placeholder="One thing to do better, such as: wait for the candle to close" maxLength={200}
               value={draft ?? ''} onChange={e => setDraft(e.target.value)}
-              className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-zinc-800 bg-zinc-950 text-[13px] text-zinc-100"
+              className="sm:flex-1 min-w-0 h-10 max-sm:h-11 shrink-0 sm:shrink px-3 rounded-lg border border-zinc-800 bg-zinc-950 text-[13px] text-zinc-100"
             />
             <div className="flex gap-2">
               <button type="submit" disabled={!text && !draft?.trim()} className="replay-button is-strong flex-1">Save</button>

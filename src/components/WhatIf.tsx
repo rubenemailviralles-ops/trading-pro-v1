@@ -4,6 +4,7 @@ import { labelsFor, sortChronologically } from '../analytics';
 import { LiveTrade } from '../types';
 import { applyToLog, compareOutcomes, LeaveKey, needsPrices, Outcomes, Problem, Rule } from '../whatIf';
 import { ReplayProgress, replayTrades } from '../whatIfPrices';
+import { dayOf } from '../words';
 import { signedR, toneOf } from './shell/Today';
 
 const KINDS: { kind: Rule['kind']; label: string }[] = [
@@ -206,7 +207,7 @@ const Result: React.FC<ResultProps> = ({ result: { was, now, changes, problems }
             <tbody>
               {(showsAll ? changes.slice(0, MAX_REPLAYED) : changes.slice(0, CHANGES_SHOWN)).map(({ trade, was: before, now: after, isOpen }) => (
                 <tr key={trade.id} className="border-b border-zinc-850 last:border-0">
-                  <td className="py-2 pr-3 text-zinc-200"><span className="font-medium">{trade.pair || `Trade ${trade.tradeNumber}`}</span> <span className="whitespace-nowrap text-zinc-500">{trade.date} {trade.time}</span></td>
+                  <td className="py-2 pr-3 text-zinc-200"><span className="font-medium">{trade.pair || `Trade ${trade.tradeNumber}`}</span> <span className="whitespace-nowrap text-zinc-500">{dayOf(trade.date)} {trade.time}</span></td>
                   <td className={`py-2 px-2 text-right ${toneOf(before)}`}>{signedR(before)}</td>
                   <td className={`py-2 px-2 text-right ${after === null ? 'text-zinc-400' : toneOf(after)}`}>{after === null ? 'Not taken' : signedR(after)}{isOpen && ' open'}</td>
                   <td className={`py-2 pl-2 text-right font-semibold ${toneOf((after ?? 0) - before)}`}>{signedR((after ?? 0) - before)}</td>

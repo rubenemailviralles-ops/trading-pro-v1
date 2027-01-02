@@ -1,23 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { TradingSystem, BacktestTrade } from '../types';
 import { detectColumns, isDayFirst, parseDate, parseNumber, parseSpreadsheetText, parseTime } from '../spreadsheet';
-import { 
-  X, 
-  FileSpreadsheet, 
-  Upload, 
-  ClipboardPaste, 
-  Link2, 
-  Check, 
-  AlertCircle, 
-  RefreshCw, 
-  HelpCircle, 
-  Eye, 
-  SlidersHorizontal,
-  Download,
-  Copy,
-  FileText,
-  Database
-} from 'lucide-react';
+import { X, FileSpreadsheet, Upload, ClipboardPaste, Link2, Check, AlertCircle, RefreshCw, Download, Copy, FileText } from 'lucide-react';
+import { sideOf } from '../words';
 
 const parseDirection = (val: string | undefined): 'long' | 'short' | undefined => {
   if (!val) return undefined;
@@ -208,10 +193,10 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
     try {
       const tsvContent = convertTradesToTSV(tradesToExport);
       navigator.clipboard.writeText(tsvContent);
-      setCopyFeedback('TSV data copied to clipboard! You can paste now directly (Ctrl+V) in Google Sheets or Microsoft Excel.');
+      setCopyFeedback('Copied. Paste it in Google Sheets or Excel.');
       setTimeout(() => setCopyFeedback(null), 5000);
     } catch (err) {
-      setCopyFeedback('Failed to write to clipboard. Please try manually selecting and copying values.');
+      setCopyFeedback('Your browser did not let the app copy. Download the CSV file instead.');
     }
   };
   
@@ -253,13 +238,13 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
       reader.onload = (evt) => {
         const text = evt.target?.result as string;
         if (!text) {
-          setParseError("The uploaded file could not be parsed or is empty.");
+          setParseError("This file is empty, or it is not a spreadsheet the app can read.");
           return;
         }
 
         const rows = parseSpreadsheetText(text);
         if (rows.length === 0) {
-          setParseError("Could not identify any records or cells in the uploaded spreadsheet file.");
+          setParseError("No rows were found in this file.");
           return;
         }
 
@@ -282,7 +267,7 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
         setShowMappingStep(true);
       };
       reader.onerror = () => {
-        setParseError("An error occurred while reading the file.");
+        setParseError("This file could not be read. Try again, or save it as CSV first.");
       };
       reader.readAsText(file);
     }
@@ -291,12 +276,12 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
   const handleAnalyzePasted = () => {
     setParseError(null);
     if (!pastedData.trim()) {
-      setParseError('Please paste some spreadsheet data in the textarea first.');
+      setParseError('Paste your rows first.');
       return;
     }
     const rows = parseSpreadsheetText(pastedData);
     if (rows.length === 0) {
-      setParseError('Could not identify any rows or columns in the pasted text buffer.');
+      setParseError('No rows were found in what you pasted.');
       return;
     }
     setParsedRows(rows);
@@ -328,14 +313,14 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
     setParseError(null);
     setIsFetchingLink(true);
     if (!sheetUrl.trim()) {
-      setParseError('Please paste a shared Google Sheets link.');
+      setParseError('Paste a Google Sheets link first.');
       setIsFetchingLink(false);
       return;
     }
 
     const sheetIdMatch = sheetUrl.match(/\/d\/([a-zA-Z0-9-_]+)/);
     if (!sheetIdMatch) {
-      setParseError('Could not extract the Spreadsheet ID. Please verify you pasted a valid Google Sheets URL.');
+      setParseError('This is not a Google Sheets link. Copy it from the address bar of your sheet.');
       setIsFetchingLink(false);
       return;
     }
@@ -355,7 +340,7 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
       const csvText = await response.text();
       const rows = parseSpreadsheetText(csvText);
       if (rows.length === 0) {
-        setParseError('The Google Sheet download succeeded, but the retrieved CSV output is empty.');
+        setParseError('This sheet is empty.');
         setIsFetchingLink(false);
         return;
       }
@@ -384,7 +369,7 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
       setShowMappingStep(true);
     } catch (err: any) {
       console.warn('Sheets download failed: ', err);
-      setParseError(`Failed to fetch from Google Sheets directly (CORS cross-origin request block, or private sheet).\n\nTo resolve: Either share sheets as "Anyone with the link can view", or use the 100% reliable "File Upload" or "Direct Copy-Paste" tab above!`);
+      setParseError('The sheet could not be opened. Share it as "Anyone with the link", or use a file or copy and paste.');
     } finally {
       setIsFetchingLink(false);
     }
@@ -565,744 +550,184 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
     onClose();
   };
 
+  const rowCount = hasHeader ? Math.max(0, parsedRows.length - 1) : parsedRows.length;
+  const columnField = (field: keyof typeof columnMappings, label: string, none = 'Not in my file') => (
+    <label className="field">
+      <span>{label}</span>
+      <select value={columnMappings[field]} onChange={e => setColumnMappings(p => ({ ...p, [field]: Number(e.target.value) }))}>
+        <option value={-1}>{none}</option>
+        {parsedRows[0]?.map((col, idx) => <option key={idx} value={idx}>{idx + 1}: {col || 'Empty'}</option>)}
+      </select>
+    </label>
+  );
+  const choose = (source: typeof activeSourceType) => { setActiveSourceType(source); setParseError(null); };
+
   return (
-    <div className="fixed inset-0 bg-zinc-950/75 backdrop-blur-md flex items-center justify-center p-4 z-[999] overflow-y-auto animate-in fade-in duration-200">
-      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-3xl overflow-hidden shadow-2xl my-8">
-        {/* Header */}
-        <div className="bg-zinc-950 px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
-          <div className="flex items-center gap-2.5 text-purple-400">
-            <FileSpreadsheet className="w-5 h-5 animate-pulse" />
-            <div>
-              <h3 className="text-zinc-100 font-bold font-sans tracking-tight text-sm">
-                {modalAction === 'import'
-                  ? (isNewSystemCreation ? 'Import New Trading System Spreadsheet' : `Import Spreadsheet into ${targetSystem?.name}`)
-                  : `Export Spreadsheet / Backtests for ${targetSystem?.name || 'Active System'}`
-                }
-              </h3>
-              <p className="text-[11px] text-zinc-500 font-sans tracking-wide">
-                {modalAction === 'import'
-                  ? 'Seamless CSV, TSV Excel or Google Sheets Syncing Engine with Unlimited Rows'
-                  : 'Download compliant CSV logs or backup whole system states with portable file structures'
-                }
-              </p>
-            </div>
+    <div className="sheet-backdrop">
+      <div className="sheet" role="dialog" aria-modal="true" aria-label="Import or export trades">
+        <header className="sheet-head">
+          <FileSpreadsheet />
+          <div>
+            <h3>{modalAction === 'import' ? 'Import trades' : 'Export trades'}</h3>
+            <p>{modalAction === 'import' && isNewSystemCreation ? 'Into a new trading system' : targetSystem?.name || 'Your trading system'}</p>
           </div>
-          <button 
-            onClick={onClose}
-            className="text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+          <button type="button" onClick={onClose} className="replay-icon" aria-label="Close"><X className="w-4 h-4" /></button>
+        </header>
 
-        {/* Top Segmented Action Selector (Hidden during mapping preview step to prevent navigation state conflicts) */}
-        {!showMappingStep && (
-          <div className="px-6 pt-5">
-            <div className="grid grid-cols-2 p-1 bg-zinc-950 rounded-xl border border-zinc-850/80">
-              <button
-                type="button"
-                onClick={() => { setModalAction('import'); setParseError(null); }}
-                className={`py-2 text-center font-mono text-xs font-bold rounded-lg transition-all cursor-pointer select-none ${
-                  modalAction === 'import'
-                    ? 'bg-purple-950/50 text-purple-400 border border-purple-900/60 font-black shadow-inner'
-                    : 'text-zinc-500 hover:text-zinc-300'
-                }`}
-              >
-                📥 IMPORT WORKBOOK
-              </button>
-              <button
-                type="button"
-                onClick={() => { setModalAction('export'); setParseError(null); }}
-                className={`py-2 text-center font-mono text-xs font-bold rounded-lg transition-all cursor-pointer select-none ${
-                  modalAction === 'export'
-                    ? 'bg-purple-950/50 text-purple-400 border border-purple-900/60 font-black shadow-inner'
-                    : 'text-zinc-500 hover:text-zinc-300'
-                }`}
-              >
-                📤 EXPORT TRADES
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Outer body content */}
-        <div className="p-6 space-y-5 max-h-[70vh] overflow-y-auto text-left">
-          {parseError && (
-            <div className="bg-rose-950/20 border border-rose-900/30 p-3.5 rounded-xl flex items-start gap-3 text-xs text-rose-300 animate-in fade-in duration-150">
-              <AlertCircle className="w-4 h-4 text-rose-455 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <span className="font-bold font-mono uppercase tracking-wider block">Import Error Detected</span>
-                <p className="font-sans leading-relaxed whitespace-pre-line text-zinc-400">{parseError}</p>
-              </div>
+        <div className="sheet-body">
+          {!showMappingStep && (
+            <div className="replay-segment">
+              <button type="button" aria-pressed={modalAction === 'import'} onClick={() => { setModalAction('import'); setParseError(null); }}>Import</button>
+              <button type="button" aria-pressed={modalAction === 'export'} onClick={() => { setModalAction('export'); setParseError(null); }}>Export</button>
             </div>
           )}
 
+          {parseError && <p role="alert" className="sheet-alert"><AlertCircle />{parseError}</p>}
+
           {modalAction === 'export' ? (
-            <div className="space-y-5 animate-in fade-in duration-200">
-              
-              {copyFeedback && (
-                <div className="bg-emerald-950/40 border border-emerald-900 p-3.5 rounded-xl flex items-start gap-3 text-xs text-emerald-400 animate-in fade-in duration-150">
-                  <Check className="w-4 h-4 text-emerald-450 shrink-0 mt-0.5" />
-                  <p className="font-sans leading-relaxed">{copyFeedback}</p>
-                </div>
-              )}
-
-              {/* Status Info box */}
-              <div className="bg-zinc-950/40 border border-zinc-850 rounded-xl p-4 flex items-center justify-between gap-4">
-                <div className="space-y-1 text-left">
-                  <span className="text-[9px] font-mono uppercase text-purple-450 font-bold tracking-widest block">Available System Source</span>
-                  <h4 className="text-zinc-200 text-sm font-semibold tracking-tight font-sans">
-                    {targetSystem?.name || 'Active Backtest Logs'}
-                  </h4>
-                  <p className="text-xs text-zinc-500 font-sans">
-                    Containing <strong className="text-purple-400 font-mono text-[11px]">{tradesToExport.length}</strong> active trade logs and performance guidelines.
-                  </p>
-                </div>
-                <div className="p-3 bg-purple-950/20 border border-purple-900/40 rounded-xl">
-                  <Database className="w-6 h-6 text-purple-400" />
-                </div>
-              </div>
-
+            <>
+              {copyFeedback && <p role="status" className="sheet-note"><Check />{copyFeedback}</p>}
               {tradesToExport.length === 0 ? (
-                <div className="border border-dashed border-zinc-805 bg-zinc-950/20 rounded-xl p-8 text-center text-zinc-500 text-xs font-mono">
-                  There are no active trades mapped under this system yet. Populate log workbooks or import spreadsheets to enable export controls.
-                </div>
+                <p className="sheet-empty">This system has no trades yet. Add or import some, then you can export them here.</p>
               ) : (
                 <>
-                  {/* Export Options Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {/* CSV */}
-                    <button
-                      type="button"
-                      onClick={handleCSVDownload}
-                      className="p-4 bg-zinc-950/30 border border-zinc-850 hover:border-purple-900 hover:bg-purple-950/10 rounded-xl text-left space-y-2 group transition-all duration-200 cursor-pointer"
-                    >
-                      <div className="flex justify-between items-center">
-                        <div className="p-2 bg-purple-950/40 border border-purple-900/40 rounded-lg text-purple-400">
-                          <Download className="w-4 h-4" />
-                        </div>
-                        <span className="text-[9px] font-mono text-zinc-600 group-hover:text-purple-500 transition-colors uppercase font-bold">Standard CSV</span>
-                      </div>
-                      <h5 className="text-xs font-bold font-mono text-zinc-200 group-hover:text-purple-400 transition-colors">Download CSV</h5>
-                      <span className="text-[10px] text-zinc-500 font-sans block leading-tight">
-                        Best for Microsoft Excel, custom databases, and generic data portability.
-                      </span>
-                    </button>
-
-                    {/* TSV Clipboard Copy */}
-                    <button
-                      type="button"
-                      onClick={handleCopyTSVClipboard}
-                      className="p-4 bg-zinc-950/30 border border-zinc-850 hover:border-purple-900 hover:bg-purple-950/10 rounded-xl text-left space-y-2 group transition-all duration-200 cursor-pointer"
-                    >
-                      <div className="flex justify-between items-center">
-                        <div className="p-2 bg-purple-950/40 border border-purple-900/40 rounded-lg text-purple-400">
-                          <Copy className="w-4 h-4" />
-                        </div>
-                        <span className="text-[9px] font-mono text-zinc-600 group-hover:text-purple-500 transition-colors uppercase font-bold">Clipboard Paste</span>
-                      </div>
-                      <h5 className="text-xs font-bold font-mono text-zinc-200 group-hover:text-purple-400 transition-colors">Copy Sheets Format</h5>
-                      <span className="text-[10px] text-zinc-500 font-sans block leading-tight">
-                        Instant columns copy. Paste directly (Ctrl+V) inside Google Sheets or Excel cells.
-                      </span>
-                    </button>
-
-                    {/* JSON State backup */}
-                    <button
-                      type="button"
-                      onClick={handleJSONDownload}
-                      className="p-4 bg-zinc-950/30 border border-zinc-850 hover:border-purple-900 hover:bg-purple-950/10 rounded-xl text-left space-y-2 group transition-all duration-200 cursor-pointer"
-                    >
-                      <div className="flex justify-between items-center">
-                        <div className="p-2 bg-purple-950/40 border border-purple-900/40 rounded-lg text-purple-400">
-                          <FileText className="w-4 h-4" />
-                        </div>
-                        <span className="text-[9px] font-mono text-zinc-600 group-hover:text-purple-500 transition-colors uppercase font-bold">System Sync</span>
-                      </div>
-                      <h5 className="text-xs font-bold font-mono text-zinc-200 group-hover:text-purple-400 transition-colors">Download JSON</h5>
-                      <span className="text-[10px] text-zinc-500 font-sans block leading-tight">
-                        Complete raw database backup. Re-import anywhere to restore precise active states.
-                      </span>
-                    </button>
+                  <div className="sheet-choices">
+                    <button type="button" onClick={handleCSVDownload}><Download /><strong>Download CSV</strong><span>For Excel and most other apps</span></button>
+                    <button type="button" onClick={handleCopyTSVClipboard}><Copy /><strong>Copy for a sheet</strong><span>Then paste it in Google Sheets or Excel</span></button>
+                    <button type="button" onClick={handleJSONDownload}><FileText /><strong>Download JSON</strong><span>Everything in this system, to import again later</span></button>
                   </div>
-
-                  {/* Micro Visual Preview */}
-                  <div className="space-y-2 pt-1">
-                    <span className="text-[9px] font-mono uppercase text-zinc-500 font-bold tracking-widest block font-bold">Export Data Preview (First 5 records)</span>
-                    <div className="border border-zinc-850 rounded-xl overflow-hidden bg-zinc-950/50">
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left font-mono text-[10px] border-collapse">
-                          <thead>
-                            <tr className="bg-zinc-950 border-b border-zinc-850 text-zinc-500">
-                              <th className="p-2 border-r border-zinc-900 w-12 text-center">Trade #</th>
-                              <th className="p-2 border-r border-zinc-900">Pair</th>
-                              <th className="p-2 border-r border-zinc-900 text-center">Dir</th>
-                              <th className="p-2 border-r border-zinc-900 text-right">Entry</th>
-                              <th className="p-2 border-r border-zinc-900 text-right">Exit</th>
-                              <th className="p-2 border-r border-zinc-900 text-center">Outcome</th>
-                              <th className="p-2 text-right">R-Multiple</th>
+                  <div className="space-y-2">
+                    <h4 className="sheet-title">The first {Math.min(5, tradesToExport.length)} of {tradesToExport.length} trades</h4>
+                    <div className="sheet-table">
+                      <table>
+                        <thead><tr><th>#</th><th>Market</th><th>Side</th><th>Entry</th><th>Exit</th><th>Result</th></tr></thead>
+                        <tbody>
+                          {tradesToExport.slice(0, 5).map((t, idx) => (
+                            <tr key={idx}>
+                              <td>{t.tradeNumber}</td>
+                              <td className="uppercase">{t.pair || '-'}</td>
+                              <td className={t.direction === 'long' ? 'text-emerald-400' : t.direction === 'short' ? 'text-rose-400' : ''}>{t.direction ? sideOf(t.direction) : '-'}</td>
+                              <td>{t.entryPrice || '-'}</td>
+                              <td>{t.exitPrice || '-'}</td>
+                              <td className={t.outcome === 'win' ? 'text-emerald-400' : t.outcome === 'loss' ? 'text-rose-400' : ''}>{t.rMultiple !== '' ? `${t.rMultiple}R` : '-'}</td>
                             </tr>
-                          </thead>
-                          <tbody className="divide-y divide-zinc-900 text-zinc-400 animate-in fade-in">
-                            {tradesToExport.slice(0, 5).map((t, idx) => (
-                              <tr key={idx} className="hover:bg-zinc-900/20">
-                                <td className="p-2 border-r border-zinc-900 text-center text-zinc-505 bg-zinc-950/25">{t.tradeNumber}</td>
-                                <td className="p-2 border-r border-zinc-900 text-zinc-300 font-bold uppercase">{t.pair || '—'}</td>
-                                <td className="p-2 border-r border-zinc-900 text-center">
-                                  {t.direction === 'long' ? (
-                                    <span className="text-emerald-500 bg-emerald-950/10 px-1 py-0.5 rounded text-[8px] font-bold uppercase">LONG</span>
-                                  ) : t.direction === 'short' ? (
-                                    <span className="text-rose-500 bg-rose-950/10 px-1 py-0.5 rounded text-[8px] font-bold uppercase">SHORT</span>
-                                  ) : (
-                                    <span className="text-zinc-600">—</span>
-                                  )}
-                                </td>
-                                <td className="p-2 border-r border-zinc-900 text-right font-bold text-zinc-300">{t.entryPrice || '—'}</td>
-                                <td className="p-2 border-r border-zinc-900 text-right text-zinc-450">{t.exitPrice || '—'}</td>
-                                <td className="p-2 border-r border-zinc-900 text-center">
-                                  {t.outcome === 'win' ? (
-                                    <span className="text-emerald-400 bg-emerald-950/20 border border-emerald-900/45 rounded px-1.5 py-0.5 font-bold uppercase text-[8px]">WIN</span>
-                                  ) : t.outcome === 'loss' ? (
-                                    <span className="text-rose-450 bg-rose-950/20 border border-rose-900/45 rounded px-1.5 py-0.5 font-bold uppercase text-[8px]">LOSS</span>
-                                  ) : t.outcome === 'breakeven' ? (
-                                    <span className="text-zinc-400 bg-zinc-950 border border-zinc-800 rounded px-1.5 py-0.5 font-bold uppercase text-[8px]">BE</span>
-                                  ) : (
-                                    <span className="text-zinc-600">—</span>
-                                  )}
-                                </td>
-                                <td className="p-2 text-right font-mono font-bold text-zinc-300">{t.rMultiple !== '' ? `${t.rMultiple} R` : '—'}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 </>
               )}
-            </div>
-          ) : (
-            !showMappingStep ? (
-              <div className="space-y-5">
-                {/* If creating a brand new system, let them specify/preview the system name */}
-                {isNewSystemCreation && (
-                  <div className="bg-zinc-950/40 p-4 border border-zinc-850 rounded-xl space-y-2">
-                    <span className="text-[9px] font-mono uppercase text-purple-450 font-bold tracking-widest block">System Destination Label</span>
-                    <label className="block text-xs font-mono text-zinc-400 font-bold mb-1">Trading System Name (Derived from sheet name or editable)</label>
-                    <input
-                      type="text"
-                      value={systemNameInput}
-                      onChange={(e) => setSystemNameInput(e.target.value)}
-                      placeholder="Enter Custom System Name..."
-                      className="w-full bg-zinc-950 text-xs font-mono text-zinc-200 border border-zinc-800 rounded-lg p-2.5 focus:outline-none focus:border-purple-500"
-                    />
-                    <p className="text-[10px] text-zinc-500 font-sans">
-                      Once imported, our system will generate a custom trading workspace list entry under this specific name.
-                    </p>
-                  </div>
-                )}
+            </>
+          ) : !showMappingStep ? (
+            <>
+              {isNewSystemCreation && (
+                <label className="field">
+                  <span>Name of the new system</span>
+                  <input type="text" value={systemNameInput} onChange={(e) => setSystemNameInput(e.target.value)} placeholder="Such as: London breakout" />
+                </label>
+              )}
 
-              {/* Import Options Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* File Upload */}
-                <button
-                  type="button"
-                  onClick={() => { setActiveSourceType('file'); setParseError(null); }}
-                  className={`p-4 bg-zinc-950/30 border rounded-xl text-left space-y-2 group transition-all duration-200 cursor-pointer ${
-                    activeSourceType === 'file'
-                      ? 'border-purple-500 bg-purple-950/20'
-                      : 'border-zinc-850 hover:border-purple-900 hover:bg-purple-950/10'
-                  }`}
-                >
-                  <div className="flex justify-between items-center">
-                    <div className={`p-2 rounded-lg ${
-                      activeSourceType === 'file' ? 'bg-purple-500/10 text-purple-450' : 'bg-purple-950/40 text-purple-400'
-                    }`}>
-                      <Upload className="w-4 h-4" />
-                    </div>
-                    <span className="text-[9px] font-mono text-zinc-600 group-hover:text-purple-500 transition-colors uppercase font-bold">Spreadsheet File</span>
-                  </div>
-                  <h5 className="text-xs font-bold font-mono text-zinc-200 group-hover:text-purple-400 transition-colors">Upload Workbook</h5>
-                  <span className="text-[10px] text-zinc-500 font-sans block leading-tight">
-                    Supports standard Excel exports, comma or tab delimited (.csv, .tsv, .txt).
-                  </span>
-                </button>
-
-                {/* Direct Paste */}
-                <button
-                  type="button"
-                  onClick={() => { setActiveSourceType('paste'); setParseError(null); }}
-                  className={`p-4 bg-zinc-950/30 border rounded-xl text-left space-y-2 group transition-all duration-200 cursor-pointer ${
-                    activeSourceType === 'paste'
-                      ? 'border-purple-500 bg-purple-950/20'
-                      : 'border-zinc-850 hover:border-purple-900 hover:bg-purple-950/10'
-                  }`}
-                >
-                  <div className="flex justify-between items-center">
-                    <div className={`p-2 rounded-lg ${
-                      activeSourceType === 'paste' ? 'bg-purple-500/10 text-purple-450' : 'bg-purple-950/40 text-purple-400'
-                    }`}>
-                      <ClipboardPaste className="w-4 h-4" />
-                    </div>
-                    <span className="text-[9px] font-mono text-zinc-600 group-hover:text-purple-500 transition-colors uppercase font-bold">Clipboard Paste</span>
-                  </div>
-                  <h5 className="text-xs font-bold font-mono text-zinc-200 group-hover:text-purple-400 transition-colors">Direct Copy-Paste</h5>
-                  <span className="text-[10px] text-zinc-500 font-sans block leading-tight">
-                    Select rows in Google Sheets or Excel, copy, and paste immediately here.
-                  </span>
-                </button>
-
-                {/* Shared URL Link */}
-                <button
-                  type="button"
-                  onClick={() => { setActiveSourceType('link'); setParseError(null); }}
-                  className={`p-4 bg-zinc-950/30 border rounded-xl text-left space-y-2 group transition-all duration-200 cursor-pointer ${
-                    activeSourceType === 'link'
-                      ? 'border-purple-500 bg-purple-950/20'
-                      : 'border-zinc-850 hover:border-purple-900 hover:bg-purple-950/10'
-                  }`}
-                >
-                  <div className="flex justify-between items-center">
-                    <div className={`p-2 rounded-lg ${
-                      activeSourceType === 'link' ? 'bg-purple-500/10 text-purple-450' : 'bg-purple-950/40 text-purple-400'
-                    }`}>
-                      <Link2 className="w-4 h-4" />
-                    </div>
-                    <span className="text-[9px] font-mono text-zinc-600 group-hover:text-purple-500 transition-colors uppercase font-bold">Cloud Web Sync</span>
-                  </div>
-                  <h5 className="text-xs font-bold font-mono text-zinc-200 group-hover:text-purple-400 transition-colors">Google Sheets Link</h5>
-                  <span className="text-[10px] text-zinc-500 font-sans block leading-tight">
-                    Import directly from any public or "anyone with the link" Google Sheet.
-                  </span>
-                </button>
+              <div className="sheet-choices">
+                <button type="button" aria-pressed={activeSourceType === 'file'} onClick={() => choose('file')}><Upload /><strong>A file</strong><span>CSV from Excel, MetaTrader or TradingView</span></button>
+                <button type="button" aria-pressed={activeSourceType === 'paste'} onClick={() => choose('paste')}><ClipboardPaste /><strong>Copy and paste</strong><span>Rows from any spreadsheet</span></button>
+                <button type="button" aria-pressed={activeSourceType === 'link'} onClick={() => choose('link')}><Link2 /><strong>Google Sheets link</strong><span>A sheet that you share by link</span></button>
               </div>
 
-              {/* Source Tab 1: File Input Selector */}
               {activeSourceType === 'file' && (
-                <div className="space-y-4">
-                  <div className="border border-dashed border-zinc-800 bg-zinc-950/40 rounded-xl p-8 text-center flex flex-col items-center">
-                    <Upload className="w-10 h-10 text-purple-500 mb-3 animate-bounce" />
-                    <p className="text-zinc-305 text-sm font-sans font-bold">Select CSV Spreadsheet File</p>
-                    <p className="text-xs text-zinc-500 font-sans mt-1 mb-5">Supports standard spreadsheet exports containing arbitrary number of rows.</p>
-                    
-                    <label className="px-5 py-2.5 bg-purple-600 hover:bg-purple-550 text-white font-mono font-bold text-xs rounded-xl shadow-lg transition-all active:scale-95 cursor-pointer select-none">
-                      <span>CHOOSE SPREADSHEET FILE</span>
-                      <input
-                        type="file"
-                        accept=".csv,.tsv,.txt"
-                        onChange={handleFileChange}
-                        className="hidden"
-                      />
-                    </label>
-                    {uploadedFileName && (
-                      <span className="mt-3.5 text-xs font-mono text-purple-300 bg-purple-950/30 px-3 py-1 rounded-md border border-purple-900/40">
-                        📁 {uploadedFileName}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="bg-zinc-950/30 border border-zinc-850 p-4 rounded-xl space-y-2">
-                    <h5 className="text-xs font-mono font-bold text-zinc-300 flex items-center gap-1.5">
-                      <HelpCircle className="w-3.5 h-3.5 text-purple-400" />
-                      <span>Note regarding imports:</span>
-                    </h5>
-                    <p className="text-xs text-zinc-400 leading-relaxed font-sans">
-                      Any file exported from Microsoft Excel, TradingView, MetaTrader, or Google Sheets as comma-delimited (.csv) or tab-delimited (.txt/.tsv) can be easily processed inside this dialog with zero trade count ceilings.
-                    </p>
-                  </div>
+                <div className="sheet-empty">
+                  <p>{uploadedFileName || 'Pick a .csv, .tsv or .txt file with any number of trades.'}</p>
+                  <label className="replay-button is-strong">
+                    <Upload className="w-4 h-4" />Choose a file
+                    <input type="file" accept=".csv,.tsv,.txt" onChange={handleFileChange} className="sr-only" />
+                  </label>
                 </div>
               )}
 
-              {/* Source Tab 2: Copy paste block */}
               {activeSourceType === 'paste' && (
-                <div className="space-y-4">
-                  <label className="block text-xs font-mono text-zinc-400 uppercase tracking-widest block font-bold">Paste Tabular Grid Cells</label>
-                  <textarea
-                    rows={7}
-                    placeholder="Select cells inside Google Sheets, Excel or trading logs, copy (Ctrl+C), paste here (Ctrl+V) directly..."
-                    value={pastedData}
-                    onChange={e => setPastedData(e.target.value)}
-                    className="w-full bg-zinc-950/90 text-xs font-mono text-zinc-200 border border-zinc-800 rounded-xl p-3.5 focus:outline-none focus:ring-1 focus:ring-purple-500 placeholder:text-zinc-700"
-                  />
-                  <div className="flex justify-between items-center pt-1">
-                    <p className="text-xs text-zinc-500 font-sans">
-                      Delineates columns utilizing tabs, commas, and semi-colons natively.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={handleAnalyzePasted}
-                      className="px-5 py-2 bg-purple-600 hover:bg-purple-550 text-white font-mono font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
-                    >
-                      <Eye className="w-4 h-4" />
-                      <span>ANALYZE PASTED GRID</span>
-                    </button>
-                  </div>
+                <div className="space-y-3">
+                  <label className="field">
+                    <span>Your rows</span>
+                    <textarea rows={7} placeholder="Copy the cells in your spreadsheet and paste them here" value={pastedData} onChange={e => setPastedData(e.target.value)} />
+                  </label>
+                  <button type="button" onClick={handleAnalyzePasted} className="replay-button is-strong w-full">Read my rows</button>
                 </div>
               )}
 
-              {/* Source Tab 3: Google Sharing Link */}
               {activeSourceType === 'link' && (
-                <div className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-mono text-zinc-400 uppercase tracking-widest block font-bold">Google Sheets Link Shared URL</label>
-                    <div className="flex gap-2">
-                      <div className="relative flex-1">
-                        <Link2 className="absolute left-3.5 top-3 w-4 h-4 text-zinc-650" />
-                        <input
-                          type="url"
-                          placeholder="https://docs.google.com/spreadsheets/d/your-spreadsheet-id/edit?usp=sharing"
-                          value={sheetUrl}
-                          onChange={e => setSheetUrl(e.target.value)}
-                          className="w-full bg-zinc-955 pl-10 pr-4 py-2.5 text-xs font-mono text-zinc-200 border border-zinc-800 rounded-xl focus:outline-none focus:border-purple-500"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleFetchGoogleSheetsUrl}
-                        disabled={isFetchingLink}
-                        className="px-4 py-2.5 bg-purple-600 hover:bg-purple-550 disabled:bg-purple-900/40 text-white font-mono font-bold text-xs rounded-xl flex items-center gap-2 transition-all cursor-pointer shrink-0"
-                      >
-                        {isFetchingLink ? (
-                          <>
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            <span>FETCHING...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>ANALYZE LINK</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="bg-zinc-950/40 border border-zinc-850 rounded-xl p-4 space-y-2">
-                    <h5 className="text-xs font-semibold text-zinc-330 font-mono uppercase flex items-center gap-1.5">
-                      <HelpCircle className="w-4 h-4 text-purple-400" />
-                      <span>Requirements for Shared Link:</span>
-                    </h5>
-                    <ol className="list-decimal list-inside text-xs text-zinc-450 space-y-1.5 font-sans leading-relaxed">
-                      <li>The sheet's shared Access must be set to <strong className="text-zinc-200">"Anyone with the link can view"</strong> (Viewer is enough).</li>
-                      <li>Copy the full URL from your browser address bar and paste it above.</li>
-                    </ol>
-                  </div>
+                <div className="space-y-3">
+                  <label className="field">
+                    <span>Link to your sheet</span>
+                    <input type="url" placeholder="https://docs.google.com/spreadsheets/..." value={sheetUrl} onChange={e => setSheetUrl(e.target.value)} />
+                  </label>
+                  <p className="text-xs text-zinc-400">In Google Sheets, open Share and choose “Anyone with the link”. Viewer is enough.</p>
+                  <button type="button" onClick={handleFetchGoogleSheetsUrl} disabled={isFetchingLink} className="replay-button is-strong w-full">
+                    {isFetchingLink && <RefreshCw className="w-4 h-4 animate-spin" />}{isFetchingLink ? 'Opening the sheet' : 'Read my sheet'}
+                  </button>
                 </div>
               )}
-            </div>
+            </>
           ) : (
-            /* Analysis & Mapping Column Configuration Step */
-            <div className="space-y-5 animate-in fade-in duration-200">
-              <div className="bg-purple-950/20 border border-purple-900/20 p-4 rounded-xl flex items-center justify-between">
-                <div>
-                  <span className="text-[9px] font-mono uppercase font-bold text-purple-450">Matrix Analyser Success</span>
-                  <p className="text-xs text-zinc-300 font-sans mt-0.5">
-                    Analyzed <strong className="text-zinc-100">{parsedRows.length} total raw rows</strong>. Map columns to database attributes. All rows will be parsed.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowMappingStep(false)}
-                  className="text-[11px] font-mono text-purple-300 hover:text-white underline cursor-pointer"
-                >
-                  ← Change Source
-                </button>
-              </div>
-
-              {/* Grid Header Peek */}
-              <div className="space-y-1.5">
-                <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest block font-bold">Dataset Peek Snippet (First 3 rows):</span>
-                <div className="overflow-x-auto border border-zinc-850 rounded-xl bg-zinc-950 max-h-[140px]">
-                  <table className="w-full text-left text-[10px] font-mono text-zinc-400">
-                    <thead className="bg-zinc-900 sticky top-0 text-zinc-200 border-b border-zinc-850">
-                      <tr>
-                        {parsedRows[0]?.map((cell, colIdx) => (
-                          <th key={colIdx} className="p-2.5 border-r border-zinc-850 min-w-[125px] whitespace-nowrap">
-                            Col #{colIdx} {cell ? `("${cell.substring(0, 16)}${cell.length > 16 ? '...' : ''}")` : ''}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
+            <>
+              <div className="space-y-2">
+                <h4 className="sheet-title">{parsedRows.length} rows found. The first 3:</h4>
+                <div className="sheet-table">
+                  <table>
+                    <thead><tr>{parsedRows[0]?.map((_, colIdx) => <th key={colIdx}>{colIdx + 1}</th>)}</tr></thead>
                     <tbody>
-                      {parsedRows.slice(0, 3).map((row, rowIdx) => (
-                        <tr key={rowIdx} className="border-b border-zinc-900 hover:bg-zinc-900/10">
-                          {row.map((cell, cellIdx) => (
-                            <td key={cellIdx} className="p-2.5 border-r border-zinc-850 max-w-[200px] overflow-hidden text-ellipsis whitespace-nowrap">
-                              {cell || <span className="text-zinc-700 italic">empty</span>}
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
+                      {parsedRows.slice(0, 3).map((row, rowIdx) => <tr key={rowIdx}>{row.map((cell, cellIdx) => <td key={cellIdx}>{cell || '-'}</td>)}</tr>)}
                     </tbody>
                   </table>
                 </div>
               </div>
 
-              {/* Column Selectors Grid */}
-              <div className="border border-zinc-850 rounded-xl p-5 bg-zinc-950/20 space-y-4">
-                <h4 className="text-[10px] font-mono text-purple-400 uppercase tracking-widest font-black flex items-center gap-1.5 pb-2.5 border-b border-zinc-850">
-                  <SlidersHorizontal className="w-4 h-4" />
-                  <span>Interactive Field Mappings Setup</span>
-                </h4>
+              <label className="sheet-check">
+                <input type="checkbox" checked={hasHeader} onChange={e => setHasHeader(e.target.checked)} />
+                <span>The first row holds the column names</span>
+              </label>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4">
-                  {/* Skip row #0 header toggle */}
-                  <div className="space-y-1 select-none">
-                    <span className="text-[10px] font-mono text-zinc-500 uppercase block font-bold tracking-wider">Row #0 Treatment</span>
-                    <label className="flex items-center gap-2 cursor-pointer text-xs font-mono text-zinc-300 bg-zinc-950 border border-zinc-850 p-2 rounded-lg">
-                      <input
-                        type="checkbox"
-                        checked={hasHeader}
-                        onChange={e => setHasHeader(e.target.checked)}
-                        className="accent-purple-500 w-4 h-4"
-                      />
-                      <span>Skip Row #0 Header Row</span>
-                    </label>
+              {!isNewSystemCreation && (
+                <div className="space-y-2">
+                  <h4 className="sheet-title">Your trades in this system</h4>
+                  <div className="replay-segment">
+                    <button type="button" aria-pressed={mergeOption === 'append'} onClick={() => setMergeOption('append')}>Keep them and add these</button>
+                    <button type="button" aria-pressed={mergeOption === 'replace'} onClick={() => setMergeOption('replace')}>Replace them</button>
                   </div>
-
-                  {/* Merge Method Strategy - active systems only */}
-                  {!isNewSystemCreation && (
-                    <div className="space-y-1">
-                      <span className="text-[10px] font-mono text-zinc-500 uppercase block font-old tracking-wider">Integrate Strategy</span>
-                      <select
-                        value={mergeOption}
-                        onChange={e => setMergeOption(e.target.value as any)}
-                        className="w-full bg-zinc-950 text-xs font-mono border border-zinc-800 rounded-lg p-2 focus:outline-none focus:border-purple-500 text-zinc-300 cursor-pointer"
-                      >
-                        <option value="append">Append to bottom of list</option>
-                        <option value="replace">Overwrite active trade ledger</option>
-                      </select>
-                    </div>
-                  )}
-
-                  {/* Pair Ticker */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-500 uppercase block font-bold tracking-wider">Pair / Ticker Column</span>
-                    <select
-                      value={columnMappings.pair}
-                      onChange={e => setColumnMappings(p => ({ ...p, pair: Number(e.target.value) }))}
-                      className="w-full bg-zinc-950 text-xs font-mono border border-zinc-800 rounded-lg p-2 focus:outline-none focus:border-purple-500 text-zinc-300 cursor-pointer"
-                    >
-                      <option value={-1}>- SKIP FIELD -</option>
-                      {parsedRows[0]?.map((col, idx) => (
-                        <option key={idx} value={idx}>Col #{idx}: {col || `Column ${idx}`}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Direction Side */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-500 uppercase block font-bold tracking-wider">Direction Side (Long/Short)</span>
-                    <select
-                      value={columnMappings.direction}
-                      onChange={e => setColumnMappings(p => ({ ...p, direction: Number(e.target.value) }))}
-                      className="w-full bg-zinc-950 text-xs font-mono border border-zinc-800 rounded-lg p-2 focus:outline-none focus:border-purple-500 text-zinc-300 cursor-pointer"
-                    >
-                      <option value={-1}>- SKIP FIELD (Default Long) -</option>
-                      {parsedRows[0]?.map((col, idx) => (
-                        <option key={idx} value={idx}>Col #{idx}: {col || `Column ${idx}`}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Entry Price */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-550 uppercase block font-bold tracking-wider">Entry Price Column</span>
-                    <select
-                      value={columnMappings.entryPrice}
-                      onChange={e => setColumnMappings(p => ({ ...p, entryPrice: Number(e.target.value) }))}
-                      className="w-full bg-zinc-950 text-xs font-mono border border-zinc-805 rounded-lg p-2 focus:outline-none focus:border-purple-500 text-zinc-300 cursor-pointer"
-                    >
-                      <option value={-1}>- SKIP FIELD -</option>
-                      {parsedRows[0]?.map((col, idx) => (
-                        <option key={idx} value={idx}>Col #{idx}: {col || `Column ${idx}`}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Stop Loss price */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-550 uppercase block font-bold tracking-wider">Stop Loss SL Column</span>
-                    <select
-                      value={columnMappings.stopLoss}
-                      onChange={e => setColumnMappings(p => ({ ...p, stopLoss: Number(e.target.value) }))}
-                      className="w-full bg-zinc-950 text-xs font-mono border border-zinc-805 rounded-lg p-2 focus:outline-none focus:border-purple-500 text-zinc-300 cursor-pointer"
-                    >
-                      <option value={-1}>- SKIP FIELD -</option>
-                      {parsedRows[0]?.map((col, idx) => (
-                        <option key={idx} value={idx}>Col #{idx}: {col || `Column ${idx}`}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Exit Price */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-550 uppercase block font-bold tracking-wider">Exit Close Price Column</span>
-                    <select
-                      value={columnMappings.exitPrice}
-                      onChange={e => setColumnMappings(p => ({ ...p, exitPrice: Number(e.target.value) }))}
-                      className="w-full bg-zinc-950 text-xs font-mono border border-zinc-805 rounded-lg p-2 focus:outline-none focus:border-purple-500 text-zinc-300 cursor-pointer"
-                    >
-                      <option value={-1}>- SKIP FIELD -</option>
-                      {parsedRows[0]?.map((col, idx) => (
-                        <option key={idx} value={idx}>Col #{idx}: {col || `Column ${idx}`}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Outcome */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-550 uppercase block font-bold tracking-wider">Outcome Column (Win/Loss)</span>
-                    <select
-                      value={columnMappings.outcome}
-                      onChange={e => setColumnMappings(p => ({ ...p, outcome: Number(e.target.value) }))}
-                      className="w-full bg-zinc-950 text-xs font-mono border border-zinc-800 rounded-lg p-2 focus:outline-none focus:border-purple-500 text-zinc-300 cursor-pointer"
-                    >
-                      <option value={-1}>- AUTO-CALCULATE FROM PRICES -</option>
-                      {parsedRows[0]?.map((col, idx) => (
-                        <option key={idx} value={idx}>Col #{idx}: {col || `Column ${idx}`}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* R Multiple Return */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-550 uppercase block font-bold tracking-wider font-bold">R Returns Column</span>
-                    <select
-                      value={columnMappings.rMultiple}
-                      onChange={e => setColumnMappings(p => ({ ...p, rMultiple: Number(e.target.value) }))}
-                      className="w-full bg-zinc-955 text-xs font-mono border border-zinc-800 rounded-lg p-2 focus:outline-none focus:border-purple-500 text-zinc-300 cursor-pointer"
-                    >
-                      <option value={-1}>- AUTO-RESOLVE -</option>
-                      {parsedRows[0]?.map((col, idx) => (
-                        <option key={idx} value={idx}>Col #{idx}: {col || `Column ${idx}`}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Date format */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-550 uppercase block font-bold tracking-wider font-bold">Trading Date Column</span>
-                    <select
-                      value={columnMappings.date}
-                      onChange={e => setColumnMappings(p => ({ ...p, date: Number(e.target.value) }))}
-                      className="w-full bg-zinc-950 text-xs font-mono border border-zinc-805 rounded-lg p-2 focus:outline-none focus:border-purple-500 text-zinc-300 cursor-pointer"
-                    >
-                      <option value={-1}>- SKIP DATE FIELD -</option>
-                      {parsedRows[0]?.map((col, idx) => (
-                        <option key={idx} value={idx}>Col #{idx}: {col || `Column ${idx}`}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Time format */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-550 uppercase block font-bold tracking-wider font-bold">Trading Time Column</span>
-                    <select
-                      value={columnMappings.time}
-                      onChange={e => setColumnMappings(p => ({ ...p, time: Number(e.target.value) }))}
-                      className="w-full bg-zinc-950 text-xs font-mono border border-zinc-805 rounded-lg p-2 focus:outline-none focus:border-purple-500 text-zinc-300 cursor-pointer"
-                    >
-                      <option value={-1}>- SKIP TIME FIELD -</option>
-                      {parsedRows[0]?.map((col, idx) => (
-                        <option key={idx} value={idx}>Col #{idx}: {col || `Column ${idx}`}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Duration hold */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-550 uppercase block font-bold tracking-wider">Holding Duration (Mins)</span>
-                    <select
-                      value={columnMappings.duration}
-                      onChange={e => setColumnMappings(p => ({ ...p, duration: Number(e.target.value) }))}
-                      className="w-full bg-zinc-950 text-xs font-mono border border-zinc-805 rounded-lg p-2 focus:outline-none focus:border-purple-500 text-zinc-300 cursor-pointer"
-                    >
-                      <option value={-1}>- SKIP FIELD -</option>
-                      {parsedRows[0]?.map((col, idx) => (
-                        <option key={idx} value={idx}>Col #{idx}: {col || `Column ${idx}`}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Notes Comment */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-550 uppercase block font-bold tracking-wider">Commentary / Notes Column</span>
-                    <select
-                      value={columnMappings.notes}
-                      onChange={e => setColumnMappings(p => ({ ...p, notes: Number(e.target.value) }))}
-                      className="w-full bg-zinc-955 text-xs font-mono border border-zinc-800 rounded-lg p-2 focus:outline-none focus:border-purple-500 text-zinc-300 cursor-pointer"
-                    >
-                      <option value={-1}>- SKIP FIELD -</option>
-                      {parsedRows[0]?.map((col, idx) => (
-                        <option key={idx} value={idx}>Col #{idx}: {col || `Column ${idx}`}</option>
-                      ))}
-                    </select>
-                  </div>
-
                 </div>
-              </div>
-            </div>
-          )
-        )}
-        </div>
+              )}
 
-        {/* Footer controls */}
-        <div className="bg-zinc-950 px-6 py-4.5 border-t border-zinc-800 flex justify-between items-center">
-          {modalAction === 'export' ? (
-            <div className="flex justify-between items-center w-full">
-              <span className="text-[10px] font-mono text-zinc-550 uppercase font-bold tracking-widest">
-                🔒 Secured CSV/TSV Export Node
-              </span>
-              <button
-                onClick={onClose}
-                className="px-5 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-mono font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-md active:scale-95 cursor-pointer transition-all"
-              >
-                <Check className="w-4 h-4" />
-                <span>Close Export Dialog</span>
-              </button>
-            </div>
-          ) : (
-            <>
-              <div>
-                {showMappingStep && (
-                  <button
-                    type="button"
-                    onClick={() => setShowMappingStep(false)}
-                    className="px-4.5 py-2.5 bg-zinc-90 w bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-200 text-xs font-mono font-bold rounded-xl transition-all cursor-pointer"
-                  >
-                    ← Back to Source
-                  </button>
-                )}
-              </div>
-
-              <div className="flex gap-2">
-                <button
-                  onClick={onClose}
-                  className="px-4.5 py-2.5 border border-zinc-800 hover:bg-zinc-900 text-zinc-400 hover:text-zinc-200 text-xs font-mono transition-all rounded-xl cursor-pointer"
-                >
-                  Cancel
-                </button>
-
-                {showMappingStep && (
-                  <button
-                    onClick={handleExecuteImport}
-                    className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-mono font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-md active:scale-95 cursor-pointer"
-                  >
-                    <Check className="w-4 h-4" />
-                    <span>
-                      {isNewSystemCreation 
-                        ? `CREATE SYSTEM WITH ${hasHeader ? Math.max(0, parsedRows.length - 1) : parsedRows.length} TRADES`
-                        : `INTEGRATE ALL ${hasHeader ? Math.max(0, parsedRows.length - 1) : parsedRows.length} TRADES`
-                      }
-                    </span>
-                  </button>
-                )}
+              <div className="space-y-3">
+                <h4 className="sheet-title">Which column holds what?</h4>
+                <div className="sheet-fields">
+                  {columnField('pair', 'Market')}
+                  {columnField('direction', 'Buy or sell', 'Not in my file (buy)')}
+                  {columnField('entryPrice', 'Entry')}
+                  {columnField('stopLoss', 'Stop loss')}
+                  {columnField('exitPrice', 'Exit')}
+                  {columnField('outcome', 'Win or loss', 'Work it out from the prices')}
+                  {columnField('rMultiple', 'Result in R', 'Work it out from the prices')}
+                  {columnField('date', 'Date')}
+                  {columnField('time', 'Time')}
+                  {columnField('duration', 'Minutes open')}
+                  {columnField('notes', 'Notes')}
+                </div>
               </div>
             </>
           )}
         </div>
 
+        {(modalAction === 'export' || showMappingStep) && (
+          <footer className="sheet-foot">
+            {modalAction === 'export' ? (
+              <button type="button" onClick={onClose} className="replay-button">Done</button>
+            ) : (
+              <>
+                <button type="button" onClick={() => setShowMappingStep(false)} className="replay-button">Back</button>
+                <button type="button" onClick={handleExecuteImport} className="replay-button is-strong"><Check className="w-4 h-4" />Import {rowCount} trades</button>
+              </>
+            )}
+          </footer>
+        )}
       </div>
     </div>
   );

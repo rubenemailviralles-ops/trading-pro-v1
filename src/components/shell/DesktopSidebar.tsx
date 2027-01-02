@@ -9,6 +9,10 @@ export interface NavItem<Tab extends string> {
   icon: React.ReactNode;
   /** The number key that opens it. Counted from the top when it is left out. */
   shortcut?: number;
+  /** The heading it stands under in the sidebar. */
+  group?: string;
+  /** For the bar at the bottom of phones and tablets, which has less room. */
+  shortLabel?: string;
 }
 
 interface DesktopSidebarProps<Tab extends string> {
@@ -52,9 +56,10 @@ export function DesktopSidebar<Tab extends string>({
       </button>
 
       <nav className="space-y-1">
-        {items.map(({ tab, label, icon, shortcut }, index) => (
+        {items.map(({ tab, label, icon, shortcut, group }, index) => (
+          <React.Fragment key={tab}>
+          {group && group !== items[index - 1]?.group && <p className="nav-group"><span className="hidden xl:inline">{group}</span></p>}
           <button
-            key={tab}
             type="button"
             data-tab={tab}
             onClick={() => onSelectTab(tab)}
@@ -66,6 +71,7 @@ export function DesktopSidebar<Tab extends string>({
             <span className="hidden xl:inline min-w-0 text-start leading-tight">{label}</span>
             <Key>{shortcut ?? index + 1}</Key>
           </button>
+          </React.Fragment>
         ))}
       </nav>
 

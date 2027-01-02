@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ChevronDown, Plus, Settings, Sunrise, TrendingUp } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronDown, Ellipsis, Plus, Settings, TrendingUp } from 'lucide-react';
 import { LossLimit } from '../../lossLimit';
 import type { NavItem } from './DesktopSidebar';
 import { MarketSessions } from './MarketSessions';
@@ -12,13 +12,10 @@ interface MobileHeaderProps {
   onOpenSettings: () => void;
   /** What is left in a prop firm account. */
   room?: React.ReactNode;
-  /** Left out while the morning page is switched off */
-  onOpenMorning?: () => void;
-  isMorning?: boolean;
 }
 
 /** Slim bar for phones and upright tablets. Today's figure opens the detail. */
-export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, today, openCount, onOpenSettings, onOpenMorning, isMorning, room }) => {
+export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, today, openCount, onOpenSettings, room }) => {
   const [isOpen, setIsOpen] = useState(false);
   const { resultR, isLocked } = today;
 
@@ -26,18 +23,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, today, openCo
     <header className="mobile-header sticky top-0 z-30 bg-zinc-950 border-b border-zinc-800 text-left">
       <div className="flex items-center gap-2 h-14 px-4">
         <span className="app-mark max-sm:hidden!"><TrendingUp className="w-4 h-4" /></span>
-        <h1 className="text-sm font-semibold text-zinc-100 truncate mr-auto">{title}</h1>
-        {onOpenMorning && (
-          <button
-            type="button"
-            onClick={onOpenMorning}
-            aria-label="Morning page"
-            aria-current={isMorning ? 'page' : undefined}
-            className={`grid place-items-center w-10 h-10 shrink-0 rounded-lg cursor-pointer ${isMorning ? 'text-purple-400' : 'text-zinc-400'}`}
-          >
-            <Sunrise className="w-5 h-5" />
-          </button>
-        )}
+        <h1 className="text-lg font-semibold text-zinc-100 truncate mr-auto">{title}</h1>
         <button
           type="button"
           aria-expanded={isOpen}
@@ -71,39 +57,74 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, today, openCo
 
 interface MobileNavProps<Tab extends string> {
   items: NavItem<Tab>[];
+  /** Pages that a phone keeps behind More, as the bar has room for four. */
+  inMore: string[];
   activeTab: Tab;
   onSelectTab: (tab: Tab) => void;
   onNewTrade: () => void;
 }
 
 /** Bottom bar within thumb reach, with New trade in the middle. */
-export function MobileNav<Tab extends string>({ items, activeTab, onSelectTab, onNewTrade }: MobileNavProps<Tab>) {
-  const middle = Math.floor(items.length / 2);
-  const renderItem = ({ tab, label, icon }: NavItem<Tab>) => (
-    <button
-      key={tab}
-      type="button"
-      data-tab={tab}
-      aria-current={activeTab === tab ? 'page' : undefined}
-      onClick={() => onSelectTab(tab)}
-      className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-1 ${items.length > 5 ? 'text-[10px] tracking-tight' : 'text-[11px]'} cursor-pointer ${
-        activeTab === tab ? 'is-active text-zinc-100 font-semibold' : 'text-zinc-500'
-      }`}
-    >
+export function MobileNav<Tab extends string>({ items, inMore, activeTab, onSelectTab, onNewTrade }: MobileNavProps<Tab>) {
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const inBar = items.filter(item => !inMore.includes(item.tab));
+  const more = items.filter(item => inMore.includes(item.tab));
+  const middle = Math.ceil((inBar.length + (more.length > 0 ? 1 : 0)) / 2);
+
+  useEffect(() => {
+    if (!isMoreOpen) return;
+    const closeOnEscape = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsMoreOpen(false); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [isMoreOpen]);
+
+  const select = (tab: Tab) => {
+    setIsMoreOpen(false);
+    onSelectTab(tab);
+  };
+  const renderItem = ({ tab, label, shortLabel, icon }: NavItem<Tab>) => (
+    <button key={tab} type="button" data-tab={tab} aria-current={activeTab === tab ? 'page' : undefined} onClick={() => select(tab)}>
       {icon}
-      <span className="max-w-full truncate px-0.5">{label}</span>
+      <span>{shortLabel ?? label}</span>
     </button>
   );
 
   return (
-    <nav className="mobile-nav fixed bottom-0 inset-x-0 z-40 bg-zinc-950 border-t border-zinc-800">
-      <div className="flex h-16 max-w-xl mx-auto">
-        <div className="flex flex-1 min-w-0">{items.slice(0, middle).map(renderItem)}</div>
-        <button type="button" onClick={onNewTrade} aria-label="New trade" className="sidebar-primary self-center grid place-items-center w-12 h-12 mx-2 shrink-0 rounded-full cursor-pointer">
-          <Plus className="w-6 h-6" />
-        </button>
-        <div className="flex flex-1 min-w-0">{items.slice(middle).map(renderItem)}</div>
-      </div>
-    </nav>
+    <>
+      {isMoreOpen && <div className="more-backdrop" onClick={() => setIsMoreOpen(false)} />}
+      <nav className="mobile-nav fixed bottom-0 inset-x-0 z-40 bg-zinc-950 border-t border-zinc-800">
+        {isMoreOpen && (
+          <div id="more-pages" className="more-pages">
+            {more.map(({ tab, label, icon }) => (
+              <button key={tab} type="button" data-tab={tab} aria-current={activeTab === tab ? 'page' : undefined} onClick={() => select(tab)}>
+                {icon}
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="mobile-nav-bar">
+          {inBar.slice(0, middle).map(renderItem)}
+          <div className="grid place-items-center">
+            <button type="button" onClick={() => { setIsMoreOpen(false); onNewTrade(); }} aria-label="New trade" className="sidebar-primary mobile-nav-new">
+              <Plus className="w-6 h-6" />
+            </button>
+          </div>
+          {inBar.slice(middle).map(renderItem)}
+          {more.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={isMoreOpen}
+              aria-controls="more-pages"
+              aria-current={more.some(item => item.tab === activeTab) ? 'page' : undefined}
+              onClick={() => setIsMoreOpen(!isMoreOpen)}
+            >
+              <Ellipsis className="w-4 h-4 shrink-0" />
+              <span>More</span>
+            </button>
+          )}
+        </div>
+      </nav>
+    </>
   );
 }
