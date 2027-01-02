@@ -238,6 +238,24 @@ const PHONE_GROUPS = [
 ];
 const LIVE_CHART_GROUP = 'trades';
 
+// Tablets and PCs open the results on a short overview. The other views show one group each, or everything.
+const RESULT_VIEWS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'trades', label: 'Trades' },
+  { id: 'results', label: 'Details' },
+  { id: 'timing', label: 'Timing' },
+  { id: 'all', label: 'Everything' },
+];
+const RESULT_VIEW_KEY = 'backtest_result_view';
+const OVERVIEW_BLOCKS = ['system-details', 'cumulative-progression'];
+// The views are for the system picked here, so these stay in all of them
+const ALWAYS_SHOWN_BLOCKS = ['workspace-header', 'backtest-selector', 'systems-sidebar'];
+
+const loadResultView = () => {
+  const saved = localStorage.getItem(RESULT_VIEW_KEY);
+  return RESULT_VIEWS.some(v => v.id === saved) ? saved! : 'overview';
+};
+
 const NO_TRADES: BacktestTrade[] = [];
 
 const COMPARISON_BLOCKS = ['comp-ledger', 'comp-matrix', 'comp-equity', 'comp-mc-ruin', 'comp-mc-paths'];
@@ -431,6 +449,7 @@ export default function App() {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const isPhone = useMediaQuery('(max-width: 639px)');
   const [phoneGroup, setPhoneGroup] = useState(PHONE_GROUPS[0].id);
+  const [resultView, setResultView] = useState(loadResultView);
   const [showNewTrade, setShowNewTrade] = useState(false);
 
   // A price alert opens its market on the live chart
@@ -1577,6 +1596,13 @@ export default function App() {
     </div>
   );
 
+  const isInResultView = (id: string) => {
+    if (resultView === 'all' || ALWAYS_SHOWN_BLOCKS.includes(id)) return true;
+    if (resultView !== 'overview') return PHONE_GROUPS.find(g => g.id === resultView)!.blocks.includes(id);
+    // A filter that is on changes the overview's numbers, so it must be in sight
+    return OVERVIEW_BLOCKS.includes(id) || (id === 'metrics' && (selectedSession !== 'all' || selectedTags.length > 0));
+  };
+
   const renderFirstSteps = () => {
     const open = (tab: typeof activeTab) => {
       setActiveTab(tab);
@@ -1609,8 +1635,9 @@ export default function App() {
   const renderDashboard = () => {
     const usesGroups = isPhone && (activeTab === 'live' || backtestSubTab === 'individual');
     const isInAnotherGroup = (id: string) => PHONE_GROUPS.some(g => g.id !== phoneGroup && g.blocks.includes(id));
+    const usesViews = !isPhone && activeTab === 'backtesting' && backtestSubTab === 'individual' && systems.length > 0;
     const shown = blockConfigs
-      .filter(block => isBlockShown(block) && !(usesGroups && isInAnotherGroup(block.id)))
+      .filter(block => isBlockShown(block) && !(usesGroups && isInAnotherGroup(block.id)) && (!usesViews || isInResultView(block.id)))
       .sort((a, b) => a.order - b.order);
     // The top strip is drawn first, then the columns side by side
     const ranks = ZONES.flatMap(({ zone }, column) => shown.filter(b => b.zone === zone).map((block, row) => ({ block, row: zone === 'top' ? row : isPhone ? 100 + block.order : 100 * (column > 2 ? 2 : 1) + row })))
@@ -1620,7 +1647,17 @@ export default function App() {
     const systemResults = activeTab === 'live' && systems.length > 0 && (
       <SystemResults trades={liveTrades} systems={systems} view={liveSystem.view} onView={liveSystem.setView} tradeSystemId={liveSystem.tradeSystemId} />
     );
+    // Under the Results, Compare, Replay and Test buttons, unless the user moved or hid those
+    const selector = shown.find(b => b.id === 'backtest-selector' && b.zone === 'top');
+    const viewButtons = usesViews && (
+      <div className="result-views" role="group" aria-label="Show" style={{ order: selector?.order }}>
+        {RESULT_VIEWS.map(({ id, label }) => (
+          <button key={id} type="button" aria-pressed={resultView === id} onClick={() => { setResultView(id); saveSetting(RESULT_VIEW_KEY, id); }}>{label}</button>
+        ))}
+      </div>
+    );
     return (<>
+      {!selector && viewButtons}
       {usesGroups && (
         <div className="phone-groups" role="group" aria-label="Show">
           {PHONE_GROUPS.map(({ id, label }) => (
@@ -1630,12 +1667,13 @@ export default function App() {
       )}
       {activeTab === 'live' && !shown.some(b => b.id === 'live-chart') && liveTrades.some(t => t.needsNote) && <div className="panel mb-4">{renderNotesNeeded()}</div>}
       {!chartFirst && systemResults}
-      <div id={`${activeTab}-grid`} key={activeTab} className="dashboard">
+      <div id={`${activeTab}-grid`} key={activeTab} className="dashboard" data-view={usesViews ? resultView : undefined}>
         {ZONES.map(({ zone, className }) => {
           const panels = shown.filter(b => b.zone === zone);
           return panels.length > 0 && (
             <div key={zone} className={className}>
               {panels.map(block => renderPanel(block, ranks.indexOf(block)))}
+              {zone === 'top' && selector && viewButtons}
               {zone === 'top' && chartFirst && systemResults && <div className="under-chart" style={{ order: panels[0].order }}>{systemResults}</div>}
             </div>
           );
