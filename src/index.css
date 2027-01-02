@@ -5062,6 +5062,13 @@ li:has(> .replay-row) {
   }
 }
 
+
+/* Languages that are written from right to left. Figures and charts keep their own direction. */
+[dir="rtl"] :is(.figure, .tabular-nums, input[type="number"], input[type="date"], input[type="time"]) { direction: ltr; unicode-bidi: isolate; }
+[dir="rtl"] :is(.recharts-wrapper, .tv-lightweight-charts, canvas) { direction: ltr; }
+/* Letters that join must not be spaced apart, and tall scripts need room */
+:lang(ar) *, :lang(fa) *, :lang(ur) *, :lang(ug) *, :lang(hi) *, :lang(bn) *, :lang(mr) *, :lang(pa) *, :lang(gu) *, :lang(ta) *, :lang(te) *, :lang(kn) *, :lang(ml) *, :lang(th) * { letter-spacing: 0 !important; }
+
 /* Picking the candle to go back to: what comes after it is dimmed */
 .rewind-cut {
   position: absolute;
@@ -5090,4 +5097,12 @@ li:has(> .replay-row) {
 .replay-transport.rewind-bar {
   flex-wrap: nowrap;
   min-height: 4rem;
+}
+
+
+/* Longer words of other languages: the buttons share the room by what they say, and wrap rather than overlap */
+html:not([lang="en"]) .replay-segment button { flex: 1 1 auto; }
+[dir="rtl"] .truncate { unicode-bidi: plaintext; text-align: right; }
+@media (max-width: 640px) {
+  html:not([lang="en"]) .replay-segment button span { white-space: normal; text-align: center; line-height: 1.15; overflow-wrap: anywhere; }
 }

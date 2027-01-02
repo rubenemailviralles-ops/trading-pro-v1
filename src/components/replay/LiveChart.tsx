@@ -39,6 +39,7 @@ import { MarketPicker } from './MarketPicker';
 import { createLink } from './chartLink';
 import { LivePane, LivePaneHeader, NoPrices, PaneComparison, useLivePane } from './LivePane';
 import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
+import { tr } from '../../i18n';
 import { Draft, entryOf, TradeTicket } from './TradeTicket';
 
 const VIEW_SETTING = 'live_chart';
@@ -494,7 +495,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ systems, liveTrades, isLig
       if (opened < firstTime) return [];
       const entry = { time: candleOf(opened), direction: t.direction, text: '' };
       if (t.status === 'active' || t.duration === undefined) return [entry];
-      return [entry, { time: candleOf(opened + t.duration * 60), direction: t.direction, text: t.rMultiple === undefined ? 'Closed' : signedR(t.rMultiple), isExit: true }];
+      return [entry, { time: candleOf(opened + t.duration * 60), direction: t.direction, text: t.rMultiple === undefined ? tr('Closed') : signedR(t.rMultiple), isExit: true }];
     });
     if (!showsTests) return ownTrades;
     return [...ownTrades, ...(tests ?? []).filter(t => t.date && t.time && t.direction && t.pair && isPairOf(market!, t.pair)).flatMap((t): ChartMarker[] => {

@@ -25,6 +25,7 @@ import { MarketPicker } from './MarketPicker';
 import { SampleSystems } from './SampleSystems';
 import { PriceKeyField } from './PriceKeyField';
 import { TestPlayer } from './TestPlayer';
+import { localeOr } from '../../i18n';
 
 const LOG_LIMIT = 300; // the trade log shows every row at once
 const NO_INDICATORS: ActiveIndicator[] = [];
@@ -69,7 +70,7 @@ interface Reading {
 const findStrategy = (id: string, own: Recipe[]) => own.find(r => r.id === id) ?? sampleRecipe(id) ?? TEMPLATES.find(t => t.recipe.id === id)?.recipe ?? singleRecipe(id) ?? TEMPLATES[0].recipe;
 const signedPct = (n: number) => `${n > 0 ? '+' : ''}${Math.abs(n) >= 100 ? Math.round(n).toLocaleString('en') : n.toFixed(1)}%`;
 const dollars = (n: number) => `${Math.round(n) < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en')}`;
-const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString(localeOr('en-GB'), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 /** One side's rules as a sentence, so the price in it needs no capital */
 const sideText = (recipe: Recipe, side: Side) => `${side === 'buy' ? 'Buy' : 'Sell'} when ${rulesText(recipe, recipe.signals[side])}`;
 const joined = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
