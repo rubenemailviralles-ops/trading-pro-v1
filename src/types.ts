@@ -1,3 +1,6 @@
+import type { Recipe } from './replay/recipe';
+import type { StrategySetup } from './replay/strategy';
+
 export interface BacktestTrade {
   id: string;
   tradeNumber: number;
@@ -108,6 +111,9 @@ export interface LiveTrade {
   };
 }
 
+/** The very rules that a system was tested with, so that the app can check them on any chart */
+export interface SystemPlan { recipe: Recipe; setup: StrategySetup }
+
 export interface TradingSystem {
   id: string;
   name: string;
@@ -117,6 +123,7 @@ export interface TradingSystem {
   images: string[]; // URLs or Base64 data
   backtests: BacktestTrade[];
   createdAt: string;
+  plan?: SystemPlan; // read it with planOf, which also finds the rules of older systems
 }
 
 export interface TradingStats {

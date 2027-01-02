@@ -37,6 +37,7 @@ import { PriceKeyField } from './PriceKeyField';
 import { TestPlayer } from './TestPlayer';
 import { WAYS, wayText } from './TradeTicket';
 import { localeOr } from '../../i18n';
+import { makePlan } from '../../systemPlan';
 
 const LOG_LIMIT = 300; // the trade log shows every row at once
 const NO_INDICATORS: ActiveIndicator[] = [];
@@ -322,7 +323,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     onSaveSystem({
       id: `system-${Date.now()}`, name: `${tested.name} (${run.market.pair} ${run.timeframe.label})`, description: rules.join(' '),
       notes: `From a strategy test on ${run.market.pair}, ${day(result.from)} to ${day(result.to)}, ${run.timeframe.label} candles. Results are after ${run.setup.costPct}% fees each way.`,
-      images: [], backtests: toBacktests(result.trades.slice(-LOG_LIMIT), run.market, run.timeframe), createdAt: new Date().toISOString(),
+      images: [], backtests: toBacktests(result.trades.slice(-LOG_LIMIT), run.market, run.timeframe), createdAt: new Date().toISOString(), plan: makePlan(tested, run.setup),
     });
   };
 
