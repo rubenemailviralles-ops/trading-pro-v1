@@ -5453,5 +5453,20 @@
 "{0}Chưa lưu ý",
 "Có một bức ảnh",
 "Giao dịch {0}, {1}, {2}",
-"Thêm"
+"Thêm",
+"Hiển thị thêm một biểu đồ. Bạn có thể thêm bao nhiêu như bạn muốn",
+"Giá: {0}. Nếu một cây nến chạm vào cả điểm dừng lỗ và mục tiêu của bạn, điểm dừng lỗ sẽ được tính. Thị trường không có giây giá di chuyển mỗi phút một lần.",
+"Giá: {0}. Nếu một cây nến chạm vào cả điểm dừng lỗ và mục tiêu của bạn, điểm dừng lỗ sẽ được tính. Tất cả các biểu đồ luôn đứng ở cùng một thời điểm. Thị trường không có giây giá di chuyển mỗi phút một lần.",
+"Thị trường không có giây giá di chuyển mỗi phút một lần.",
+"Thị trường này bắt đầu từ 1 phút, vì không ai đưa ra giá của nó bằng thứ hai miễn phí. Tiền điện tử, vàng, EUR/USD trên Binance và cổ phiếu và chỉ số không có chìa khóa giảm xuống còn 1 giây.",
+"Thời gian bắt đầu, trong UTC",
+"Một biểu đồ ít hơn",
+"Thêm một biểu đồ",
+"Di chuyển trong vòng vài giây là nhỏ, vì vậy phí có thể mất nhiều hơn một giao dịch. Sử dụng các điểm dừng rộng hoặc đặt phí cho những gì bạn thực sự phải trả.",
+"Không có giá miễn phí {0} dưới một phút. Chọn 1m hoặc lâu hơn.",
+"6 giờ",
+"12 giờ",
+"3 ngày",
+"Thị trường này không có giá 1 giây miễn phí, vì vậy nến ngắn nhất của nó là 1 phút. Tiền điện tử, vàng, EUR/USD trên Binance, và các cổ phiếu và chỉ số không cần chìa khóa bắt đầu từ 1 giây.",
+"Trên nến ngắn này, lệ phí có thể chi phí nhiều hơn một giao dịch kiếm được. Sử dụng một điểm dừng lỗ rộng hơn, hoặc nhập các khoản phí mà bạn phải trả."
 ]

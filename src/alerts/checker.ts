@@ -1,6 +1,6 @@
 import { type Candle, checkExit, type Exit, followPrice, type Position, raiseStop, rMultiple } from '../replay/engine';
 import { advance, mergeCandles, pricesBetween } from '../replay/live';
-import { findMarket, findTimeframe, type Market, type Source, type Timeframe, TIMEFRAMES } from '../replay/markets';
+import { findMarket, findTimeframe, type Market, MINUTE, type Source, type Timeframe, TIMEFRAMES } from '../replay/markets';
 import { PriceError } from '../replay/prices';
 import { candlesBefore, movesOnClose, stopSteps, type StopStep } from '../replay/trails';
 import type { Recipe, Side } from '../replay/recipe';
@@ -11,7 +11,6 @@ import {
 import { firstTouch, isSloped, tracksOf } from './lines';
 import { isTradeWatched, type TradeProgress, type TradeProgressMap, type Urgent, type WatchedTrade } from './trades';
 
-const MINUTE = findTimeframe('1m');
 const QUARTER = findTimeframe('15m');
 /** The free Twelve Data plan has 800 requests a day, and the charts need some of them too */
 const TWELVE_GAP = 180;

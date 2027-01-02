@@ -7,7 +7,7 @@ import { drawnKinds, drawnNoun, hasDrawn, Piece, piecesFor, piecesOf } from '../
 import { Candle } from '../../replay/engine';
 import { Example, EXAMPLES_NEEDED, readExamples, saveExamples } from '../../replay/examples';
 import { ActiveIndicator, readRecipes, saveRecipes } from '../../replay/indicators';
-import { findMarket, findTimeframe, Market, Timeframe, TIMEFRAMES } from '../../replay/markets';
+import { findMarket, findTimeframe, fitTimeframe, Market, Timeframe, timeframesOf } from '../../replay/markets';
 import { loadBefore, loadRange, PriceError, readPriceKey, savePriceKey } from '../../replay/prices';
 import { chartsOf, drawnChart, useChartStore } from '../../replay/savedCharts';
 import { calculateRecipe, emptyRecipe, eventsOf, isOnPrice, isPattern, partName, Recipe, RecipeDrawing, refName, refsOf, rulesText, Side, singleRecipe, SINGLES, TEMPLATES } from '../../replay/recipe';
@@ -146,7 +146,9 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
 
   const change = (next: Partial<StrategySetup>) => {
     const changed = { ...setup, ...next };
-    const [nextMarket, nextTimeframe] = [findMarket(changed.marketId), findTimeframe(changed.timeframeId)];
+    const nextMarket = findMarket(changed.marketId);
+    const nextTimeframe = fitTimeframe(nextMarket, findTimeframe(changed.timeframeId));
+    changed.timeframeId = nextTimeframe.id;
     if (next.costPct === undefined && nextMarket.id !== market.id && setup.costPct === defaultCost(market)) changed.costPct = defaultCost(nextMarket);
     // The trades of a strategy in code are its own, until the user wants to trade its signals another way
     if (next.recipeId !== undefined && !('isOwnTrades' in next)) changed.isOwnTrades = codePartOf(findStrategy(next.recipeId, recipes))?.code.isStrategy || undefined;
@@ -431,14 +433,15 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
             <MarketPicker market={market} onPick={marketId => change({ marketId })} isWide />
             {market.note && <p className="text-xs text-zinc-500">{market.note}</p>}
             {needsKey && <PriceKeyField value={key} onChange={setKey} />}
-            <div className="replay-segment is-compact" role="group" aria-label="Candle size">
-              {TIMEFRAMES.map(t => <button key={t.id} type="button" aria-pressed={timeframe.id === t.id} onClick={() => change({ timeframeId: t.id })}>{t.label}</button>)}
+            <div className="replay-segment is-compact is-wrapping" role="group" aria-label="Candle size">
+              {timeframesOf(market).map(t => <button key={t.id} type="button" aria-pressed={timeframe.id === t.id} onClick={() => change({ timeframeId: t.id })}>{t.label}</button>)}
             </div>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Period">
               {periodsFor(market, timeframe).map(p => (
                 <button key={p.days} type="button" aria-pressed={setup.days === p.days} onClick={() => change({ days: p.days })} className={`replay-chip is-small ${setup.days === p.days ? 'is-selected' : ''}`}>{p.label}</button>
               ))}
             </div>
+            {timeframe.seconds < 60 && setup.costPct > 0 && <p className="text-xs text-amber-400">On candles this short, fees can cost more than a trade earns. Use a wider stop, or enter the fees that you pay.</p>}
           </div>
 
           <div>

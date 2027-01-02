@@ -5453,5 +5453,20 @@
 "{0}Nenhuma nota ainda",
 "Tem uma foto",
 "Operação {0}, {1}, {2}",
-"Mais"
+"Mais",
+"Mostrar mais um gráfico. Você pode adicionar quantos quiser",
+"Preços: {0}. Se uma vela toca tanto a sua perda de parada quanto o alvo, a perda de parada conta. Mercados sem segundos os preços se movem uma vez por minuto.",
+"Preços: {0}. Se uma vela toca tanto a sua perda de parada quanto o alvo, a perda de parada conta. Todos os gráficos estão sempre no mesmo momento. Mercados sem segundos os preços se movem uma vez por minuto.",
+"Mercados sem segundos os preços se movem uma vez por minuto.",
+"Este mercado começa em 1 minuto, como ninguém dá seus preços pelo segundo de graça. Cripto, ouro, EUR/USD na Binance e as ações e índices sem uma chave descem para 1 segundo.",
+"Hora de início, em UTC",
+"Um gráfico a menos",
+"Um gráfico mais",
+"Movimentos dentro de segundos são pequenos, então as taxas podem levar muito mais do que uma operação faz. Use paradas largas ou defina as taxas para o que você realmente paga.",
+"Não há preços gratuitos de {0} abaixo de um minuto. Escolha 1m ou mais.",
+"6 horas",
+"12 horas",
+"3 dias",
+"Este mercado não tem preços gratuitos de 1 segundo, por isso a sua vela mais curta é de 1 minuto. Cripto, ouro, EUR/USD na Binance, e as ações e índices que não precisam de início chave em 1 segundo.",
+"Em velas tão curtas, as taxas podem custar mais do que uma operação ganha. Use um stop loss mais amplo ou insira as taxas que você paga."
 ]

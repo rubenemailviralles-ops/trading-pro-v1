@@ -42,7 +42,7 @@ beforeEach(() => {
 
 const ignore = () => {};
 const running = async () => {
-  const { result } = renderHook(() => useReplays([ignore, ignore, ignore, ignore]));
+  const { result } = renderHook(() => useReplays(() => ignore));
   const [five, hour] = [findTimeframe('5m'), findTimeframe('1h')];
   await act(() => result.current.begin({ market: findMarket('btc'), timeframe: five, systemId: 's', time: START }, [{ market: findMarket('eth'), view: hour }]));
   await waitFor(() => expect(result.current.isLoading).toBe(false));

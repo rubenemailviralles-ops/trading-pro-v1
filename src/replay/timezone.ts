@@ -26,20 +26,23 @@ const inZone = (moment: number, id: string, options: Intl.DateTimeFormatOptions)
 export const zonedText = (moment: number, id: string, options: Intl.DateTimeFormatOptions) => inZone(moment, id, options);
 
 /** The text of the time axis and the crosshair. Daily candles stand for a whole day, so they keep their date. */
-export const zonedFormats = (id: string, isIntraday: () => boolean, isDateHidden = false) => {
+export const zonedFormats = (id: string, isIntraday: () => boolean, isDateHidden = false, hasSeconds = false) => {
+  const clock: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', ...(hasSeconds ? { second: '2-digit' } : {}) };
+  /** Seconds only where the minute is not enough */
+  const tick = (type: TickMarkType) => (type === TickMarkType.TimeWithSeconds ? clock : { hour: '2-digit', minute: '2-digit' } as const);
   const zone = () => (isIntraday() ? id : 'UTC');
   /** Weekdays and hours stay, as traders decide by them. Anything that tells which week it was goes. */
   const hidden = (time: Time, type?: TickMarkType) => (!isIntraday() ? '' : inZone(time as number, id,
-    type === undefined ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : type <= TickMarkType.DayOfMonth ? { weekday: 'short' } : { hour: '2-digit', minute: '2-digit' }));
+    type === undefined ? { weekday: 'short', ...clock } : type <= TickMarkType.DayOfMonth ? { weekday: 'short' } : tick(type)));
   return {
     timeFormatter: (time: Time) => (isDateHidden ? hidden(time) : inZone(time as number, zone(), {
-      weekday: 'short', day: 'numeric', month: 'short', year: '2-digit', ...(isIntraday() ? { hour: '2-digit', minute: '2-digit' } : {}),
+      weekday: 'short', day: 'numeric', month: 'short', year: '2-digit', ...(isIntraday() ? clock : {}),
     })),
     tickMarkFormatter: (time: Time, type: TickMarkType) => isDateHidden ? hidden(time, type) : inZone(time as number, zone(),
       type === TickMarkType.Year ? { year: 'numeric' }
         : type === TickMarkType.Month ? { month: 'short' }
           : type === TickMarkType.DayOfMonth ? { day: 'numeric' }
-            : { hour: '2-digit', minute: '2-digit' }),
+            : tick(type)),
   };
 };
 

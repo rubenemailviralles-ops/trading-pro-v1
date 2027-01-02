@@ -5453,5 +5453,20 @@
 "{0}NO już nota",
 "Ma zdjęcie",
 "Transakcja {0}, {1}, {2}",
-"Więcej"
+"Więcej",
+"Pokaż jeszcze jeden wykres. Możesz dodać tyle, ile chcesz",
+"Ceny: {0}. Jeśli świeca dotyka zarówno twojego stop loss, jak i celu, strata stopu się liczy. Rynki bez sekund ceny poruszają się raz na minutę.",
+"Ceny: {0}. Jeśli świeca dotyka zarówno twojego stop loss, jak i celu, strata stopu się liczy. Wszystkie wykresy zawsze stoją w tym samym momencie. Rynki bez sekund ceny poruszają się raz na minutę.",
+"Rynki bez sekund ceny poruszają się raz na minutę.",
+"Ten rynek zaczyna się od 1 minuty, ponieważ nikt nie podaje swoich cen za darmo. Krypto, złoto, EUR/USD na Binance oraz akcje i indeksy bez klucza spadają do 1 sekundy.",
+"Czas rozpoczęcia, w UTC",
+"Jeden wykres mniej",
+"Jeden wykres więcej",
+"Ruchy w ciągu kilku sekund są niewielkie, więc opłaty mogą zająć znacznie więcej niż transakcja. Użyj szerokich przystanków lub ustaw opłaty na to, co naprawdę płacisz.",
+"Nie ma wolnych cen {0} poniżej jednej minuty. Wybierz 1m lub dłużej.",
+"6 godziny",
+"12 godziny",
+"3 dni",
+"Ten rynek nie ma darmowych 1-sekundowych cen, więc jego najkrótsza świeca to 1 minuta. Krypto, złoto, EUR / USD na Binance oraz akcje i indeksy, które nie wymagają kluczowego startu po 1 sekundzie.",
+"Na tych krótkich świecach opłaty mogą kosztować więcej niż transakcja zarabia. Użyj szerszej stop loss lub wprowadź opłaty, które płacisz."
 ]

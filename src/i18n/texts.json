@@ -5453,5 +5453,20 @@
 "{0}No note yet",
 "Has a picture",
 "Trade {0}, {1}, {2}",
-"More"
+"More",
+"Show one more chart. You can add as many as you like",
+"Prices: {0}. If a candle touches both your stop and target, the stop counts. Markets without seconds prices move once a minute.",
+"Prices: {0}. If a candle touches both your stop and target, the stop counts. All charts always stand at the same moment. Markets without seconds prices move once a minute.",
+"Markets without seconds prices move once a minute.",
+"This market starts at 1 minute, as nobody gives its prices by the second for free. Crypto, gold, EUR/USD on Binance and the shares and indices without a key go down to 1 second.",
+"Start time, in UTC",
+"One chart less",
+"One chart more",
+"Moves within seconds are small, so fees can take far more than a trade makes. Use wide stops, or set the fees to what you really pay.",
+"There are no free prices of {0} below one minute. Pick 1m or longer.",
+"6 hours",
+"12 hours",
+"3 days",
+"This market has no free 1-second prices, so its shortest candle is 1 minute. Crypto, gold, EUR/USD on Binance, and the shares and indices that need no key start at 1 second.",
+"On candles this short, fees can cost more than a trade earns. Use a wider stop, or enter the fees that you pay."
 ]

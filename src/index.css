@@ -5141,6 +5141,94 @@ li:has(> .replay-row) {
   }
 }
 
+/* More than four charts. Each keeps a size that can be read, and the page grows with them. */
+@media (min-width: 640px) {
+  .is-split.is-many .replay-panes {
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    grid-auto-rows: clamp(15rem, 34vh, 22rem);
+  }
+
+  .is-split.is-many:not(.is-focused) .replay-canvas {
+    height: auto;
+  }
+
+  .is-split.is-many.is-focused .replay-panes {
+    grid-auto-rows: minmax(13rem, 1fr);
+    overflow-y: auto;
+  }
+
+  /* So that the play button stays within reach below many charts */
+  .is-many:not(.is-focused),
+  .is-many:not(.is-focused) .replay-main {
+    overflow: clip;
+  }
+
+  .is-many:not(.is-focused) .replay-transport {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    border-top: 1px solid var(--color-zinc-850);
+    background-color: var(--app-bg);
+  }
+
+  .test-stages.is-many:not(.has-1) {
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    grid-auto-rows: clamp(14rem, 32vh, 20rem);
+    height: auto !important;
+  }
+
+  .test-player.is-focused .test-stages.is-many {
+    overflow-y: auto;
+  }
+}
+
+/* How many charts a replay starts with, and what each of them shows */
+.chart-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.chart-count output {
+  min-width: 2.25rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--color-zinc-100);
+}
+
+.theme-light .chart-count output {
+  color: #0f172a;
+}
+
+.chart-choice {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  font-size: 0.75rem;
+  color: var(--color-zinc-500);
+}
+
+/* Candle sizes in as many rows as they need */
+.replay-segment.is-wrapping {
+  flex-wrap: wrap;
+}
+
+.replay-segment.is-wrapping button {
+  flex: 1 0 2.75rem;
+}
+
+/* On one row they scroll sideways */
+:is(.live-timeframes, .replay-views) {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+:is(.live-timeframes, .replay-views) button {
+  flex: 1 0 auto;
+}
+
 /* Another market drawn over the chart */
 .is-compared {
   display: inline-flex;

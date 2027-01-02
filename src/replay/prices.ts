@@ -1,5 +1,5 @@
-import type { Candle } from './engine';
-import type { Market, Timeframe } from './markets';
+import { type Candle, groupCandles } from './engine';
+import { findTimeframe, hasSeconds, type Market, type Timeframe } from './markets';
 
 const KEY_SETTING = 'twelvedata_api_key';
 const CHUNK = 1000; // candles per request, the most Binance sends at once
@@ -28,7 +28,7 @@ const fetchJson = async (url: string, source: string): Promise<{ status: number;
   return { status: response.status, body };
 };
 
-const fromBinance = async (market: Market, timeframe: Timeframe, from?: number, to?: number): Promise<Candle[]> => {
+const binancePage = async (market: Market, timeframe: Timeframe, from?: number, to?: number): Promise<Candle[]> => {
   const query = new URLSearchParams({ symbol: market.symbol, interval: timeframe.id, limit: String(CHUNK) });
   if (from !== undefined) query.set('startTime', String(from * 1000));
   if (to !== undefined) query.set('endTime', String(to * 1000 - 1));
@@ -38,6 +38,32 @@ const fromBinance = async (market: Market, timeframe: Timeframe, from?: number, 
   return body.map(([time, open, high, low, close, volume, , , , bought]) => ({
     time: time / 1000, open: Number(open), high: Number(high), low: Number(low), close: Number(close), volume: Number(volume), ...(bought === undefined ? {} : { bought: Number(bought) }),
   }));
+};
+
+const SECOND = findTimeframe('1s');
+const PAGES_AT_ONCE = 6;
+/** Binance has candles of one second and of one minute, and nothing in between. Those are put together here. */
+const isMadeHere = ({ seconds }: Timeframe) => seconds > 1 && seconds < 60;
+/** Candles per chunk. Those that are made here take many requests, so a chunk of longer ones is smaller. */
+const chunkOf = (timeframe: Timeframe) => (isMadeHere(timeframe) && timeframe.seconds > 5 ? 500 : CHUNK);
+
+const fromBinance = async (market: Market, timeframe: Timeframe, from?: number, to?: number): Promise<Candle[]> => {
+  if (!isMadeHere(timeframe)) return binancePage(market, timeframe, from, to);
+  const { seconds } = timeframe;
+  // Whole candles only. Without an end, a minute more, as the clock of this device can be behind.
+  const end = Math.ceil((to ?? Date.now() / 1000 + 60) / seconds) * seconds;
+  const start = Math.floor((from ?? end - chunkOf(timeframe) * seconds) / seconds) * seconds;
+  const starts = Array.from({ length: Math.max(1, Math.ceil((end - start) / CHUNK)) }, (_, i) => start + i * CHUNK);
+  const pages: Candle[][] = [];
+  let next = 0;
+  const work = async () => {
+    while (next < starts.length) {
+      const i = next++;
+      pages[i] = await binancePage(market, SECOND, starts[i], Math.min(starts[i] + CHUNK, end));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PAGES_AT_ONCE, starts.length) }, work));
+  return groupCandles(pages.flat(), seconds);
 };
 
 const TWELVE_INTERVALS: Record<string, string> = { '1m': '1min', '5m': '5min', '15m': '15min', '30m': '30min', '1h': '1h', '4h': '4h', '1d': '1day' };
@@ -65,9 +91,14 @@ const fromTwelveData = async (market: Market, timeframe: Timeframe, from?: numbe
   }));
 };
 
+const readPrices = async (market: Market, timeframe: Timeframe, from?: number, to?: number): Promise<Candle[]> => {
+  if (timeframe.seconds < 60 && !hasSeconds(market)) throw new PriceError(`There are no free prices of ${market.pair} below one minute. Pick 1m or longer.`);
+  return (market.source === 'binance' ? fromBinance : fromTwelveData)(market, timeframe, from, to);
+};
+
 /** Finished candles that open from `from` up to but not including `to`, oldest first. */
 const fetchRange = async (market: Market, timeframe: Timeframe, from: number, to: number): Promise<Candle[]> => {
-  const candles = await (market.source === 'binance' ? fromBinance : fromTwelveData)(market, timeframe, from, to);
+  const candles = await readPrices(market, timeframe, from, to);
   const now = Date.now() / 1000;
   return candles.filter(c => c.time >= from && c.time < to && c.time + timeframe.seconds <= now);
 };
@@ -78,17 +109,20 @@ export const loadBetween = fetchRange;
 
 /** The newest candles, or those from `since` on. The last one is still forming while the market is open. */
 export const loadLatest = (market: Market, timeframe: Timeframe, since?: number, until?: number): Promise<Candle[]> =>
-  (market.source === 'binance' ? fromBinance : fromTwelveData)(market, timeframe, since, until);
+  readPrices(market, timeframe, since, until);
+
+/** How many seconds of prices loadBefore looks through. */
+export const reachOf = (timeframe: Timeframe) => chunkOf(timeframe) * timeframe.seconds;
 
 /** The chunk of candles that ends just before `end`. */
 export const loadBefore = (market: Market, timeframe: Timeframe, end: number) =>
-  fetchRange(market, timeframe, end - CHUNK * timeframe.seconds, end);
+  fetchRange(market, timeframe, end - reachOf(timeframe), end);
 
 /** The next chunk of candles from `start`, looking past closed days. Empty once there is nothing newer. */
 export const loadAfter = async (market: Market, timeframe: Timeframe, start: number): Promise<Candle[]> => {
   let from = start;
   for (let tries = 0; tries < 4 && from < Date.now() / 1000; tries++) {
-    const to = from + CHUNK * timeframe.seconds;
+    const to = from + reachOf(timeframe);
     const candles = await fetchRange(market, timeframe, from, to);
     if (candles.length > 0) return candles;
     from = to;
@@ -104,7 +138,9 @@ export const loadRange = async (market: Market, timeframe: Timeframe, from: numb
   const known = recentRanges.find(r => r.market === market.id && r.timeframe === timeframe.id && r.from <= from && Date.now() - r.loadedAt < 600_000);
   if (known) return known.candles.filter(c => c.time >= from);
   const to = Math.floor(Date.now() / 1000);
-  const step = (market.source === 'binance' ? CHUNK : 5000) * timeframe.seconds;
+  const isMade = isMadeHere(timeframe);
+  // Six seconds pages at once for candles that are made here, as for the others
+  const step = isMade ? PAGES_AT_ONCE * CHUNK : (market.source === 'binance' ? CHUNK : 5000) * timeframe.seconds;
   const starts = Array.from({ length: Math.ceil((to - from) / step) }, (_, i) => from + i * step);
   const chunks: Candle[][] = [];
   let next = 0;
@@ -122,7 +158,7 @@ export const loadRange = async (market: Market, timeframe: Timeframe, from: numb
       onProgress?.(++done / starts.length);
     }
   };
-  await Promise.all(Array.from({ length: market.source === 'binance' ? 6 : 1 }, work));
+  await Promise.all(Array.from({ length: isMade ? 2 : market.source === 'binance' ? PAGES_AT_ONCE : 1 }, work));
   const candles = chunks.flat();
   recentRanges.unshift({ market: market.id, timeframe: timeframe.id, from, to, loadedAt: Date.now(), candles });
   recentRanges.length = Math.min(recentRanges.length, 3);

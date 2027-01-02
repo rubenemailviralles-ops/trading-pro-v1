@@ -13,6 +13,8 @@ export interface BacktestTrade {
   time?: string;
   tags?: string[];
   duration?: number | ''; // duration in minutes
+  /** When it opened and closed in UTC seconds, if not on whole minutes */
+  moments?: [opened: number, closed: number];
   closedBy?: ClosedBy;
   needsNote?: boolean;
   snapshots?: { close?: Snapshot | null };

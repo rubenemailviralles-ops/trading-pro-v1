@@ -71,7 +71,7 @@ const SignalForm: React.FC<{ alerts: ChartAlerts; recipes: Recipe[]; onMake: () 
     <form className="alert-form" onSubmit={e => { e.preventDefault(); alerts.addSignal(recipe.id, chosen, timeframeId); }}>
       <select aria-label="Indicator" value={recipe.id} onChange={e => setRecipeId(e.target.value)} className="look-select">{able.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
       <select aria-label="Signal" value={chosen} onChange={e => setSide(e.target.value as Side | 'both')} className="look-select">{sides.map(s => <option key={s} value={s}>{SIDES[s]}</option>)}</select>
-      <select aria-label="Candle size" value={timeframeId} onChange={e => setTimeframeId(e.target.value)} className="look-select">{TIMEFRAMES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+      <select aria-label="Candle size" value={timeframeId} onChange={e => setTimeframeId(e.target.value)} className="look-select">{TIMEFRAMES.filter(t => t.seconds >= 60).map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
       <button type="submit" disabled={isAdded} className="replay-button is-strong">{isAdded ? 'Added' : 'Add'}</button>
     </form>
   );

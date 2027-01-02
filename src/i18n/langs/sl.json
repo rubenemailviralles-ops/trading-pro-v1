@@ -5453,5 +5453,20 @@
 "{0}-nobena opomba še ni",
 "Ima svojo sliko",
 "Transakcija {0}, {1}, {2}",
-"Več"
+"Več",
+"Pokaži še en grafikon. Lahko dodate toliko, kot želite",
+"Cene: {0}. Če se sveča dotakne vaše izgube in cilja, izguba zaustavitve šteje. Trgi brez sekund se gibljejo enkrat na minuto.",
+"Cene: {0}. Če se sveča dotakne vaše izgube in cilja, izguba zaustavitve šteje. Vse karte vedno stojijo v istem trenutku. Trgi brez sekund se gibljejo enkrat na minuto.",
+"Trgi brez sekund se gibljejo enkrat na minuto.",
+"Ta trg se začne pri 1 minuti, saj nihče ne daje svojih cen do drugega brezplačno. Kripto, zlato, EUR/USD na Binance in delnice in indeksi brez ključa se znižajo na 1 sekundo.",
+"Začetni čas, v UTC",
+"Ena karta manj",
+"Ena karta več",
+"Poteze v nekaj sekundah so majhne, zato lahko pristojbine trajajo veliko več kot transakcija. Uporabite široke postanke ali nastavite pristojbine za tisto, kar resnično plačate.",
+"Ni prostih cen {0} pod eno minuto. Izberite 1m ali več.",
+"6 ure",
+"12 ure",
+"3 dnevi",
+"Ta trg nima brezplačnih 1-sekundnih cen, zato je njegova najkrajša sveča 1 minuta. Kripto, zlato, EUR/USD na Binance ter delnice in indeksi, ki ne potrebujejo ključa, se začnejo pri 1 sekundi.",
+"Na svečah, ki so tako kratke, lahko pristojbine stanejo več, kot zasluži transakcija. Uporabite širšo izgubo ali vnesite pristojbine, ki jih plačate."
 ]
