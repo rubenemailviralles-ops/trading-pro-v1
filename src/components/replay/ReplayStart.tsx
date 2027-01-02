@@ -7,6 +7,7 @@ import { useMarketLists } from '../../markets/finder';
 import { CategoryTabs, KeyBadge, MarketDialog, MarketPicker } from './MarketPicker';
 import { PriceKeyField } from './PriceKeyField';
 import { nextView, readLayout, Shown, SLOTS, useReplays } from '../../replay/useReplays';
+import { localeOr } from '../../i18n';
 
 const chip = (isSelected: boolean) => `replay-chip ${isSelected ? 'is-selected' : ''}`;
 
@@ -71,7 +72,7 @@ export const ReplayStart: React.FC<ReplayStartProps> = ({ replays, systems, acti
           <span className="min-w-0 mr-auto">
             <span className="block text-sm font-semibold text-zinc-100">Continue {findMarket(saved.marketId).pair}, {findTimeframe(saved.viewId ?? saved.timeframeId).label}{savedOthers.map(o => o && `, ${o.market.id === saved.marketId ? '' : `${o.market.pair} `}${o.view.label}`)}</span>
             <span className="block text-xs text-zinc-500">
-              Stopped at {new Date(saved.time * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
+              Stopped at {new Date(saved.time * 1000).toLocaleDateString(localeOr('en-GB'), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
               {saved.position ? ', with a trade open' : ''}
             </span>
           </span>

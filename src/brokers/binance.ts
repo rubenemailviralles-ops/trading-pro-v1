@@ -1,4 +1,4 @@
-import { AccountRules, Broker, BrokerError, BrokerSession, number, OpenPosition, TradeKey } from './broker';
+import { AccountRules, Broker, BrokerError, BrokerSession, entriesOf, isDollar, LedgerEntry, number, OpenPosition, TradeKey } from './broker';
 import { HeldExit, stopOf, swapExits, targetOf } from './exits';
 import { findStop, HistoryTrade, joinFills, PlacedStop, roundPrice, splitFills } from './history';
 import { ask, Params, parse, signHex, toQuery } from './http';
@@ -31,6 +31,14 @@ interface Algo { algoId: number; orderType: string; symbol: string; side: string
 interface Rights { enableWithdrawals: boolean; enableInternalTransfer: boolean; permitsUniversalTransfer: boolean; enableFutures: boolean; enableSpotAndMarginTrading?: boolean }
 const canMoveMoney = (rights: Rights) => rights.enableWithdrawals || rights.enableInternalTransfer || rights.permitsUniversalTransfer;
 const pause = () => new Promise(resolve => setTimeout(resolve, 150));
+
+interface Income { incomeType: string; income: string; asset: string; symbol: string; time: number; tranId: number; tradeId: string }
+
+const kindOf = (incomeType: string): LedgerEntry['kind'] => {
+  if (incomeType === 'REALIZED_PNL') return 'trade';
+  if (incomeType === 'FUNDING_FEE') return 'funding';
+  return /COMMISSION|REBATE|KICKBACK|INSURANCE/.test(incomeType) ? 'fee' : 'transfer';
+};
 
 async function open({ account, apiKey, key }: TradeKey): Promise<BrokerSession> {
   const api = account === 'demo' ? DEMO : REAL;
@@ -257,6 +265,30 @@ async function open({ account, apiKey, key }: TradeKey): Promise<BrokerSession> 
       }
       onProgress?.(1);
       return { trades: trades.map(t => ({ ...t, ...findStop(stops, t) })), startedEarlier, openSince, currency: 'USDT' };
+    },
+
+    readAccount: async () => {
+      const wallet = await call<{ totalMarginBalance: string; totalUnrealizedProfit: string; availableBalance: string }>('GET', '/fapi/v3/account');
+      return { currency: 'USDT', equity: number(wallet.totalMarginBalance), openProfit: number(wallet.totalUnrealizedProfit), available: number(wallet.availableBalance) };
+    },
+
+    readLedger: async since => {
+      const found = new Map<string, Income>();
+      // Oldest first. The last moment of a page is asked for again, as the page may have ended in the middle of it.
+      for (let start = since; ;) {
+        const page = await call<Income[]>('GET', '/fapi/v1/income', { startTime: start, limit: 1000 });
+        page.forEach(i => found.set([i.incomeType, i.tranId, i.tradeId, i.asset, i.symbol].join(), i));
+        if (page.length < 1000) break;
+        start = Math.max(start + 1, page[page.length - 1].time);
+      }
+      const all = [...found.values()];
+      // Fees can be paid in BNB, and then count at what it is worth now
+      const bnb = all.some(i => i.asset === 'BNB') ? number((await publicly<{ price: string }>('/fapi/v1/ticker/price', { symbol: 'BNBUSDT' })).price) : 0;
+      return all.flatMap(({ incomeType, income, asset, time }) => {
+        const kind = kindOf(incomeType);
+        const worth = isDollar(asset) ? 1 : asset === 'BNB' && kind !== 'transfer' ? bnb : 0;
+        return entriesOf(time, { [kind]: number(income) * worth });
+      });
     },
   };
 }

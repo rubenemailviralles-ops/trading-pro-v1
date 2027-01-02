@@ -1,0 +1,73 @@
+export interface Language {
+  name: string;
+  nativeName: string;
+  code: string;
+}
+
+/** Every language has a file in ./langs that is made by scripts/translate.mjs. */
+export const LANGUAGES: Language[] = [
+  { name: 'English', nativeName: 'English', code: 'en' },
+  { name: 'Afrikaans', nativeName: 'Afrikaans', code: 'af' },
+  { name: 'Albanian', nativeName: 'Shqip', code: 'sq' },
+  { name: 'Arabic', nativeName: 'العربية', code: 'ar' },
+  { name: 'Azerbaijani', nativeName: 'Azərbaycanca', code: 'az' },
+  { name: 'Basque', nativeName: 'Euskara', code: 'eu' },
+  { name: 'Belarusian', nativeName: 'Беларуская', code: 'be' },
+  { name: 'Bengali', nativeName: 'বাংলা', code: 'bn' },
+  { name: 'Bosnian', nativeName: 'Bosanski', code: 'bs' },
+  { name: 'Bulgarian', nativeName: 'Български', code: 'bg' },
+  { name: 'Cantonese', nativeName: '粵語', code: 'yue' },
+  { name: 'Catalan', nativeName: 'Català', code: 'ca' },
+  { name: 'Chinese (Simplified)', nativeName: '简体中文', code: 'zh' },
+  { name: 'Chinese (Traditional)', nativeName: '繁體中文', code: 'zh-Hant' },
+  { name: 'Croatian', nativeName: 'Hrvatski', code: 'hr' },
+  { name: 'Czech', nativeName: 'Čeština', code: 'cs' },
+  { name: 'Danish', nativeName: 'Dansk', code: 'da' },
+  { name: 'Dutch', nativeName: 'Nederlands', code: 'nl' },
+  { name: 'Estonian', nativeName: 'Eesti', code: 'et' },
+  { name: 'Finnish', nativeName: 'Suomi', code: 'fi' },
+  { name: 'French', nativeName: 'Français', code: 'fr' },
+  { name: 'Galician', nativeName: 'Galego', code: 'gl' },
+  { name: 'German', nativeName: 'Deutsch', code: 'de' },
+  { name: 'Greek', nativeName: 'Ελληνικά', code: 'el' },
+  { name: 'Gujarati', nativeName: 'ગુજરાતી', code: 'gu' },
+  { name: 'Hebrew', nativeName: 'עברית', code: 'he' },
+  { name: 'Hindi', nativeName: 'हिन्दी', code: 'hi' },
+  { name: 'Hungarian', nativeName: 'Magyar', code: 'hu' },
+  { name: 'Icelandic', nativeName: 'Íslenska', code: 'is' },
+  { name: 'Indonesian', nativeName: 'Bahasa Indonesia', code: 'id' },
+  { name: 'Italian', nativeName: 'Italiano', code: 'it' },
+  { name: 'Japanese', nativeName: '日本語', code: 'ja' },
+  { name: 'Kannada', nativeName: 'ಕನ್ನಡ', code: 'kn' },
+  { name: 'Korean', nativeName: '한국어', code: 'ko' },
+  { name: 'Latvian', nativeName: 'Latviešu', code: 'lv' },
+  { name: 'Lithuanian', nativeName: 'Lietuvių', code: 'lt' },
+  { name: 'Malay', nativeName: 'Bahasa Melayu', code: 'ms' },
+  { name: 'Malayalam', nativeName: 'മലയാളം', code: 'ml' },
+  { name: 'Marathi', nativeName: 'मराठी', code: 'mr' },
+  { name: 'Norwegian', nativeName: 'Norsk', code: 'nb' },
+  { name: 'Persian', nativeName: 'فارسی', code: 'fa' },
+  { name: 'Polish', nativeName: 'Polski', code: 'pl' },
+  { name: 'Portuguese', nativeName: 'Português', code: 'pt' },
+  { name: 'Punjabi', nativeName: 'ਪੰਜਾਬੀ', code: 'pa' },
+  { name: 'Romanian', nativeName: 'Română', code: 'ro' },
+  { name: 'Russian', nativeName: 'Русский', code: 'ru' },
+  { name: 'Serbian', nativeName: 'Српски', code: 'sr' },
+  { name: 'Slovak', nativeName: 'Slovenčina', code: 'sk' },
+  { name: 'Slovenian', nativeName: 'Slovenščina', code: 'sl' },
+  { name: 'Spanish', nativeName: 'Español', code: 'es' },
+  { name: 'Swedish', nativeName: 'Svenska', code: 'sv' },
+  { name: 'Tagalog', nativeName: 'Tagalog', code: 'tl' },
+  { name: 'Tamil', nativeName: 'தமிழ்', code: 'ta' },
+  { name: 'Telugu', nativeName: 'తెలుగు', code: 'te' },
+  { name: 'Thai', nativeName: 'ไทย', code: 'th' },
+  { name: 'Turkish', nativeName: 'Türkçe', code: 'tr' },
+  { name: 'Ukrainian', nativeName: 'Українська', code: 'uk' },
+  { name: 'Urdu', nativeName: 'اردو', code: 'ur' },
+  { name: 'Uyghur', nativeName: 'ئۇيغۇرچە', code: 'ug' },
+  { name: 'Vietnamese', nativeName: 'Tiếng Việt', code: 'vi' },
+];
+
+export const RIGHT_TO_LEFT = new Set(['ar', 'fa', 'he', 'ur', 'ug']);
+/** Hong Kong writes its apps in standard Chinese with traditional characters. */
+export const fileOf = (code: string) => (code === 'yue' ? 'zh-Hant' : code);

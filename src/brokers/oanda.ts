@@ -1,5 +1,5 @@
 import type { HistoryTrade } from './history';
-import { Broker, BrokerError, BrokerSession, number, OpenPosition, plain, TradeKey } from './broker';
+import { Broker, BrokerError, BrokerSession, entriesOf, number, OpenPosition, plain, TradeKey } from './broker';
 import { ask, Params, parse, toQuery } from './http';
 
 // Currencies on OANDA. https://developer.oanda.com/rest-live-v20/introduction/
@@ -25,6 +25,8 @@ interface Trade {
   trailingStopLossOrder?: { distance: string };
 }
 interface Reject { errorMessage?: string; errorCode?: string; orderRejectTransaction?: { rejectReason?: string } }
+
+interface Transaction { time: string; pl?: string; commission?: string; guaranteedExecutionFee?: string; financing?: string; dividendAdjustment?: string; amount?: string }
 
 const explain = (status: number, { errorMessage, errorCode, orderRejectTransaction }: Reject): string => {
   if (status === 401) return 'OANDA does not accept this token. Copy it again, and check that it belongs to this account: demo and real each have their own.';
@@ -174,6 +176,25 @@ async function open({ account, apiKey, accountId }: TradeKey): Promise<BrokerSes
         };
       });
       return { trades, startedEarlier: 0, currency };
+    },
+
+    readAccount: async () => {
+      const { account: wallet } = await call<{ account: { currency: string; NAV: string; unrealizedPL: string; marginAvailable: string } }>('GET', `${home}/summary`);
+      return { currency: wallet.currency, equity: number(wallet.NAV), openProfit: number(wallet.unrealizedPL), available: number(wallet.marginAvailable) };
+    },
+
+    readLedger: async since => {
+      const type = 'ORDER_FILL,TRANSFER_FUNDS,DAILY_FINANCING,DIVIDEND_ADJUSTMENT';
+      const { pages } = await call<{ pages: string[] }>('GET', `${home}/transactions`, { from: new Date(since).toISOString(), to: new Date().toISOString(), pageSize: 1000, type });
+      const rows: Transaction[] = [];
+      for (const page of pages) {
+        const { from, to } = Object.fromEntries(new URL(page).searchParams);
+        rows.push(...(await call<{ transactions: Transaction[] }>('GET', `${home}/transactions/idrange`, { from, to, type })).transactions);
+      }
+      return rows.flatMap(t => entriesOf(Date.parse(t.time), {
+        trade: number(t.pl), fee: -Math.abs(number(t.commission)) - Math.abs(number(t.guaranteedExecutionFee)),
+        funding: number(t.financing) + number(t.dividendAdjustment), transfer: number(t.amount),
+      }));
     },
   };
 }
