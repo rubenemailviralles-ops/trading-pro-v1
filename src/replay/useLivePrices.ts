@@ -63,7 +63,7 @@ export const useLivePrices = (market: Market | null, timeframe: Timeframe) => {
       try {
         const fresh = await loadLatest(market, timeframe, candles[candles.length - 1]?.time);
         if (isStopped) return;
-        if (candles.length === 0 && fresh.length < 20) throw new PriceError('There are not enough prices for this market yet. Try another one.');
+        if (candles.length === 0 && fresh.length < 5) throw new PriceError('There are not enough prices for this candle size yet. Try a shorter one.');
         isFresh = true;
         show(mergeCandles(candles, fresh));
       } catch (e) {

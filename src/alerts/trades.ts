@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { type Candle, type Exit, levelName, type Position, rMultiple, closedByOf } from '../replay/engine';
 import { openedAt, toPosition } from '../replay/live';
-import { findMarket, MARKETS } from '../replay/markets';
+import { findMarket, isMarketId } from '../replay/markets';
 import { snapshotMarket } from '../snapshots';
 import { saveSetting } from '../storage';
 import type { LiveTrade } from '../types';
@@ -49,7 +49,7 @@ const readJson = (key: string): unknown => {
 
 export const readOpenTrades = (): WatchedTrade[] => {
   const saved = readJson(TRADES_SETTING);
-  return Array.isArray(saved) ? saved.filter(t => t && typeof t.id === 'string' && t.position && MARKETS.some(m => m.id === t.marketId)) : [];
+  return Array.isArray(saved) ? saved.filter(t => t && typeof t.id === 'string' && t.position && isMarketId(t.marketId)) : [];
 };
 export const readTradeProgress = (): TradeProgressMap => {
   const saved = readJson(PROGRESS_SETTING);

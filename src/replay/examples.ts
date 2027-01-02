@@ -5,7 +5,7 @@ import { averageRange, Candle, Direction, Exit, Position, rMultiple } from './en
 import { ActiveIndicator, findIndicator, findRecipe } from './indicators';
 import { findMarket } from './markets';
 import {
-  addExtras, addPart, calculateRecipe, findSignals, isPattern, keepRules, needsRight, outputsOf, partEntry, Part, Recipe, Ref, refName, Rule, ruleText, setsOf, Side, tidy, truthOf,
+  addExtras, addPart, calculateRecipe, findSignals, eventsOf, isPattern, keepRules, linesOf, needsRight, outputsOf, partEntry, Part, Recipe, Ref, refName, Rule, ruleText, setsOf, Side, tidy, truthOf,
 } from './recipe';
 import { isOpenAt, pipOf, StrategySetup } from './strategy';
 
@@ -121,7 +121,7 @@ const mirrored = (recipe: Recipe, rule: Rule): Rule => mirrorRule(recipe, rule, 
 const ideasFor = (recipe: Recipe): Rule[] => {
   const ideas: Rule[] = [];
   const both = (left: Ref, right: Ref | number) => ideas.push(...(['above', 'below', 'crosses-above', 'crosses-below'] as const).map(test => ({ left, test, right })));
-  const lines = recipe.parts.filter(p => !isPattern(p)).map(p => ({ part: p, isOnPrice: partEntry(p).overlay && !p.isFitted, refs: outputsOf(p.indicator).map(o => `${p.key}:${o.id}`) }));
+  const lines = recipe.parts.filter(p => !isPattern(p)).map(p => ({ part: p, isOnPrice: partEntry(p).overlay && !p.isFitted, refs: linesOf(p.indicator).map(o => `${p.key}:${o.id}`) }));
   lines.forEach(({ part, isOnPrice, refs }, i) => {
     refs.slice(0, 4).forEach(ref => { ideas.push({ left: ref, test: 'rising', right: 0 }, { left: ref, test: 'falling', right: 0 }); if (isOnPrice) both('close', ref); });
     if (isOnPrice) lines.slice(i + 1).filter(l => l.isOnPrice).forEach(other => both(refs[0], other.refs[0]));
@@ -134,7 +134,7 @@ const ideasFor = (recipe: Recipe): Rule[] => {
       else if (/macd|momentum|roc|ao|awesome/.test(part.indicator)) both(refs[0], 0);
     }
   });
-  recipe.parts.filter(isPattern).forEach(p => ideas.push({ left: `${p.key}:pattern`, test: 'appears', right: 0 }));
+  recipe.parts.forEach(p => eventsOf(p.indicator).forEach(o => ideas.push({ left: `${p.key}:${o.id}`, test: 'appears', right: 0 })));
   ['highest@1', 'highest@10', 'highest@20', 'highest@50', 'dayhigh'].forEach(right => ideas.push({ left: 'close', test: 'crosses-above', right }));
   ['lowest@10', 'lowest@20', 'lowest@50', 'daylow'].forEach(right => ideas.push({ left: 'low', test: 'below', right }));
   ideas.push({ left: 'volume', test: 'above', right: 'volavg@20' }, { left: 'gap-up', test: 'appears', right: 0 });
@@ -257,7 +257,7 @@ const stopCheck = (placed: Placed[], setup: StrategySetup, recipe: Recipe, shown
   const isLong = (p: Placed) => p.example.position.direction === 'long';
   const levels = [
     ...[1, 2, 3, 5, 10, 20, 30, 50].map(size => ({ kind: 'swing' as const, size, ref: null, miss: missOf(p => { const recent = p.candles.slice(Math.max(0, p.at + 1 - size), p.at + 1); return isLong(p) ? Math.min(...recent.map(c => c.low)) : Math.max(...recent.map(c => c.high)); }) })),
-    ...recipe.parts.filter(p => shown.has(p.key) && partEntry(p).overlay && !p.isFitted && !isPattern(p)).flatMap(p => outputsOf(p.indicator).map(o => `${p.key}:${o.id}`))
+    ...recipe.parts.filter(p => shown.has(p.key) && partEntry(p).overlay && !p.isFitted && !isPattern(p)).flatMap(p => linesOf(p.indicator).map(o => `${p.key}:${o.id}`))
       .map(ref => ({ kind: 'line' as const, size: setup.stopSize, ref, miss: missOf(p => p.values[ref]?.[p.at] ?? NaN) })),
   ];
   const level = levels.reduce((best, l) => (l.miss < best.miss - 0.02 ? l : best));
