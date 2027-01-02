@@ -6,6 +6,8 @@ import { foundName, foundValues, impulseFrom, innerOf, isFound, isFoundPrice, is
 import { INDICATORS, IndicatorEntry } from './catalogue';
 import { sizeLabel } from './markets';
 import type { OpenEvent } from './open';
+import { cleanCode, codeEntry, codeId, isCodeId, PartCode } from '../code/part';
+import type { CodeLook } from '../code/calculate';
 
 export { impulseFrom };
 
@@ -26,6 +28,8 @@ export interface Part {
   /** Stretches the lines to run from 0 to 100, so that different indicators can share a scale */
   isFitted: boolean;
   styles: Record<string, { color?: string; isHidden?: boolean }>;
+  /** Code that the user wrote or pasted, which is this part instead of an indicator of the list */
+  code?: PartCode;
 }
 
 export type MixKind = 'average' | 'difference' | 'ratio' | 'highest' | 'lowest';
@@ -107,6 +111,12 @@ const listOutputs = (entry: IndicatorEntry): Output[] => {
 const outputsById = new Map(INDICATORS.map(i => [i.id, listOutputs(i)]));
 const entries = new Map(INDICATORS.map(i => [i.id, i]));
 export const outputsOf = (indicator: string): Output[] => outputsById.get(indicator) ?? [];
+/** Makes code known as an indicator, under the id that is returned. The same code always has the same one. */
+export const registerCode = (code: PartCode): string => {
+  const id = codeId(code);
+  if (!entries.has(id)) { const entry = codeEntry(code); entries.set(id, entry); outputsById.set(id, listOutputs(entry)); }
+  return id;
+};
 /** Those with a value on each candle */
 export const linesOf = (indicator: string): Output[] => outputsOf(indicator).filter(o => !o.isEvent);
 export const eventsOf = (indicator: string): Output[] => outputsOf(indicator).filter(o => o.isEvent);
@@ -134,7 +144,7 @@ export const addPart = (recipe: Recipe, indicator: string, change: Partial<Part>
   const outputs = outputsOf(indicator);
   if (outputs.length === 0) return recipe;
   const key = freeKey(recipe);
-  const isMovingAverage = linesOf(indicator).length === 1 && outputs.length === 1 && entries.get(indicator)!.overlay;
+  const isMovingAverage = !change.code && linesOf(indicator).length === 1 && outputs.length === 1 && entries.get(indicator)!.overlay;
   const styles = isMovingAverage ? { [outputs[0].id]: { color: LINE_COLORS[recipe.parts.length % LINE_COLORS.length] } } : {};
   const part: Part = { key, indicator, inputs: {}, timeframe: 0, smooth: 0, isFitted: false, styles, ...change };
   const upper = outputs.find(o => o.title === 'Upper');
@@ -297,6 +307,7 @@ export const isOnPrice = (recipe: Recipe, ref: Ref): boolean => {
   if (inner !== null && !isFoundPrice(ref)) return isOnPrice(recipe, inner);
   if (ref in PRICES || isExtra(ref)) return ref !== 'volume' && !ref.startsWith('volavg') && (!isFound(ref) || isFoundPrice(ref));
   const part = partOf(recipe, ref);
+  if (part?.code) return !part.isFitted && Boolean(part.code.lines.find(l => l.id === splitRef(ref)[1])?.onPrice);
   if (part) return partEntry(part).overlay && !part.isFitted;
   const mix = recipe.mixes.find(m => m.key === splitRef(ref)[0]);
   return Boolean(mix) && mix!.kind !== 'difference' && mix!.kind !== 'ratio' && isOnPrice(recipe, mix!.left) && isOnPrice(recipe, mix!.right);
@@ -319,6 +330,7 @@ export const mirrorRef = (recipe: Recipe, ref: Ref): Ref => {
 export const partName = (part: Part): string => {
   const entry = partEntry(part);
   if (entry.group === 'candlestick') return entry.name;
+  if (part.code) return [sizeLabel(part.timeframe), entry.name].filter(Boolean).join(' ');
   const number = entry.inputConfig.find(i => i.type === 'int' && !isHiddenInput(i.id) && i.display !== 'none');
   const timeframe = sizeLabel(part.timeframe);
   return [timeframe, entry.shortName, number && String(part.inputs[number.id] ?? number.defval)].filter(Boolean).join(' ');
@@ -469,18 +481,24 @@ export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds
     close: candles.map(c => c.close), open: candles.map(c => c.open), high: candles.map(c => c.high), low: candles.map(c => c.low), volume: candles.map(c => c.volume),
   };
 
+  const looks: CodeLook[] = [];
+  const ofCode = recipe.parts.some(p => p.code) ? await import('../code/calculate') : null;
   await Promise.all(recipe.parts.map(async part => {
     const entry = partEntry(part);
-    const loaded = await load(part.indicator);
-    if (!loaded) throw new Error(`${entry.name} could not be loaded.`);
+    const loaded = part.code ? null : await load(part.indicator);
+    if (!loaded && !part.code) throw new Error(`${entry.name} could not be loaded.`);
     const isLonger = part.timeframe > seconds;
     const longer = isLonger ? groupCandles(candles, part.timeframe) : candles;
     const minutes = isLonger ? part.timeframe / 60 : null;
-    const result = longer.length === 0 ? undefined : loaded.calculate(
+    const made = part.code && longer.length > 1 ? await ofCode!.runPart(part.code, part.inputs, longer, Math.max(seconds, part.timeframe), context) : null;
+    if (made && !isLonger && part.smooth <= 1 && !part.isFitted) looks.push({ key: part.key, code: part.code!, result: made, recolored: Object.keys(part.styles).filter(id => part.styles[id].color) });
+    const coded = made && ofCode!.valuesOf(part.code!, made, longer);
+    const result = longer.length === 0 || !loaded ? undefined : loaded.calculate(
       longer.map(c => ({ ...c, time: c.time as Bar['time'] })), { ...entry.defaultInputs, ...part.inputs },
       minutes ? { ...context, timeframe: minutes >= 10080 ? '1W' : minutes >= 1440 ? '1D' : String(minutes) } : context,
     );
     const read = (id: string): number[] => {
+      if (part.code) return coded?.[id] ?? longer.map(() => NaN);
       if (id === 'pattern') {
         const times = new Set(result?.markers?.map(m => Number(m.time)));
         return longer.map(c => (times.has(c.time) ? 1 : 0));
@@ -495,7 +513,7 @@ export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds
     };
     const outputs = outputsOf(part.indicator);
     let lines = outputs.map(({ id }) => {
-      if (id !== 'line') return read(id);
+      if (id !== 'line' || part.code) return read(id);
       const [up, down] = [read('plot0'), read('plot1')];
       return up.map((v, i) => (Number.isFinite(v) ? v : down[i]));
     });
@@ -528,7 +546,8 @@ export const calculateRecipe = async (recipe: Recipe, candles: Candle[], seconds
   });
 
   addExtras(values, candles, [...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]), drawn);
-  return drawRecipe(recipe, candles, values);
+  const drawing = drawRecipe(recipe, candles, values);
+  return ofCode ? ofCode.addLook(drawing, looks, recipe.signals.buy.length + recipe.signals.sell.length > 0) : drawing;
 };
 
 /** How a recipe looks on a chart, from values that are there for each of its candles. */
@@ -589,7 +608,7 @@ export const drawsOnPrice = (recipe: Recipe): boolean => [
 /** The parts below the price whose scales have little in common, so one would flatten the other. */
 export const clashingParts = (recipe: Recipe, values: Record<Ref, number[]>): Part[] => {
   const sized = recipe.parts.filter(p => !isPattern(p) && !partEntry(p).overlay && !p.isFitted).flatMap(part => {
-    const seen = linesOf(part.indicator).filter(o => !isHiddenLine(part, o)).flatMap(o => values[`${part.key}:${o.id}`] ?? []).filter(Number.isFinite);
+    const seen = linesOf(part.indicator).filter(o => !isHiddenLine(part, o) && !isOnPrice(recipe, `${part.key}:${o.id}`)).flatMap(o => values[`${part.key}:${o.id}`] ?? []).filter(Number.isFinite);
     return seen.length === 0 ? [] : [{ part, low: Math.min(...seen), high: Math.max(...seen) }];
   });
   if (sized.length < 2) return [];
@@ -658,7 +677,11 @@ export const cleanRecipes = (saved: unknown): Recipe[] => (Array.isArray(saved) 
   const list = <T,>(value: T[] | undefined) => (Array.isArray(value) ? value.filter(Boolean) : []);
   return [tidy({
     id: r.id, name: r.name,
-    parts: list<Part>(r.parts).map(p => ({ ...p, inputs: p.inputs ?? {}, styles: p.styles ?? {}, timeframe: Number(p.timeframe) || 0, smooth: Number(p.smooth) || 0, isFitted: Boolean(p.isFitted) })),
+    parts: list<Part>(r.parts).flatMap((p): Part[] => {
+      if (!p.code && !isCodeId(String(p.indicator))) return [p];
+      const code = cleanCode(p.code);
+      return code ? [{ ...p, code, indicator: registerCode(code) }] : [];
+    }).map(p => ({ ...p, inputs: p.inputs ?? {}, styles: p.styles ?? {}, timeframe: Number(p.timeframe) || 0, smooth: Number(p.smooth) || 0, isFitted: Boolean(p.isFitted) })),
     mixes: list<Mix>(r.mixes), bands: list<Band>(r.bands), signals: { buy: list<Rule>(r.signals?.buy), sell: list<Rule>(r.signals?.sell) },
   })];
 });

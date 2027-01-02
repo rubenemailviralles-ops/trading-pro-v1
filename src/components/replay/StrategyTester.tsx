@@ -15,6 +15,13 @@ import { Sample, sampleRecipe, SAMPLES, sampleSetup } from '../../replay/samples
 import {
   defaultCost, describedSetup, drawnIn, fitSetup, hoursText, judge, KeptTest, nearestPeriod, periodsFor, readStrategies, runStrategy, saveStrategies, SESSIONS, setupLines, signalsFor, StrategyResult, StrategySetup, toBacktests, TradingHours, warmUpCandles, withSignals,
 } from '../../replay/strategy';
+import { runPart, sourceOf } from '../../code/calculate';
+import { codePartOf, exitsOf, isSameWork, recipeOfCode } from '../../code/recipeOf';
+import { envOf } from '../../code/run';
+import { resultOfTrades } from '../../code/trades';
+import { CodeError } from '../../code/types';
+import { CodeForm, ReadCode, Way, WaySwitch } from '../code/CodeForm';
+import { CodeReport, foundIn } from '../code/CodeReport';
 import { isTrailing, TRAIL_SIZES, TrailKind } from '../../replay/trails';
 import { EquityChart } from '../EquityChart';
 import { signedR, toneOf } from '../shell/Today';
@@ -108,6 +115,11 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
   const runs = useRef(0);
 
   const source = findStrategy(setup.recipeId, recipes);
+  const codePart = codePartOf(source);
+  const [way, setWay] = useState<Way>(codePart ? 'code' : 'words');
+  const [found, setFound] = useState<{ id: string; text: string; candles: number } | null>(null);
+  /** The indicator whose test starts as soon as its settings are there */
+  const wanted = useRef<string | null>(null);
   const recipe = useMemo(() => withSignals(source, setup.signals), [source, setup.signals]);
   const market = findMarket(setup.marketId);
   const timeframe = findTimeframe(setup.timeframeId);
@@ -134,6 +146,8 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     const changed = { ...setup, ...next };
     const [nextMarket, nextTimeframe] = [findMarket(changed.marketId), findTimeframe(changed.timeframeId)];
     if (next.costPct === undefined && nextMarket.id !== market.id && setup.costPct === defaultCost(market)) changed.costPct = defaultCost(nextMarket);
+    // The trades of a strategy in code are its own, until the user wants to trade its signals another way
+    if (next.recipeId !== undefined && !('isOwnTrades' in next)) changed.isOwnTrades = codePartOf(findStrategy(next.recipeId, recipes))?.code.isStrategy || undefined;
     changed.days = nearestPeriod(changed.days, nextMarket, nextTimeframe);
     setSetup(changed);
     setError(null);
@@ -153,6 +167,17 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     setReading(null);
     addRecipe({ ...emptyRecipe('My drawings'), id: 'my-drawings', signals: { buy: [{ left: 'drawn-bounce-up.any', test: 'appears', right: 0 }], sell: [{ left: 'drawn-bounce-down.any', test: 'appears', right: 0 }] } });
     change({ recipeId: 'my-drawings', signals: null, exits: NO_RULES, stopKind: 'line', stopRef: 'drawn-stop.any', targetR: 2, targetKind: 'R', exitsOnOpposite: false });
+  };
+  const readCode = ({ source: code, result, candles }: ReadCode) => {
+    // Changed code is the same strategy, unless a kept test needs it as it was
+    const before = codePart && isSameWork(codePart.code.text, code.text) && !kept.some(k => k.setup.recipeId === source.id) ? source : null;
+    const own = recipeOfCode(code, result, candles, before);
+    const { key, code: part } = codePartOf(own)!;
+    setReading(null);
+    setFound({ id: own.id, text: foundIn(result), candles: candles.length });
+    addRecipe(own);
+    change({ recipeId: own.id, signals: null, exits: exitsOf(part, key), isOwnTrades: part.isStrategy || undefined, ...(part.isStrategy ? {} : { exitsOnOpposite: true }) });
+    wanted.current = own.id;
   };
   const keepExamples = (next: Example[]) => { setExamples(next); saveExamples(next); };
   /** Takes over what the example trades showed. Other rules on other lines go in a copy, so the user's own indicator stays as it is. */
@@ -186,6 +211,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     try {
       await work();
     } catch (e) {
+      if (e instanceof CodeError) { setError(new PriceError(`Your code could not be tested. ${e.message}`)); return; }
       if (!(e instanceof PriceError)) console.error('The strategy test failed', e);
       setError(e instanceof PriceError ? e : new PriceError('The test could not be run with these settings. Change the indicator and try again.'));
     } finally {
@@ -221,19 +247,26 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
     }
     const countsFrom = candles[Math.min(candles.length - 1, Math.min(...used.map(p => p.from)))]?.time;
     const isLate = used.length > 0 && countsFrom > from + (now - from) * 0.1;
-    const calculated = await calculateRecipe(recipe, candles, timeframe.seconds, {
+    const context = {
       timeframe: timeframe.seconds >= 86400 ? '1D' : String(timeframe.seconds / 60), timezone: 'Etc/UTC', session: '24x7', tickerid: market.pair, currency: market.pair.split('/')[1] ?? 'USD',
       mintick: 1 / 10 ** market.digits, symbolType: 'forex', lastBarConfirmed: true, now: (candles[candles.length - 1].time + timeframe.seconds) * 1000, foregroundColor: '#eceff3', backgroundColor: '#0b0d12',
-    }, loadIndicator, drawn);
+    };
+    const calculated = await calculateRecipe(recipe, candles, timeframe.seconds, context, loadIndicator, drawn);
+    const own = setup.isOwnTrades && codePart ? await runPart(codePart.code, codePart.inputs, candles, timeframe.seconds, context) : null;
     setIsWatched(false);
     runs.current++;
     setRun({
       drawn, chartId: drawnOn?.id ?? null, note: isLate ? `Your drawings only count from ${day(countsFrom)}, when the first of them could have been drawn. To use them before that too, choose “The whole test” under Your drawings.` : null,
-      setup, drawing: calculated, recipe, market, timeframe, candles, result: runStrategy(fitted, candles, signalsFor(fitted, candles, calculated, drawn, recipe), from, timeframe, market.digits),
+      setup, drawing: calculated, recipe, market, timeframe, candles, result: own ? resultOfTrades(setup, candles, own.trades, from, timeframe.seconds) : runStrategy(fitted, candles, signalsFor(fitted, candles, calculated, drawn, recipe), from, timeframe, market.digits),
       leftOut: reading?.recipeId === recipe.id ? [...reading.untestable, ...reading.skipped.map(s => `“${s}”`)] : [],
     });
   });
 
+  useEffect(() => {
+    if (wanted.current !== setup.recipeId || isBusy) return;
+    wanted.current = null;
+    if (hasRules) start();
+  }, [setup, recipes]);
   /** A sample is loaded and tested at once. The test starts once its settings are in place. */
   const [isStarting, setIsStarting] = useState(false);
   const runSample = (sample: Sample) => {
@@ -294,7 +327,16 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
         <div className="space-y-6">
           <div>
             <h2 className="text-base font-semibold text-zinc-100">Test a strategy</h2>
-            <form className="maker-ask" onSubmit={e => { e.preventDefault(); if (sentence.trim()) describe(); }}>
+            <WaySwitch way={way} onChange={setWay} />
+            {way === 'code' && <>
+              <CodeForm
+                key={codePart ? source.id : 'new'} initial={codePart && sourceOf(codePart.code, codePart.inputs)} onRead={readCode} runLabel="Run and test it" isDisabled={isBusy || (needsKey && !key.trim())}
+                env={envOf({ tickerid: market.pair, mintick: 1 / 10 ** market.digits }, timeframe.seconds)}
+                load={async () => { saveKey(); return loadBefore(market, timeframe, Math.floor(Date.now() / 1000)); }}
+              />
+              {codePart && <div className="mt-3"><CodeReport code={codePart.code} found={found?.id === source.id ? found : null} /></div>}
+            </>}
+            {way === 'words' && <><form className="maker-ask" onSubmit={e => { e.preventDefault(); if (sentence.trim()) describe(); }}>
               <textarea
                 rows={5} value={sentence} aria-label="Describe a strategy" placeholder="Explain your system in your own words. For example: Buy when the 9 EMA crosses above the 21 EMA and RSI is above 50. Stop below the last swing low, target 1:2. Only London session."
                 onChange={e => setSentence(e.target.value)}
@@ -302,9 +344,9 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
               />
               <button type="submit" disabled={!sentence.trim()} className="replay-button" aria-label="Build the strategy"><Wand2 className="w-4 h-4" /> Build</button>
             </form>
-            {reading && <ReadingNotes reading={reading} />}
+            {reading && <ReadingNotes reading={reading} />}</>}
 
-            <SampleSystems chosenId={setup.recipeId} isBusy={isBusy} onRun={runSample} />
+            {way === 'words' && <SampleSystems chosenId={setup.recipeId} isBusy={isBusy} onRun={runSample} />}
 
             <label htmlFor="strategy-indicator" className="strategy-label mt-4">Or pick an indicator</label>
             <div className="flex gap-2">
@@ -331,7 +373,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
                 <RuleLines recipe={recipe} />
                 <p className="text-xs text-zinc-500">{setupLines(fitted, recipe).join('. ')}.</p>
                 {isSuggested && hasRules && <p className="text-xs text-zinc-500">{source.parts.some(p => p.indicator && !isPattern(p) && eventsOf(p.indicator).length > 0) || source.parts.every(isPattern) ? 'These are its own signals. You can change them.' : `${source.name} has no signals of its own, so these are suggested.`}</p>}
-                <button type="button" onClick={() => setIsEditing(true)} className="maker-link"><Pencil className="w-3.5 h-3.5" /> Change the rules</button>
+                {!setup.isOwnTrades && <button type="button" onClick={() => setIsEditing(true)} className="maker-link"><Pencil className="w-3.5 h-3.5" /> Change the rules</button>}
               </div>
             )}
           </div>
@@ -386,13 +428,15 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
 
           <div>
             <h3 className="text-sm font-semibold text-zinc-100">Getting in and out</h3>
+            {codePart?.code.isStrategy && <div className="maker-option"><span>Use the trades of the code</span><Toggle label="Use the trades of the code" checked={Boolean(setup.isOwnTrades)} onChange={isOn => change({ isOwnTrades: isOn || undefined })} /></div>}
+            {setup.isOwnTrades && <p className="mb-2 text-xs text-zinc-500">Entries, stops and exits are those of your code. Turn this off to trade its signals with your own stop and target.</p>}
             <div className="maker-option">
               <span>Trade</span>
               <select aria-label="Which signals to trade" value={setup.side} onChange={e => change({ side: e.target.value as StrategySetup['side'] })} className="maker-select is-short">
                 <option value="both">Buys and sells</option><option value="buy">Buys only</option><option value="sell">Sells only</option>
               </select>
             </div>
-            <div className="maker-option">
+            {!setup.isOwnTrades && <><div className="maker-option">
               <span className="mr-auto whitespace-nowrap">Stop loss</span>
               {fitted.stopKind !== 'line' && <NumberField label="Stop size" className="maker-number" value={fitted.stopSize} min={fitted.stopKind === 'swing' ? 1 : 0.05} max={fitted.stopKind === 'pips' ? 100_000 : fitted.stopKind === 'swing' ? 200 : 50} isWhole={fitted.stopKind === 'swing'} onChange={stopSize => change({ stopSize })} />}
               <select
@@ -432,10 +476,10 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
             </div>
             <OptionalR label="Move stop to break even at" value={setup.breakEvenR} fallback={1} onChange={breakEvenR => change({ breakEvenR })} />
             <MovingStopRow setup={setup} onChange={change} />
-            <div className="maker-option"><span>Close on the opposite signal</span><Toggle label="Close on the opposite signal" checked={setup.exitsOnOpposite} onChange={exitsOnOpposite => change({ exitsOnOpposite })} /></div>
+            <div className="maker-option"><span>Close on the opposite signal</span><Toggle label="Close on the opposite signal" checked={setup.exitsOnOpposite} onChange={exitsOnOpposite => change({ exitsOnOpposite })} /></div></>}
           </div>
 
-          <div>
+          {!setup.isOwnTrades && <div>
             <h3 className="text-sm font-semibold text-zinc-100">When to trade</h3>
             <TimeOfDay hours={setup.hours} onChange={hours => change({ hours })} />
             <div className="flex flex-wrap gap-1.5 my-2" role="group" aria-label="Days to trade">
@@ -446,7 +490,7 @@ export const StrategyTester: React.FC<StrategyTesterProps> = ({ isLight, winColo
             </div>
             <OptionalR label="Most trades a day" unit="" isWhole value={setup.maxPerDay} fallback={2} onChange={maxPerDay => change({ maxPerDay })} />
             <OptionalR label="Close after" unit="candles" isWhole value={setup.maxCandles} fallback={20} onChange={maxCandles => change({ maxCandles })} />
-          </div>
+          </div>}
 
           <div>
             <h3 className="text-sm font-semibold text-zinc-100">Money</h3>
@@ -675,7 +719,7 @@ const Results: React.FC<ResultsProps> = ({ run, isOutdated, onKeep, onSaveAsSyst
       </section>
 
       <p className="replay-credit">
-        A trade opens at the next candle’s opening price after its signal, and one trade is open at a time. If a candle touches both the stop and the target, the stop counts. Overnight interest is not included.
+        {setup.isOwnTrades ? 'Trades open and close where your code does it. Each risks the share of the balance that you chose, up to the stop of the code, or 2 average candles when it sets none.' : 'A trade opens at the next candle’s opening price after its signal, and one trade is open at a time.'} If a candle touches both the stop and the target, the stop counts. Overnight interest is not included.
         Past results do not predict future ones. Prices: {market.source === 'binance'
           ? <a href="https://data.binance.vision" target="_blank" rel="noreferrer">Binance Vision (CC BY-NC-SA 4.0)</a>
           : <a href="https://twelvedata.com" target="_blank" rel="noreferrer">Data provided by Twelve Data</a>}.

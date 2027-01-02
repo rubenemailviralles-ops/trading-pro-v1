@@ -18,6 +18,8 @@ const files = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(f => {
 const BRANDS = new Set(`Bitcoin|Ethereum|Solana|Dogecoin|Cardano|Tron|Chainlink|Litecoin|Bitcoin Cash|Avalanche|Polkadot|Sui|Near|Stellar|Hedera|Uniswap|Aave|Zcash|Hyperliquid|Bittensor|Cosmos|Arbitrum|Ethena|Ondo|Worldcoin|Pepe|Shiba Inu|Official Trump|Apple|Nvidia|Tesla|Microsoft|Amazon|Google|Meta|Netflix|Palantir|Coinbase|SpaceX|Broadcom|Intel|Oracle|Robinhood|Alibaba|Eli Lilly|GameStop|Nasdaq 100|Dow Jones 30|Binance|Bybit|OKX|Gate|OANDA|MetaTrader|MetaTrader 4|MetaTrader 5|Twelve Data|Binance (binance.com)|Gate (gate.com)|Bybit Global (bybit.com)|Bybit EU (bybit.eu)|OKX (okx.com)|Binance (CC BY-NC-SA 4.0)|Binance Vision (CC BY-NC-SA 4.0)|SessionSettlePnL|MovePosition|ForwardSplitSettle|ReverseSplitSettle|Bearer {0}|HTTP {0}|UTC|{0} UTC|{0} to {1} UTC|RSI|MACD|EMA|Gartley|Camarilla {0}|Heikin Ashi|Supertrend|powered by sassquatch|© 2026 Craft Trading Co.|PRO TRADING JOURNAL|English|{0}px|HH:MM|TZ:|TX #|{0}R|Alt T|Alt H|Alt J|Alt V|Alt C|Alt F|Alt R|HIGH VOL|https://www.tradingview.com/|Key Checklist for Trades`.split('|'));
 /** Files that hold what the app reads (prices, sheets and sentences in English), not what it shows. */
 const NOT_SHOWN = /(?:reviewWriter|describe|ideas|spelling)\.ts$/;
+/** These are full of words of programming languages. Only their sentences are for a person. */
+const READS_CODE = /^src[\\/]code[\\/]/;
 const CSS = /(?:^|\s)(?:-?(?:[a-z@[\]>&*=-]+:)*(?:text|bg|border|rounded|flex|grid|w|h|p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|font|shadow|hover|sm|md|lg|xl|is|z|top|left|right|bottom|min|max|items|justify|opacity|transition|animate|stroke|fill|col|row|space|inset|overflow|whitespace|tracking|leading|ring|size|shrink|cursor|divide)-[\w[(]|replay-|live-field|#[0-9a-f]{3,8}\b|\S*\d+(?:px|rem|ms)\b)/;
 /** Whether a text in the code, rather than in a screen, looks like something written for a person. */
 const isProse = text => !CSS.test(text) && !/^(?:https?:|wss?:|[./#@]|\{0\}?[/.&?=])|^[\w.-]+\/[\w.-]+$|[\\=<>]|^\w+(?:[_-]\w+)+$|^[a-z]+[A-Z]\w*$|[&?]\w+=|;$|sans-serif|^https?:|^ProTradingJournal_|^M\d/.test(text)
@@ -68,6 +70,8 @@ export const extract = () => {
     text = number(clean(text).replace(/^[\s\x01]+|[\s\x01]+$/g, '').replace(/\x01/g, '\0')).trim();
     if (BRANDS.has(text) || /©/.test(text)) return;
     if (kind === 'code' && !isProse(text)) return;
+    if (READS_CODE.test(file) && (!/\p{Ll} \p{L}/u.test(text) || text.length > 400)) return;
+    if (READS_CODE.test(file) && !/(?:part|recipeOf)\.ts$/.test(file) && !/(?:[.!?]|expected)$/.test(text)) return;
     if (!hasWord(text) || found.has(text) && kind !== 'jsx') return;
     found.set(text, { file, kind });
   };
