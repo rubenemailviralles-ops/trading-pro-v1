@@ -1,4 +1,4 @@
-import { brokerOf } from './brokers';
+import { brokerOf, BROKERS } from './brokers';
 import { AccountState, LedgerEntry } from './brokers/broker';
 import type { Source } from './brokerSync';
 import { closedAt } from './lossLimit';
@@ -184,7 +184,7 @@ export const accountName = (source: Source): string => {
   const [id, account] = source.split(':');
   return `${brokerOf(id as Parameters<typeof brokerOf>[0]).name} ${account === 'demo' ? 'demo' : 'real'}`;
 };
-/** The accounts to choose from, real ones first and each one once. */
+/** The accounts to choose from, real ones first and each one once. Brokers that only send closed trades show no account. */
 export const accountsOf = (sources: Source[]): Source[] =>
-  sources.filter(s => !(s.endsWith(':import') && sources.includes(s.replace(':import', ':real') as Source)))
+  sources.filter(s => BROKERS.some(b => s.startsWith(`${b.id}:`)) && !(s.endsWith(':import') && sources.includes(s.replace(':import', ':real') as Source)))
     .sort((a, b) => Number(a.endsWith(':demo')) - Number(b.endsWith(':demo')));

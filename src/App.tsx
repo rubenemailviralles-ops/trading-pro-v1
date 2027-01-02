@@ -50,7 +50,8 @@ import { MorningSetting } from './components/MorningSetting';
 import { FOCUS_SETTING, MORNING_SETTING, opensFirst, readFocus, readMorningSwitch, rememberSeen, saveMorningSwitch } from './morning/settings';
 import { keepSnapshots, readSnapshotSwitch, saveSnapshotSwitch } from './snapshots';
 import { useSnapshots } from './useSnapshots';
-import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBrokerSync } from './brokerSync';
+import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBrokerSync, type Source } from './brokerSync';
+import { accountsOf } from './accountStats';
 import { replaceTrade, tradesOfSystem, useLiveSystem } from './liveSystems';
 import { asLiveTrade } from './tradeAgain';
 import { SystemResults } from './components/SystemResults';
@@ -1010,7 +1011,7 @@ export default function App() {
   const tellImported = (count: number, source: string) => setImportedNote(`${count} ${count === 1 ? 'trade' : 'trades'} imported from ${source}.`);
   const brokerSync = useBrokerSync({ liveTrades, onChange: setLiveTrades, systems, isOn: hasBrokers, tradeKeys: trading.keys, onImported: tellImported });
   // The account page is there while a broker is connected
-  const hasAccount = hasBrokers && Object.keys(brokerSync.keys).length > 0;
+  const hasAccount = hasBrokers && accountsOf(Object.keys(brokerSync.keys) as Source[]).length > 0;
   hasAccountRef.current = hasAccount;
   useEffect(() => { if (!hasAccount) setActiveTab(tab => (tab === 'account' ? 'live' : tab)); }, [hasAccount]);
 
