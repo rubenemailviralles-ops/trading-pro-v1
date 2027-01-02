@@ -1,4 +1,4 @@
-import { Broker, BrokerError, BrokerSession, number, OpenPosition, plain, tidy, TradeKey } from './broker';
+import { Broker, BrokerError, BrokerSession, entriesOf, isDollar, number, OpenPosition, plain, tidy, TradeKey } from './broker';
 import { HeldExit, stopOf, swapExits, targetOf } from './exits';
 import { findStop, PlacedStop } from './history';
 import { ask, Params, parse, signBase64, toQuery } from './http';
@@ -44,6 +44,12 @@ async function patiently<T>(work: () => Promise<T>): Promise<T> {
     }
   }
 }
+
+interface Bill { billId: string; type: string; instType: string; ccy: string; balChg: string; pnl: string; fee: string; ts: string }
+/** Trade, delivery, liquidation, automatic deleveraging and clawback. */
+const TRADES = ['2', '3', '5', '9', '10'];
+/** Conversions, and margin that goes to or comes from a position. */
+const SWAPS = ['4', '6', '11', '27', '28', '29', '30'];
 
 async function open({ account, region, apiKey, key, passphrase }: TradeKey): Promise<BrokerSession> {
   const { api } = REGIONS[region as keyof typeof REGIONS] ?? REGIONS.global;
@@ -255,6 +261,38 @@ async function open({ account, region, apiKey, key, passphrase }: TradeKey): Pro
       }));
       onProgress?.(1);
       return { trades, startedEarlier: 0, currency: 'USDT' };
+    },
+
+    readAccount: async () => {
+      const [[wallet], positions] = await Promise.all([
+        call<{ totalEq: string; availEq?: string; details: { ccy: string; eq: string; availEq: string; availBal: string }[] }>('GET', '/account/balance'),
+        call<{ upl: string; ccy: string }>('GET', '/account/positions'),
+      ]);
+      const usdt = wallet?.details.find(d => d.ccy === 'USDT');
+      return {
+        currency: 'USDT', equity: number(wallet?.totalEq) || number(usdt?.eq), available: usdt ? number(usdt.availEq || usdt.availBal) : 0,
+        openProfit: positions.reduce((sum, p) => sum + (isDollar(p.ccy) ? number(p.upl) : 0), 0),
+      };
+    },
+
+    readLedger: async since => {
+      const bills: Bill[] = [];
+      // Newest first
+      for (let after: string | undefined; ;) {
+        const page = await call<Bill>('GET', '/account/bills-archive', { begin: since, limit: 100, after });
+        bills.push(...page);
+        if (page.length < 100) break;
+        after = page[page.length - 1].billId;
+        await new Promise(resolve => setTimeout(resolve, 400)); // OKX answers this 5 times in 2 seconds
+      }
+      return bills.filter(b => isDollar(b.ccy) && number(b.ts) >= since).flatMap(({ type, instType, balChg, pnl, fee, ts }) => {
+        const at = number(ts);
+        // Swapping one coin for another, or moving margin to a position, makes the account neither larger nor smaller
+        if (SWAPS.includes(type) || /^(SPOT|MARGIN)$/.test(instType)) return [];
+        if (TRADES.includes(type)) return entriesOf(at, { trade: number(pnl), fee: number(fee) });
+        if (type === '8') return entriesOf(at, { funding: number(pnl) || number(balChg) });
+        return entriesOf(at, { [type === '7' ? 'fee' : 'transfer']: number(balChg) });
+      });
     },
   };
 }
