@@ -177,6 +177,13 @@ export const useReplays = (onTradeClosed: OnTradeClosed[], setting = SESSION_SET
     await first.begin({ market, systemId: current.systemId, time: clockOf(charts), timeframe: current.timeframe, view: current.view.timeframe }, { position: null, tradeIds: current.tradeIds });
   };
 
+  /** Takes every chart back to one earlier moment, without the trades that are not kept. Says whether all got there. */
+  const rewind = async (moment: number, isKept: (tradeId: string) => boolean): Promise<boolean> => {
+    if (now.current.isBusy) return false;
+    stop();
+    return (await Promise.all(charts.map(c => c.rewind(moment, isKept)))).every(Boolean);
+  };
+
   const leave = () => {
     charts.forEach(c => c.leave());
     setOthers(ALONE);
@@ -184,7 +191,7 @@ export const useReplays = (onTradeClosed: OnTradeClosed[], setting = SESSION_SET
 
   const shown = charts.flatMap(c => c.session ?? []);
   return {
-    charts, others, savedOthers, isPlaying, setIsPlaying, speed, setSpeed, step, begin, resume, add, close, changeTimeframe, changeMarket, leave,
+    charts, others, savedOthers, isPlaying, setIsPlaying, speed, setSpeed, step, begin, resume, add, close, changeTimeframe, changeMarket, rewind, leave,
     /** The candle sizes on screen, and the one that plays. The others follow it. */
     sizes, pace: played, setPace,
     isLoading: charts.some(c => c.isLoading),
