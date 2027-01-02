@@ -1,6 +1,7 @@
 import { ModalPortal } from './ModalPortal';
+import { dayOf, sideOf } from '../words';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import React, { useState, useMemo } from 'react';
+import React, { useRef, useState, useMemo } from 'react';
 import { BacktestTrade } from '../types';
 import { BacktestNote } from './BacktestNote';
 import { AgainButton, LossesButton } from './TradeAgain';
@@ -36,6 +37,9 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
   const { quickTags } = useQuickTags();
   const [showAddPopup, setShowAddPopup] = useState(false);
   const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
+  // Phones show one line a trade, and the fields of those that are open
+  const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
+  const newRows = useRef(new Set<string>()).current;
   const [confirmClearActive, setConfirmClearActive] = useState(false);
   const [isLogMinimized, setIsLogMinimized] = useState<boolean>(false);
 
@@ -579,7 +583,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
               </button>
             </div>
           ) : !showsTable && (
-            <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
+            <div className="trade-rows">
               {pages.shown.map((trade) => {
                 const idx = trades.findIndex(t => t.id === trade.id);
                 if (idx === -1) return null;
@@ -588,6 +592,10 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                   setRowTagInputs(prev => ({ ...prev, [tradeId]: val }));
                 };
 
+                // A new trade is open until it is closed by hand, so filling it in does not fold it away
+                const isOpen = openRows[trade.id] ?? (newRows.has(trade.id) || (trade.outcome === '' && trade.rMultiple === ''));
+                if (isOpen && openRows[trade.id] === undefined) newRows.add(trade.id);
+
                 const isHighVol = trade.tags && Array.isArray(trade.tags) && trade.tags.some(tag => {
                   if (!tag) return false;
                   const clean = tag.trim().toLowerCase();
@@ -595,35 +603,29 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                 });
 
                 return (
-                  <div 
-                    key={trade.id} 
-                    className={`p-3 rounded-lg border transition-all duration-300 flex flex-col gap-2.5 ${
-                      isHighVol
-                        ? 'border-amber-500/40 bg-amber-955/10 shadow-[0_0_12px_rgba(245,158,11,0.12)]'
-                        : selectedRowIndex === idx ? 'border-zinc-500 bg-zinc-900/20' : 'border-zinc-800/80'
-                    }`}
+                  <div
+                    key={trade.id}
+                    className={isOpen ? 'is-open' : undefined}
                     onFocus={() => setSelectedRowIndex(idx)}
                     onBlur={() => setSelectedRowIndex(null)}
                   >
-                    {/* Header */}
-                    <div className="flex justify-between items-center border-b border-zinc-800/80 pb-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-mono font-bold text-zinc-400">Trade #{trade.tradeNumber}</span>
-                        {isHighVol && (
-                          <span className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-[9px] font-mono font-bold text-amber-400 animate-pulse">
-                            <Zap className="w-2.5 h-2.5 fill-amber-500/10" />
-                            <span>HIGH VOL</span>
-                          </span>
-                        )}
-                      </div>
-                      <span className="ml-auto mr-3">{isBacktestLoss(trade) && <AgainButton trade={asLiveTrade(trade)} onAnswer={saveAgain} />}<BacktestNote trade={trade} onChange={change => onUpdateTrades(trades.map(t => t.id === trade.id ? { ...t, ...change } : t))} /></span>
-                      <button
-                        type="button"
-                        onClick={() => removeRow(idx)}
-                        aria-label={`Delete trade ${trade.tradeNumber}`}
-                        className="text-zinc-555 hover:text-rose-455 p-1 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
+                    <button type="button" className="trade-row" aria-expanded={isOpen} aria-label={`Trade ${trade.tradeNumber}, ${trade.pair || 'no market'}`} onClick={() => setOpenRows(rows => ({ ...rows, [trade.id]: !isOpen }))}>
+                      <span>
+                        <strong>{trade.pair || `Trade ${trade.tradeNumber}`}{isHighVol && <Zap className="inline w-3 h-3 ml-1.5 text-amber-400" />}</strong>
+                        <small><b className={trade.direction === 'short' ? 'text-rose-400' : 'text-emerald-400'}>{sideOf(trade.direction)}</b> {dayOf(trade.date)} {trade.time}</small>
+                      </span>
+                      <span className={`trade-row-result ${Number(trade.rMultiple) > 0 ? 'text-emerald-400' : Number(trade.rMultiple) < 0 ? 'text-rose-400' : 'text-zinc-400'}`}>
+                        {trade.rMultiple === '' || trade.rMultiple === undefined ? 'No R' : `${Number(trade.rMultiple) > 0 ? '+' : ''}${Number(trade.rMultiple).toFixed(2)}R`}
+                      </span>
+                      <ChevronDown className="w-4 h-4" />
+                    </button>
+                    {isOpen && (<div className="trade-row-more">
+                    <div className="flex items-center gap-1">
+                      <span className="mr-auto text-xs text-zinc-400">Trade {trade.tradeNumber}</span>
+                      {isBacktestLoss(trade) && <AgainButton trade={asLiveTrade(trade)} onAnswer={saveAgain} />}
+                      <BacktestNote trade={trade} onChange={change => onUpdateTrades(trades.map(t => t.id === trade.id ? { ...t, ...change } : t))} />
+                      <button type="button" onClick={() => removeRow(idx)} aria-label={`Delete trade ${trade.tradeNumber}`} className="replay-icon">
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
 
@@ -650,8 +652,8 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                               : 'border-rose-900/40 text-rose-455'
                           }`}
                         >
-                          <option value="long">LONG</option>
-                          <option value="short">SHORT</option>
+                          <option value="long">Buy</option>
+                          <option value="short">Sell</option>
                         </select>
                       </div>
                     </div>
@@ -710,10 +712,10 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                               : 'border-zinc-800 text-zinc-500'
                           }`}
                         >
-                          <option value="">- EMPTY -</option>
-                          <option value="win">WIN</option>
-                          <option value="loss">LOSS</option>
-                          <option value="breakeven">BE</option>
+                          <option value="">No result</option>
+                          <option value="win">Win</option>
+                          <option value="loss">Loss</option>
+                          <option value="breakeven">Break even</option>
                         </select>
                       </div>
 
@@ -831,6 +833,7 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                       </div>
                     </div>
 
+                    </div>)}
                   </div>
                 );
               })}
@@ -915,8 +918,8 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                               : 'border-rose-900/40 bg-zinc-900 text-rose-455'
                           }`}
                         >
-                          <option value="long" className="bg-zinc-950 text-emerald-400">LONG</option>
-                          <option value="short" className="bg-zinc-950 text-rose-400">SHORT</option>
+                          <option value="long" className="bg-zinc-950 text-emerald-400">Buy</option>
+                          <option value="short" className="bg-zinc-950 text-rose-400">Sell</option>
                         </select>
                       </td>
 
@@ -971,9 +974,9 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                               : 'border-zinc-800/80 bg-zinc-900 text-zinc-500 focus:ring-zinc-500'
                           }`}
                         >
-                          <option value="" className="bg-zinc-950 text-zinc-500">- EMPTY -</option>
-                          <option value="win" className="bg-zinc-950 text-emerald-400">WIN</option>
-                          <option value="loss" className="bg-zinc-950 text-rose-455">LOSS</option>
+                          <option value="" className="bg-zinc-950 text-zinc-500">No result</option>
+                          <option value="win" className="bg-zinc-950 text-emerald-400">Win</option>
+                          <option value="loss" className="bg-zinc-950 text-rose-455">Loss</option>
                           <option value="breakeven" className="bg-zinc-950 text-zinc-400">BREAKEVEN</option>
                         </select>
                       </td>

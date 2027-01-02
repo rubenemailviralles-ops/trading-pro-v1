@@ -10,7 +10,7 @@
 .account-headlines { display: grid; gap: 1rem; }
 .account-headline > dt { font-size: 0.75rem; color: var(--color-zinc-400); }
 .account-headline > .figure { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.625rem; font-size: 1.5rem; font-weight: 600; }
-.account-headline > .figure > span { font-size: 1.0625rem; }
+.account-headline > .figure > span { font-size: 1.125rem; }
 
 .account-rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-block: 0.4375rem; border-bottom: 1px solid var(--grid-line); font-size: 0.8125rem; }
 .account-rows > div:last-child { border-bottom: 0; }

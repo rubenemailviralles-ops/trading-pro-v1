@@ -750,9 +750,9 @@ export const ImportSpreadsheetModal: React.FC<ImportSpreadsheetModalProps> = ({
                                 <td className="p-2 border-r border-zinc-900 text-zinc-300 font-bold uppercase">{t.pair || '—'}</td>
                                 <td className="p-2 border-r border-zinc-900 text-center">
                                   {t.direction === 'long' ? (
-                                    <span className="text-emerald-500 bg-emerald-950/10 px-1 py-0.5 rounded text-[8px] font-bold uppercase">LONG</span>
+                                    <span className="text-emerald-500 bg-emerald-950/10 px-1 py-0.5 rounded text-[8px] font-bold uppercase">Buy</span>
                                   ) : t.direction === 'short' ? (
-                                    <span className="text-rose-500 bg-rose-950/10 px-1 py-0.5 rounded text-[8px] font-bold uppercase">SHORT</span>
+                                    <span className="text-rose-500 bg-rose-950/10 px-1 py-0.5 rounded text-[8px] font-bold uppercase">Sell</span>
                                   ) : (
                                     <span className="text-zinc-600">—</span>
                                   )}

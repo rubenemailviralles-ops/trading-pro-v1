@@ -10,6 +10,7 @@ import './account.css';
 import './iphone.css';
 import './morning.css';
 import './guards.css';
+import './design.css';
 import {prepareIphone} from './iphone';
 
 prepareIphone();

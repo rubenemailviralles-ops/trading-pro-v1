@@ -47,7 +47,7 @@ export const labelsFor = (trade: LiveTrade, by: BreakdownKey, systems: TradingSy
       return [Number.isNaN(day) ? 'No date logged' : WEEKDAYS[day]];
     }
     case 'direction':
-      return [trade.direction === 'long' ? 'Long' : 'Short'];
+      return [trade.direction === 'long' ? 'Buy' : 'Sell'];
     case 'tag':
       return trade.tags?.length ? trade.tags : ['No tags'];
     case 'mistake':
