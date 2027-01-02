@@ -1,14 +1,18 @@
 import React, { useState } from 'react';
-import { ArrowRight, Dices, Play } from 'lucide-react';
+import { ArrowRight, Dices, Play, Search } from 'lucide-react';
 import { TradingSystem } from '../../types';
-import { findMarket, findTimeframe, MARKETS, TIMEFRAMES } from '../../replay/markets';
+import { findMarket, findTimeframe, isOffered, knownMarkets, MARKETS, TIMEFRAMES } from '../../replay/markets';
 import { randomStart, readPriceKey, savePriceKey } from '../../replay/prices';
-import { CategoryTabs, KeyBadge, MarketPicker } from './MarketPicker';
+import { useMarketLists } from '../../markets/finder';
+import { CategoryTabs, KeyBadge, MarketDialog, MarketPicker } from './MarketPicker';
 import { PriceKeyField } from './PriceKeyField';
 import { nextView, readLayout, Shown, SLOTS, useReplays } from '../../replay/useReplays';
 import { localeOr } from '../../i18n';
 
 const chip = (isSelected: boolean) => `replay-chip ${isSelected ? 'is-selected' : ''}`;
+
+/** Markets of a kind beside the search, which finds the rest */
+const SHOWN = 30;
 
 interface ReplayStartProps {
   replays: ReturnType<typeof useReplays>;
@@ -35,6 +39,10 @@ export const ReplayStart: React.FC<ReplayStartProps> = ({ replays, systems, acti
   const [picked, setPicked] = useState<Partial<Shown>[]>(last.isSplit ? lastOthers : []);
 
   const market = findMarket(marketId);
+  useMarketLists();
+  const [isPicking, setIsPicking] = useState(false);
+  const pickMarket = (id: string) => { setMarketId(id); setCategory(findMarket(id).category); };
+  const shown = knownMarkets().filter(m => m.category === category && isOffered(m)).slice(0, SHOWN);
   const timeframe = findTimeframe(timeframeId);
   const others = Array.from({ length: count - 1 }).reduce<Shown[]>((list, _, i) => [
     ...list, { market: picked[i]?.market ?? market, view: picked[i]?.view ?? nextView([timeframe, ...list.map(o => o.view)]) },
@@ -83,14 +91,16 @@ export const ReplayStart: React.FC<ReplayStartProps> = ({ replays, systems, acti
             <h4 className="mb-2 text-xs text-zinc-500">Market</h4>
             <CategoryTabs selected={category} onSelect={setCategory} />
             <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Market">
-              {MARKETS.filter(m => m.category === category).map(m => (
+              {shown.map(m => (
                 <button key={m.id} type="button" aria-pressed={marketId === m.id} onClick={() => setMarketId(m.id)} className={`${chip(marketId === m.id)} text-left`}>
                   <span className="flex items-center gap-1.5 text-[13px] font-semibold">{m.pair}<KeyBadge market={m} /></span>
                   <span className="block text-xs text-zinc-500">{m.name}</span>
                 </button>
               ))}
             </div>
-            {market.category !== category && <p className="mt-3 text-xs text-zinc-400">Chosen now: {market.pair}, {market.name}</p>}
+            <button type="button" onClick={() => setIsPicking(true)} className="replay-button mt-3"><Search className="w-3.5 h-3.5" /> Search all markets</button>
+            {isPicking && <MarketDialog market={market} startsAt={category} onPick={pickMarket} onClose={() => setIsPicking(false)} />}
+            {!shown.includes(market) && <p className="mt-3 text-xs text-zinc-400">Chosen now: {market.pair}, {market.name}</p>}
           </div>
           {market.note && <p className="text-xs text-zinc-500">{market.note}</p>}
 
