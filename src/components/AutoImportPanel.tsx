@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { BrokerSync, SourceView } from '../brokerSync';
-import { BROKERS, brokerOf } from '../brokers';
-import { Broker, BrokerError, BrokerId } from '../brokers/broker';
+import { BrokerError } from '../brokers/broker';
+import { Importer } from '../brokers/importer';
 import { TradingSystem } from '../types';
 import { CredentialFields, field, Labelled, primary, useCredentials } from './BrokerFields';
 
 const PERIODS: [number, string][] = [[30, 'Last 30 days'], [89, 'Last 3 months'], [180, 'Last 6 months'], [365, 'Last 12 months']];
-const periodsOf = ({ historyDays }: Broker) => PERIODS.filter(([days]) => days <= historyDays);
+const periodsOf = ({ historyDays }: Importer) => PERIODS.filter(([days]) => days <= historyDays);
 const quiet = 'text-xs text-zinc-400 underline underline-offset-4 cursor-pointer disabled:opacity-40';
 
 const SystemPicker: React.FC<{ systems: TradingSystem[]; value: string; onChange: (id: string) => void }> = ({ systems, value, onChange }) => (
@@ -70,7 +70,7 @@ const SourceRow: React.FC<{ source: SourceView; systems: TradingSystem[]; sync: 
 };
 
 /** Connects an account with a key that can only read. */
-const ImportKeyForm: React.FC<{ broker: Broker; systems: TradingSystem[]; sync: BrokerSync; onDone: () => void }> = ({ broker, systems, sync, onDone }) => {
+export const ImportKeyForm: React.FC<{ broker: Importer; systems: TradingSystem[]; sync: BrokerSync; onDone: () => void }> = ({ broker, systems, sync, onDone }) => {
   const form = useCredentials(broker);
   const periods = periodsOf(broker);
   const [systemId, setSystemId] = useState(systems[0]?.id ?? '');
@@ -78,7 +78,7 @@ const ImportKeyForm: React.FC<{ broker: Broker; systems: TradingSystem[]; sync: 
   const [risk, setRisk] = useState('');
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const site = broker.id === 'bybit' ? `${broker.regions[form.credentials.region].site}/app/user/api-management` : broker.keyPage.real;
+  const site = broker.id === 'bybit' ? `${broker.regions[form.credentials.region].site}/app/user/api-management` : broker.importPage;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,40 +110,20 @@ const ImportKeyForm: React.FC<{ broker: Broker; systems: TradingSystem[]; sync: 
       </div>
       {error && <p role="alert" className="text-xs text-rose-400 leading-relaxed">{error}</p>}
       <p className="text-xs text-zinc-500 leading-relaxed">
-        {broker.id === 'oanda' ? 'Covers every market on your OANDA account.' : 'Covers crypto futures, not spot.'} The key stays on this device, is left out of backups and is sent only to {broker.name}.
+        {broker.covers} {broker.isPublic ? 'The address is only used to read your trades.' : `The key stays on this device, is left out of backups and is sent only to ${broker.name}.`}
       </p>
       <button type="submit" disabled={isConnecting || sync.isBusy || !form.isComplete || !systemId} className={primary}>{isConnecting ? 'Connecting' : 'Connect and import'}</button>
     </form>
   );
 };
 
-/** Shows every account that closed trades come from on their own, and adds more. */
-export const AutoImportPanel: React.FC<{ systems: TradingSystem[]; sync: BrokerSync }> = ({ systems, sync }) => {
-  const { sources } = sync;
-  const free = BROKERS.filter(b => !sources.some(s => s.id === `${b.id}:import`));
-  const [picked, setPicked] = useState<BrokerId | ''>('');
-  const broker = picked && free.some(b => b.id === picked) ? brokerOf(picked) : null;
-
-  return (
-    <section className="rounded-xl border border-zinc-800 overflow-hidden" aria-label="Import trades automatically">
-      <div className="p-4">
-        <h3 className="text-sm font-semibold text-zinc-100">Import trades automatically</h3>
-        <p className="text-xs text-zinc-500">
-          {sources.length > 0 ? 'Trades you close at these brokers appear in your journal while the app is open, also those you placed somewhere else.' : 'Connect a broker, and trades you close there appear in your journal on their own.'}
-        </p>
-      </div>
-      {sources.length > 0 && <ul>{sources.map(source => <SourceRow key={source.id} source={source} systems={systems} sync={sync} />)}</ul>}
-      {free.length > 0 && (
-        <div className="p-4 space-y-4 border-t border-zinc-800">
-          <Labelled label={sources.length > 0 ? 'Add another account, with a key that can only read' : 'Broker, with a key that can only read'}>
-            <select value={broker?.id ?? ''} onChange={e => setPicked(e.target.value as BrokerId)} className={field}>
-              <option value="">Choose a broker</option>
-              {free.map(b => <option key={b.id} value={b.id}>{b.name}, {b.offers.toLowerCase()}</option>)}
-            </select>
-          </Labelled>
-          {broker && <ImportKeyForm key={broker.id} broker={broker} systems={systems} sync={sync} onDone={() => setPicked('')} />}
-        </div>
-      )}
-    </section>
-  );
-};
+/** Shows every account that closed trades come from on their own. */
+export const AutoImportPanel: React.FC<{ systems: TradingSystem[]; sync: BrokerSync }> = ({ systems, sync }) => sync.sources.length === 0 ? null : (
+  <section className="rounded-xl border border-zinc-800 overflow-hidden" aria-label="Import trades automatically">
+    <div className="p-4">
+      <h3 className="text-sm font-semibold text-zinc-100">Import trades automatically</h3>
+      <p className="text-xs text-zinc-500">Trades you close at these brokers appear in your journal while the app is open, also those you placed somewhere else.</p>
+    </div>
+    <ul>{sync.sources.map(source => <SourceRow key={source.id} source={source} systems={systems} sync={sync} />)}</ul>
+  </section>
+);

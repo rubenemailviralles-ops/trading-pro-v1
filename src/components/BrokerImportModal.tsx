@@ -1,37 +1,38 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Download, TrendingDown, TrendingUp, Upload, X } from 'lucide-react';
-import { applyImport, BrokerClock, DateOrder, decodeFile, formatMoney, ImportError, ImportRow, parseBrokerFile, planImport } from '../brokerImport';
+import { applyImport, BrokerClock, ChosenColumns, DateOrder, FileContent, formatMoney, ImportError, ImportRow, openFile, parseBrokerFile, planImport, UnknownColumns } from '../brokerImport';
+import { CatalogueBroker } from '../brokers/catalogue';
 import { saveSetting } from '../storage';
 import { LiveTrade, TradingSystem } from '../types';
 import type { BrokerSync } from '../brokerSync';
 import { BrokerTrading } from '../useBrokerTrading';
 import { AutoImportPanel } from './AutoImportPanel';
+import { BrokerPicker } from './BrokerPicker';
 import { BrokerTradePanel } from './BrokerTradePanel';
+import { ColumnMatcher, headingOf } from './ColumnMatcher';
 import { ModalPortal } from './ModalPortal';
 import { signedR, toneOf } from './shell/Today';
 
 const SETTINGS_KEY = 'broker_import_settings';
+const COLUMNS_KEY = 'broker_import_columns';
 // Long histories are listed in steps to keep the window quick
 const ROWS_PER_STEP = 50;
 
 const CLOCKS: [BrokerClock, string][] = [
   ['metatrader', 'MetaTrader (UTC+2 / +3)'],
   ['device', 'My local time'],
+  ['newyork', 'New York time'],
   ['0', 'UTC'],
   ['1', 'UTC+1'],
   ['2', 'UTC+2 all year'],
   ['3', 'UTC+3 all year'],
 ];
 
-const GUIDES = [
-  ['MetaTrader 5', 'On a computer, open the History tab, right-click and choose Report, then HTML.'],
-  ['MetaTrader 4', 'On a computer, open Account History, right-click, choose All History, then Save as Report.'],
-  ['Other brokers', 'Export closed trades or closed positions as CSV.'],
-];
-
 interface SavedSettings {
   systemId?: string;
+  /** From before there was one for each kind of file. */
   clock?: BrokerClock;
+  clocks?: Record<string, BrokerClock>;
   risk?: string;
 }
 
@@ -42,6 +43,16 @@ const loadSettings = (): SavedSettings => {
     return {};
   }
 };
+
+/** What the trader said about files with these headings before. */
+const loadColumns = (): Record<string, ChosenColumns> => {
+  try {
+    return JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+};
+const signatureOf = (rows: string[][]) => headingOf(rows).join('|');
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -61,13 +72,17 @@ interface BrokerImportModalProps {
 /** Adds finished trades from a broker's history file to the live journal, after a review. */
 export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, liveTrades, onChange, onClose, sync, trading, hasConnections, isForTrading = false }) => {
   const [saved] = useState(loadSettings);
-  const [source, setSource] = useState<{ name: string; text: string } | null>(null);
+  const [source, setSource] = useState<{ name: string; content: FileContent } | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [systemId, setSystemId] = useState(systems.some(s => s.id === saved.systemId) ? saved.systemId! : systems[0]?.id ?? '');
-  const [chosenClock, setChosenClock] = useState(saved.clock);
+  // MetaTrader has its own clock, so the choice is kept for each kind of file
+  const [clocks, setClocks] = useState<Record<string, BrokerClock>>(saved.clocks ?? (saved.clock ? { MetaTrader: saved.clock } : {}));
   const [risk, setRisk] = useState(saved.risk ?? '');
-  const [dateOrder, setDateOrder] = useState<DateOrder>('dmy');
+  const [broker, setBroker] = useState<CatalogueBroker | null>(null);
+  const [chosenOrder, setDateOrder] = useState<DateOrder>();
+  const dateOrder = chosenOrder ?? (broker?.isAmerican ? 'mdy' : 'dmy');
+  const [knownColumns, setKnownColumns] = useState(loadColumns);
   // Only the rows whose tick differs from the suggestion are kept
   const [flipped, setFlipped] = useState<Set<string>>(new Set());
   const [visibleRows, setVisibleRows] = useState(ROWS_PER_STEP);
@@ -84,18 +99,27 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [onClose]);
 
-  const { file, parseError } = useMemo(() => {
-    if (!source) return { file: null, parseError: null };
-    try {
-      return { file: parseBrokerFile(source.text, dateOrder), parseError: null };
-    } catch (e) {
-      if (!(e instanceof ImportError)) console.error('Could not read the broker file', e);
-      return { file: null, parseError: e instanceof ImportError ? e.message : 'This file could not be read.' };
-    }
-  }, [source, dateOrder]);
+  const { file, parseError, unknown } = useMemo(() => {
+    if (!source) return { file: null, parseError: null, unknown: null };
+    const read = (chosen?: ChosenColumns) => {
+      try {
+        return { file: parseBrokerFile(source.content, dateOrder, chosen), parseError: null, unknown: null };
+      } catch (e) {
+        if (e instanceof UnknownColumns) return { file: null, parseError: null, unknown: e.rows };
+        if (!(e instanceof ImportError)) console.error('Could not read the broker file', e);
+        return { file: null, parseError: e instanceof ImportError ? e.message : 'This file could not be read.', unknown: null };
+      }
+    };
+    const first = read();
+    const chosen = first.unknown && knownColumns[signatureOf(first.unknown)];
+    if (!chosen) return first;
+    const second = read(chosen);
+    // A wrong choice can be made again
+    return second.file ? second : { ...second, unknown: first.unknown };
+  }, [source, dateOrder, knownColumns]);
   const error = readError ?? parseError;
 
-  const clock = chosenClock ?? (file?.format === 'CSV' ? 'device' : 'metatrader');
+  const clock = clocks[file?.format ?? ''] ?? file?.clock ?? (file?.format === 'MetaTrader' ? 'metatrader' : 'device');
   const riskAmount = Number(risk) > 0 ? Number(risk) : undefined;
   const plan = useMemo(
     () => (file ? planImport(file, liveTrades, { clock, riskAmount }) : null),
@@ -108,6 +132,8 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
   const totalR = known.reduce((sum, row) => sum + row.trade.rMultiple!, 0);
   const missingR = chosen.length - known.length;
   const money = chosen.filter(row => row.profit !== undefined);
+  // Money in different currencies cannot be added up
+  const isMixed = new Set(file?.trades.map(t => t.currency)).size > 1;
   const totalMoney = money.reduce((sum, row) => sum + row.profit!, 0);
   const wins = chosen.filter(row => row.trade.status === 'won').length;
   const needsSystem = chosen.some(row => row.kind !== 'closes') && !systemId;
@@ -119,7 +145,7 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
     setFlipped(new Set());
     setVisibleRows(ROWS_PER_STEP);
     try {
-      setSource({ name: picked.name, text: decodeFile(await picked.arrayBuffer()) });
+      setSource({ name: picked.name, content: await openFile(await picked.arrayBuffer()) });
     } catch (e) {
       setReadError(e instanceof ImportError ? e.message : 'This file could not be opened.');
     }
@@ -137,7 +163,7 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
   };
 
   const confirm = () => {
-    saveSetting(SETTINGS_KEY, JSON.stringify({ systemId, clock: chosenClock, risk } satisfies SavedSettings));
+    saveSetting(SETTINGS_KEY, JSON.stringify({ systemId, clocks, risk } satisfies SavedSettings));
     const closed = chosen.filter(row => row.kind === 'closes').length;
     onChange(applyImport(liveTrades, chosen, systemId));
     setDone({ added: chosen.length - closed, closed, before: liveTrades });
@@ -177,7 +203,7 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
           <input
             ref={picker}
             type="file"
-            accept=".htm,.html,.csv,.txt,.tsv"
+            accept=".htm,.html,.csv,.txt,.tsv,.xlsx,.xml"
             aria-label="Broker history file"
             className="hidden"
             onChange={(e) => {
@@ -208,14 +234,14 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
           ) : !plan ? (
             <div className="p-5 space-y-5 overflow-y-auto">
               {error && <p role="alert" className="p-3 border border-rose-500 text-rose-400 rounded-lg text-xs leading-relaxed">{error}</p>}
-              {hasConnections && (
-                <>
-                  {isForTrading && <BrokerTradePanel trading={trading} />}
-                  <AutoImportPanel systems={systems} sync={sync} />
-                  {!isForTrading && <BrokerTradePanel trading={trading} />}
-                  <h3 className="text-xs font-semibold text-zinc-200">Or import a file</h3>
-                </>
-              )}
+              {unknown && <ColumnMatcher key={source!.name} rows={unknown} onMatch={chosen => {
+                const next = { ...knownColumns, [signatureOf(unknown)]: chosen };
+                setKnownColumns(next);
+                saveSetting(COLUMNS_KEY, JSON.stringify(next));
+              }} />}
+              {hasConnections && isForTrading && <BrokerTradePanel trading={trading} />}
+              {hasConnections && <AutoImportPanel systems={systems} sync={sync} />}
+              <BrokerPicker systems={systems} sync={sync} hasConnections={hasConnections} picked={broker} onPick={setBroker} />
               <button
                 type="button"
                 onClick={() => picker.current?.click()}
@@ -233,16 +259,9 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
               >
                 <Upload className="w-6 h-6 text-emerald-400" />
                 <span className="text-sm font-semibold text-zinc-100">Choose your trade history file</span>
-                <span className="text-xs text-zinc-500">MetaTrader report or CSV. It is read on this device and not uploaded.</span>
+                <span className="text-xs text-zinc-500">MetaTrader report, CSV or Excel. It is read on this device and not uploaded.</span>
               </button>
-              <dl className="grid sm:grid-cols-3 gap-4">
-                {GUIDES.map(([name, steps]) => (
-                  <div key={name} className="space-y-1">
-                    <dt className="text-xs font-semibold text-zinc-200">{name}</dt>
-                    <dd className="text-xs text-zinc-500 leading-relaxed">{steps}</dd>
-                  </div>
-                ))}
-              </dl>
+              {hasConnections && !isForTrading && <BrokerTradePanel trading={trading} />}
             </div>
           ) : (
             <>
@@ -251,7 +270,7 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
                   {([
                     ['Selected', String(chosen.length), 'text-zinc-100'],
                     ['Net R', known.length ? signedR(totalR) : 'Unknown', known.length ? toneOf(totalR) : 'text-zinc-400'],
-                    money.length
+                    money.length && !isMixed
                       ? [file!.currency ? `Result (${file!.currency})` : 'Result', formatMoney(totalMoney), toneOf(totalMoney)]
                       : ['Win rate', chosen.length ? `${Math.round((wins / chosen.length) * 100)}%` : '0%', 'text-zinc-100'],
                   ]).map(([label, value, tone]) => (
@@ -270,12 +289,12 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
                       {systems.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                     </select>
                   </label>
-                  <label className="space-y-1.5">
+                  {file!.trades.some(t => !t.timesAreUtc) && <label className="space-y-1.5">
                     <span className="block text-xs text-zinc-400">Times in the file</span>
-                    <select value={clock} onChange={(e) => setChosenClock(e.target.value as BrokerClock)} className={field}>
+                    <select value={clock} onChange={(e) => setClocks({ ...clocks, [file!.format]: e.target.value as BrokerClock })} className={field}>
                       {CLOCKS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
-                  </label>
+                  </label>}
                   <label className="space-y-1.5">
                     <span className="block text-xs text-zinc-400">Risk per trade{file!.currency ? ` (${file!.currency})` : ' (money)'}</span>
                     <input type="number" inputMode="decimal" min="0" step="any" value={risk} onChange={(e) => setRisk(e.target.value)} placeholder="Optional" className={field} />
@@ -299,6 +318,9 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
                       <p className="text-amber-400">{plural(missingR, 'trade')} without a usable stop loss will have no R and count as 0R in your totals. Enter your risk per trade to fill it in.</p>
                     )}
                     {plan.alreadyImported > 0 && <p>{plural(plan.alreadyImported, 'trade')} from an earlier import left out.</p>}
+                    {file!.fills && file!.fills.stillOpen > 0 && <p>Left out because they were still open when the file ends: {file!.fills.stillOpen}.</p>}
+                    {file!.fills && file!.fills.startedEarlier > 0 && <p>Left out because they were opened before the file starts: {file!.fills.startedEarlier}. Export a longer period to get them too.</p>}
+                    {file!.fills && file!.fills.plainSales > 0 && <p className="text-amber-400">Read as shorts because they start with a sale: {file!.fills.plainSales}. If you already owned these, export a longer period or clear their ticks.</p>}
                     {file!.unreadable > 0 && <p className="text-amber-400">{plural(file!.unreadable, 'row')} could not be read and will be left out.</p>}
                   </div>
                 </div>
@@ -335,7 +357,7 @@ export const BrokerImportModal: React.FC<BrokerImportModalProps> = ({ systems, l
                                 <span className={`block text-sm font-semibold ${trade.rMultiple === undefined ? 'text-zinc-500' : toneOf(trade.rMultiple)}`}>
                                   {trade.rMultiple === undefined ? 'No R' : signedR(trade.rMultiple)}
                                 </span>
-                                {row.profit !== undefined && <span className="block text-xs text-zinc-500">{formatMoney(row.profit)}</span>}
+                                {row.profit !== undefined && <span className="block text-xs text-zinc-500">{formatMoney(row.profit, isMixed ? trade.broker?.currency : undefined)}</span>}
                               </span>
                             </label>
                           </li>
