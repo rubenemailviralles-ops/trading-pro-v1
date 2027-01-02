@@ -1,19 +1,20 @@
-import React, { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import React, { lazy, memo, Suspense, useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { BacktestTrade, LiveTrade } from '../../types';
 import { FullScreen } from '../../hooks/useFullScreen';
 import { useCompareChoice, usePastCandles } from '../../replay/compare';
-import { averageRange, checkLevels, Direction, Exit, ExitPlan, groupCandles, Position, movesAfterMove, rMultiple } from '../../replay/engine';
+import { averageRange, checkLevels, momentsOf, Direction, Exit, ExitPlan, Position, movesAfterMove, rMultiple } from '../../replay/engine';
 import { Example, linesAt } from '../../replay/examples';
 import { indicatorsSettingOf } from '../../replay/indicators';
-import { findTimeframe, Market, TIMEFRAMES } from '../../replay/markets';
+import { findTimeframe, Market, timeframesOf } from '../../replay/markets';
 import { Moves, movesWithout, NO_MOVES, planMoves } from '../../replay/trails';
 import { useDrawings } from '../../replay/useDrawings';
-import type { Slot, useReplays } from '../../replay/useReplays';
+import { candlesOn, type Replay } from '../../replay/useReplay';
+import type { Slot } from '../../replay/useReplays';
 import { signedR, toneOf } from '../shell/Today';
 import { ChartLink } from './chartLink';
 import { DrawingLayer, DrawnTrade, useDrawingKeys } from './DrawingLayer';
-import { IndicatorChips, Tools } from './IndicatorTools';
+import { IndicatorChips, MainTools, Tools, useIndicatorTools } from './IndicatorTools';
 import { draftLevels, positionLevels } from './levels';
 import { MarketPicker } from './MarketPicker';
 import { ChartMarker, Level, LevelName, ReplayChart } from './ReplayChart';
@@ -40,7 +41,10 @@ export type Opening = Pick<Example, 'indicators' | 'lines' | 'moves'>;
 
 interface PaneOptions {
   slot: Slot;
-  replays: ReturnType<typeof useReplays>;
+  replay: Replay;
+  /** The moment that all charts have reached */
+  clock: number;
+  setIsPlaying: (isPlaying: boolean) => void;
   tools: Tools;
   timezone: string;
   /** Keys go to the chart that the user works on */
@@ -53,9 +57,7 @@ interface PaneOptions {
 }
 
 /** One chart of the replay: what it shows, and the trade on it. */
-export const useReplayPane = ({ slot, replays, tools, timezone, isSelected, plan, trades, opening, isLesson }: PaneOptions) => {
-  const { clock, setIsPlaying } = replays;
-  const replay = replays.charts[slot];
+export const useReplayPane = ({ slot, replay, clock, setIsPlaying, tools, timezone, isSelected, plan, trades, opening, isLesson }: PaneOptions) => {
   const { session } = replay;
   const [draft, setDraft] = useState<Draft | null>(null);
   const market = session?.market ?? NO_MARKET;
@@ -65,8 +67,7 @@ export const useReplayPane = ({ slot, replays, tools, timezone, isSelected, plan
 
   const candles = useMemo(() => {
     const shown = session?.candles.slice(0, session.shown) ?? [];
-    if (!session || view <= seconds) return shown;
-    return [...session.view.older, ...groupCandles(shown.filter(c => c.time >= session.view.from), view)];
+    return session ? candlesOn(session, shown) : shown;
   }, [session?.candles, session?.shown, session?.view, view, seconds]);
   const price = session ? session.candles[session.shown - 1].close : 0;
   const position = session?.position ?? null;
@@ -134,10 +135,10 @@ export const useReplayPane = ({ slot, replays, tools, timezone, isSelected, plan
     const candleOf = (moment: number) => Math.floor((moment - seconds) / view) * view;
     const list = trades.flatMap((t): ChartMarker[] => {
       if (!t.date || !t.time || !t.direction || t.pair !== market.pair) return [];
-      const opened = Date.parse(`${t.date}T${t.time}:00Z`) / 1000;
+      const [opened, closed] = momentsOf(t);
       return [
         { time: candleOf(opened), direction: t.direction, text: '' },
-        { time: candleOf(opened + Number(t.duration || 0) * 60), direction: t.direction, text: signedR(Number(t.rMultiple)), isExit: true },
+        { time: candleOf(closed), direction: t.direction, text: signedR(Number(t.rMultiple)), isExit: true },
       ];
     });
     if (position) list.push({ time: candleOf(position.openedAt), direction: position.direction, text: '' });
@@ -150,6 +151,20 @@ export const useReplayPane = ({ slot, replays, tools, timezone, isSelected, plan
   };
 };
 export type Pane = ReturnType<typeof useReplayPane>;
+
+/** Gives what a chart beside the first one holds, and null once the chart is taken away. */
+type Publish = (slot: Slot, pane: Pane | null) => void;
+/**
+ * Keeps one chart beside the first. React only lets a part of the page hold a fixed number of states, so each of these
+ * charts is a part of its own, which hands over its pane before the screen is drawn. It draws nothing itself.
+ */
+export const PaneKeeper: React.FC<Omit<PaneOptions, 'tools'> & { main: MainTools; onOpenMaker: () => void; publish: Publish }> = memo(({ main, onOpenMaker, publish, ...options }: Omit<PaneOptions, 'tools'> & { main: MainTools; onOpenMaker: () => void; publish: Publish }) => {
+  const { slot } = options;
+  const pane = useReplayPane({ ...options, tools: useIndicatorTools(onOpenMaker, main, slot) });
+  useLayoutEffect(() => publish(slot, pane));
+  useLayoutEffect(() => () => publish(slot, null), [publish, slot]);
+  return null;
+});
 
 interface PaneChartProps {
   pane: Pane;
@@ -201,7 +216,7 @@ export const PaneHeader: React.FC<PaneHeaderProps> = ({ pane: { position, price 
     <header className="pane-header">
       <MarketPicker market={market} onPick={onMarket} />
       <select aria-label={`Candle size of chart ${number}`} value={viewId} disabled={isLoading} onChange={e => onTimeframe(e.target.value)} className="pane-size">
-        {TIMEFRAMES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+        {timeframesOf(market).map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
       </select>
       {r !== null && <span className={`figure ml-auto text-[13px] font-semibold ${toneOf(r)}`}>{signedR(r)}</span>}
       {onClose && <button type="button" onClick={onClose} className={`replay-icon ${r === null ? 'ml-auto' : ''}`} aria-label="Take this chart away" title="Take this chart away"><X className="w-4 h-4" /></button>}

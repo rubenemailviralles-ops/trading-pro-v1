@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { saveSetting } from '../storage';
 import { Candle } from './engine';
 import { findMarket, Market, Timeframe } from './markets';
-import { loadAfter, loadBefore } from './prices';
+import { loadAfter, loadBefore, reachOf } from './prices';
 
 const COMPARE_SETTING = 'chart_compare';
 const LOAD_AHEAD = 250; // candles
@@ -79,13 +79,13 @@ export const usePastCandles = (market: Market | null, { seconds, id }: Timeframe
       };
       if (!known || isAway) {
         const [before, after] = await Promise.all([older(end), newer(end)]);
-        return { key, candles: [...before, ...after.more], from: end - 1000 * seconds, to: after.to, error: null };
+        return { key, candles: [...before, ...after.more], from: end - reachOf(timeframe), to: after.to, error: null };
       }
       if (needsNewer) {
         const { more, to } = await newer(known.to);
         return { ...known, candles: [...known.candles, ...more], to };
       }
-      return { ...known, candles: [...await older(known.from), ...known.candles], from: known.from - 1000 * seconds };
+      return { ...known, candles: [...await older(known.from), ...known.candles], from: known.from - reachOf(timeframe) };
     };
     load().catch((e: Error): Loaded => ({ key, candles, from: 0, to: Infinity, error: e.message })).then(next => {
       if (busy.current !== key) return; // another market was picked meanwhile

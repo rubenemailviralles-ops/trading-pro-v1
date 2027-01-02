@@ -1,5 +1,5 @@
 import { isPairOf, openedAt } from './replay/live';
-import { findTimeframe, knownMarkets, Market, Timeframe } from './replay/markets';
+import { atLeastMinute, findTimeframe, knownMarkets, Market, Timeframe } from './replay/markets';
 import { readPriceKey } from './replay/prices';
 import { openChart, readCharts } from './replay/savedCharts';
 import { saveSetting } from './storage';
@@ -26,7 +26,7 @@ const readView = (): { marketId?: string; timeframeId?: string } => {
     return {};
   }
 };
-export const snapshotTimeframe = (): Timeframe => findTimeframe(readView().timeframeId ?? '');
+export const snapshotTimeframe = (): Timeframe => atLeastMinute(findTimeframe(readView().timeframeId ?? ''));
 
 /** The market to draw a pair from. Some pairs have two sources, so the one the trader uses goes first. */
 export const snapshotMarket = (pair: string, tradedOn?: string): Market | undefined => {

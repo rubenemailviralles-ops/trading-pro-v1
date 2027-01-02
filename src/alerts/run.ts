@@ -1,6 +1,6 @@
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { readLook } from '../replay/chartLook';
-import { findMarket } from '../replay/markets';
+import { findMarket, pineSize } from '../replay/markets';
 import { loadLatest } from '../replay/prices';
 import { calculateRecipe, drawnForRecipe } from '../replay/recipe';
 import { zonedText } from '../replay/timezone';
@@ -44,7 +44,7 @@ export const startChecker = (onAlert: (message: AlertMessage) => void, onExit: (
     neededSince: (recipe, market) => neededSince(recipe, market.id),
     signalsOf: async (recipe, candles, market, { seconds }) => {
       const { buys, sells } = await calculateRecipe(recipe, candles, seconds, {
-        timeframe: seconds >= 86400 ? '1D' : String(seconds / 60), timezone: 'Etc/UTC', session: '24x7', tickerid: market.pair, currency: market.pair.split('/')[1] ?? 'USD',
+        timeframe: pineSize(seconds), timezone: 'Etc/UTC', session: '24x7', tickerid: market.pair, currency: market.pair.split('/')[1] ?? 'USD',
         mintick: 1 / 10 ** market.digits, symbolType: 'forex', lastBarConfirmed: true, now: (candles[candles.length - 1].time + seconds) * 1000,
       }, loadIndicator, drawnForRecipe(recipe, drawingsFor(market.id), candles, seconds));
       return { buy: buys, sell: sells };
