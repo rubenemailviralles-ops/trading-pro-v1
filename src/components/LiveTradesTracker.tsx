@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BacktestTrade, LiveTrade, TradingSystem, LiveTradeStatus } from '../types';
+import { Again, BacktestTrade, LiveTrade, TradingSystem, LiveTradeStatus } from '../types';
 import { useQuickTags } from '../hooks/useQuickTags';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { readNumber, readRecord, saveSetting } from '../storage';
@@ -15,7 +15,9 @@ import { RiskGuards } from '../guards/useRiskGuards';
 import { SimilarTradesCheck } from './SimilarTradesCheck';
 import { SetupChecklist } from './SetupChecklist';
 import { SystemSelect } from './SystemSelect';
+import { AgainButton, LossesButton } from './TradeAgain';
 import { TradeReview } from './TradeReview';
+import { isLoss } from '../tradeAgain';
 import { TradeSnapshots } from './TradeSnapshots';
 import { PieChartContent } from './PieChart';
 import { StreakProgress } from './StreakProgress';
@@ -558,6 +560,11 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
   // Split trades for active rendering and forwarding log rows
   const activeTrades = React.useMemo(() => filteredLiveTrades.filter(t => t.status === 'active'), [filteredLiveTrades]);
   const completedTrades = React.useMemo(() => filteredLiveTrades.filter(t => t.status !== 'active'), [filteredLiveTrades]);
+  const losses = React.useMemo(() => completedTrades.filter(isLoss), [completedTrades]);
+  const saveAgain = (id: string, again: Again) => {
+    const trade = liveTrades.find(t => t.id === id);
+    if (trade) onUpdateLiveTrade({ ...trade, again });
+  };
   const matchingTrades = React.useMemo(() => {
     const query = tradeSearch.trim().toLowerCase();
     const matches = completedTrades.filter(t =>
@@ -1403,6 +1410,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                       <option value="worst">Worst R first</option>
                     </select>
                   </div>
+                  <LossesButton losses={losses} onAnswer={saveAgain} />
                   <datalist id="quick-tag-options">
                     {quickTags.map(tag => <option key={tag} value={tag} />)}
                   </datalist>
@@ -1423,7 +1431,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                           <th className="py-1 px-2 w-28">Exit Price</th>
                           <th className="py-1 px-2 w-32">Outcome</th>
                           <th className="py-1 px-2 w-28 text-center">Result (R)</th>
-                          <th className="py-1 px-2 w-48">Close Date & Time</th>
+                          <th className="py-1 px-2 w-48">Opened (UTC)</th>
                           <th className="py-1 px-2 w-64">Tags</th>
                           <th className="py-1 px-2 text-center w-28 sticky right-0 bg-zinc-950">Review</th>
                         </tr>
@@ -1591,6 +1599,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                                 </td>
                                 <td className="py-1 px-2 text-center sticky right-0 bg-zinc-950">
                                   <div className="flex items-center justify-center gap-1.5">
+                                    {isLoss(trade) && <AgainButton trade={trade} onAnswer={saveAgain} />}
                                     <button
                                       type="button"
                                       onClick={() => toggleNotes(trade.id)}
@@ -1668,6 +1677,7 @@ const LiveTradesTrackerView: React.FC<LiveTradesTrackerProps> = ({
                               <span className={`text-xs font-mono font-bold ${trade.status === 'won' ? 'text-emerald-400' : trade.status === 'lost' ? 'text-rose-400' : 'text-zinc-400'}`}>
                                 {trade.rMultiple === undefined ? 'No R' : `${trade.rMultiple > 0 ? '+' : ''}${trade.rMultiple.toFixed(2)}R`}
                               </span>
+                              {isLoss(trade) && <AgainButton trade={trade} onAnswer={saveAgain} />}
                               <button
                                 type="button"
                                 aria-label={`Review trade ${trade.tradeNumber}`}

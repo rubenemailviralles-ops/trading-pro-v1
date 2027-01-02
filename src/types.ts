@@ -16,7 +16,11 @@ export interface BacktestTrade {
   closedBy?: ClosedBy;
   needsNote?: boolean;
   snapshots?: { close?: Snapshot | null };
+  again?: Again;
 }
+
+/** What the trader did when the app replayed this losing trade: its result, or null when it was skipped. */
+export interface Again { r: number | null; at: number }
 
 /** The level at which the app closed a trade by itself. */
 export type ClosedBy = 'stop' | 'trail' | 'target';
@@ -67,6 +71,7 @@ export interface LiveTrade {
   propAccount?: string; // the prop firm account it counts for
   needsNote?: boolean; // closed without the trader, who has not written about it yet
   mistakes?: string[];
+  again?: Again;
   // Copied from the system when the trade is logged, so later rule edits don't rewrite history
   rulesFollowed?: string[];
   rulesBroken?: string[];

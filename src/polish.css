@@ -114,3 +114,54 @@ button:disabled {
 .theme-light .dashboard .bg-zinc-950\/80 {
   background-color: #f1f5f9 !important;
 }
+
+/* What if: the rule reads as a sentence, with its parts as choices */
+.panel .what-if-select {
+  max-width: 100%;
+  height: 2.25rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.5rem;
+  background-color: var(--color-zinc-950);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-zinc-100);
+}
+
+.theme-light .panel .what-if-select {
+  border-color: #cbd5e1;
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+/* Trading a loss again fills the screen and scrolls on a phone, with the buttons below the chart */
+.loss-again {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background-color: var(--app-bg);
+}
+
+.loss-again > .replay-session {
+  margin: 0;
+  padding: 0.75rem;
+}
+
+.theme-light .loss-again > .replay-session {
+  background-color: transparent;
+}
+
+@media (min-width: 1024px) {
+  .loss-again .replay-canvas {
+    height: calc(100vh - 11.5rem);
+  }
+}
+
+@media (max-width: 1023px) {
+  .loss-again .replay-canvas {
+    height: clamp(260px, 46svh, 560px);
+  }
+
+  .loss-again .replay-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
