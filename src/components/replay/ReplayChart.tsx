@@ -8,7 +8,7 @@ import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import { IndicatorRenderer } from 'lightweight-charts-indicators/render';
 import type { Bar } from 'oakscriptjs';
 import { Candle, Direction } from '../../replay/engine';
-import { ChartType, heikinAshi, isLightColor, LineLook, resolveLook, useChartLook } from '../../replay/chartLook';
+import { ChartType, heikinAshi, LineLook, resolveLook, useChartLook } from '../../replay/chartLook';
 import { offsetText, zonedFormats, zonedScale, zonedText } from '../../replay/timezone';
 import { ActiveIndicator, findIndicator, findRecipe } from '../../replay/indicators';
 import { pineSize } from '../../replay/markets';
@@ -22,6 +22,7 @@ import { ChartControls } from './ChartControls';
 import { ChartLink, LinkedPoint } from './chartLink';
 import { endOf, listenForPick, placeCut, placeOfMoment, Picking } from './rewind';
 import { closesBeside, lastUpTo } from '../../replay/compare';
+import { PriceTag } from './priceTag';
 import { ChartMoves, freeMoves, samePlace, Span, spanBack, START_PLACE } from './chartMoves';
 
 export type LevelName = 'stop' | 'target';
@@ -145,10 +146,12 @@ const withoutGaps = <T extends { tables?: { cells: { text: string }[] }[] }>(res
 
 /** What a chart showed when it went, for the one that takes its place after going back in time */
 interface Kept { pair: string; seconds: number; first: number; newest: number; span: Span }
-/** Time left until the forming candle closes, below the last price on the price scale. The chart puts it in its place. */
-const Countdown: React.FC<{ candle: Candle; seconds: number; fontSize: number; place: React.RefObject<HTMLSpanElement | null> }> = ({ candle, seconds, fontSize, place }) => {
+/** Keeps the time left until the forming candle closes in the price label. On its own, so that a second does not draw the whole chart again. */
+const Countdown: React.FC<{ candle: Candle; seconds: number; tag: React.RefObject<PriceTag | null> }> = ({ candle, seconds, tag }) => {
   const left = useTimeLeft(candle.time, seconds);
-  return left === null ? null : <span ref={place} className="price-countdown" style={{ fontSize }} role="timer" aria-label={`This candle closes in ${left}`}>{left}</span>;
+  useEffect(() => { tag.current?.setLeft(left); }, [left]);
+  useEffect(() => () => tag.current?.setLeft(null), []);
+  return left === null ? null : <span className="sr-only" role="timer" aria-label={`This candle closes in ${left}`}>{left}</span>;
 };
 
 export const ReplayChart: React.FC<ReplayChartProps> = props => {
@@ -166,6 +169,7 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
   const kind = seriesKind(look.type);
   const colors = resolveLook(look, { isLight: isLightApp, winColor, lossColor });
   const { isLight } = colors;
+  const hasCountdown = isLive && look.hasCountdown;
   const isBars = kind === 'candles' || kind === 'bars';
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -191,7 +195,7 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
   const frame = useRef<HTMLDivElement>(null);
   const comparison = useRef<{ line: ISeriesApi<'Line'>; closes: (number | null)[]; from: number } | null>(null);
   const newsLayer = useRef<NewsMarks | null>(null);
-  const countdown = useRef<HTMLSpanElement>(null);
+  const priceTag = useRef<PriceTag | null>(null);
   const [pointed, setPointed] = useState<NewsMark | null>(null);
 
   const digitsOptions = { type: 'price' as const, precision: digits, minMove: 1 / 10 ** digits };
@@ -246,6 +250,8 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
     const newsMarks = new NewsMarks();
     candleSeries.attachPrimitive(newsMarks);
     newsLayer.current = newsMarks;
+    priceTag.current = new PriceTag();
+    candleSeries.attachPrimitive(priceTag.current);
     const point = ({ point: at }: { point?: { x: number } }) => setPointed(at ? newsMarks.at(at.x) : null);
     created.subscribeCrosshairMove(param => {
       hover.current?.(typeof param.time === 'number' ? param.time : null);
@@ -288,21 +294,6 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
       placeCompared();
       const cutAt = now.current.picking?.picker.at ?? null;
       placeCut(cut.current, created, cutAt === null ? null : placeOfMoment(now.current.candles, cutAt, secondsRef.current), axisWidth);
-      if (countdown.current) {
-        const element = countdown.current;
-        const shown = candleSeries.lastValueData(true);
-        const y = shown.noData === false ? candleSeries.priceToCoordinate(shown.price) : null;
-        const isVisible = y !== null && y >= 0 && y <= paneHeight;
-        element.style.visibility = isVisible ? 'visible' : 'hidden';
-        if (isVisible && shown.noData === false) {
-          const half = element.offsetHeight / 2; // the price above it is as high
-          element.style.width = `${axisWidth}px`;
-          // Above the price where there is no room below it
-          element.style.transform = `translateY(${y + half * 3 > paneHeight ? y - half * 3 : y + half}px)`;
-          element.style.backgroundColor = shown.color;
-          element.style.color = isLightColor(shown.color) ? '#000000' : '#ffffff';
-        }
-      }
       if (paneLegends.current.size > 0) {
         let top = 0;
         created.panes().forEach((pane, i) => {
@@ -368,9 +359,10 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
         wickVisible: look.hasWicks, wickUpColor: colors.wickUp, wickDownColor: colors.wickDown,
       } : {}),
     });
+    priceTag.current!.show(hasCountdown, look.textSize);
     volume.current!.applyOptions({ visible: look.hasVolume });
     drawn.current.candles = []; // volume bars carry their own colours, and another type draws other points
-  }, [look, isLightApp, winColor, lossColor]);
+  }, [look, isLightApp, winColor, lossColor, hasCountdown]);
 
   useLayoutEffect(() => {
     series.current!.applyOptions({ priceFormat: digitsOptions });
@@ -649,7 +641,7 @@ const ChartOfKind: React.FC<ReplayChartProps & { kept: React.RefObject<Kept | nu
       {look.hasWatermark && <div className="replay-watermark" style={{ color: colors.text }} aria-hidden="true">{pair}</div>}
       <div ref={host} className="absolute inset-0" />
       {picking && <div ref={cut} className="rewind-cut" style={{ '--behind': colors.background, visibility: 'hidden' } as React.CSSProperties} aria-hidden="true" />}
-      {isLive && look.hasCountdown && <Countdown candle={candles[candles.length - 1]} seconds={seconds} fontSize={look.textSize} place={countdown} />}
+      {hasCountdown && <Countdown candle={candles[candles.length - 1]} seconds={seconds} tag={priceTag} />}
 
       <div className="chart-legend" style={{ color: colors.text, right: place.axisWidth + 8, '--behind': colors.background } as React.CSSProperties}>
       <div className="replay-ohlc flex flex-wrap gap-x-3 text-[11px] tabular-nums">
