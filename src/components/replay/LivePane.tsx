@@ -1,14 +1,14 @@
-import React, { useState } from 'react';
+import React, { memo, useLayoutEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useCompareChoice } from '../../replay/compare';
 import { Candle } from '../../replay/engine';
-import { findTimeframe, Market, TIMEFRAMES } from '../../replay/markets';
+import { findTimeframe, Market, timeframesOf } from '../../replay/markets';
 import { Shown, Slot } from '../../replay/useReplays';
 import { readPriceKey, savePriceKey } from '../../replay/prices';
 import { useDrawings } from '../../replay/useDrawings';
 import { useLivePrices } from '../../replay/useLivePrices';
 import { LiveComparison } from './CompareTools';
-import { Tools } from './IndicatorTools';
+import { MainTools, Tools, useIndicatorTools } from './IndicatorTools';
 import { MarketPicker } from './MarketPicker';
 import { PriceKeyField } from './PriceKeyField';
 
@@ -27,6 +27,15 @@ export const useLivePane = (slot: Slot, shown: Shown | null, tools: Tools, timez
 };
 export type LivePane = ReturnType<typeof useLivePane>;
 
+interface LiveKeeperProps { slot: Slot; shown: Shown; main: MainTools; timezone: string; publish: (slot: Slot, pane: LivePane | null) => void }
+/** Keeps one live chart beside the first, as PaneKeeper does in a replay. */
+export const LivePaneKeeper: React.FC<LiveKeeperProps> = memo(({ slot, shown, main, timezone, publish }: LiveKeeperProps) => {
+  const pane = useLivePane(slot, shown, useIndicatorTools(undefined, main, slot, 'live'), timezone);
+  useLayoutEffect(() => publish(slot, pane));
+  useLayoutEffect(() => () => publish(slot, null), [publish, slot]);
+  return null;
+});
+
 /** Above each of several live charts: its market, candle size and price. */
 export const LivePaneHeader: React.FC<{ pane: LivePane; number: number; onMarket: (id: string) => void; onTimeframe: (id: string) => void; onClose?: () => void }> = ({ pane: { market, timeframe, live }, number, onMarket, onTimeframe, onClose }) => {
   const last = live.candles[live.candles.length - 1];
@@ -34,7 +43,7 @@ export const LivePaneHeader: React.FC<{ pane: LivePane; number: number; onMarket
     <header className="pane-header">
       <MarketPicker market={market!} onPick={onMarket} />
       <select aria-label={`Candle size of chart ${number}`} value={timeframe.id} onChange={e => onTimeframe(e.target.value)} className="pane-size">
-        {TIMEFRAMES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+        {timeframesOf(market!).map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
       </select>
       {last && <span className="figure ml-auto truncate text-[13px] font-semibold text-zinc-100">{last.close.toFixed(market!.digits)}</span>}
       {onClose && <button type="button" onClick={onClose} className={`replay-icon ${last ? '' : 'ml-auto'}`} aria-label="Take this chart away" title="Take this chart away"><X className="w-4 h-4" /></button>}

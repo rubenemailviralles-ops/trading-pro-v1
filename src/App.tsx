@@ -327,12 +327,6 @@ const BACKUP_LOCAL_DATA_KEYS = [
   'predefined_custom_tags',
   'app_block_layouts',
   'replay_indicators',
-  'replay_indicators_2',
-  'replay_indicators_3',
-  'replay_indicators_4',
-  'live_indicators_2',
-  'live_indicators_3',
-  'live_indicators_4',
   'chart_compare',
   'replay_own_indicators',
   'replay_favourites',
@@ -350,6 +344,10 @@ const BACKUP_LOCAL_DATA_KEYS = [
   FOCUS_SETTING,
   MORNING_SETTING
 ];
+
+// Every chart beside the first one has its own list of indicators
+const BACKUP_LOCAL_DATA_PATTERN = /^(?:replay|live)_indicators_\d+$/;
+const isBackupKey = (key: string) => BACKUP_LOCAL_DATA_KEYS.includes(key) || BACKUP_LOCAL_DATA_PATTERN.test(key);
 
 // The sample systems use fixed losses, which older saves may not have. Sample trades have no prices,
 // so trades with an entry price are the user's own and keep their result.
@@ -759,7 +757,7 @@ export default function App() {
     const journals = readData<Record<string, JournalEntry>>('trading_journals_data') ?? {};
 
     const localData: Record<string, string> = {};
-    BACKUP_LOCAL_DATA_KEYS.forEach(key => {
+    Object.keys(localStorage).filter(isBackupKey).forEach(key => {
       const value = localStorage.getItem(key);
       if (value !== null) localData[key] = value;
     });
@@ -830,7 +828,7 @@ export default function App() {
         }
         // Backups made before this section existed leave these values untouched
         if (data.localData) {
-          BACKUP_LOCAL_DATA_KEYS.forEach(key => {
+          Object.keys(data.localData).filter(isBackupKey).forEach(key => {
             const value = data.localData[key];
             if (typeof value === 'string') saveSetting(key, value);
           });

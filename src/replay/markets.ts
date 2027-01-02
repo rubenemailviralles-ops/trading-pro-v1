@@ -138,7 +138,12 @@ export interface Timeframe {
   seconds: number;
 }
 
+/** Each size fits a whole number of times in every longer one, as longer candles are put together from shorter ones. */
 export const TIMEFRAMES: Timeframe[] = [
+  { id: '1s', label: '1s', seconds: 1 },
+  { id: '5s', label: '5s', seconds: 5 },
+  { id: '15s', label: '15s', seconds: 15 },
+  { id: '30s', label: '30s', seconds: 30 },
   { id: '1m', label: '1m', seconds: 60 },
   { id: '5m', label: '5m', seconds: 300 },
   { id: '15m', label: '15m', seconds: 900 },
@@ -151,7 +156,22 @@ export const TIMEFRAMES: Timeframe[] = [
 /** The name of a candle size. Rules can also look at weekly candles, which no chart is loaded in. */
 export const sizeLabel = (seconds: number): string | undefined => (seconds === 7 * 86400 ? '1W' : TIMEFRAMES.find(t => t.seconds === seconds)?.label);
 
-export const findTimeframe = (id: string) => TIMEFRAMES.find(t => t.id === id) ?? TIMEFRAMES[2];
+const USUAL = TIMEFRAMES.find(t => t.id === '15m')!;
+export const MINUTE = TIMEFRAMES.find(t => t.id === '1m')!;
+export const findTimeframe = (id: string) => TIMEFRAMES.find(t => t.id === id) ?? USUAL;
+
+/** Only Binance gives prices of every second for free. The others start at one minute. */
+export const hasSeconds = (market: Pick<Market, 'source'>) => market.source === 'binance';
+const FROM_MINUTES = TIMEFRAMES.filter(t => t.seconds >= 60);
+/** The candle sizes that a market can be shown in. */
+export const timeframesOf = (market: Pick<Market, 'source'>): Timeframe[] => (hasSeconds(market) ? TIMEFRAMES : FROM_MINUTES);
+/** This candle size, or the shortest one that the market has prices for. */
+export const fitTimeframe = (market: Pick<Market, 'source'>, timeframe: Timeframe): Timeframe => (timeframe.seconds >= 60 || hasSeconds(market) ? timeframe : MINUTE);
+/** Pictures, alerts and stops that follow candles are checked now and then, so they use candles of a minute or longer. */
+export const atLeastMinute = (timeframe: Timeframe): Timeframe => (timeframe.seconds < 60 ? MINUTE : timeframe);
+
+/** The candle size as Pine Script writes it: minutes, seconds with an S, or 1D. */
+export const pineSize = (seconds: number): string => (seconds >= 86400 ? '1D' : seconds < 60 ? `${seconds}S` : String(seconds / 60));
 
 /**
  * The candles that a replay runs on to show `wanted` ones: short enough to close trades at the right price, but not so

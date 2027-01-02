@@ -2,10 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Candle } from './engine';
 import { mergeCandles } from './live';
 import { Market, Timeframe } from './markets';
-import { loadBefore, loadLatest, PriceError } from './prices';
+import { loadBefore, loadLatest, PriceError, reachOf } from './prices';
 
 // The free Twelve Data plan allows 800 requests a day, so forex is read once a minute
 const WAIT_MS = { binance: 1000, twelvedata: 60_000 };
+/** With more charts than this, each asks less often, so that together they stay within what the source allows */
+const FULL_SPEED = 8;
+let following = 0;
 const RETRY_MS = 10_000;
 const MOST_CANDLES = 10_000; // indicators are worked out again with every price
 const OLDER_TRIES = 4; // past closed days
@@ -59,7 +62,7 @@ export const useLivePrices = (market: Market | null, timeframe: Timeframe) => {
       clearTimeout(timer);
       if (isStopped || isRunning || document.visibilityState === 'hidden') return; // continues once the page is back in view
       isRunning = true;
-      let wait = WAIT_MS[market.source];
+      let wait = WAIT_MS[market.source] * Math.ceil(following / FULL_SPEED);
       try {
         const fresh = await loadLatest(market, timeframe, candles[candles.length - 1]?.time);
         if (isStopped) return;
@@ -88,7 +91,7 @@ export const useLivePrices = (market: Market | null, timeframe: Timeframe) => {
         let found: Candle[] = [];
         for (let tries = 0; tries < OLDER_TRIES && found.length === 0; tries++) {
           found = await loadBefore(market, timeframe, end);
-          end -= 1000 * timeframe.seconds;
+          end -= reachOf(timeframe);
         }
         if (isStopped) return;
         if (found.length === 0) hasOlder = false;
@@ -106,10 +109,12 @@ export const useLivePrices = (market: Market | null, timeframe: Timeframe) => {
       clearTimeout(timer);
       timer = setTimeout(run, Math.max(0, nextAt - Date.now()));
     };
+    following++;
     void run();
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       isStopped = true;
+      following--;
       older.current = () => {};
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);

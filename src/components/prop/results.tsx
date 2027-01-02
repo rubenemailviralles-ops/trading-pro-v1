@@ -7,10 +7,10 @@ interface ResultSet { id: string; label: string; days: number[][]; count: number
 /** The results that a simulation can draw from: what was traded live, or the test of a system. */
 export const useResultSets = (trades: LiveTrade[], systems: TradingSystem[]) => {
   const sets = useMemo((): ResultSet[] => {
-    const set = (id: string, label: string, list: Parameters<typeof daysOf>[0]) => { const days = daysOf(list); const count = days.reduce((n, d) => n + d.length, 0); return { id, label: `${label} (${count})`, days, count }; };
+    const set = (id: string, label: (count: number) => string, list: Parameters<typeof daysOf>[0]) => { const days = daysOf(list); const count = days.reduce((n, d) => n + d.length, 0); return { id, label: label(count), days, count }; };
     return [
-      set('live', 'All my live trades', trades),
-      ...systems.flatMap(s => [set(`live:${s.id}`, `${s.name}, live trades`, trades.filter(t => t.systemId === s.id)), set(`test:${s.id}`, `${s.name}, tested trades`, s.backtests)]),
+      set('live', n => `All my live trades (${n})`, trades),
+      ...systems.flatMap(s => [set(`live:${s.id}`, n => `${s.name}, live trades (${n})`, trades.filter(t => t.systemId === s.id)), set(`test:${s.id}`, n => `${s.name}, tested trades (${n})`, s.backtests)]),
     ].filter(s => s.count >= ENOUGH_TRADES);
   }, [trades, systems]);
   const [id, setId] = useState<string | null>(null);
