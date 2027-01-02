@@ -1862,6 +1862,207 @@ td input::-webkit-calendar-picker-indicator {
   background-color: #f1f5f9;
 }
 
+/* Live against test */
+.against-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto 1rem;
+  gap: 0.875rem;
+  align-items: center;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--grid-line);
+  text-align: left;
+  color: var(--color-zinc-400);
+  cursor: pointer;
+}
+
+.against-list li:first-child button {
+  border-top: 0;
+}
+
+.against-list button:hover .against-name {
+  text-decoration: underline;
+}
+
+.against-list button > span:not(:first-child) {
+  text-align: right;
+}
+
+.against-list :is(b, small) {
+  display: block;
+}
+
+.against-list b {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.against-list small {
+  font-size: 0.6875rem;
+}
+
+.against-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-zinc-100);
+}
+
+.against-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+}
+
+.against-label[class*="is-"]::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background-color: var(--tone);
+}
+
+.against-label.is-good { --tone: var(--win-color); }
+.against-label.is-mixed { --tone: #f59e0b; }
+.against-label.is-bad { --tone: var(--loss-color); }
+
+.against-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-size: 0.75rem;
+  color: var(--color-zinc-400);
+}
+
+.against-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.against-legend i {
+  width: 1rem;
+  border-top: 2px solid var(--accent-ink);
+}
+
+.against-legend i.is-middle {
+  border-top: 2px dashed var(--axis-text);
+}
+
+.against-legend i.is-range {
+  height: 0.625rem;
+  border: 0;
+  border-radius: 2px;
+  background-color: color-mix(in srgb, var(--axis-text) 30%, transparent);
+}
+
+.against-reasons {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--color-zinc-400);
+}
+
+.against-reasons strong {
+  font-weight: 600;
+  color: var(--color-zinc-200);
+}
+
+.against-reasons ul {
+  padding-left: 1rem;
+  list-style: disc;
+}
+
+.theme-light :is(.against-list button, .against-legend, .against-reasons) {
+  color: #475569;
+}
+
+.theme-light :is(.against-name, .against-reasons strong) {
+  color: #0f172a;
+}
+
+/* Best settings */
+.knob-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  height: auto;
+  min-height: 2rem;
+  text-align: left;
+}
+
+.knob-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.found-detail {
+  display: block;
+  font-size: 0.6875rem;
+  color: var(--color-zinc-500);
+}
+
+.found-detail span {
+  white-space: nowrap;
+}
+
+.found-values {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--color-zinc-400);
+}
+
+.found-values summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--color-zinc-200);
+}
+
+.found-values h4 {
+  margin: 0.75rem 0 0.375rem;
+  color: var(--color-zinc-200);
+}
+
+.found-values ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: 0.5rem;
+}
+
+.found-values li {
+  display: grid;
+  align-content: start;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--color-zinc-800);
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.found-values li.is-best {
+  border-color: var(--accent-ink);
+}
+
+.found-values small {
+  font-size: 0.6875rem;
+}
+
+.theme-light :is(.found-values, .found-detail) {
+  color: #475569;
+}
+
+.theme-light :is(.found-values summary, .found-values h4) {
+  color: #0f172a;
+}
+
+.theme-light .found-values li:not(.is-best) {
+  border-color: #e2e8f0;
+}
+
 .live-trades {
   display: grid;
   gap: 0.25rem;
