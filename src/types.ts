@@ -93,6 +93,7 @@ export interface TradingSystem {
   images: string[]; // URLs or Base64 data
   backtests: BacktestTrade[];
   createdAt: string;
+  sharedId?: string; // the same system in the traders hub, if it was shared there or came from there
 }
 
 export interface TradingStats {
