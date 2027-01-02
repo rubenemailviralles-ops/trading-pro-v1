@@ -27,7 +27,6 @@ import { ChartCandlestick,
   FlaskConical,
   Zap,
   CalendarCheck,
-  Search,
   Sun,
   Moon,
   Database,
@@ -38,13 +37,15 @@ import { ChartCandlestick,
   Eye,
   EyeOff,
   ChevronUp,
-  GripVertical
+  GripVertical,
+  Wallet
 } from 'lucide-react';
-import { LANGUAGES, getTranslation } from './translations';
+import { LANGUAGES, localeOr, tr, useLanguage } from './i18n';
+import { LanguagePicker } from './components/LanguagePicker';
 import { ChartNewsSetting } from './components/ChartNewsSetting';
 import { keepSnapshots, readSnapshotSwitch, saveSnapshotSwitch } from './snapshots';
 import { useSnapshots } from './useSnapshots';
-import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBybitSync } from './bybitSync';
+import { readBrokerSwitch, rememberDeleted, saveBrokerSwitch, useBrokerSync } from './brokerSync';
 import { replaceTrade, tradesOfSystem, useLiveSystem } from './liveSystems';
 import { SystemResults } from './components/SystemResults';
 import { useLossLimit } from './lossLimit';
@@ -58,9 +59,10 @@ import { CrashGuard } from './components/CrashGuard';
 import { onOpenMarket, rememberMarket, takeStartMarket } from './alerts/openMarket';
 import { AlertGate } from './components/AlertGate';
 import { addNote, liveNotesNeeded, NotesNeeded, showNote } from './components/NotesNeeded';
+import { NewMarkets } from './components/NewMarkets';
 import { Toasts } from './components/Toasts';
 import { signedR } from './components/shell/Today';
-import { LEVEL_NAMES } from './replay/engine';
+import { levelName } from './replay/engine';
 import { closeToast, notifySystem, showToast } from './toasts';
 import { ExitNotice, keepExit, reopen, useTradeExits } from './useTradeExits';
 import { ClearLiveTrades, isOpenAtBroker } from './components/ClearLiveTrades';
@@ -106,6 +108,7 @@ const journal = () => import('./components/TradingJournal');
 const TradingJournal = lazy(() => journal().then(m => ({ default: m.TradingJournal })));
 const weeklyReview = () => import('./components/WeeklyReview');
 const WeeklyReview = lazy(() => weeklyReview().then(m => ({ default: m.WeeklyReview })));
+const AccountPage = lazy(() => import('./components/AccountPage').then(m => ({ default: m.AccountPage })));
 
 /** Downloads the other tabs while the app is idle, so they open at once. Skipped when the user saves data. */
 const downloadTabs = async () => {
@@ -225,7 +228,7 @@ const ZONES: { zone: BlockZone; label: string; className: string }[] = [
   { zone: 'lower', label: 'Lower pair', className: 'zone-lower' },
 ];
 
-const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal', review: 'Review' };
+const MOBILE_LABELS = { backtesting: 'Backtest', live: 'Live', notes: 'Notes', journal: 'Journal', review: 'Review', account: 'Account' };
 
 // Phones show one group of panels at a time, because all of them make a very long page
 const PHONE_GROUPS = [
@@ -332,7 +335,8 @@ const loadSystems = (): TradingSystem[] => {
 
 export default function App() {
   const { quickTags, addQuickTag, removeQuickTag, resetToDefault } = useQuickTags();
-  const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review'>('backtesting');
+  const [activeTab, setActiveTab] = useState<'backtesting' | 'live' | 'notes' | 'journal' | 'review' | 'account'>('backtesting');
+  const hasAccountRef = useRef(false);
   const [backtestSubTab, setBacktestSubTab] = useState<'individual' | 'comparison' | 'replay' | 'strategy'>('individual');
   
   // App state
@@ -466,7 +470,7 @@ export default function App() {
     tradesBefore.current = liveTrades.length;
     setShowNewTrade(true);
   };
-  const [showBrokerImport, setShowBrokerImport] = useState(false);
+  const [showBrokerImport, setShowBrokerImport] = useState<false | 'import' | 'trade'>(false);
   // Only the grip starts a drag, so text inside panels can still be selected
   const [grabbedBlockId, setGrabbedBlockId] = useState<string | null>(null);
 
@@ -603,7 +607,7 @@ export default function App() {
 
   // Settings State matching requirements: language, theme (day/night), win/loss colors
   const [theme, setTheme] = useState<'dark' | 'light'>(() => localStorage.getItem('setting_theme') === 'light' ? 'light' : 'dark');
-  const [lang, setLang] = useState<string>(() => localStorage.getItem('setting_lang') || 'en');
+  const lang = useLanguage();
   const [winColor, setWinColor] = useState<string>(() => localStorage.getItem('setting_winColor') || '#10b981');
   const [lossColor, setLossColor] = useState<string>(() => localStorage.getItem('setting_lossColor') || '#f43f5e');
   const [accentColor, setAccentColor] = useState<string>(() => localStorage.getItem('setting_accentColor') || ACCENTS[0].color);
@@ -611,7 +615,6 @@ export default function App() {
   const [redLimit, setRedLimit] = useState<number | ''>(() => readNumber('live_red_limit', 5.0));
   const [riskPerTrade, setRiskPerTrade] = useState<number | ''>(() => readNumber('live_risk_per_trade', 1.0));
   const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [langSearch, setLangSearch] = useState<string>('');
 
   // Save state changes automatically
   useEffect(() => {
@@ -661,10 +664,6 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    saveSetting('setting_lang', lang);
-  }, [lang]);
-
-  useEffect(() => {
     if (yellowLimit !== '' && !isNaN(yellowLimit)) {
       saveSetting('live_yellow_limit', yellowLimit.toString());
     }
@@ -693,12 +692,6 @@ export default function App() {
 
   // Find active active system
   const activeSystem = systems.find(s => s.id === selectedSystemId) || systems[0];
-
-  const filteredLanguages = LANGUAGES.filter(l => 
-    l.name.toLowerCase().includes(langSearch.toLowerCase()) || 
-    l.nativeName.toLowerCase().includes(langSearch.toLowerCase()) ||
-    l.code.toLowerCase().includes(langSearch.toLowerCase())
-  );
 
   // Export Data as JSON Backup
   const exportToJSON = () => {
@@ -754,7 +747,7 @@ export default function App() {
           journals: checkJournals(data.journals),
         };
         if (restored.systems.length === 0 && !Array.isArray(data.liveTrades) && Object.keys(restored.journals).length === 0) {
-          alert("This is not a backup of this app, so nothing was changed.");
+          alert(tr("This is not a backup of this app, so nothing was changed."));
           return;
         }
         if (restored.systems.length > 0) {
@@ -782,15 +775,15 @@ export default function App() {
           });
         }
       } catch (err) {
-        alert("Failed to restore backup: Invalid JSON backup file.");
+        alert(tr("Failed to restore backup: Invalid JSON backup file."));
         return;
       }
       saveSetting(WELCOME_KEY, 'import');
       if (await flush()) {
-        alert("Backup restored successfully!");
+        alert(tr("Backup restored successfully!"));
         window.location.reload();
       } else {
-        alert("The backup is open in this tab, but it could not be saved to this browser. Keep the backup file.");
+        alert(tr("The backup is open in this tab, but it could not be saved to this browser. Keep the backup file."));
       }
     };
     reader.readAsText(file);
@@ -918,7 +911,7 @@ export default function App() {
       : s));
     if (!trade.closedBy) return;
     showToast({
-      id: `trade-${trade.id}`, title: `${trade.pair} hit your ${LEVEL_NAMES[trade.closedBy]}`, text: `Closed at ${trade.exitPrice}, ${signedR(Number(trade.rMultiple))}. Add a note about this trade.`,
+      id: `trade-${trade.id}`, title: `${trade.pair} hit your ${levelName(trade.closedBy, Number(trade.rMultiple))}`, text: `Closed at ${trade.exitPrice}, ${signedR(Number(trade.rMultiple))}. Add a note about this trade.`,
       button: 'Add note', onPress: () => showNote(trade.id),
     });
   }, []);
@@ -940,11 +933,22 @@ export default function App() {
     setHasBrokers(isOn);
     saveBrokerSwitch(isOn);
   };
-  const bybit = useBybitSync(liveTrades, setLiveTrades, hasBrokers);
   const today = useLossLimit(liveTrades, redLimit, riskPerTrade);
   const lockedBy = today.isLocked ? today.message : null;
   const openCount = liveTrades.filter(t => t.status === 'active').length;
   const trading = useBrokerTrading(liveTrades, setLiveTrades, hasBrokers, lockedBy);
+  const [importedNote, setImportedNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!importedNote) return;
+    const timer = setTimeout(() => setImportedNote(null), 8000);
+    return () => clearTimeout(timer);
+  }, [importedNote]);
+  const tellImported = (count: number, source: string) => setImportedNote(`${count} ${count === 1 ? 'trade' : 'trades'} imported from ${source}.`);
+  const brokerSync = useBrokerSync({ liveTrades, onChange: setLiveTrades, systems, isOn: hasBrokers, tradeKeys: trading.keys, onImported: tellImported });
+  // The account page is there while a broker is connected
+  const hasAccount = hasBrokers && Object.keys(brokerSync.keys).length > 0;
+  hasAccountRef.current = hasAccount;
+  useEffect(() => { if (!hasAccount) setActiveTab(tab => (tab === 'account' ? 'live' : tab)); }, [hasAccount]);
 
   const [takesSnapshots, setTakesSnapshots] = useState(readSnapshotSwitch);
   const switchSnapshots = (isOn: boolean) => {
@@ -1009,7 +1013,8 @@ export default function App() {
     setSystems(prev => prev.map(s => s.id === systemId ? { ...s, rules } : s));
   }, []);
 
-  const openBrokerImport = useCallback(() => setShowBrokerImport(true), []);
+  const openBrokerImport = useCallback(() => setShowBrokerImport('import'), []);
+  const openBrokerTrading = useCallback(() => setShowBrokerImport('trade'), []);
 
   // Charts and statistics follow the trades a moment later, so typing stays responsive
   const deferredLiveTrades = useDeferredValue(liveTrades);
@@ -1031,7 +1036,7 @@ export default function App() {
       const target = e.target as HTMLElement;
       const isTyping = target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
       if (isTyping || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('#application-container .fixed.inset-0')) return;
-      const tab = (['backtesting', 'live', 'notes', 'journal', 'review'] as const)[Number(e.key) - 1];
+      const tab = (['backtesting', 'live', 'notes', 'journal', 'review', ...(hasAccountRef.current ? ['account' as const] : [])] as const)[Number(e.key) - 1];
       if (tab) {
         setActiveTab(tab);
         window.scrollTo(0, 0);
@@ -1224,7 +1229,7 @@ export default function App() {
             </h3>
             {hasSamples(activeSystem) && <SampleBadge />}
           </div>
-          <span className="text-[10px] font-mono text-zinc-505">Added {new Date(activeSystem.createdAt).toLocaleDateString()}</span>
+          <span className="text-[10px] font-mono text-zinc-505">Added {new Date(activeSystem.createdAt).toLocaleDateString(localeOr('') || undefined)}</span>
         </div>
       );
     }
@@ -1494,7 +1499,7 @@ export default function App() {
         closeOrders={closeOrders}
         lockedBy={lockedBy}
         riskPerTrade={riskPerTrade === '' ? 1 : riskPerTrade}
-        onOpenBrokers={openBrokerImport}
+        onOpenBrokers={openBrokerTrading}
         onMarketChange={setChartPair}
         systemId={liveSystem.tradeSystemId}
         onSystemChange={liveSystem.setTradeSystemId}
@@ -1707,7 +1712,8 @@ export default function App() {
     { tab: 'notes' as const, label: 'Trade notes', icon: <Notebook className="w-4 h-4 shrink-0" /> },
     { tab: 'journal' as const, label: 'Daily journal', icon: <BookOpen className="w-4 h-4 shrink-0" /> },
     { tab: 'review' as const, label: 'Weekly review', icon: <CalendarCheck className="w-4 h-4 shrink-0" /> },
-  ].map(item => lang === 'en' || item.tab === 'review' ? item : { ...item, label: getTranslation(lang, item.tab === 'backtesting' ? 'backtestShort' : `${item.tab}Short`) });
+    ...(hasAccount ? [{ tab: 'account' as const, label: 'Account', icon: <Wallet className="w-4 h-4 shrink-0" /> }] : []),
+  ];
 
   return (
     <div 
@@ -1716,8 +1722,8 @@ export default function App() {
     >
       {isDesktop && (
         <DesktopSidebar
-          title={getTranslation(lang, 'title')}
-          subtitle={getTranslation(lang, 'sub')}
+          title="PRO TRADING JOURNAL"
+          subtitle="sassy,s trading journal"
           items={navItems}
           activeTab={activeTab}
           onSelectTab={(tab) => {
@@ -1733,7 +1739,7 @@ export default function App() {
 
       {!isDesktop && (
         <MobileHeader
-          title={getTranslation(lang, 'title')}
+          title="PRO TRADING JOURNAL"
           today={today}
           openCount={openCount}
           onOpenSettings={() => setShowSettingsModal(true)}
@@ -1774,6 +1780,8 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'account' && <AccountPage keys={brokerSync.keys} trades={deferredLiveTrades} />}
+
         </Suspense></CrashGuard>
       </main>
 
@@ -1786,7 +1794,7 @@ export default function App() {
 
       {!isDesktop && (
         <MobileNav
-          items={navItems.map(item => ({ ...item, label: lang === 'en' || item.tab === 'review' ? MOBILE_LABELS[item.tab] : item.label }))}
+          items={navItems.map(item => ({ ...item, label: MOBILE_LABELS[item.tab] }))}
           activeTab={activeTab}
           onSelectTab={(tab) => {
             setActiveTab(tab);
@@ -1841,9 +1849,9 @@ export default function App() {
         />
       )}
 
-      {hasBrokers && bybit.message && !showBrokerImport && (
+      {importedNote && !showBrokerImport && (
         <p role="status" className="fixed inset-x-4 bottom-20 lg:bottom-6 z-40 mx-auto w-fit max-w-sm px-4 py-3 rounded-lg border border-zinc-700 bg-zinc-900 text-xs text-zinc-100 shadow-2xl">
-          {bybit.message}
+          {importedNote}
         </p>
       )}
 
@@ -1873,9 +1881,10 @@ export default function App() {
             systems={systems}
             liveTrades={liveTrades}
             onChange={setLiveTrades}
-            bybit={bybit}
+            sync={brokerSync}
             trading={trading}
             hasConnections={hasBrokers}
+            isForTrading={showBrokerImport === 'trade'}
             onClose={() => setShowBrokerImport(false)}
           />
         </Suspense></CrashGuard>
@@ -2136,7 +2145,6 @@ export default function App() {
               <button 
                 onClick={() => {
                   setShowSettingsModal(false);
-                  setLangSearch('');
                 }} 
                 className="text-zinc-500 hover:text-white font-mono text-sm uppercase px-2 py-1 rounded hover:bg-zinc-800 transition-all cursor-pointer"
               >
@@ -2238,7 +2246,7 @@ export default function App() {
                 <div className="flex items-center justify-between gap-4 p-3 rounded-xl border border-zinc-800">
                   <span>
                     <span className="block text-[13px] font-semibold text-zinc-100">Connect a broker</span>
-                    <span className="block text-xs text-zinc-500">Place trades with the broker you choose, and import trades from Bybit. Turning this off hides it and pauses your connections. Trades that are open at a broker stay open.</span>
+                    <span className="block text-xs text-zinc-500">Place trades with the broker you choose, and import the trades you close there. Turning this off hides it and pauses your connections. Trades that are open at a broker stay open.</span>
                   </span>
                   <button type="button" role="switch" aria-label="Broker connections" aria-checked={hasBrokers} onClick={() => switchBrokers(!hasBrokers)} className="replay-switch shrink-0"><span /></button>
                 </div>
@@ -2257,69 +2265,7 @@ export default function App() {
 
               <ChartNewsSetting />
 
-              {/* Language Selector with Search */}
-              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
-                <div className="flex justify-between items-center">
-                  <label className="block text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Active Language</label>
-                  <span className="text-[10px] font-mono font-bold text-emerald-400 uppercase bg-emerald-500/10 px-2 py-0.5 rounded">
-                    Selected: {LANGUAGES.find(l => l.code === lang)?.name || 'English'}
-                  </span>
-                </div>
-
-                {/* Search field */}
-                <div className="relative">
-                  <Search className="absolute left-3 top-2.5 w-4 h-4 text-zinc-500" />
-                  <input
-                    type="text"
-                    placeholder="Search languages..."
-                    value={langSearch}
-                    onChange={(e) => setLangSearch(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs font-mono text-zinc-200 placeholder-zinc-650 focus:outline-none focus:border-zinc-700"
-                  />
-                  {langSearch && (
-                    <button
-                      onClick={() => setLangSearch('')}
-                      className="absolute right-3 top-2 text-xs text-zinc-500 hover:text-zinc-300 font-mono"
-                    >
-                      CLEAR
-                    </button>
-                  )}
-                </div>
-
-                {/* Scrollable Language Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 border border-zinc-850 bg-zinc-950/50 rounded-xl p-2 max-h-40 overflow-y-auto">
-                  {filteredLanguages.length === 0 ? (
-                    <div className="col-span-2 py-4 text-center text-zinc-500 text-xs font-mono">
-                      No matching languages found
-                    </div>
-                  ) : (
-                    filteredLanguages.map((l) => {
-                      const isActive = l.code === lang;
-                      return (
-                        <button
-                          key={l.code}
-                          onClick={() => setLang(l.code)}
-                          className={`flex items-center justify-between p-2 rounded-lg text-left transition-all cursor-pointer ${
-                            isActive
-                              ? 'bg-zinc-800 text-white font-bold'
-                              : 'hover:bg-zinc-800/20 text-zinc-400 hover:text-zinc-200'
-                          }`}
-                        >
-                          <div className="truncate pr-1">
-                            <span className="text-xs block font-mono font-semibold truncate text-zinc-200">{l.name}</span>
-                            <span className="text-[9px] text-zinc-500 font-sans block truncate">{l.nativeName}</span>
-                          </div>
-                          <span className={`text-[9px] font-mono font-bold px-1 py-0.5 rounded ${
-                            isActive ? 'bg-emerald-500/10 text-emerald-400' : 'bg-zinc-904 text-zinc-600'
-                          }`}>
-                            {l.code.toUpperCase()}
-                          </span>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
+              <LanguagePicker />
 
               <div className="space-y-2.5 border-t border-zinc-800/60 pt-5" role="group" aria-label="Accent color">
                 <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Accent Color</p>
@@ -2757,7 +2703,6 @@ export default function App() {
               <button
                 onClick={() => {
                   setShowSettingsModal(false);
-                  setLangSearch('');
                 }}
                 className="w-full py-2.5 bg-zinc-800 hover:bg-zinc-700 hover:text-white text-zinc-200 text-xs font-mono font-bold uppercase rounded-lg transition-all cursor-pointer"
               >
@@ -2771,6 +2716,7 @@ export default function App() {
 
       <SaveStatusBanner onDownloadBackup={exportToJSON} />
       <AlertGate />
+      <NewMarkets />
       <Toasts />
     </div>
   );

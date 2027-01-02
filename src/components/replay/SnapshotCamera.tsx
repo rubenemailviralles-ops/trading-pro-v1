@@ -15,6 +15,7 @@ import { LiveTrade } from '../../types';
 import { SnapshotJob } from '../../useSnapshots';
 import { signedR } from '../shell/Today';
 import { ChartMarker, Level, ReplayChart } from './ReplayChart';
+import { tr } from '../../i18n';
 
 const WIDTH = 960;
 const HEADER = 36;
@@ -151,7 +152,7 @@ const Studio: React.FC<StudioProps> = ({ trade, kind, at, market, timeframe, can
     context.fillStyle = colors.text;
     context.textBaseline = 'middle';
     context.font = `600 15px ${FONT}`;
-    context.fillText(`${trade.pair}  ${timeframe.label}  ${action}`, 12, HEADER / 2);
+    context.fillText(`${trade.pair}  ${timeframe.label}  ${tr(action)}`, 12, HEADER / 2);
     context.font = `13px ${FONT}`;
     context.textAlign = 'right';
     const when = zonedText(at, look.timezone, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -164,7 +165,7 @@ const Studio: React.FC<StudioProps> = ({ trade, kind, at, market, timeframe, can
 
   const attach = useCallback((created: IChartApi, series: ISeriesApi<any>) => {
     chart.current = created;
-    lines.forEach(({ title, price, color }) => series.createPriceLine({ title, price, color, lineWidth: 1, lineStyle: title === 'Entry' ? LineStyle.Solid : LineStyle.Dashed, axisLabelVisible: true }));
+    lines.forEach(({ title, price, color }) => series.createPriceLine({ title: tr(title), price, color, lineWidth: 1, lineStyle: title === 'Entry' ? LineStyle.Solid : LineStyle.Dashed, axisLabelVisible: true }));
     const isIntraday = timeframe.seconds < 86400;
     const drawings = new DrawingManager(created, series, {
       bars: () => candles as any,

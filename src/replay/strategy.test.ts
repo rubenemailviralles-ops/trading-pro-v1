@@ -66,6 +66,12 @@ describe('trading the signals', () => {
     expect(endBalance).toBeCloseTo(10_189.8);
   });
 
+  it('keeps one way of moving the stop, in sizes that make sense', () => {
+    expect(cleanSetup({ trail: { kind: 'average', size: 20.4 }, trailR: 2 })).toMatchObject({ trail: { kind: 'average', size: 20 }, trailR: null });
+    expect(cleanSetup({ trail: { kind: 'other' as 'atr', size: 3 }, trailR: 2 })).toMatchObject({ trail: null, trailR: 2 });
+    expect(cleanSetup({ trail: { kind: 'atr', size: 900 } }).trail).toEqual({ kind: 'atr', size: 20 });
+  });
+
   it('trails the stop from the next candle on', () => {
     const { trades } = run(chart([100, 103, 100, 103], [103, 106, 103, 106], [106, 106, 103, 103]), { buys: [13] }, { targetR: null, trailR: 1 });
     expect(trades[0]).toMatchObject({ exit: { price: 104 }, reason: 'trail', r: 2 });

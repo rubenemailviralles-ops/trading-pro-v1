@@ -1,5 +1,6 @@
 import { pricePerCandle } from './drawnMoments';
 import type { Candle } from './engine';
+import { presetOf } from './presets';
 import type { DrawnKind, Saved } from './drawn';
 
 /**
@@ -31,9 +32,9 @@ const NEEDS: Record<string, number> = {
 const KINDS: [Record<string, string>, DrawnKind][] = [[FORKS, 'fork'], [PATTERNS, 'pattern'], [STROKES, 'freehand'], [ZONES, 'box'], [LINES, 'line'], [FIBS, 'fib']];
 
 export const shapeKind = (d: Saved): DrawnKind | null =>
-  (d.points!.length < (NEEDS[d.kind!] ?? 2) ? null : KINDS.find(([names]) => d.kind! in names)?.[1] ?? null);
+  (d.points!.length < (NEEDS[d.kind!] ?? 2) ? null : presetOf(d)?.stamp ? 'pattern' : KINDS.find(([names]) => d.kind! in names)?.[1] ?? null);
 
-const levelsOf = (d: Saved, usual: number[]) => (d.style?.levels ? d.style.levels.filter(l => l.visible !== false).map(l => l.coeff) : usual);
+const levelsOf = (d: Saved, usual: number[]) => (d.style?.levels ? d.style.levels.filter(l => l.visible !== false && !presetOf(d)?.guides?.includes(l.coeff)).map(l => l.coeff) : usual);
 const middle = (a: Spot, b: Spot): Spot => ({ index: (a.index + b.index) / 2, price: (a.price + b.price) / 2 });
 const slopeOf = (a: Spot, b: Spot) => (b.price - a.price) / (b.index - a.index);
 const extent = (values: number[]) => Math.max(...values) - Math.min(...values);

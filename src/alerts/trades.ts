@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import { type Candle, type Exit, LEVEL_NAMES, type Position, rMultiple, closedByOf } from '../replay/engine';
+import { type Candle, type Exit, levelName, type Position, rMultiple, closedByOf } from '../replay/engine';
 import { openedAt, toPosition } from '../replay/live';
-import { findMarket, MARKETS } from '../replay/markets';
+import { findMarket, isMarketId } from '../replay/markets';
 import { snapshotMarket } from '../snapshots';
 import { saveSetting } from '../storage';
 import type { LiveTrade } from '../types';
@@ -49,7 +49,7 @@ const readJson = (key: string): unknown => {
 
 export const readOpenTrades = (): WatchedTrade[] => {
   const saved = readJson(TRADES_SETTING);
-  return Array.isArray(saved) ? saved.filter(t => t && typeof t.id === 'string' && t.position && MARKETS.some(m => m.id === t.marketId)) : [];
+  return Array.isArray(saved) ? saved.filter(t => t && typeof t.id === 'string' && t.position && isMarketId(t.marketId)) : [];
 };
 export const readTradeProgress = (): TradeProgressMap => {
   const saved = readJson(PROGRESS_SETTING);
@@ -134,9 +134,9 @@ export const signedResult = (r: number) => `${r > 0 ? '+' : ''}${r.toFixed(2)}R`
 /** The words of a notification that a trade was closed. */
 export const exitMessage = (trade: Pick<WatchedTrade, 'id' | 'marketId'>, position: Position, exit: Exit) => {
   const market = findMarket(trade.marketId);
-  const level = LEVEL_NAMES[closedByOf(exit, position.trailR) ?? 'stop'];
+  const r = rMultiple(position, exit.price);
   return {
-    id: `trade-${trade.id}`, marketId: market.id, title: `${market.pair} hit your ${level}`,
-    text: `Closed at ${exit.price.toFixed(market.digits)}, ${signedResult(rMultiple(position, exit.price))}. Add a note about this trade.`,
+    id: `trade-${trade.id}`, marketId: market.id, title: `${market.pair} hit your ${levelName(closedByOf(exit, position) ?? 'stop', r)}`,
+    text: `Closed at ${exit.price.toFixed(market.digits)}, ${signedResult(r)}. Add a note about this trade.`,
   };
 };
