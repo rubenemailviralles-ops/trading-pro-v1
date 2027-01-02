@@ -2974,5 +2974,16 @@
 "Kolejne zamówienie jest jeszcze w drodze.",
 "Świeca zamknęła się w {0}, ale transakcja nie została dodana. {1}",
 "{0} został dodany do twojego dziennika w {1}, cena przy zamknięciu świecy.",
-"Ceny zamknięcia {0} nie udało się odczytać, więc transakcja nie została dodana.{1}"
+"Ceny zamknięcia {0} nie udało się odczytać, więc transakcja nie została dodana.{1}",
+"Umieść Trading pro na ekranie głównym",
+"{0}IT otwiera pełny ekran, jak aplikacja.",
+"Stuknij w {0} {1}. Może być za przyciskiem {2}.",
+"",
+"Wybierz {0}. Być może będziesz musiał przewinąć w dół.",
+"Dodaj do ekranu głównego",
+"Zostaw {0}, jeśli go zobaczysz, i stuknij {1}.",
+"Otwórz jako aplikacja internetowa",
+"Aplikacja na ekranie głównym zaczyna się pusta, ponieważ iPhone'y utrzymują swoje transakcje z dala od tej strony. Aby zabrać ze sobą, zapisz kopię zapasową tutaj i przywróć ją tam, w Ustawieniach.",
+"Zapisz kopię zapasową",
+"Twój plik jest gotowy"
 ]

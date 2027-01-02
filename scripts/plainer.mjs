@@ -12,13 +12,17 @@ export const TRADE_WORD = {
 
 /** Texts that are hard to translate as they are. */
 const INSTEAD = {
+  'Initial Balance': 'Starting balance of the account', 'Starting balance': 'Starting balance of the account', 'How your balance would have grown with these settings.': 'How your account would have grown with these settings.', 'Balance and risk': 'Account balance and risk', 'Balance and risk: {0}': 'Account balance and risk: {0}',
+  'Loading prices…': 'The prices are being loaded…', 'Click to collapse.': 'Click to hide this.', 'Your finished live trades. Click to collapse.': 'Your finished live trades. Click to hide this.', 'Choose which trades to count, or save them to a file. Click to collapse.': 'Choose which trades to count, or save them to a file. Click to hide this.',
+  'Warn me at a loss of (%)': 'Show a warning at a loss of (%)', 'Stop me at a loss of (%)': 'Block trading at a loss of (%)', 'Net R': 'Net result in R', 'Monthly Return': 'Profit per month', '{0} mapped': '{0} assigned', 'Drop from the highest point so far': 'Decline from the highest point so far',
+  'Trade R/t': 'R per trade', 'Journal R/d': 'R per day', 'Expose Friction Equity': 'Show the details', 'Expose Window Equity': 'Show the details',
   '{0} on {1} demo': '{0} on the demo account of {1}', 'Pointer (Esc)': 'Mouse pointer (Esc)',
   'sassy,s trading journal': 'The trading journal of Sassy', 'Asian': 'Asia', 'Crypto': 'Cryptocurrencies', 'Forex': 'Foreign exchange market', 'Commodities': 'Raw materials', 'Indices': 'Stock market indices', 'Shapes': 'Geometric shapes',
   'Dashed': 'Dashed line', 'Dotted': 'Dotted line', 'Solid': 'Solid line', 'Hollow': 'Hollow candles', 'Bars': 'Price bars', 'Waiting': 'Please wait', 'Trying': 'Trying again', 'Discipline': 'Self-discipline', 'Build': 'Create', 'UNSELECTED': 'NOTHING SELECTED',
   'Green Dot: Day has a written and saved journal log': 'Green dot: the day has a written and saved diary note', 'Trades on this one': 'Number of trades here', 'Trade from': 'Start trading at', 'Trade until': 'Stop trading at', 'Which signals to trade': 'Signals that are used',
   'When to trade': 'Times at which trading is allowed', 'Days to trade': 'Days on which trading is allowed', 'Logged with Notes': 'Trades that have a note', 'This strategy trades on your drawings on {0}.': 'This strategy uses your drawings on {0}.',
   'Only trades with notes': 'Only trades that have a note', 'Close trade': 'Close the trade', 'Needs wins and losses': 'Winning and losing trades are needed', 'Breaks even at {0}%': 'Break-even point: {0}%',
-  'Max drawdown': 'Largest decline', 'Above 1 makes money': 'A value above 1 means profit', 'What makes and loses money': 'What earns money and what costs money', 'Which hours make and lose money.': 'The hours in which you earn or lose money.',
+  'Max drawdown': 'Largest loss from the peak', 'Above 1 makes money': 'A value above 1 means profit', 'What makes and loses money': 'What earns money and what costs money', 'Which hours make and lose money.': 'The hours in which you earn or lose money.',
   'How many minutes your wins and losses stayed open.': 'How many minutes your winning and losing trades were open.', 'Showing the last {0} trades': 'These are the last {0} trades', 'Setup Chart Link': 'Link to the chart',
   'Buy when': 'Buy if', 'Sell when': 'Sell if', 'Close buys when': 'Close purchases if', 'Close sells when': 'Close sales if',
   'Clear Filters': 'Remove the filters', 'Clear all': 'Remove all', 'Clear All': 'Remove all', 'Clear live trades': 'Delete the live trades', 'Confirm Clear?': 'Do you want to delete everything?', 'Clear Image': 'Remove the image',
@@ -34,13 +38,14 @@ const INSTEAD = {
   'Stop to entry': 'Move the stop loss to the entry price', 'Follow the best price by': 'Distance to the best price', 'Use for trade': 'Use for a new trade', 'Keep it open': 'Do not close it', 'Close now': 'Close immediately',
   'To front': 'Bring to the front', 'To back': 'Send to the back', 'Kept for new ones': 'Saved for new drawings', 'Use for new ones': 'Use for new drawings', 'Point of control': 'Price with the most volume', 'Chart name': 'Name of the chart',
   'New York session': 'Trading session in New York', 'London session': 'Trading session in London', 'Asian session': 'Trading session in Asia', 'Equity curve': 'Account growth curve', 'Equity Curve': 'Account growth curve', 'Live equity curve': 'Account growth curve of real trades',
-  'Open trades ({0})': 'Trades that are open ({0})', 'Good to know': 'Useful information', 'Main column': 'Middle column', 'On a line': 'On a drawn line', 'Any time': 'At any time', 'Test again': 'Repeat the test', 'Pick one to see it on the chart': 'Choose a trade to see it on the chart',
+  'Open trades ({0})': 'Trades that are not closed yet ({0})', 'Good to know': 'Useful information', 'Main column': 'Middle column', 'On a line': 'On a drawn line', 'Any time': 'At any time', 'Test again': 'Repeat the test', 'Pick one to see it on the chart': 'Choose a trade to see it on the chart',
   'Save buy': 'Save a purchase', 'Save sell': 'Save a sale', 'Draw buy': 'Draw a purchase', 'Draw sell': 'Draw a sale', 'A buy': 'A purchase', 'A sell': 'A sale', 'Buys only': 'Only purchases', 'Sells only': 'Only sales', 'Buys and sells': 'Purchases and sales',
   'Place buy trade': 'Send the buy order', 'Place sell trade': 'Send the sell order', 'Add buy trade': 'Add a purchase', 'Add sell trade': 'Add a sale', 'Watch again': 'Watch it again', 'Best R first': 'Highest R first', 'Worst R first': 'Lowest R first',
 };
 export const hasOwnSentence = text => text in INSTEAD;
 /** Words that mean something else outside trading, and short forms. */
 const WORDS = [
+  [/\bJournal\b/g, 'Diary'], [/\bjournal(?=\b(?!ing))/g, 'diary'], [/\bMost traders don't\b/, 'The majority of traders do not'], [/\bbigger wins\b/, 'bigger profits'],
   [/\b(Log|log) (?=a |an |your |it\b|trade)/g, (found, word) => (word === 'Log' ? 'Record ' : 'record ')], [/\blogged\b/g, 'recorded'], [/\blogging\b/g, 'recording'], [/\bwins and losses\b/g, 'winning and losing trades'],
   // Two words could be a thing as well as a command
   [/^(Import|Export|Show|Add|Close|Delete|Select|Choose|Edit|Search|Save|Filter|Sort|Test|Draw|Remove|Rename|Copy|Hide|Compare|Watch|Review|Change|Move|Undo|Lock|Unlock) (?!now|again|less|more|empty|buy|sell|all|past|only|each|every|the\b|a\b|an\b|your\b|my\b|this\b|by\b|in\b|to\b|on\b|from\b|with\b|what\b|up\b)(?=[a-z]+(?: [a-z]+)?$)/, '$1 the '],
@@ -75,7 +80,9 @@ export const plainer = (text, code) => {
 const COMMERCE = {
   es: /\b(?:comercio|negociación)\b/giu, pt: /\b(?:comércio|negociação)(?!\p{L})/giu, it: /\b(?:commercio|negoziazione)\b/giu, fr: /\b(?:commerce|négociation)\b/giu, ca: /\b(?:comerç|negociació)(?!\p{L})/giu, gl: /\b(?:comercio|negociación)\b/giu,
 };
-export const inTradersWords = (translated, code) => {
+export const inTradersWords = (translated, code, text) => {
+  // A trade is not all of trading
+  if (code === 'de' && /\btrades?\b/i.test(text) && !/\btrading\b/i.test(text)) return translated.replace(/\bHandel\b/g, 'Trade').replace(/\bHandels\b/g, 'Trades');
   if (!COMMERCE[code]) return translated;
   return translated.replace(COMMERCE[code], found => (/^\p{Lu}{2}/u.test(found) ? 'TRADING' : /^\p{Lu}/u.test(found) ? 'Trading' : 'trading'))
     .replace(/\bde la trading\b/gi, 'del trading').replace(/\b(da|na) trading\b/gi, (_, w) => `${w[0]}o trading`).replace(/\bla trading\b/gi, code === 'fr' ? 'le trading' : code === 'it' ? 'il trading' : 'el trading').replace(/\ba trading\b/gi, code === 'pt' ? 'o trading' : 'a trading');

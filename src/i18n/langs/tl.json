@@ -850,7 +850,7 @@
 "Walang mga petsa na nakalista sa oras na ito.",
 "Saan nagmula ang mga petsa",
 ": {0} (sa wikang ITO) Naka-check na {1}.",
-": {0} (sa wikang ITO) Kinopya sa {1}. Ang mga pagbabago sa ibang pagkakataon ay hindi nagpapakita dito.",
+": {0}. Copied at {1}. Ang mga pagbabago sa ibang pagkakataon ay hindi nagpapakita dito.",
 "Naka-check na {0}.",
 "Kinopya sa {0}. Ang mga pagbabago sa ibang pagkakataon ay hindi nagpapakita dito.",
 "Ang mga pangyayaring ito lamang ang nakalista. Ang mga talumpati, sorpresang anunsyo at iba pang balita ay maaaring maglipat din ng mga presyo.",
@@ -2974,5 +2974,16 @@
 "Ang isa pang order ay papunta pa rin.",
 "Ang kandila ay sarado sa {0}, ngunit ang kalakalan ay hindi idinagdag. {1}",
 "Ang {0} ay idinagdag sa iyong journal sa {1}, ang presyo sa malapit na kandila.",
-"Ang pagsasara ng presyo ng {0} ay hindi mabasa, kaya ang kalakalan ay hindi idinagdag.{1}"
+"Ang pagsasara ng presyo ng {0} ay hindi mabasa, kaya ang kalakalan ay hindi idinagdag.{1}",
+"Ilagay ang Trading pro sa iyong home screen",
+"Binubuksan ng {0}It ang buong screen, tulad ng isang app.",
+"I-tap ang {0} {1}. Maaari itong nasa likod ng pindutan ng {2}.",
+"",
+"Piliin ang {0}. Baka kailangan mong mag-scroll pababa.",
+"Idagdag sa home screen",
+"Iwanan ang {0} kung nakikita mo ito, at i-tap ang {1}.",
+"Buksan bilang web app",
+"Ang app sa iyong Home Screen ay nagsisimulang walang laman, dahil pinapanatili ng mga iPhone ang mga trade nito bukod sa pahinang ito. Upang dalhin ang sa iyo kasama, i-save ang isang backup dito at ibalik ito doon, sa Mga Setting.",
+"Mag-save ng backup",
+"Handa na ang iyong file"
 ]

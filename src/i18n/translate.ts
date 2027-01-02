@@ -91,6 +91,9 @@ const findLoose = (text: string, from: Dictionary, depth = 0): string | null => 
   // "JUNE 2026", when "June" is known
   const [, name, year] = /^(\p{L}+)( \d{4})$/u.exec(middle) ?? [];
   if (name) { const found = findLoose(name, from, depth + 1); if (found !== null) return before + found + year + after; }
+  // "London (UTC+1)"
+  const [, place, zone] = /^([^()]+)( \(UTC[^)]*\))$/u.exec(text) ?? [];
+  if (place) { const found = findLoose(place, from, depth + 1); if (found !== null) return found + zone; }
   if (/\p{Lu}{2}/u.test(middle) && !/\p{Ll}/u.test(middle) && depth < 4) {
     const found = findLoose(middle.charAt(0) + middle.slice(1).toLowerCase(), from, 4);
     if (found !== null) return before + found.toLocaleUpperCase(language) + after;

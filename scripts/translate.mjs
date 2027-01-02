@@ -235,7 +235,7 @@ const translateAll = async (code, texts) => {
     const done = await translator.translate(left.map(text => fill(source.get(text), way)));
     left = left.filter((text, i) => {
       const whole = reopen(latin(done[i]), source.get(text), way);
-      const ready = whole === null ? null : symbols(text) + tidy(inTradersWords(whole, code), text.slice(symbols(text).length), code);
+      const ready = whole === null ? null : symbols(text) + tidy(inTradersWords(whole, code, text), text.slice(symbols(text).length), code);
       if (ready === null || !isSound(ready, text, source.get(text).length)) return true;
       result.set(text, ready);
       return false;

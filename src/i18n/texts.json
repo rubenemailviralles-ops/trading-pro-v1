@@ -2974,5 +2974,16 @@
 "Another order is still on its way.",
 "The candle closed at {0}, but the trade was not added. {1}",
 "{0} was added to your journal at {1}, the price at the candle close.",
-"The closing price of {0} could not be read, so the trade was not added.{1}"
+"The closing price of {0} could not be read, so the trade was not added.{1}",
+"Put Trading Pro on your Home Screen",
+"{0}It opens full screen, like an app.",
+"Tap {0} {1}. It can be behind the {2} button.",
+"Share",
+"Choose {0}. You may have to scroll down.",
+"Add to Home Screen",
+"Leave {0} on if you see it, and tap {1}.",
+"Open as Web App",
+"The app on your Home Screen starts empty, because iPhones keep its trades apart from this page. To take yours along, save a backup here and restore it there, in Settings.",
+"Save a backup",
+"Your file is ready"
 ]

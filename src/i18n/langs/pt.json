@@ -850,7 +850,7 @@
 "Nesta época, não há datas.",
 "De onde vêm as datas",
 ": {0}. Verificado {1}.",
-": {0}. Copiado no {1}. Mudanças posteriores não aparecem aqui.",
+": {0}. Copiado em {1}. Mudanças posteriores não aparecem aqui.",
 "Verificado {0}.",
 "Copiado em {0}. Mudanças posteriores não aparecem aqui.",
 "Apenas esses eventos são listados. Discursos, anúncios surpresa e outras notícias também podem movimentar preços.",
@@ -2974,5 +2974,16 @@
 "Outra ordem ainda está a caminho.",
 "A vela fechou no {0}, mas a operação não foi adicionada. {1}",
 "{0} foi adicionado ao seu diário no {1}, o preço na vela fechar.",
-"O preço de fechamento do {0} não pôde ser lido, então a operação não foi adicionada.{1}"
+"O preço de fechamento do {0} não pôde ser lido, então a operação não foi adicionada.{1}",
+"Coloque Trading pro em sua tela inicial",
+"{0}It abre tela cheia, como um aplicativo.",
+"Toque em {0} {1}. Pode estar por trás do botão {2}.",
+"",
+"Escolha {0}. Você pode ter que rolar para baixo.",
+"Adicionar ao ecrã inicial",
+"Deixe o {0} ligado se você vê-lo, e toque em {1}.",
+"Aberto como aplicativo web",
+"O aplicativo na tela inicial começa vazio, porque os iPhones mantêm suas operações separadas desta página. Para acompanhar o seu, salve um backup aqui e restaure-o lá, em Configurações.",
+"Salvar um backup",
+"Seu arquivo está pronto"
 ]

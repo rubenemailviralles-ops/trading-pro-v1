@@ -1621,7 +1621,7 @@
 "Imán: precios cercanos",
 "Magnet: siempre",
 "Herramientas de dibujo",
-"Puntero de ratón (Esc)",
+"Puntero del ratón (Esc)",
 "",
 "Borrador: toque un dibujo para eliminarlo",
 "Borrador",
@@ -2974,5 +2974,16 @@
 "Otra orden sigue en camino.",
 "La vela cerró en {0}, pero la operación no se agregó. {1}",
 "{0} se agregó a su diario en {1}, el precio en la vela se cierra.",
-"El precio de cierre del {0} no se pudo leer, por lo que la operación no se agregó.{1}"
+"El precio de cierre del {0} no se pudo leer, por lo que la operación no se agregó.{1}",
+"Ponga Trading pro en su pantalla de inicio",
+"{0}Se abre a pantalla completa, como una app.",
+"Grifa {0} {1}. Puede estar detrás del botón {2}.",
+"",
+"Elija {0}. Puede que tengas que desplazarte hacia abajo.",
+"Añadir a la pantalla de inicio",
+"Deje {0} encendido si lo ve y toque {1}.",
+"Abrir como aplicación web",
+"La aplicación en la pantalla de inicio comienza vacía, porque los iPhones mantienen sus operaciones separadas de esta página. Para llevar el tuyo, guarda una copia de seguridad aquí y restartala allí, en Configuración.",
+"Guardar una copia de seguridad",
+"Su archivo está listo"
 ]

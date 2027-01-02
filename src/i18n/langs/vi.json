@@ -2974,5 +2974,16 @@
 "Một mệnh lệnh khác vẫn đang trên đường đến.",
 "Nến đóng cửa tại {0}, nhưng giao dịch không được thêm vào. {1}",
 "{0} đã được thêm vào tạp chí của bạn tại {1}, giá ở mức đóng cửa của nến.",
-"Giá đóng cửa của {0} không thể được đọc, vì vậy giao dịch không được thêm vào.{1}"
+"Giá đóng cửa của {0} không thể được đọc, vì vậy giao dịch không được thêm vào.{1}",
+"Đặt Trading pro trên màn hình chính của bạn",
+"{0}It mở toàn màn hình, giống như một ứng dụng.",
+"Khai thác {0} {1}. Nó có thể nằm sau nút {2}.",
+"",
+"Chọn {0}. Bạn có thể phải cuộn xuống.",
+"Thêm vào màn hình chủ",
+"Để {0} nếu bạn thấy nó và nhấn vào {1}.",
+"Mở dưới dạng ứng dụng web",
+"Ứng dụng trên Màn hình chính của bạn bắt đầu trống, bởi vì iPhone giữ các giao dịch của nó ngoài trang này. Để mang theo của bạn, hãy lưu một bản sao lưu ở đây và khôi phục nó ở đó, trong Cài đặt.",
+"Lưu một bản sao lưu",
+"File của bạn đã sẵn sàng"
 ]
