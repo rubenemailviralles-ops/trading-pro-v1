@@ -15,7 +15,7 @@ const FOLDED_SETTING = 'chart_names_folded';
  * The indicators on the chart and the user's own ones. The replay and the live chart share them. A chart beside
  * another one has its own list, and shares the user's own indicators with `main`.
  */
-export const useIndicatorTools = (onOpenMaker?: () => void, main?: Pick<Tools, 'recipes' | 'setRecipes' | 'isFolded' | 'setIsFolded'>, slot = 0, place = ''): Tools => {
+export const useIndicatorTools = (onOpenMaker?: () => void, main?: MainTools, slot = 0, place = ''): Tools => {
   const ownRecipes = useState<Recipe[]>(readRecipes);
   const [recipes, setRecipes] = main ? [main.recipes, main.setRecipes] as const : ownRecipes;
   const setting = indicatorsSettingOf(slot, place);
@@ -55,10 +55,12 @@ export const useIndicatorTools = (onOpenMaker?: () => void, main?: Pick<Tools, '
 
   return {
     recipes, setRecipes, indicators, shown, setIndicators, failed, markFailed, isPicking, setIsPicking, editedKey, setEditedKey, making, setMaking,
-    reload: () => { unchanged.current = readIndicators(recipes, setting); setIndicators(unchanged.current); },
     openMaker, saveRecipe, deleteRecipe, isFolded, setIsFolded, isStyling, setIsStyling, isDialogOpen: isStyling || isPicking || editedKey !== null || making !== undefined,
   };
 };
+
+/** What the charts beside the first one share with it */
+export type MainTools = Pick<Tools, 'recipes' | 'setRecipes' | 'isFolded' | 'setIsFolded'>;
 
 export interface Tools {
   recipes: Recipe[];
@@ -74,8 +76,6 @@ export interface Tools {
   setEditedKey: (key: string | null) => void;
   making: Recipe | null | undefined;
   setMaking: (recipe: Recipe | null | undefined) => void;
-  /** Reads the saved list again, for a chart that comes back */
-  reload: () => void;
   openMaker: (recipe: Recipe | null) => void;
   saveRecipe: (recipe: Recipe) => void;
   deleteRecipe: (id: string) => void;
@@ -93,6 +93,10 @@ export const IndicatorButtons: React.FC<{ tools: Tools }> = ({ tools }) => (
     <button type="button" onClick={() => tools.setIsStyling(true)} className="replay-icon look-shortcut" aria-label="Chart customization" title="Chart customization"><Palette className="w-4 h-4" /></button>
   </>
 );
+
+/** What the other charts share with these, the same until it changes. */
+export const useMainTools = ({ recipes, setRecipes, isFolded, setIsFolded }: Tools): MainTools =>
+  useMemo(() => ({ recipes, setRecipes, isFolded, setIsFolded }), [recipes, isFolded]);
 
 /** What is on the chart. Beside each name are buttons to hide it, change its settings and take it off. */
 export const IndicatorChips: React.FC<{ tools: Tools; only?: string; except?: string[] }> = ({ tools: { indicators: all, setIndicators, recipes, failed, openMaker, setEditedKey, isFolded, setIsFolded }, only, except }) => {

@@ -4,10 +4,10 @@ import { averageRange, DEFAULT_PLAN, Direction, groupCandles } from '../../repla
 import { planMoves } from '../../replay/trails';
 import { readExitPlans } from '../../replay/exitPlans';
 import { openedAt } from '../../replay/live';
-import { baseFor, findTimeframe, Timeframe, TIMEFRAMES } from '../../replay/markets';
+import { baseFor, findTimeframe, fitTimeframe, Timeframe, timeframesOf } from '../../replay/markets';
 import { useChartLook } from '../../replay/chartLook';
 import { offsetText, zonedText } from '../../replay/timezone';
-import type { OnTradeClosed } from '../../replay/useReplay';
+import { candlesOn, type OnTradeClosed } from '../../replay/useReplay';
 import { useReplays } from '../../replay/useReplays';
 import { snapshotMarket } from '../../snapshots';
 import { priceGap, scoreAgain, timeframeOf, whyNotReplayed } from '../../tradeAgain';
@@ -23,7 +23,6 @@ import { TradeTicket } from './TradeTicket';
 const SETTING = 'replay_again'; // where the replay keeps its place. Cleared on leaving, as each trade starts anew
 const CANDLES_AFTER = 20; // shown after the end, to see what came of it
 const NONE: never[] = [];
-const ignore: OnTradeClosed = () => {};
 
 interface LossReplayProps { losses: LiveTrade[]; onAnswer: OnAnswer; onClose: () => void }
 
@@ -85,16 +84,17 @@ const OneLoss: React.FC<OneLossProps> = ({ trade, place, score, onAnswer, onNext
     setDone({ r, direction: position.direction, openedAt: position.openedAt, closedAt: exit.time });
     onAnswer({ r, at: Date.now() });
   };
-  const replays = useReplays([onClosed, ignore, ignore, ignore], SETTING);
+  const replays = useReplays(() => onClosed, SETTING);
   const { charts, isPlaying, setIsPlaying, speed, setSpeed, step, clock } = replays;
   const [replay] = charts;
   const tools = useIndicatorTools(() => setIsPlaying(false));
   const plan = readExitPlans()[trade.systemId] ?? DEFAULT_PLAN;
   const opening = useRef<Opening | null>(null);
-  const pane = useReplayPane({ slot: 0, replays, tools, timezone, isSelected: false, plan, trades: NONE, opening, isLesson: true });
+  const pane = useReplayPane({ slot: 0, replay, clock, setIsPlaying, tools, timezone, isSelected: false, plan, trades: NONE, opening, isLesson: true });
   const { session, position, digits, view } = pane;
 
-  const begin = (timeframe: Timeframe) => {
+  const begin = (wanted: Timeframe) => {
+    const timeframe = market ? fitTimeframe(market, wanted) : wanted;
     // Runs on short candles, so that the chart stops right at the entry, in the middle of a longer one
     if (market && !reason) void replay.begin({ market, timeframe: baseFor(timeframe, findTimeframe('1m')), view: timeframe, systemId: trade.systemId, time: opened });
   };
@@ -142,7 +142,7 @@ const OneLoss: React.FC<OneLossProps> = ({ trade, place, score, onAnswer, onNext
   const revealed = useMemo(() => {
     if (!done || !session) return null;
     const until = Math.max(done.closedAt, firstClosed) + CANDLES_AFTER * view;
-    return [...session.view.older, ...groupCandles(session.candles.filter(c => c.time >= session.view.from && c.time + session.timeframe.seconds <= until), view)];
+    return candlesOn(session, session.candles.filter(c => c.time + session.timeframe.seconds <= until));
   }, [done, session?.candles, session?.view, view]);
   const candles = revealed ?? pane.candles;
 
@@ -184,7 +184,7 @@ const OneLoss: React.FC<OneLossProps> = ({ trade, place, score, onAnswer, onNext
           </div>
           {session && (
             <div className="replay-segment is-compact replay-views" role="group" aria-label="Candle size">
-              {TIMEFRAMES.map(t => <button key={t.id} type="button" disabled={replay.isLoading} aria-pressed={session.view.timeframe.id === t.id} onClick={() => void replays.changeTimeframe(0, t)}>{t.label}</button>)}
+              {timeframesOf(session.market).map(t => <button key={t.id} type="button" disabled={replay.isLoading} aria-pressed={session.view.timeframe.id === t.id} onClick={() => void replays.changeTimeframe(0, t)}>{t.label}</button>)}
             </div>
           )}
           <IndicatorButtons tools={tools} />

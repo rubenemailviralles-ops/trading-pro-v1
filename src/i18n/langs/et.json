@@ -5453,5 +5453,20 @@
 "{0}Pole veel kirja",
 "On üks pilt",
 "TEHING {0}, {1}, {2}",
-"Veel"
+"Veel",
+"Näita veel ühte diagrammi. Võite lisada nii palju kui soovite",
+"Hinnad: {0}. Kui küünal puudutab nii teie stoppkaotust kui ka sihtmärki, loeb stoppkaotus. Turud ilma sekunditeta hinnad liiguvad üks kord minutis.",
+"Hinnad: {0}. Kui küünal puudutab nii teie stoppkaotust kui ka sihtmärki, loeb stoppkaotus. Kõik graafikud seisavad alati samal hetkel. Turud ilma sekunditeta hinnad liiguvad üks kord minutis.",
+"Turud ilma sekunditeta hinnad liiguvad üks kord minutis.",
+"See turg algab 1 minutist, kuna keegi ei anna oma hindu sekundiga tasuta. Krüpto, kuld, EUR/USD Binance'il ning aktsiad ja indeksid ilma võtmeta langevad 1 sekundini.",
+"Algusaeg, UTC-s",
+"Üks diagramm vähem",
+"Üks diagramm rohkem",
+"Sekundite jooksul toimuvad käigud on väikesed, nii et tasud võivad võtta palju rohkem kui tehing. Kasutage laia peatusi või määrake tasud sellele, mida te tegelikult maksate.",
+"{0}-i tasuta hindu ei ole alla ühe minuti. Valige 1m või kauem.",
+"6 tunnid",
+"12 tunnid",
+"3 päevad",
+"Sellel turul ei ole tasuta 1-sekundilisi hindu, nii et selle lühim küünal on 1 minut. Krüpto, kuld, EUR/USD Binance'is ning aktsiad ja indeksid, mis ei vaja võtmetähtsusega algust 1 sekundi jooksul.",
+"Küünaldel võivad nii lühikesed tasud maksta rohkem kui tehing teenib. Kasutage laiemat stoppkaotust või sisestage tasud, mida maksate."
 ]

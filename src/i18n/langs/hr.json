@@ -5453,5 +5453,20 @@
 "{0}no bilješka još",
 "Ima sliku",
 "Transakcija {0}, {1}, {2}",
-"Više"
+"Više",
+"Prikaži još jedan grafikon. Možete dodati koliko god želite",
+"Cijene: {0}. Ako svijeća dodirne i vaš stop gubitak i cilj, stop loss se računa. Tržišta bez sekundi cijene se kreću jednom u minuti.",
+"Cijene: {0}. Ako svijeća dodirne i vaš stop gubitak i cilj, stop loss se računa. Svi grafikoni uvijek stoje u istom trenutku. Tržišta bez sekundi cijene se kreću jednom u minuti.",
+"Tržišta bez sekundi cijene se kreću jednom u minuti.",
+"Ovo tržište počinje u 1. minuti, jer nitko ne daje svoje cijene po drugom besplatno. Kripto, zlato, EUR/USD na Binanceu i dionice i indeksi bez ključa spuštaju se na 1 sekundu.",
+"Vrijeme početka, u UTC",
+"Jedan grafikon manje",
+"Jedan grafikon više",
+"Potezi u roku od nekoliko sekundi su mali, tako da naknade mogu potrajati daleko više nego što transakcija čini. Koristite široka zaustavljanja ili postavite naknade na ono što stvarno plaćate.",
+"Ne postoje besplatne cijene {0}-a ispod jedne minute. Odaberite 1m ili više.",
+"6 sati",
+"12 sati",
+"3 dani",
+"Ovo tržište nema besplatne cijene od 1 sekunde, pa je njegova najkraća svijeća 1 minuta. Kripto, zlato, EUR/USD na Binanceu i dionice i indeksi koji ne trebaju ključni početak u 1 sekundi.",
+"Na svijećama koje su ovako kratke, naknade mogu koštati više nego što transakcija zarađuje. Koristite širi stop loss ili unesite naknade koje plaćate."
 ]

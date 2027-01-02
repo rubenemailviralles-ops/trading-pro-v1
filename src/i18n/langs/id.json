@@ -5453,5 +5453,20 @@
 "{0} Tidak dicatat belum",
 "Memiliki gambar",
 "Transaksi {0}, {1}, {2}",
-"Lainnya"
+"Lainnya",
+"Tampilkan satu grafik lagi. Anda dapat menambahkan sebanyak yang Anda suka",
+"Harga: {0}. Jika lilin menyentuh stop loss dan target Anda, stop loss dihitung. Pasar tanpa detik harga bergerak sekali dalam satu menit.",
+"Harga: {0}. Jika lilin menyentuh stop loss dan target Anda, stop loss dihitung. Semua grafik selalu berdiri pada saat yang sama. Pasar tanpa detik harga bergerak sekali dalam satu menit.",
+"Pasar tanpa detik harga bergerak sekali dalam satu menit.",
+"Pasar ini dimulai pada 1 menit, karena tidak ada yang memberikan harga dengan yang kedua secara gratis. Crypto, emas, EUR/USD pada Binance dan saham dan indeks tanpa kunci turun menjadi 1 detik.",
+"Waktu mulai, di UTC",
+"Satu grafik kurang",
+"Satu grafik lebih",
+"Bergerak dalam hitungan detik kecil, sehingga biaya dapat mengambil jauh lebih dari transaksi. Gunakan pemberhentian yang luas, atau atur biaya untuk apa yang benar-benar Anda bayar.",
+"Tidak ada harga gratis {0} di bawah satu menit. Pilih 1m atau lebih.",
+"6 jam",
+"12 jam",
+"3 hari",
+"Pasar ini tidak memiliki harga 1 detik gratis, jadi lilin terpendek adalah 1 menit. Crypto, emas, EUR/USD pada Binance, dan saham dan indeks yang tidak perlu awal kunci pada 1 detik.",
+"Pada lilin pendek ini, biaya dapat biaya lebih dari transaksi menghasilkan. Gunakan stop loss yang lebih luas, atau masukkan biaya yang Anda bayar."
 ]
