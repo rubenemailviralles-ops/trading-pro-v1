@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { localeOr } from '../i18n';
 import { LossLimit } from '../lossLimit';
 import { LiveTrade, TradingSystem } from '../types';
 import { usualRisk } from './coolDown';
@@ -41,7 +42,7 @@ export interface RiskGuards {
 }
 
 const MAX_TIMEOUT = 2 ** 31 - 1;
-const clock = (at: number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const clock = (at: number) => new Date(at).toLocaleTimeString(localeOr('en-GB'), { hour: '2-digit', minute: '2-digit' });
 const tidy = (value: number) => Number(value.toPrecision(4));
 
 /** Prop firm rules, breaks and earned risk together, next to the daily loss limit. */

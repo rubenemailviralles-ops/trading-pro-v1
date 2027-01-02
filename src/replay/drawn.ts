@@ -1,6 +1,7 @@
 import { type Deal, type DrawnEvent, momentKind, momentsOf } from './drawnMoments';
 import { type Form, formsOf, shapeKind } from './drawnShapes';
 import type { Candle } from './engine';
+import { nameOf, presetOf } from './presets';
 
 /**
  * The user's own drawings as prices that a test can trade on: lines, levels, boxes, Fib levels, pitchforks, patterns,
@@ -65,7 +66,7 @@ export const drawnName = (ref: string): string => {
 
 export interface Saved {
   id?: string; kind?: string; hidden?: boolean; text?: string; points?: { time: number; price: number }[];
-  style?: { reverse?: boolean; levels?: { coeff: number; visible?: boolean }[]; upperDeviation?: number; lowerDeviation?: number; vwapSource?: string; stopLevel?: number; profitLevel?: number; vLevels?: { coeff: number; visible?: boolean }[]; fullCircles?: boolean; counterclockwise?: boolean; vp?: { extendRight?: boolean; vaVolume?: number; rows?: number; rowsLayout?: string } };
+  style?: { reverse?: boolean; levels?: { coeff: number; visible?: boolean; text?: string }[]; upperDeviation?: number; lowerDeviation?: number; vwapSource?: string; stopLevel?: number; profitLevel?: number; vLevels?: { coeff: number; visible?: boolean }[]; fullCircles?: boolean; counterclockwise?: boolean; vp?: { extendRight?: boolean; vaVolume?: number; rows?: number; rowsLayout?: string } };
   glyph?: string; anchored?: unknown; fmt?: number; pattern?: { base: number; bars: [number, number, number, number][] };
 }
 const LINES: Record<string, string> = { 'trend-line': 'Trend line', ray: 'Ray', 'extended-line': 'Extended line', 'info-line': 'Line', 'trend-angle': 'Trend angle', arrow: 'Arrow', 'parallel-channel': 'Channel' };
@@ -112,8 +113,9 @@ export const piecesOf = (drawings: unknown[], candles: Candle[], seconds: number
     if (!kind) return [];
     const id = d.id ?? String(n);
     const points = d.points!.map(p => ({ index: at(Number(p.time)), price: p.price }));
-    const own = d.text?.trim().split('\n')[0].slice(0, 24);
-    const put = (piece: Omit<Piece, 'id' | 'kind' | 'said'>): Piece => ({ id, kind, said: own || /^(Fib|Gann|Schiff|XABCD|ABCD|Anchored VWAP|“)/.test(piece.name) ? piece.name.replace('Anchored', 'anchored') : piece.name[0].toLowerCase() + piece.name.slice(1), ...piece, from: isAlways ? 0 : piece.from });
+    const made = presetOf(d);
+    const own = (made ? nameOf(d) : d.text)?.trim().split('\n')[0].slice(0, 24);
+    const put = (piece: Omit<Piece, 'id' | 'kind' | 'said'>): Piece => ({ id, kind, said: own || made || /^(Fib|Gann|Schiff|XABCD|ABCD|Anchored VWAP|“)/.test(piece.name) ? piece.name.replace('Anchored', 'anchored') : piece.name[0].toLowerCase() + piece.name.slice(1), ...piece, from: isAlways ? 0 : piece.from });
     const [a, b] = points;
     const zone = (name: string, low: number, high: number, a0: number, b0: number): Piece => {
       const [left, right] = [clamp(a0), clamp(b0)];
@@ -161,6 +163,17 @@ export const piecesOf = (drawings: unknown[], candles: Candle[], seconds: number
         ? put({ name: m.name, from: clamp(m.from), start: clamp(m.start), until: m.until, low: m.price, high: m.price, startAt: m.until === undefined ? undefined : i => i - 1 })
         : put({ name: m.name, from: clamp(m.from), start: clamp(m.from), until: m.until, low: m.low, high: m.high, startAt: m.startAt, events: m.events, touches: m.touches, isOnlyEvents: true, deal: m.deal })));
     }
+    if (made?.stamp?.line) {
+      // The line to break, which counts once the pattern has all but its last point
+      const [p, q] = made.stamp.line.map(i => points[i]);
+      const to = points[points.length - 2];
+      if (!p || !to || (made.stamp.line.length > 1 && !q)) return [];
+      return [shaped({ is: 'line', name: made.name, at: p, slope: q && q.index !== p.index ? (q.price - p.price) / (q.index - p.index) : 0, from: to.index, start: p.index })];
+    }
+    if (made?.stamp && made.base === 'path') {
+      const [before, end] = points.slice(-2);
+      return end.price === before.price ? [] : [shaped({ is: 'turn', name: made.name, at: end, isLow: end.price < before.price })];
+    }
     if (shapeKind(d)) return formsOf(d, points, candles).map(shaped);
 
     if (kind === 'level') return [put({ name: own || LEVELS[d.kind!], from: clamp(a.index), start: clamp(a.index), low: () => a.price, high: () => a.price })];
@@ -168,6 +181,13 @@ export const piecesOf = (drawings: unknown[], candles: Candle[], seconds: number
     if (d.kind === 'rectangle') return [zone('Box', Math.min(a.price, b.price), Math.max(a.price, b.price), Math.min(a.index, b.index), Math.max(a.index, b.index))];
     if (kind === 'fib') {
       const [zero, one] = d.style?.reverse ? [a.price, b.price] : [b.price, a.price];
+      if (made && d.style?.levels) {
+        // Beyond the end of the move a level is called by how far it is from its start, as an extension is
+        return d.style.levels.filter(l => l.visible !== false && !made.guides?.includes(l.coeff)).map(l => {
+          const price = zero + l.coeff * (one - zero);
+          return put({ ratio: l.coeff < 0 ? Number((1 - l.coeff).toFixed(4)) : l.coeff, name: `${made.name} ${l.text ?? l.coeff}`, from: clamp(Math.max(a.index, b.index)), start: clamp(Math.min(a.index, b.index)), low: () => price, high: () => price });
+        });
+      }
       const ratios = d.style?.levels ? d.style.levels.filter(l => l.visible !== false && l.coeff >= 0 && l.coeff <= 1).map(l => l.coeff) : FIB_LEVELS;
       const from = clamp(Math.max(a.index, b.index));
       return ratios.map(ratio => { const price = zero + ratio * (one - zero); return put({ ratio, name: `Fib ${ratio}`, from, start: clamp(Math.min(a.index, b.index)), low: () => price, high: () => price }); });

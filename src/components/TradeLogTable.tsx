@@ -167,8 +167,9 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
         const val = value === '' ? '' : parseFloat(value);
         (targetRow as any)[field] = isNaN(val as number) ? '' : val;
 
-        // Auto classify direction based on stop loss vs entry price
-        if (targetRow.entryPrice !== '' && targetRow.entryPrice !== undefined && 
+        // The side of the first stop tells the direction. In a trade that has closed, the stop can have been moved into profit
+        if (field !== 'exitPrice' && (targetRow.exitPrice === '' || targetRow.exitPrice === undefined) &&
+            targetRow.entryPrice !== '' && targetRow.entryPrice !== undefined && 
             targetRow.stopLoss !== '' && targetRow.stopLoss !== undefined) {
           const entryVal = parseFloat(targetRow.entryPrice as string);
           const stopVal = parseFloat(targetRow.stopLoss as string);
@@ -227,15 +228,15 @@ export const TradeLogTable: React.FC<TradeLogTableProps> = ({ trades, onUpdateTr
                 const risk = entryP - stopP;
                 if (risk > 0) {
                   targetRow.rMultiple = Number(((exitP - entryP) / risk).toFixed(2));
-                } else {
-                  targetRow.rMultiple = '';
+                } else if (field === 'entryPrice' || field === 'exitPrice' || field === 'direction') {
+                  targetRow.rMultiple = ''; // a stop in profit does not say what was risked
                 }
               } else {
                 const risk = stopP - entryP;
                 if (risk > 0) {
                   targetRow.rMultiple = Number(((entryP - exitP) / risk).toFixed(2));
-                } else {
-                  targetRow.rMultiple = '';
+                } else if (field === 'entryPrice' || field === 'exitPrice' || field === 'direction') {
+                  targetRow.rMultiple = ''; // a stop in profit does not say what was risked
                 }
               }
             }

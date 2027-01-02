@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { hurriedScore } from '../../guards/coolDown';
 import { Level, LEVELS, saveGuard, startBreak, useGuardSettings } from '../../guards/settings';
 import { RiskGuards } from '../../guards/useRiskGuards';
+import { localeOr } from '../../i18n';
 import { LiveTrade, TradingSystem } from '../../types';
 import { ReplayDialog } from '../replay/IndicatorPicker';
 import { NumberField, Toggle } from '../replay/IndicatorSettings';
@@ -56,14 +57,14 @@ const EarnedSetup: React.FC<{ guards: RiskGuards; systems: TradingSystem[] }> = 
             const level = guards.levelOf(system.id);
             return level && (
               <li key={system.id} className="guard-system">
-                <div><b>{system.name}</b>
+                <div><b translate="no">{system.name}</b>
                   <select aria-label={`Level of ${system.name}`} value={level.level} onChange={e => setLevel(system.id, e.target.value as Level)} className="look-select">{LEVELS.map(l => <option key={l} value={l}>{LEVEL_NAMES[l]}</option>)}</select>
                 </div>
                 {level.level !== 'full' && <div className="guard-bar"><span style={{ width: `${Math.min(1, level.count / earned.trades) * 100}%` }} /></div>}
                 <small>
                   {level.level === 'full' ? `${level.count} trades at full size, ${signedR(level.totalR)}.` : `${level.count} of ${earned.trades} trades, ${signedR(level.totalR)}.${level.count >= earned.trades ? ' It goes up once they make a profit.' : ''}`}
                   {' '}Worst fall {level.dropR.toFixed(1)}R. {level.level === 'demo' ? 'It starts again' : 'It goes down'} past {level.allowedDropR.toFixed(1)}R, {level.hasTest ? 'the worst in its test' : 'as it has no test of 20 trades yet'}.
-                  {level.droppedAt !== null && ` It went down a level on ${new Date(level.droppedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}.`}
+                  {level.droppedAt !== null && ` It went down a level on ${new Date(level.droppedAt).toLocaleDateString(localeOr('en-GB'), { day: 'numeric', month: 'long' })}.`}
                 </small>
               </li>
             );

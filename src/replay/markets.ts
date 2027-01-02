@@ -1,13 +1,19 @@
+import bundled from '../markets/bundled-listings.json';
+import { binanceMarket, type Listings, marketFromId, tickerMarket } from '../markets/listings';
+import { readStoredLists, type StoredLists } from '../markets/stored';
+
 export type Source = 'binance' | 'twelvedata';
 
-export type Category = 'crypto' | 'forex' | 'commodities' | 'indices' | 'stocks';
+export type Category = 'crypto' | 'memes' | 'forex' | 'commodities' | 'indices' | 'stocks' | 'funds';
 
 export const CATEGORIES: { id: Category; name: string }[] = [
   { id: 'crypto', name: 'Crypto' },
+  { id: 'memes', name: 'Meme coins' },
   { id: 'forex', name: 'Forex' },
   { id: 'commodities', name: 'Commodities' },
   { id: 'indices', name: 'Indices' },
   { id: 'stocks', name: 'Stocks' },
+  { id: 'funds', name: 'Funds' },
 ];
 
 export interface Market {
@@ -28,7 +34,7 @@ const COMMODITY_NOTE = 'This is a fund that follows the market, so it moves with
 
 type Row = readonly [pair: string, name: string, digits: number, since: string];
 const crypto = ([base, name, digits, since]: Row): Market =>
-  ({ id: base.toLowerCase(), category: 'crypto', pair: `${base}/USD`, name, source: 'binance', symbol: `${base}USDT`, digits, since });
+  ({ id: base.toLowerCase(), category: /^(DOGE|SHIB|PEPE|TRUMP)$/.test(base) ? 'memes' : 'crypto', pair: `${base}/USD`, name, source: 'binance', symbol: `${base}USDT`, digits, since });
 const forex = ([pair, name, digits]: readonly [string, string, number]): Market =>
   ({ id: pair.replace('/', '').toLowerCase(), category: 'forex', pair, name, source: 'twelvedata', symbol: pair, digits, since: '2021-01-01' });
 /** A share or fund that Binance has as a token, named after the share with a B behind it. */
@@ -37,6 +43,7 @@ const token = (category: Category, note: string) => ([ticker, name, since]: read
 const fund = (category: Category, note: string) => ([ticker, name]: readonly [string, string]): Market =>
   ({ id: ticker.toLowerCase(), category, pair: ticker, name, source: 'twelvedata', symbol: ticker, digits: 2, since: '2021-01-01', note });
 
+/** The best known markets. The app knows many more: see knownMarkets. */
 export const MARKETS: Market[] = [
   ...([
     ['BTC', 'Bitcoin', 2, '2018-01-01'], ['ETH', 'Ethereum', 2, '2018-01-01'], ['SOL', 'Solana', 2, '2020-10-01'], ['XRP', 'XRP', 4, '2018-07-01'],
@@ -85,7 +92,45 @@ export const MARKETS: Market[] = [
   ] as const).map(token('stocks', TOKEN_NOTE)),
 ];
 
-export const findMarket = (id: string) => MARKETS.find(m => m.id === id) ?? MARKETS[0];
+const DAY = 86_400_000;
+const CHOSEN = new Set(MARKETS.map(m => `${m.source}:${m.symbol}`));
+let byId = new Map<string, Market>();
+let known: Market[] = [];
+/** What Binance trades right now, once it was asked */
+let tradedNow: Set<string> | null = null;
+
+const publish = (markets: Market[]) => {
+  byId = new Map(markets.map(m => [m.id, m]));
+  known = [...byId.values()];
+};
+
+/** Takes over the newest lists. Markets that are gone stay known, as old trades and charts refer to them. */
+export const setListings = ({ listings, found, kept }: StoredLists, traded?: Set<string>) => {
+  tradedNow = traded ?? tradedNow;
+  const included = bundled as unknown as Listings;
+  const newest = listings && listings.updatedAt > included.updatedAt ? listings : included;
+  const rows = new Map([...newest.binance, ...found, ...included.binance].reverse().map(row => [row[0], row]));
+  publish([
+    ...MARKETS,
+    ...[...rows.values()].reverse().map(binanceMarket).filter(m => !CHOSEN.has(`binance:${m.symbol}`)),
+    ...newest.newShares.map(row => tickerMarket('stocks', row)),
+    ...kept,
+  ]);
+};
+setListings(readStoredLists());
+
+/** Every market the app has the details of: all of Binance, and those the user chose from the long lists. */
+export const knownMarkets = (): readonly Market[] => known;
+export const addMarkets = (markets: Market[]) => publish([...known, ...markets]);
+/** Whether a market can still be charted, as far as the app knows. */
+export const isOffered = (market: Market) => market.source !== 'binance' || tradedNow === null || tradedNow.has(market.symbol);
+export const isNewMarket = (market: Market, now = Date.now(), days = 30) => now - Date.parse(market.since) < days * DAY;
+export const isCoin = (market: Market) => market.category === 'crypto' || market.category === 'memes';
+export const isChosen = (market: Market) => CHOSEN.has(`${market.source}:${market.symbol}`);
+
+const lookUp = (id: string) => byId.get(id) ?? marketFromId(id);
+export const isMarketId = (id: unknown): id is string => typeof id === 'string' && lookUp(id) !== undefined;
+export const findMarket = (id: string): Market => lookUp(id) ?? MARKETS[0];
 
 export interface Timeframe {
   id: string;

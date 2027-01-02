@@ -39,7 +39,7 @@ export const PropRoom: React.FC<{ guards: RiskGuards; look: 'card' | 'narrow' | 
   if (look === 'strip') {
     return (
       <button type="button" onClick={onOpen} className={`guard-strip ${isStopped ? 'is-stopped' : ''}`} aria-label={`${account.name}, show the account`}>
-        <span className="truncate">{account.name}</span>
+        <span translate="no" className="truncate">{account.name}</span>
         {limits.map(l => <span key={l.label} className="shrink-0"><b className="tabular-nums">{wholeMoney(l.room, account.currency)}</b> {l.label === 'left today' ? 'today' : 'in total'}</span>)}
         {limits.length === 0 && <b className="tabular-nums">{wholeMoney(state.balance, account.currency)}</b>}
       </button>
@@ -47,7 +47,7 @@ export const PropRoom: React.FC<{ guards: RiskGuards; look: 'card' | 'narrow' | 
   }
   return (
     <section aria-label={account.name} className="space-y-2">
-      <button type="button" onClick={onOpen} className="guard-title"><span className="truncate">{account.name}</span><b className="tabular-nums">{wholeMoney(state.balance, account.currency)}</b></button>
+      <button type="button" onClick={onOpen} className="guard-title"><span translate="no" className="truncate">{account.name}</span><b className="tabular-nums">{wholeMoney(state.balance, account.currency)}</b></button>
       <RoomBars account={account} state={state} />
       {isStopped && <p className="text-xs font-semibold text-rose-400">No new trades {state.isOnlyToday ? 'today' : 'in this account'}</p>}
       {state.status === 'passed' && <p className="text-xs font-semibold text-emerald-400">Target and rules met</p>}

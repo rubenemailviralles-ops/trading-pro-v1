@@ -8,9 +8,14 @@ import { ActiveIndicator } from '../../replay/indicators';
 import { TIMEFRAMES } from '../../replay/markets';
 import { isHappening as isFoundEvent, MENU_SHAPES } from '../../replay/found';
 import {
-  addMix, addPart, EXTRAS, isEvent, isExtra, keepRules, clashingParts, copyRecipe, DOWN, emptyRecipe, isHiddenInput, isOnPrice, isPattern, Mix, MIXES, MixKind, needsRight, outputsOf, Part, PART_INDICATORS, partEntry,
+  addMix, addPart, EXTRAS, eventsOf, isExtra, isHiddenLine, isSayingRef, isSignal, linesOf, keepRules, clashingParts, copyRecipe, DOWN, emptyRecipe, isHiddenInput, isOnPrice, isPattern, Mix, MIXES, MixKind, needsRight, outputsOf, Part, PART_INDICATORS, partEntry,
   partName, partOf, PRICES, Recipe, RecipeDrawing, Ref, refName, refsOf, removePiece, Rule, Side, TEMPLATES, Test, TESTS, UP, drawnRefs,
 } from '../../replay/recipe';
+import { codePartOf, recipeOfCode } from '../../code/recipeOf';
+import { sourceOf } from '../../code/calculate';
+import { envOf } from '../../code/run';
+import { CodeForm, ReadCode, Way, WaySwitch } from '../code/CodeForm';
+import { CodeReport, foundIn } from '../code/CodeReport';
 import { IndicatorPicker } from './IndicatorPicker';
 import { ColorField, InputField, NumberField, Toggle } from './IndicatorSettings';
 import { ReplayChart } from './ReplayChart';
@@ -47,6 +52,10 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
   const [isLeaving, setIsLeaving] = useState(false);
   const [drawing, setDrawing] = useState<RecipeDrawing | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
+  const [way, setWay] = useState<Way>('words');
+  /** The code of an indicator that is already there is open */
+  const [isCoding, setIsCoding] = useState(false);
+  const [found, setFound] = useState<{ text: string; candles: number; inputs: unknown } | null>(null);
 
   const isChanged = recipe !== null && recipe !== initial && (recipe.parts.length + recipe.mixes.length > 0 || drawnRefs(recipe).length > 0);
   const leave = useCallback(() => { if (isChanged) setIsLeaving(true); else onClose(); }, [isChanged, onClose]);
@@ -62,6 +71,19 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
     if (made.parts.length === 0) { setSkipped(unread.length > 0 ? unread : [text]); return; }
     start(made, unread);
   };
+  const codePart = recipe ? codePartOf(recipe) : undefined;
+  const readCode = ({ source, result, candles: on }: ReadCode) => {
+    const made = recipeOfCode(source, result, on, recipe);
+    start(made);
+    setFound({ text: foundIn(result), candles: on.length, inputs: codePartOf(made)!.inputs });
+    setIsCoding(false);
+  };
+  const codeForm = (
+    <CodeForm
+      initial={codePart && sourceOf(codePart.code, codePart.inputs)} load={async () => candles} onRead={readCode}
+      env={envOf({ tickerid: pair, mintick: 1 / 10 ** digits }, seconds)}
+    />
+  );
   const onChart = active.filter(i => outputsOf(i.id).length > 0);
   const combine = () => start(onChart.reduce((made, { id, inputs }) => addPart(made, id, { inputs }), emptyRecipe('My mix')));
 
@@ -73,13 +95,13 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
   const name = recipe?.name.trim() ?? '';
   const count = drawing && { buys: drawing.buys.length, sells: drawing.sells.length };
   const noValues = !drawing || !recipe ? [] : recipe.parts.filter(p => !isPattern(p)
-    && outputsOf(p.indicator).every(o => { const v = drawing.values[`${p.key}:${o.id}`]; return v && !v.some(Number.isFinite); }));
+    && linesOf(p.indicator).every(o => { const v = drawing.values[`${p.key}:${o.id}`]; return v && !v.some(Number.isFinite); }));
 
   return (
     <ModalPortal><div className="replay-dialog fixed inset-0 z-[60] flex items-center justify-center bg-black/60 sm:p-4">
       <div role="dialog" aria-modal="true" aria-label="Create an indicator" className="maker">
         <header className="maker-header">
-          {recipe && !initial && <button type="button" onClick={() => { setRecipe(null); setDrawing(null); setSkipped([]); }} className="replay-icon" aria-label="Start again" title="Start again"><ChevronLeft className="w-4 h-4" /></button>}
+          {recipe && !initial && <button type="button" onClick={() => { setRecipe(null); setDrawing(null); setSkipped([]); setIsCoding(false); setFound(null); }} className="replay-icon" aria-label="Start again" title="Start again"><ChevronLeft className="w-4 h-4" /></button>}
           {recipe
             ? <input type="text" value={recipe.name} maxLength={40} onChange={e => setRecipe({ ...recipe, name: e.target.value })} placeholder="Name your indicator" aria-label="Name of your indicator" className="maker-name" />
             : <h3 className="mr-auto pl-2 text-[15px] font-semibold text-zinc-100">Create an indicator</h3>}
@@ -94,9 +116,16 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
           </div>
         )}
 
-        {!recipe ? (
+        {recipe && isCoding ? (
           <div className="maker-start">
-            <form onSubmit={e => { e.preventDefault(); if (sentence.trim()) describe(sentence); }}>
+            <button type="button" onClick={() => setIsCoding(false)} className="maker-link"><ChevronLeft className="w-3.5 h-3.5" /> Back without changes</button>
+            {codeForm}
+          </div>
+        ) : !recipe ? (
+          <div className="maker-start">
+            <WaySwitch way={way} onChange={setWay} />
+            {way === 'code' ? codeForm : <>
+            <form className="mt-5" onSubmit={e => { e.preventDefault(); if (sentence.trim()) describe(sentence); }}>
               <label htmlFor="maker-sentence" className="block text-lg font-semibold text-zinc-100">Say what you want to see</label>
               <div className="maker-ask">
                 <textarea
@@ -134,6 +163,7 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
                 <span className="block mt-1 text-xs leading-relaxed text-zinc-400">Pick from {PART_INDICATORS.length} indicators and candle patterns.</span>
               </button>
             </div>
+            </>}
           </div>
         ) : (
           <div className="maker-body">
@@ -154,6 +184,7 @@ export const IndicatorMaker: React.FC<IndicatorMakerProps> = ({ initial, active,
             </section>
 
             <div className="maker-steps">
+              {codePart && <CodeReport code={codePart.code} found={found?.inputs === codePart.inputs ? found : null} onEdit={() => setIsCoding(true)} />}
               {skipped.length > 0 && (
                 <p role="alert" className="maker-note">
                   <span>I didn’t understand {skipped.map(s => `“${s}”`).join(', ')}. The rest is below, and you can add what’s missing by hand.</span>
@@ -225,7 +256,7 @@ const RefSelect: React.FC<{ recipe: Recipe; refs: Ref[]; value: Ref; label: stri
   </select>
 );
 
-const lineRefs = (recipe: Recipe) => refsOf(recipe).filter(ref => { const part = partOf(recipe, ref); return !part || !isPattern(part); });
+const lineRefs = (recipe: Recipe) => refsOf(recipe).filter(ref => !isSignal(recipe, ref));
 
 const Lines: React.FC<StepProps & { seconds: number; drawing: RecipeDrawing | null; openKey: string | null; setOpenKey: (key: string | null) => void; onAdd: () => void }> = ({
   recipe, seconds, drawing, openKey, setOpenKey, onChange, onAdd,
@@ -240,7 +271,7 @@ const Lines: React.FC<StepProps & { seconds: number; drawing: RecipeDrawing | nu
     <Step title="What it’s made of" hint={recipe.parts.length === 0 ? 'Add one or more indicators or candle patterns.' : undefined}>
       {recipe.parts.map(part => {
         const entry = partEntry(part);
-        const outputs = outputsOf(part.indicator);
+        const outputs = linesOf(part.indicator);
         const isOpen = openKey === part.key;
         const values: Record<string, unknown> = { ...entry.defaultInputs, ...part.inputs };
         const inputs = entry.inputConfig.filter(i => !isHiddenInput(i.id) && i.type !== 'timeframe' && i.type !== 'color' && i.display !== 'none');
@@ -249,7 +280,7 @@ const Lines: React.FC<StepProps & { seconds: number; drawing: RecipeDrawing | nu
         const setStyle = (id: string, change: object) => setPart({ ...part, styles: { ...part.styles, [id]: { ...part.styles[id], ...change } } });
         // A line in a two-colour band is drawn in the band’s colours
         const isBanded = outputs.length === 1 && recipe.bands.find(b => b.up !== b.down && [b.left, b.right].includes(`${part.key}:${outputs[0].id}`));
-        const isAllHidden = outputs.every(o => part.styles[o.id]?.isHidden);
+        const isAllHidden = outputs.every(o => isHiddenLine(part, o));
         return (
           <article key={part.key} className="maker-card">
             <div className="flex items-center gap-2">
@@ -289,7 +320,7 @@ const Lines: React.FC<StepProps & { seconds: number; drawing: RecipeDrawing | nu
                       <div key={o.id} className="maker-option">
                         <span className="mr-auto">{o.title}</span>
                         <ColorField label={`${o.title} colour`} value={part.styles[o.id]?.color ?? o.color} onChange={color => setStyle(o.id, { color })} />
-                        <Toggle label={`Show ${o.title}`} checked={!part.styles[o.id]?.isHidden} onChange={isShown => setStyle(o.id, { isHidden: !isShown })} />
+                        <Toggle label={`Show ${o.title}`} checked={!isHiddenLine(part, o)} onChange={isShown => setStyle(o.id, { isHidden: !isShown })} />
                       </div>
                     ))}
                   </>
@@ -376,13 +407,15 @@ export const Signals: React.FC<StepProps & { title?: string; hint?: string; head
   if (recipe.parts.length === 0 && !headings && drawn.length + drawnRefs(recipe).length === 0) return null;
   const used = [...recipe.signals.buy, ...recipe.signals.sell].flatMap(r => [r.left, r.right]).filter((r): r is Ref => typeof r === 'string' && isExtra(r));
   const refs = [...new Set([...refsOf(recipe), ...EXTRAS, ...drawn.flatMap(kind => (kind === 'trade' ? DRAWN_ACTIONS.slice(0, 2) : DRAWN_ACTIONS).map(action => `drawn-${action}.${kind}`)), ...used])];
-  const isHappening = (ref: Ref) => { const part = partOf(recipe, ref); return isEvent(ref) || Boolean(part && isPattern(part)); };
+  const isHappening = (ref: Ref) => isSignal(recipe, ref);
   const suggest = (side: Side): Rule => {
     const used = recipe.signals[side].map(r => r.left);
     const part = recipe.parts.find(p => !outputsOf(p.indicator).some(o => used.includes(`${p.key}:${o.id}`))) ?? recipe.parts[0];
     if (!part) return side === 'buy' ? { left: 'close', test: 'crosses-above', right: 'highest@20' } : { left: 'close', test: 'crosses-below', right: 'lowest@20' };
-    const ref = `${part.key}:${outputsOf(part.indicator)[0].id}`;
-    if (isPattern(part)) return { left: ref, test: 'appears', right: 0 };
+    const events = eventsOf(part.indicator);
+    const event = events.find(o => /-down$/.test(o.id) === (side === 'sell')) ?? events[0];
+    if (event) return { left: `${part.key}:${event.id}`, test: 'appears', right: 0 };
+    const ref = `${part.key}:${linesOf(part.indicator)[0].id}`;
     if (isOnPrice(recipe, ref)) return { left: 'close', test: side === 'buy' ? 'crosses-above' : 'crosses-below', right: ref };
     return { left: ref, test: side === 'buy' ? 'rising' : 'falling', right: 0 };
   };
@@ -408,7 +441,7 @@ export const Signals: React.FC<StepProps & { title?: string; hint?: string; head
                   <RefSelect recipe={recipe} refs={refs} shapes={MENU_SHAPES} value={rule.left} label={`${side} rule ${i + 1}: line`} onChange={left => {
                     setRule(i, isHappening(left) ? { ...rule, left, test: 'appears', right: 0 } : { ...rule, left, test: rule.test === 'appears' ? 'rising' : rule.test });
                   }} />
-                  {isPatternRule ? !isDrawn(rule.left) && !isFoundEvent(rule.left) && <span className="text-[13px] text-zinc-400">appears</span> : (
+                  {isPatternRule ? !isDrawn(rule.left) && !isFoundEvent(rule.left) && !isSayingRef(recipe, rule.left) && <span className="text-[13px] text-zinc-400">appears</span> : (
                     <select aria-label={`${side} rule ${i + 1}: test`} value={rule.test} onChange={e => setRule(i, { ...rule, test: e.target.value as Test })} className="maker-select">
                       {Object.entries(TESTS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                     </select>

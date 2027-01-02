@@ -57,7 +57,7 @@ export const AccountPicker: React.FC<{ guards: RiskGuards }> = ({ guards: { acco
       <label className="block text-xs text-zinc-500">
         <span className="block mb-1.5">Counts for</span>
         <select value={active?.account.id ?? ''} onChange={e => saveGuard('prop', { activeId: e.target.value || null })} className="live-field">
-          {accounts.map(({ account }) => <option key={account.id} value={account.id}>{account.name}</option>)}
+          {accounts.map(({ account }) => <option key={account.id} value={account.id} translate="no">{account.name}</option>)}
           <option value="">No prop firm account</option>
         </select>
       </label>
@@ -94,8 +94,8 @@ export const TicketGuards: React.FC<TicketGuardsProps> = ({ guards, trades, syst
     <AccountPicker guards={guards} />
     {level && system && (
       <p className="text-xs text-zinc-400">
-        {level.level === 'full' ? <><b className="text-zinc-200">{system.name}</b> has earned full size.</> : <>
-          <b className="text-zinc-200">{system.name}</b> is {level.level === 'demo' ? 'on demo' : `at small size, ${guards.smallRisk}% a trade`}. {level.count} of {earned.trades} trades done, {signedR(level.totalR)}.
+        {level.level === 'full' ? <><b translate="no" className="text-zinc-200">{system.name}</b> has earned full size.</> : <>
+          <b translate="no" className="text-zinc-200">{system.name}</b> is {level.level === 'demo' ? 'on demo' : `at small size, ${guards.smallRisk}% a trade`}. {level.count} of {earned.trades} trades done, {signedR(level.totalR)}.
         </>}
       </p>
     )}

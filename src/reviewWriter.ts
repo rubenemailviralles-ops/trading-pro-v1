@@ -6,8 +6,13 @@ import type { WrittenText } from './reviewStore';
 // Loaded only when the trader asks for an AI review, so the app stays small and
 // never contacts Anthropic while the AI switch is off.
 
-const MODEL = 'claude-opus-5-6';
-const PRICE_PER_TOKEN = { input: 4 / 1_000_000, output: 20 / 1_000_000 };
+export const MODEL = 'claude-opus-5-6';
+const PRICE_PER_TOKEN = { input: 4 / 1_000_000, output: 20 / 1_000_000, cacheWrite: 5 / 1_000_000, cacheRead: 0.2 / 1_000_000 };
+
+interface Usage { input_tokens: number; output_tokens: number; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null }
+export const costOf = (usage: Usage): number =>
+  usage.input_tokens * PRICE_PER_TOKEN.input + usage.output_tokens * PRICE_PER_TOKEN.output
+  + (usage.cache_creation_input_tokens ?? 0) * PRICE_PER_TOKEN.cacheWrite + (usage.cache_read_input_tokens ?? 0) * PRICE_PER_TOKEN.cacheRead;
 
 const SYSTEM = `You review one trader's week from their trading journal.
 
@@ -44,10 +49,10 @@ const FORMAT = betaJSONSchemaOutputFormat({
 
 // The key belongs to the person using this browser and never leaves it except to
 // call Anthropic, which is the case this option exists for.
-const clientFor = (apiKey: string) => new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+export const clientFor = (apiKey: string) => new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
 
 /** Turns a failure into something the trader can act on. */
-const explain = (error: unknown): Error => {
+export const explain = (error: unknown, otherwise = 'The review came back incomplete. Try again.'): Error => {
   if (error instanceof Anthropic.AuthenticationError) return new Error('Anthropic did not accept this key. Check that you copied all of it.');
   if (error instanceof Anthropic.PermissionDeniedError) return new Error('This key is not allowed to use Claude. Create a new one in the Claude Console.');
   if (error instanceof Anthropic.RateLimitError) return new Error('Your Anthropic account has reached a limit. Check its limits, or try again later.');
@@ -58,7 +63,7 @@ const explain = (error: unknown): Error => {
       ? 'Your Anthropic account has no credit left. Add some in the Claude Console, then try again.'
       : `Anthropic refused the request: ${error.message}`);
   }
-  return new Error('The review came back incomplete. Try again.');
+  return new Error(otherwise);
 };
 
 /** Confirms that a key works. This request is free. */
@@ -87,7 +92,7 @@ export const writeReview = async (apiKey: string, facts: ReviewFacts, language: 
     const byId = (items: { id: string; comment: string }[]) => Object.fromEntries(items.map(i => [i.id, i.comment]));
     return {
       text: { headline, summary, focus: [...focus], comments: { ...byId([...mistakes]), ...byId([...setups]) } },
-      costUsd: response.usage.input_tokens * PRICE_PER_TOKEN.input + response.usage.output_tokens * PRICE_PER_TOKEN.output,
+      costUsd: costOf(response.usage),
     };
   } catch (error) {
     console.error('Could not write the review', error);

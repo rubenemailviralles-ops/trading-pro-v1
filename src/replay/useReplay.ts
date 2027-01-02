@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BacktestTrade } from '../types';
 import { saveSetting } from '../storage';
-import { Candle, checkExit, Exit, followPrice, Position, toBacktestTrade } from './engine';
+import { lastUpTo } from './compare';
+import { Candle, checkExit, Exit, followPrice, groupCandles, Position, raiseStop, toBacktestTrade } from './engine';
 import { findMarket, findTimeframe, Market, Timeframe } from './markets';
 import { loadAfter, loadBefore, PriceError } from './prices';
+import { Moves, movesOf, movesOnClose, stopSteps } from './trails';
 
 export const SESSION_SETTING = 'replay_session';
+const ENOUGH_BEFORE = 100; // candles left to see what led to a moment that the user goes back to
 const LOAD_AHEAD = 250; // fetch more once fewer hidden candles than this are left
 
 interface SavedSession {
@@ -75,6 +78,17 @@ export type OnTradeClosed = (systemId: string, trade: BacktestTrade, position: P
 
 /** The moment up to which a session has been revealed. */
 export const momentOf = ({ candles, shown, timeframe }: Session) => candles[shown - 1].time + timeframe.seconds;
+
+/** Moves a stop that follows whole candles, as the newest of those has closed. */
+const followClose = (session: Session, size: number): Session => {
+  const { position, view, market } = session;
+  const shown = session.candles.slice(0, session.shown);
+  // The candles on screen reach back further than the short ones that they are put together from
+  const isOnScreen = view.older.length > 0 && view.timeframe.seconds === size;
+  const candles = isOnScreen ? [...view.older, ...groupCandles(shown.filter(c => c.time >= view.from), size)] : groupCandles(shown, size);
+  const step = stopSteps({ ...position!, trail: { ...position!.trail!, seconds: size } }, candles, market.digits).at(-1);
+  return step?.time === candles[candles.length - 1].time + size ? { ...session, position: raiseStop(position!, step.stop) } : session;
+};
 
 /**
  * One chart of a replay: loads prices, reveals candles one at a time and closes the open trade when a level
@@ -172,9 +186,19 @@ export const useReplay = (onTradeClosed: OnTradeClosed, stop: () => void, settin
     }
     let next: Session = { ...current, shown: current.shown + 1 };
     const candle = next.candles[next.shown - 1];
+    const before = current.candles[current.shown - 1];
+    const base = next.timeframe.seconds;
+    const trail = next.position?.trail;
+    /** The candles that the stop follows. None are shorter than those that the replay runs on. */
+    const size = movesOnClose(trail) ? Math.max(trail.seconds, base) : 0;
+    // After a break in trading, the candle before it only turns out to have ended now
+    if (size && (before.time + base) % size !== 0 && Math.floor(before.time / size) !== Math.floor(candle.time / size)) next = { ...followClose(current, size), shown: next.shown };
     const exit = next.position && checkExit(next.position, candle, next.timeframe.seconds);
     if (exit) next = finishTrade(next, exit);
-    else if (next.position) next = { ...next, position: followPrice(next.position, candle, next.market.digits) };
+    else if (next.position) {
+      next = { ...next, position: followPrice(next.position, candle, next.market.digits) };
+      if (size && (candle.time + base) % size === 0) next = followClose(next, size);
+    }
     update(next);
     if (next.candles.length - next.shown < LOAD_AHEAD) void loadMore();
     return !exit;
@@ -218,17 +242,40 @@ export const useReplay = (onTradeClosed: OnTradeClosed, stop: () => void, settin
     setSaved(next);
   }, [session, setting]);
 
-  const openTrade = (direction: Position['direction'], stop: number, target: number | null, trailR: number | null) => {
+  /**
+   * Goes back to an earlier moment, and says whether that worked. A trade that was opened by then goes on with its first
+   * stop, as how it was moved later is not known yet. One that was opened after it never happened.
+   */
+  const rewind = async (moment: number, isKept: (tradeId: string) => boolean): Promise<boolean> => {
+    const current = latest.current;
+    if (!current) return true;
+    const tradeIds = current.tradeIds.filter(isKept);
+    // A market that was closed can still stand before that moment
+    if (momentOf(current) <= moment) { update({ ...current, tradeIds }); return true; }
+    const { candles, timeframe, view, market, systemId } = current;
+    const position = current.position && current.position.openedAt < moment ? { ...current.position, stop: current.position.initialStop } : null;
+    const shown = lastUpTo(candles, moment - timeframe.seconds) + 1;
+    const isLonger = view.timeframe.seconds > timeframe.seconds;
+    if (shown > 0 && candles[shown - 1].time >= view.from && (isLonger ? view.older.length : shown) >= ENOUGH_BEFORE) {
+      update({ ...current, shown, position, tradeIds, run: ++startCount.current });
+      setError(null);
+      return true;
+    }
+    await begin({ market, timeframe, systemId, time: moment, view: view.timeframe }, { position, tradeIds });
+    return latest.current !== null && momentOf(latest.current) <= moment;
+  };
+
+  const openTrade = (direction: Position['direction'], stop: number, target: number | null, moves: Moves) => {
     const current = latest.current;
     if (!current || current.position) return;
     const candle = current.candles[current.shown - 1];
     update({
       ...current,
-      position: { direction, entry: candle.close, stop, initialStop: stop, target, trailR, openedAt: candle.time + current.timeframe.seconds },
+      position: { direction, entry: candle.close, stop, initialStop: stop, target, ...movesOf(moves), openedAt: candle.time + current.timeframe.seconds },
     });
   };
 
-  const moveLevels = (levels: Partial<Pick<Position, 'stop' | 'target' | 'trailR'>>) => {
+  const moveLevels = (levels: Partial<Pick<Position, 'stop' | 'target'> & Moves>) => {
     const current = latest.current;
     if (current?.position) update({ ...current, position: { ...current.position, ...levels } });
   };
@@ -262,6 +309,6 @@ export const useReplay = (onTradeClosed: OnTradeClosed, stop: () => void, settin
   };
 
   return {
-    session, saved, isLoading, error, latest, begin, resume, revealOne, openTrade, moveLevels, closeTrade, leave, forget, addTrades, loadMore, changeTimeframe,
+    session, saved, isLoading, error, latest, begin, resume, revealOne, openTrade, moveLevels, closeTrade, rewind, leave, forget, addTrades, loadMore, changeTimeframe,
   };
 };

@@ -1,0 +1,30 @@
+//@version=5
+strategy("Turtle Trading", overlay=true, pyramiding=4, calc_on_every_tick=false)
+entryLen = input.int(20, "Entry"), exitLen = input.int(10, "Exit")
+atrMul = input.float(2, "Stop ATR")
+riskPct = input.float(1, "Risk %")
+N = ta.rma(ta.tr(true), 20)
+up = ta.highest(high, entryLen)[1]
+dn = ta.lowest(low, entryLen)[1]
+xl = ta.lowest(low, exitLen)[1]
+xs = ta.highest(high, exitLen)[1]
+qty = (strategy.equity * riskPct / 100) / (atrMul * N)
+var float lastEntry = na
+if strategy.position_size == 0
+    lastEntry := na
+    if high > up
+        strategy.entry("L1", strategy.long, qty=qty)
+        lastEntry := close
+    else if low < dn
+        strategy.entry("S1", strategy.short, qty=qty)
+        lastEntry := close
+else if strategy.position_size > 0
+    if close > lastEntry + 0.5 * N and strategy.opentrades < 4
+        strategy.entry("L" + str.tostring(strategy.opentrades + 1), strategy.long, qty=qty)
+        lastEntry := close
+    if low < xl or close < strategy.position_avg_price - atrMul * N
+        strategy.close_all("exit")
+else
+    if high > xs or close > strategy.position_avg_price + atrMul * N
+        strategy.close_all(comment="exit")
+plot(up, "20 high", color.green), plot(dn, "20 low", color.red)

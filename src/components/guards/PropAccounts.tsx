@@ -64,13 +64,13 @@ const AccountForm: React.FC<{ account: PropAccount; isNew: boolean; onSave: (acc
   return (
     <form onSubmit={save} className="space-y-4">
       {isNew && (
-        <Line label="Firm">
-          <select value={presetId} onChange={e => pickPreset(e.target.value)} className="look-select draw-wide">{PROP_PRESETS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+        <Line label="Choose your firm">
+          <select value={presetId} onChange={e => pickPreset(e.target.value)} className="look-select draw-wide">{PROP_PRESETS.map(p => <option key={p.id} value={p.id} translate={p.id === 'own' ? undefined : 'no'}>{p.name}</option>)}</select>
         </Line>
       )}
       {preset?.url && <p className="text-xs leading-relaxed text-zinc-500">These rules were copied from <a href={preset.url} target="_blank" rel="noreferrer" className="underline underline-offset-2 text-zinc-200">the firm’s page</a> on {PRESETS_CHECKED}. Firms change them, so compare them with your own account.</p>}
       <div className="guard-lines">
-        <Line label="Name"><input type="text" maxLength={40} value={draft.name} onChange={e => set({ name: e.target.value })} className="look-select draw-wide" /></Line>
+        <Line label="Account name"><input type="text" maxLength={40} value={draft.name} onChange={e => set({ name: e.target.value })} className="look-select draw-wide" /></Line>
         <Line label="Size"><span className="guard-number">
           <input type="number" inputMode="decimal" step="any" aria-label="Size" className="maker-number is-money" value={draft.size} onChange={e => set({ size: e.target.value, ...(draft.startBalance === draft.size ? { startBalance: e.target.value } : {}) })} />
           <select aria-label="Currency" value={draft.currency} onChange={e => set({ currency: e.target.value })} className="maker-number">{[...new Set([...CURRENCIES, draft.currency])].map(c => <option key={c}>{c}</option>)}</select>
@@ -199,7 +199,7 @@ export const PropAccounts: React.FC<{ guards: RiskGuards; trades: LiveTrade[]; u
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-1.5">
-        {guards.accounts.map(a => <button key={a.account.id} type="button" aria-pressed={a.account.id === account.id} onClick={() => show(a.account.id)} className={`replay-chip is-small ${a.account.id === account.id ? 'is-selected' : ''}`}>{a.account.name}</button>)}
+        {guards.accounts.map(a => <button key={a.account.id} type="button" aria-pressed={a.account.id === account.id} onClick={() => show(a.account.id)} className={`replay-chip is-small ${a.account.id === account.id ? 'is-selected' : ''}`} translate="no">{a.account.name}</button>)}
         <button type="button" onClick={() => setEditing('new')} className="replay-chip is-small">Add account</button>
       </div>
       <Progress account={account} state={state} />

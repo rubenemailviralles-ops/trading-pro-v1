@@ -122,6 +122,10 @@ public class AppTest {
 
     @Test
     public void backupIsSavedAndRestoredDataSurvivesClosingTheApp() throws Exception {
+        // A new user is asked how to begin. Once answered, the welcome would cover Settings below if it came back.
+        waitFor("!!document.querySelector('.welcome')");
+        tap("Look around first");
+        waitFor("!document.querySelector('.welcome')");
         openSettings();
         tap("Backup JSON");
         Uri backupFile = waitForDownload("trading_vault_backup_%.json");
@@ -197,8 +201,9 @@ public class AppTest {
         };
         try {
             // While starting, just after its first draw, the app writes its own list of open trades. That would wipe
-            // the trade below, so wait for the other thing that it writes in that same step.
-            js("window.beforeReload = true; localStorage.removeItem('setting_theme'); location.reload()");
+            // the trade below, so wait for the other thing that it writes in that same step. The page before the reload
+            // can still be starting too, so what it wrote only goes as it leaves.
+            js("window.beforeReload = true; addEventListener('pagehide', () => localStorage.removeItem('setting_theme')); location.reload()");
             waitFor("window.beforeReload === undefined && localStorage.getItem('setting_theme') !== null");
             waitForPage();
             js("(() => {"

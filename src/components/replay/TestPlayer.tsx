@@ -1,5 +1,5 @@
 import React, { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw, SkipForward, X } from 'lucide-react';
+import { Pause, Play, Rewind, RotateCcw, SkipForward, X } from 'lucide-react';
 import { useChartLook } from '../../replay/chartLook';
 import { Piece, piecesOf } from '../../replay/drawn';
 import { Candle } from '../../replay/engine';
@@ -14,9 +14,13 @@ import { saveSetting } from '../../storage';
 import { signedR, toneOf } from '../shell/Today';
 import { useFullScreen } from '../../hooks/useFullScreen';
 import { SpeedSlider } from './SpeedSlider';
+import { createPicker, endBeside } from './rewind';
+import { RewindBar } from './RewindBar';
+import { lastUpTo } from '../../replay/compare';
 import { drawnAt, Sketch, TestChart, TestChartHandle } from './TestChart';
 import { Toggle } from './IndicatorSettings';
 import { closedBy, indexAt, newestTrade, PlacedTrade, placeTrades } from './tradeZones';
+import { localeOr } from '../../i18n';
 
 const SPEED_SETTING = 'strategy_speed';
 const PAUSES_SETTING = 'strategy_pauses';
@@ -160,6 +164,32 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
     // The list can be far below the chart
     if ((panel.current?.getBoundingClientRect().top ?? 0) < 0) panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
+  const [picker] = useState(createPicker);
+  const [isPicking, setIsPicking] = useState(false);
+  /** Changes when the test went back, so that the trades and totals are counted again */
+  const [jumps, setJumps] = useState(0);
+  const startPicking = () => {
+    if (isPlaying) drawAll(count.current, false);
+    setIsPlaying(false);
+    setChosen(null);
+    picker.put(null);
+    setIsPicking(true);
+  };
+  const played = () => candles[count.current - 1].time + timeframe.seconds;
+  const rewindTo = (at: number) => {
+    setIsPicking(false);
+    if (at >= played()) return;
+    count.current = Math.max(first, lastUpTo(candles, at - timeframe.seconds) + 1);
+    drawAll(count.current, false);
+    showTime();
+    setIsFinished(false);
+    setJumps(n => n + 1);
+  };
+  /** As on the clock above the chart, which names the newest candle by when it began */
+  const formatAt = (end: number) => {
+    const at = end - timeframe.seconds;
+    return `${zonedText(at, timezone, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} ${offsetText(timezone, at)}`;
+  };
   const name = isPlaying ? 'Pause' : isFinished ? 'Watch again' : 'Play';
 
   return (
@@ -186,20 +216,23 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
                 <div className="test-stage">
                   <TestChart
                     ref={handle => { charts.current[i] = handle; }} base={candles} baseSeconds={timeframe.seconds} frame={frame} drawing={lines} recipe={own} placed={placed} tell={tell} sketches={sketches}
-                    digits={market.digits} isLight={isLight} winColor={winColor} lossColor={lossColor} full={i === 0 ? full : undefined}
+                    digits={market.digits} isLight={isLight} winColor={winColor} lossColor={lossColor} full={i === 0 ? full : undefined} picking={isPicking ? { picker, onPick: rewindTo } : undefined}
                   />
                 </div>
               </section>
             ))}
           </div>
           <div className="test-progress" aria-hidden="true"><div ref={bar} /></div>
-          <div className="replay-transport test-transport">
+          {isPicking ? (
+            <RewindBar picker={picker} format={formatAt} onPick={rewindTo} onCancel={() => setIsPicking(false)} beside={(at, by) => endBeside(candles, at ?? played(), timeframe.seconds, by, played())} />
+          ) : <div className="replay-transport test-transport">
+            <button type="button" onClick={startPicking} className="replay-button rewind-button" aria-label="Rewind" title="Pick an earlier candle on the chart and go on from there"><Rewind className="w-4 h-4" /><span className="hidden sm:inline">Rewind</span></button>
             <button type="button" onClick={toggle} className="replay-play" aria-label={name} title={name}>
               {isPlaying ? <Pause className="w-5 h-5" /> : isFinished ? <RotateCcw className="w-5 h-5" /> : <Play className="w-5 h-5 translate-x-px" />}
             </button>
             <SpeedSlider speed={speed} min={SLOWEST} max={FASTEST} onChange={changeSpeed} />
             <button type="button" onClick={finish} disabled={isFinished} className="replay-button"><SkipForward className="w-4 h-4" /> Skip to the end</button>
-          </div>
+          </div>}
           <div className="test-options">
             <span><span>Pause at each trade</span><Toggle label="Pause at each trade" checked={pauses} onChange={isOn => { pausesNow.current = isOn; setPauses(isOn); saveSetting(PAUSES_SETTING, isOn ? '1' : ''); }} /></span>
             {sizes.length < MOST_FRAMES && addable.length > 0 && (
@@ -213,16 +246,16 @@ export const TestPlayer: React.FC<TestPlayerProps> = ({ run, isLight, winColor, 
               </select>
             )}
           </div>
-          <TradeStory placed={placed} count={count} isPlaying={isPlaying} chosen={chosen} tell={tell} digits={market.digits} />
+          <TradeStory placed={placed} count={count} jumps={jumps} isPlaying={isPlaying} chosen={chosen} tell={tell} digits={market.digits} />
         </div>
       </section>
-      <Numbers placed={placed} count={count} isPlaying={isPlaying} chosen={chosen} onChoose={choose} />
+      <Numbers placed={placed} count={count} jumps={jumps} isPlaying={isPlaying} chosen={chosen} onChoose={choose} />
     </>
   );
 };
 
 /** Why the trade on the chart was opened, where it can end and what closed it. It says no more than what has been played. */
-const TradeStory: React.FC<{ placed: PlacedTrade[]; count: React.RefObject<number>; isPlaying: boolean; chosen: PlacedTrade | null; tell: Teller; digits: number }> = memo(({ placed, count, isPlaying, chosen, tell, digits }) => {
+const TradeStory: React.FC<{ placed: PlacedTrade[]; count: React.RefObject<number>; jumps: number; isPlaying: boolean; chosen: PlacedTrade | null; tell: Teller; digits: number }> = memo(({ placed, count, jumps, isPlaying, chosen, tell, digits }) => {
   const [known, setKnown] = useState(count.current);
   useEffect(() => {
     const look = () => startTransition(() => setKnown(count.current));
@@ -230,7 +263,7 @@ const TradeStory: React.FC<{ placed: PlacedTrade[]; count: React.RefObject<numbe
     if (!isPlaying) return;
     const timer = setInterval(look, STORY_MS);
     return () => clearInterval(timer);
-  }, [count, isPlaying]);
+  }, [count, jumps, isPlaying]);
   const item = chosen ?? newestTrade(placed, known);
   if (!item) return <section className="test-story" aria-label="About this trade"><p className="text-[13px] text-zinc-500">Waiting for the first signal.</p></section>;
   const { trade, opened, closed } = item;
@@ -262,14 +295,14 @@ const TradeStory: React.FC<{ placed: PlacedTrade[]; count: React.RefObject<numbe
 
 interface NumbersProps {
   placed: PlacedTrade[];
-  count: React.RefObject<number>;
+  count: React.RefObject<number>; jumps: number;
   isPlaying: boolean;
   chosen: PlacedTrade | null;
   onChoose: (trade: PlacedTrade) => void;
 }
 
 /** The pie and the trades recorded so far. They look at the chart's place a few times a second, and give way to it. */
-const Numbers: React.FC<NumbersProps> = memo(({ placed, count, isPlaying, chosen, onChoose }) => {
+const Numbers: React.FC<NumbersProps> = memo(({ placed, count, jumps, isPlaying, chosen, onChoose }) => {
   const [closed, setClosed] = useState(() => closedBy(placed, count.current));
   const [listed, setListed] = useState(LIST_STEP);
 
@@ -279,7 +312,7 @@ const Numbers: React.FC<NumbersProps> = memo(({ placed, count, isPlaying, chosen
     if (!isPlaying) return;
     const timer = setInterval(look, NUMBERS_MS);
     return () => clearInterval(timer);
-  }, [placed, count, isPlaying]);
+  }, [placed, count, jumps, isPlaying]);
 
   // Totals up to each trade, so that a long test takes no longer to add up at the end than at the start
   const totals = useMemo(() => {
@@ -318,7 +351,7 @@ const Numbers: React.FC<NumbersProps> = memo(({ placed, count, isPlaying, chosen
   );
 });
 
-const moment = (seconds: number) => new Date(seconds * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+const moment = (seconds: number) => new Date(seconds * 1000).toLocaleString(localeOr('en-GB'), { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
 
 const TradeRow: React.FC<{ item: PlacedTrade; number: number; isChosen: boolean; onChoose: (trade: PlacedTrade) => void }> = memo(({ item, number, isChosen, onChoose }) => {
   const { trade } = item;
