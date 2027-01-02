@@ -4,17 +4,18 @@ import {
   ArrowDownToLine, ArrowRightCircle, ArrowUpToLine, Baseline, BellPlus, BellRing, Brush, CandlestickChart, Check, ChevronRight, Copy, Eraser, Eye, EyeOff, GitFork, Lock, LockOpen, Magnet,
   MousePointer2, PenLine, Redo2, Settings2, Shapes, Target, Trash2, TrendingUp, Type, Undo2, X,
 } from 'lucide-react';
-import { ICONS, TOOL_GROUPS, TOOL_KEYS, TOOL_NAMES } from '../../replay/drawingTools';
+import { ICONS, PlacedTool, TOOL_GROUPS, TOOL_KEYS, TOOL_NAMES, toolName } from '../../replay/drawingTools';
 import type { ChartAlerts } from '../../alerts/useChartAlerts';
 import { Drawings, tradeOf, withTarget } from '../../replay/useDrawings';
 import { ReplayDialog } from './IndicatorPicker';
+import { findPreset, presetOf } from '../../replay/presets';
 import { ColorField, NumberField, Toggle } from './IndicatorSettings';
 import { ToolIcon } from './ToolIcon';
 
 export type DrawnTrade = NonNullable<ReturnType<typeof tradeOf>>;
 
 const GROUP_ICONS: Record<string, React.FC<{ className?: string }>> = { lines: TrendingUp, fib: Baseline, trades: CandlestickChart, shapes: Brush, patterns: GitFork, text: Type };
-const KEY_OF = Object.fromEntries(Object.values(TOOL_KEYS).map(({ tool, label }) => [tool, label])) as Partial<Record<DrawingKind, string>>;
+const KEY_OF = Object.fromEntries(Object.values(TOOL_KEYS).map(({ tool, label }) => [tool, label])) as Partial<Record<PlacedTool, string>>;
 const MAGNETS = { off: 'Magnet off', weak: 'Magnet: near prices', strong: 'Magnet: always' } as const;
 const NEXT_MAGNET = { off: 'weak', weak: 'strong', strong: 'off' } as const;
 
@@ -43,7 +44,7 @@ export const DrawingBar: React.FC<{ drawings: Drawings }> = ({ drawings }) => {
     return () => clearTimeout(timer);
   }, [isConfirming]);
 
-  const start = (kind: DrawingKind, groupId: string, glyph?: string) => {
+  const start = (kind: PlacedTool, groupId: string, glyph?: string) => {
     setPref({ recent: { ...prefs.recent, [groupId]: kind } });
     setTool(kind, glyph);
     setOpenGroup(null);
@@ -60,7 +61,7 @@ export const DrawingBar: React.FC<{ drawings: Drawings }> = ({ drawings }) => {
           return (
             <button
               key={g.id} type="button" aria-pressed={isOn} aria-expanded={openGroup === g.id} aria-label={g.name}
-              title={isOn ? `${g.name}: ${TOOL_NAMES[tool as DrawingKind]}` : g.name} onClick={() => setOpenGroup(openGroup === g.id ? null : g.id)}
+              title={isOn ? `${g.name}: ${TOOL_NAMES[tool as PlacedTool]}` : g.name} onClick={() => setOpenGroup(openGroup === g.id ? null : g.id)}
             >
               <Icon /><ChevronRight className="draw-more" />
             </button>
@@ -244,12 +245,15 @@ const DrawingSettings: React.FC<{ drawing: Drawing; digits: number; drawings: Dr
   const isFreehand = d.kind === 'brush' || d.kind === 'highlighter';
   const FIELD = 'look-select';
   return (
-    <ReplayDialog title={TOOL_NAMES[d.kind] ?? 'Drawing'} onClose={onClose} className="sm:max-w-md">
+    <ReplayDialog title={toolName(d) ?? 'Drawing'} onClose={onClose} className="sm:max-w-md">
       <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-3">
         {TEXT_KINDS.includes(d.kind) && (
           <textarea aria-label="Text" rows={3} value={d.text ?? ''} onChange={e => drawings.change({ ...d, text: e.target.value })} className="draw-field" />
         )}
-        {LINE_KINDS.includes(d.kind) && (
+        {presetOf(d)?.text !== undefined && (
+          <Row label="Text"><input aria-label="Text" value={d.text ?? ''} onChange={e => drawings.change({ ...d, text: e.target.value })} className="look-select draw-wide" /></Row>
+        )}
+        {(LINE_KINDS.includes(d.kind) || style.text !== undefined) && (
           <Row label="Text on the line"><input aria-label="Text on the line" value={style.text ?? ''} onChange={e => set({ text: e.target.value })} className="look-select draw-wide" /></Row>
         )}
 
@@ -322,7 +326,7 @@ export const DrawingLayer: React.FC<{ drawings: Drawings; digits: number; onTrad
     <>
       {tool && !editing && (
         <p className="draw-hint" role="status">
-          {tool === 'eraser' ? 'Eraser: tap a drawing to delete it' : `${TOOL_NAMES[tool]}: ${tool === 'brush' || tool === 'highlighter' ? 'press and draw' : ['path', 'polyline', 'ghost-feed'].includes(tool) ? 'tap each point, double-tap to finish' : 'tap the chart to place it'}`}
+          {tool === 'eraser' ? 'Eraser: tap a drawing to delete it' : `${TOOL_NAMES[tool]}: ${tool === 'brush' || tool === 'highlighter' ? 'press and draw' : ['path', 'polyline', 'ghost-feed'].includes(tool) ? 'tap each point, double-tap to finish' : findPreset(tool)?.stamp ? 'drag over where it is, then move its points' : 'tap the chart to place it'}`}
           <button type="button" onClick={() => drawings.setTool(null)} aria-label="Stop drawing"><X className="w-3.5 h-3.5" /></button>
         </p>
       )}

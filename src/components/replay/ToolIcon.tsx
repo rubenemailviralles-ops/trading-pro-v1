@@ -1,5 +1,6 @@
 import React from 'react';
-import type { DrawingKind } from 'lightweight-charts-drawing';
+import type { PlacedTool } from '../../replay/drawingTools';
+import { type Preset, PRESET_SECTIONS } from '../../replay/presets';
 
 /** A small picture of what a tool draws, on a grid of 24 by 24 */
 interface Glyph {
@@ -16,7 +17,46 @@ interface Glyph {
   letters?: [number, number, string][];
 }
 
-export const GLYPHS: Partial<Record<DrawingKind, Glyph>> = {
+/** A ready-made pattern in small, with its line to break */
+const patternGlyph = ({ base, stamp }: Preset): Glyph => {
+  const at = ([x, y]: [number, number]) => [x, y].map((v, i) => Number((i ? 20 - v * 16 : 2.5 + v * 19).toFixed(1)));
+  const spots = stamp!.points.map(at);
+  const from = (points: number[][]) => `M${points.map(p => p.join(' ')).join('L')}`;
+  const [p, q] = (stamp!.line ?? []).map(i => spots[i]);
+  const side = (a: number[], b: number[]) => `M${a.join(' ')}L21.5 ${Number((a[1] + (21.5 - a[0]) * (b[1] - a[1]) / (b[0] - a[0])).toFixed(1))}`;
+  return {
+    d: from(spots),
+    ...(base === 'xabcd-pattern' ? { fill: `${from(spots.slice(0, 3))}z${from(spots.slice(2))}z` } : {}),
+    ...(base === 'triangle-pattern' ? { soft: side(spots[0], spots[2]) + side(spots[1], spots[3]) } : {}),
+    ...(base === 'head-and-shoulders' ? { dashed: `M2 ${spots[2][1]}H22` } : p ? { dashed: q ? side(p, q) : `M2 ${p[1]}H22` } : {}),
+    ...(stamp!.line || base !== 'path' ? {} : { dots: spots[spots.length - 1].join(',') }),
+  };
+};
+
+export const GLYPHS: Partial<Record<PlacedTool, Glyph>> = {
+  // Ready-made
+  ...Object.fromEntries([...PRESET_SECTIONS.harmonic, ...PRESET_SECTIONS.classic].map(p => [p.id, patternGlyph(p)])),
+  'preset:support': { d: 'M2 18h20', soft: 'M3 5l5 11 5-8 4 8 4-9' },
+  'preset:resistance': { d: 'M2 6h20', soft: 'M3 19 8 8l5 8 4-8 4 9' },
+  'preset:buy-side': { d: 'M4 20 8 10l4 6 4-6 4 8', dashed: 'M2 6h20', letters: [[12, 5, '$']] },
+  'preset:sell-side': { d: 'M4 4l4 10 4-6 4 6 4-8', dashed: 'M2 18h20', letters: [[12, 24, '$']] },
+  'preset:bos': { d: 'M3 20 9 9l4 6 7-12M17 3h3.500v3.5', dashed: 'M9 9h12' },
+  'preset:choch': { d: 'M3 4l4 8 3-4 4 11 3-7 4-7', dashed: 'M10 8h11' },
+  'preset:sweep': { d: 'M3 19l7-11 2-5 2 5 6 11', dashed: 'M2 8h20' },
+  'preset:demand': { d: 'M3 15h18v6H3zM6 4l5 11 7-10M14.5 5H18v3.5', fill: 'M3 15h18v6H3z' },
+  'preset:supply': { d: 'M3 3h18v6H3zM6 20l5-11 7 10M14.5 19H18v-3.5', fill: 'M3 3h18v6H3z' },
+  'preset:order-block': { d: 'M5 9v10M3 11h4v6H3zM12 13V6M12 6l3-3 3 3', fill: 'M3 11h19v6H3z', soft: 'M7 11h15M7 17h15' },
+  'preset:fvg': { d: 'M3 15h4v6H3zM10 7h4v11h-4zM17 3h4v5h-4z', fill: 'M7 8h10v7H7z', dashed: 'M7 15h14M3 8h14' },
+  'preset:breaker': { d: 'M3 10h18v5H3zM5 4l5 17 4-6 5-11', fill: 'M3 10h18v5H3z' },
+  'preset:range': { d: 'M3 5h18v14H3zM5 17l4-10 4 10 4-10 2 5', dashed: 'M3 12h18' },
+  'preset:golden-pocket': { d: 'M3 11h18M3 15h18', fill: 'M3 11h18v4H3z', soft: 'M3 4h18M3 21h18', dots: '12,13' },
+  'preset:ote': { d: 'M3 12h18M3 19h18', dashed: 'M3 15.500h18', fill: 'M3 12h18v7H3z', soft: 'M3 21.5 14 3l4 12.5' },
+  'preset:premium': { d: 'M4 3h16v18H4zM4 12h16', fill: 'M4 3h16v9H4z', letters: [[12, 10.5, '%']] },
+  'preset:targets': { d: 'M3 21l6-9 3 4 7-12', soft: 'M12 12h9M12 8h9M12 4h9' },
+  'preset:projections': { d: 'M4 20 10 14', dots: '4,20 10,14', soft: 'M10 14h11M10 10.500h11M10 7h11M10 3.500h11' },
+  'preset:r-ladder': { d: 'M7 3v18M17 3v18M7 17h10M7 12.500h10M7 8h10', letters: [[12, 7, 'R']] },
+  'preset:measured-move': { d: 'M4 20V11M4 20l7-9 3 5 7-9M21 16V7M2.5 12.5 4 11l1.5 1.500M19.5 8.5 21 7l1.5 1.5' },
+
   // Lines
   'trend-line': { d: 'M5 19 19 5', dots: '5,19 19,5' },
   ray: { d: 'M5 19 21 3', dots: '5,19 13,11' },
@@ -115,7 +155,7 @@ export const GLYPHS: Partial<Record<DrawingKind, Glyph>> = {
   'font-icon': { d: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.5 14c1.5 2.7 5.5 2.7 7 0M9 9.5h.01M15 9.5h.01' },
 };
 
-export const ToolIcon: React.FC<{ kind: DrawingKind }> = ({ kind }) => {
+export const ToolIcon: React.FC<{ kind: PlacedTool }> = ({ kind }) => {
   const glyph = GLYPHS[kind];
   return (
     <svg viewBox="0 0 24 24" className="tool-icon" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

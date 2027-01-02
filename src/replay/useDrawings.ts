@@ -3,7 +3,9 @@ import type { IChartApi, ISeriesApi, Logical, SeriesType } from 'lightweight-cha
 import { Drawing, DrawingManager, DrawingKind, DrawingStyle, factoryStyleFor, MagnetMode, setDefaultStyleOverride, TableCellRef } from 'lightweight-charts-drawing';
 import { saveSetting } from '../storage';
 import { Candle } from './engine';
-import { ToolId } from './drawingTools';
+import { PlacedTool, ToolId } from './drawingTools';
+import { finished, previewOf, styleOf, toolOf } from './placing';
+import { findPreset, type Preset, presetOf } from './presets';
 import { chartsOf, freeName, newChartId, openChart, Place, readCharts, SavedChart, saveCharts, useChartStore, withChart, withOpen, withoutChart } from './savedCharts';
 import { zoneOf } from './timezone';
 
@@ -19,7 +21,7 @@ interface Prefs {
   magnet: MagnetMode;
   keepsTool: boolean;
   /** The last tool used of each group, which its button starts again */
-  recent: Record<string, DrawingKind>;
+  recent: Record<string, PlacedTool>;
 }
 
 const readJson = <T,>(key: string, usual: T): T => {
@@ -33,8 +35,13 @@ const readJson = <T,>(key: string, usual: T): T => {
 
 const readStyles = () => readJson<Partial<Record<string, DrawingStyle>>>(STYLES_SETTING, {});
 
+/** The ready-made drawing that is being placed, whose look the preview has */
+let placing: Preset | undefined;
+const lookOf = (preset: Preset): DrawingStyle => { const own = readStyles()[preset.id]; return own ? { ...styleOf(preset), ...own } : styleOf(preset); };
+
 /** New drawings look as the user last set for that tool. Trade drawings start from the user's own account and risk. */
 setDefaultStyleOverride(kind => {
+  if (placing && toolOf(placing.id) === kind) return placing.stamp ? previewOf(placing) : lookOf(placing);
   const own = readStyles()[kind];
   const isTrade = kind === 'long-position' || kind === 'short-position';
   if (!isTrade) return own;
@@ -84,6 +91,7 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
   const known = useRef('');
   const isLoading = useRef(false);
   const isErasing = useRef(false);
+  const preset = useRef<Preset | undefined>(undefined);
   /** A text is one step together with its words, not an empty one first */
   const isPlacingText = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -171,10 +179,16 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
       }
       setSelected(ids.flatMap(id => created.get(id) ?? []));
     });
-    created.on('tool', kind => { if (!isErasing.current) setToolState(kind); });
+    created.on('tool', kind => { 
+      if (!kind) preset.current = placing = undefined;
+      if (!isErasing.current) setToolState(preset.current?.id ?? kind);
+    });
     created.on('visibility', setIsVisible);
     let lastAdded = '';
-    created.on('add', d => { lastAdded = d.id; });
+    created.on('add', d => {
+      lastAdded = d.id;
+      if (preset.current && created.tool() === d.kind) created.update(finished(d, preset.current, data.current.candles, lookOf(preset.current)));
+    });
     created.on('textEdit', (d, at) => {
       const isNew = d.id === lastAdded && !d.text;
       isPlacingText.current = isNew;
@@ -306,7 +320,9 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
     isErasing.current = false;
     manager.current.select([]);
     isErasing.current = next === 'eraser';
-    manager.current.setTool(next === 'eraser' ? null : next, glyph ? { glyph } : undefined);
+    const wanted = next ? findPreset(next) : undefined;
+    preset.current = placing = wanted;
+    manager.current.setTool(!next || next === 'eraser' ? null : toolOf(next), glyph ? { glyph } : undefined);
     setToolState(next);
   };
 
@@ -354,12 +370,15 @@ export const useDrawings = ({ place, marketId, pair, candles, timezone, isIntrad
     toggleLocked: () => { each(d => ({ ...d, locked: !isLocked })); setIsLocked(!isLocked); },
     /** Uses this look for every new drawing of its kind. */
     keepStyle: (d: Drawing) => {
-      const { text: _text, stopLevel: _stop, profitLevel: _target, tableCells: _cells, angle: _angle, ...style } = d.style.profitLevel === 0 ? withTarget(d, true).style : d.style;
-      saveSetting(STYLES_SETTING, JSON.stringify({ ...readStyles(), [d.kind]: style }));
+      const made = presetOf(d);
+      const { text, stopLevel: _stop, profitLevel: _target, tableCells: _cells, angle: _angle, ...style } = d.style.profitLevel === 0 ? withTarget(d, true).style : d.style;
+      saveSetting(STYLES_SETTING, JSON.stringify({ ...readStyles(), [made?.id ?? d.kind]: made ? { ...style, text } : style }));
     },
     resetStyle: (d: Drawing) => {
-      const { [d.kind]: _own, ...rest } = readStyles();
+      const made = presetOf(d);
+      const { [made?.id ?? d.kind]: _own, ...rest } = readStyles();
       saveSetting(STYLES_SETTING, JSON.stringify(rest));
+      if (made) { change({ ...d, style: styleOf(made) }); return; }
       const { text, stopLevel, profitLevel, tableCells, angle } = d.style;
       const next = { ...d, style: { ...factoryStyleFor(d.kind), ...JSON.parse(JSON.stringify({ text, stopLevel, profitLevel, tableCells, angle })) } };
       change(profitLevel === 0 ? withTarget(next, false) : next);
