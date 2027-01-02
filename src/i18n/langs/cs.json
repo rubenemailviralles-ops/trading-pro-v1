@@ -4175,5 +4175,9 @@
 "Kapela breakout",
 "Nakupujte, když se cena uzavře nad horním Bollingerovým pásmem. Zavřete, když se cena uzavře pod střední Bollingerovou kapelou. Zastavte 3 průměrné svíčky.",
 "Rychlý skalper",
-"Koupit, když 9 EMA přejde nad 21 EMA. Prodávejte, když 9 EMA překročí pod 21 EMA. Zastavte 2 průměrné svíčky, cíl 1:2."
+"Koupit, když 9 EMA přejde nad 21 EMA. Prodávejte, když 9 EMA překročí pod 21 EMA. Zastavte 2 průměrné svíčky, cíl 1:2.",
+"{0} se pohybuje po každé svíčce a nikdy se nevrátí.",
+"nízké nebo vysoké",
+"Těsně za každým novým houpačkou nízko nebo vysoko, svíčka, která vyčnívá z {0} na každé straně.",
+"Na linii {0} EMa, dokud cena není za ní."
 ]

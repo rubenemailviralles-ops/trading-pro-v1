@@ -4175,5 +4175,9 @@
 "Pag-breakout ng banda",
 "Bumili kapag ang presyo ay nagsasara sa itaas ng itaas na Bollinger band. Isara kapag nagsara ang presyo sa ibaba ng gitnang Bollinger band. Itigil ang 3 average na kandila.",
 "Mabilis na scalper",
-"Bumili kapag ang 9 EMA ay tumatawid sa itaas ng 21 EMA. Ibenta kapag ang 9 EMA ay tumatawid sa ibaba ng 21 EMA. Itigil ang 2 average na kandila, target 1:2."
+"Bumili kapag ang 9 EMA ay tumatawid sa itaas ng 21 EMA. Ibenta kapag ang 9 EMA ay tumatawid sa ibaba ng 21 EMA. Itigil ang 2 average na kandila, target 1:2.",
+"Ang {0} ay gumagalaw pagkatapos ng bawat kandila, at hindi kailanman bumalik.",
+"mababa o mataas",
+"Sa kabila lamang ng bawat bagong swing na mababa o mataas, isang kandila na namumukod-tangi mula sa {0} sa bawat panig.",
+"Sa linya ng {0} EMA, hangga't hindi ito nakalampas sa presyo."
 ]

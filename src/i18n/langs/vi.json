@@ -4175,5 +4175,9 @@
 "Băng ban nhạc đột phá",
 "Mua khi giá đóng cửa trên dải Bollinger trên. Đóng cửa khi giá đóng cửa dưới dải Bollinger giữa. Dừng 3 ngọn nến trung bình.",
 "Nhanh chóng scalper",
-"Mua khi 9 EMA vượt qua trên 21 EMA. Bán khi 9 EMA vượt qua bên dưới 21 EMA. Dừng 2 nến trung bình, mục tiêu 1:2."
+"Mua khi 9 EMA vượt qua trên 21 EMA. Bán khi 9 EMA vượt qua bên dưới 21 EMA. Dừng 2 nến trung bình, mục tiêu 1:2.",
+"{0} di chuyển sau mỗi cây nến, và không bao giờ trở lại.",
+"thấp hay cao",
+"Chỉ cần vượt ra ngoài mỗi swing mới thấp hoặc cao, một ngọn nến nổi bật từ {0} ở mỗi bên.",
+"Trên đường của EMA {0}, miễn là giá không vượt qua nó."
 ]

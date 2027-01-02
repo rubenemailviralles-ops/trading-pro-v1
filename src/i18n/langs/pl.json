@@ -4175,5 +4175,9 @@
 "Wybicie zespołu",
 "Kupuj, gdy cena zamyka się powyżej górnego pasma Bollinger. Zamknij, gdy cena zamyka się poniżej środkowego pasma Bollingera. Zatrzymaj 3 przeciętne świece.",
 "Szybki skalper",
-"Kup, gdy 9 EMA przekroczy 21 EMA. Sprzedaj, gdy 9 EMA przekroczy 21 EMA. Zatrzymaj 2 średnie świece, cel 1:2."
+"Kup, gdy 9 EMA przekroczy 21 EMA. Sprzedaj, gdy 9 EMA przekroczy 21 EMA. Zatrzymaj 2 średnie świece, cel 1:2.",
+"{0} porusza się po każdej świecy i nigdy nie wraca.",
+"niskie lub wysokie",
+"Tuż za każdym nowym swingiem niskim lub wysokim, świeca, która wyróżnia się z {0} z każdej strony.",
+"Na linii {0} EMA, o ile cena nie jest już za nią."
 ]

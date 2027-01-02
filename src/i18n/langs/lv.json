@@ -4175,5 +4175,9 @@
 "Band breakout Sistēmas pretsāpju tēmu",
 "Pērciet, kad cena aizveras virs augšējās Bollinger joslas. Aizvērt, kad cena aizveras zem vidējā Bollinger joslas. Apturiet 3 vidējās sveces.",
 "Ātrs skalperis",
-"Pērciet, kad 9 EMA šķērso virs 21 EMA. Pārdod, kad 9 EMA šķērso zem 21 EMA. Apstādiniet 2 vidējās sveces, mērķis 1:2."
+"Pērciet, kad 9 EMA šķērso virs 21 EMA. Pārdod, kad 9 EMA šķērso zem 21 EMA. Apstādiniet 2 vidējās sveces, mērķis 1:2.",
+"{0} Pārvietojas pēc katras sveces un nekad atpakaļ.",
+"zems vai augsts",
+"Tieši aiz katras jaunas šūpoles zems vai augsts, svece, kas izceļas no {0} katrā pusē.",
+"{0} EMA līnijā, kamēr cena nav pārsniegta."
 ]

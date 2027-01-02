@@ -4175,5 +4175,9 @@
 "Grup kırılması",
 "Fiyat üst Bollinger bandının üzerine kapandığında satın alın. Fiyat orta Bollinger bandının altında kapandığında kapatın. Ortalama 3 mum durdurun.",
 "Hızlı scalper",
-"9 EMA 21 EMA'nın üzerine geçtiğinde satın alın. 9 EMA 21 EMA'nın altına geçtiğinde sat. 2 ortalama mum durdurun, hedef 1:2."
+"9 EMA 21 EMA'nın üzerine geçtiğinde satın alın. 9 EMA 21 EMA'nın altına geçtiğinde sat. 2 ortalama mum durdurun, hedef 1:2.",
+"{0} her mumdan sonra hareket etmiyor ve asla geri dönmüyor.",
+"düşük veya yüksek",
+"Her yeni salıncak alçak veya yüksek seviyenin hemen ötesinde, her bir tarafta {0}'den çıkan bir mum.",
+"{0} EMA hattında, fiyat geçmiş olmadığı sürece."
 ]

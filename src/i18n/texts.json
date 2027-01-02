@@ -4175,5 +4175,9 @@
 "Band breakout",
 "Buy when price closes above the upper Bollinger band. Close when price closes below the middle Bollinger band. Stop 3 average candles.",
 "Fast scalper",
-"Buy when the 9 EMA crosses above the 21 EMA. Sell when the 9 EMA crosses below the 21 EMA. Stop 2 average candles, target 1:2."
+"Buy when the 9 EMA crosses above the 21 EMA. Sell when the 9 EMA crosses below the 21 EMA. Stop 2 average candles, target 1:2.",
+"{0} Moves after each candle, and never back.",
+"low or high",
+"Just beyond each new swing low or high, a candle that stands out from {0} on each side.",
+"On the line of the {0} EMA, as long as price is not past it."
 ]

@@ -4175,5 +4175,9 @@
 "Band breakout",
 "Køb når prisen lukker over Bollinger-båndet. Luk når prisen lukker under det midterste Bollinger-band. Stop 3 gennemsnitlige stearinlys.",
 "Hurtig skalperne",
-"Køb når 9 EMA krydser over 21 EMA. Sælg når 9 EMA krydser under 21 EMA. Stop 2 gennemsnitlige stearinlys, mål 1:2."
+"Køb når 9 EMA krydser over 21 EMA. Sælg når 9 EMA krydser under 21 EMA. Stop 2 gennemsnitlige stearinlys, mål 1:2.",
+"{0} bevæger sig efter hvert stearinlys, og aldrig tilbage.",
+"lav eller høj",
+"Lige ud over hver ny sving lav eller høj, et stearinlys, der skiller sig ud fra {0} på hver side.",
+"På linjen af {0} EMA, så længe prisen ikke er forbi den."
 ]

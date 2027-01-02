@@ -4175,5 +4175,9 @@
 "Band breakout",
 "Koop wanneer de prijs boven de bovenste Bollinger band sluit. Sluiten wanneer de prijs sluit onder de middelste Bollinger band. Stop 3 gemiddelde kaarsen.",
 "Snelle scalper",
-"Koop wanneer de 9 EMA boven de 21 EMA steekt. Verkoop wanneer de 9 EMA onder de 21 EMA kruist. Stop 2 gemiddelde kaarsen, doel 1:2."
+"Koop wanneer de 9 EMA boven de 21 EMA steekt. Verkoop wanneer de 9 EMA onder de 21 EMA kruist. Stop 2 gemiddelde kaarsen, doel 1:2.",
+"{0} beweegt na elke kaars, en nooit meer terug.",
+"laag of hoog",
+"Net voorbij elke nieuwe schommel laag of hoog, een kaars die opvalt van {0} aan elke kant.",
+"Op de lijn van de {0} EMA, zolang de prijs er niet voorbij is."
 ]

@@ -4175,5 +4175,9 @@
 "Band breakout",
 "Beli saat harga ditutup di atas band Bollinger atas. Tutup ketika harga ditutup di bawah band Bollinger tengah. Hentikan 3 lilin rata-rata.",
 "Skanselir cepat",
-"Beli ketika 9 EMA melintasi di atas 21 EMA. Jual ketika 9 EMA melintasi di bawah 21 EMA. Hentikan 2 lilin rata-rata, target 1:2."
+"Beli ketika 9 EMA melintasi di atas 21 EMA. Jual ketika 9 EMA melintasi di bawah 21 EMA. Hentikan 2 lilin rata-rata, target 1:2.",
+"{0} Bergerak setelah setiap lilin, dan tidak pernah kembali.",
+"rendah atau tinggi",
+"Tepat di luar setiap ayunan baru rendah atau tinggi, lilin yang menonjol dari {0} di setiap sisi.",
+"Pada garis {0} EMA, selama harga tidak melewatinya."
 ]

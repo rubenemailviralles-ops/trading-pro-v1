@@ -4175,5 +4175,9 @@
 "Ruptura da banda",
 "Compre quando o preço fechar acima da banda superior de Bollinger. Feche quando o preço fechar abaixo da banda de Bollinger do meio. Pare 3 velas médias.",
 "Buliscalizador rápido",
-"Compre quando a 9 EMA cruzar acima da 21 EMA. Venda quando a 9 EMA cruzar abaixo da 21 EMA. Pare 2 velas médias, alvo 1:2."
+"Compre quando a 9 EMA cruzar acima da 21 EMA. Venda quando a 9 EMA cruzar abaixo da 21 EMA. Pare 2 velas médias, alvo 1:2.",
+"{0} Move-se depois de cada vela, e nunca mais de volta.",
+"baixo ou alto",
+"Logo além de cada novo balanço baixo ou alto, uma vela que se destaca do {0} de cada lado.",
+"Na linha da EMA {0}, desde que o preço não tenha passado."
 ]
