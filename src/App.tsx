@@ -23,6 +23,7 @@ import { ChartCandlestick,
   Notebook, 
   ChevronDown, 
   Settings,
+  Sprout,
   FlaskConical,
   Zap,
   CalendarCheck,
@@ -71,6 +72,11 @@ import { MobileHeader, MobileNav } from './components/shell/MobileShell';
 import { HomeScreenTip } from './components/HomeScreenTip';
 import { StagedPanel } from './components/StagedPanel';
 import { useMediaQuery } from './hooks/useMediaQuery';
+import { useWelcome } from './useWelcome';
+import { hasJournal, hasSamples, isSampleTrade, WELCOME_KEY } from './welcome';
+import { Welcome } from './components/Welcome';
+import { FirstSteps } from './components/FirstSteps';
+import { SampleBadge, SampleNote } from './components/SampleNote';
 
 // Parts of the app that are not on the first screen are downloaded when they are first shown
 const liveTracker = () => import('./components/LiveTradesTracker');
@@ -448,6 +454,12 @@ export default function App() {
 
   const [showLayoutModal, setShowLayoutModal] = useState(false);
   const [showChartLook, setShowChartLook] = useState(false);
+  const welcome = useWelcome(systems, liveTrades, (next, selectId) => {
+    setSystems(next);
+    setSelectedSystemId(id => selectId ?? (next.some(s => s.id === id) ? id : next[0].id));
+    setSelectedSystemIds(ids => ids.filter(id => next.some(s => s.id === id)));
+  });
+
   const [layoutMode, setLayoutMode] = useState<'backtesting' | 'live'>('backtesting');
   const [draggedMainId, setDraggedMainId] = useState<string | null>(null);
   const [draggedModalId, setDraggedModalId] = useState<string | null>(null);
@@ -755,6 +767,7 @@ export default function App() {
         alert("Failed to restore backup: Invalid JSON backup file.");
         return;
       }
+      saveSetting(WELCOME_KEY, 'import');
       if (await flush()) {
         alert("Backup restored successfully!");
         window.location.reload();
@@ -984,8 +997,7 @@ export default function App() {
   const deferredLiveTrades = useDeferredValue(liveTrades);
   const deferredSystems = useDeferredValue(systems);
   // More than the samples that everyone starts with
-  const hasOwnTrades = liveTrades.length > 0 || Object.keys(readData<object>('trading_journals_data') ?? {}).length > 0
-    || systems.some(s => s.backtests?.length !== INITIAL_SYSTEMS.find(i => i.id === s.id)?.backtests?.length);
+  const hasOwnTrades = liveTrades.length > 0 || hasJournal() || welcome.ownSystems.some(s => s.backtests?.length > 0);
 
   // The Live page can show one system's trades
   const liveSystem = useLiveSystem(systems);
@@ -1123,7 +1135,7 @@ export default function App() {
                           }`}>
                             {system.name}
                           </h4>
-                          <p className="text-[11px] text-zinc-500 font-sans truncate">{system.description}</p>
+                          <p className="text-[11px] text-zinc-500 font-sans truncate">{hasSamples(system) && <SampleBadge />}{system.description}</p>
                         </div>
 
                         <div className="flex items-center gap-2 flex-shrink-0">
@@ -1192,6 +1204,7 @@ export default function App() {
             <h3 className="text-xs font-mono font-bold tracking-tight text-zinc-100 uppercase">
               {activeSystem.name}
             </h3>
+            {hasSamples(activeSystem) && <SampleBadge />}
           </div>
           <span className="text-[10px] font-mono text-zinc-505">Added {new Date(activeSystem.createdAt).toLocaleDateString()}</span>
         </div>
@@ -1560,6 +1573,35 @@ export default function App() {
     </div>
   );
 
+  const renderFirstSteps = () => {
+    const open = (tab: typeof activeTab) => {
+      setActiveTab(tab);
+      window.scrollTo(0, 0);
+    };
+    return (
+      <FirstSteps
+        onClose={() => welcome.showFirstSteps(false)}
+        steps={[
+          { title: 'Set up your own system', text: 'Give one way you trade a name, and its results add up.', isDone: welcome.ownSystems.length > 0, onPress: () => setShowAddModal(true) },
+          {
+            title: 'Take a practice trade', text: 'Go back in time and trade a real chart, candle by candle.',
+            isDone: systems.some(s => s.backtests?.some(t => t.outcome && !isSampleTrade(t))),
+            onPress: () => { setBacktestSubTab('replay'); open('backtesting'); },
+          },
+          welcome.start === 'import'
+            ? { title: 'Bring in your trades', text: 'Choose your history file and check every trade first.', isDone: liveTrades.length > 0, onPress: () => setShowBrokerImport(true) }
+            : { title: 'Log a live trade', text: 'Your pair, entry and stop. The app works out the R.', isDone: liveTrades.length > 0, onPress: openNewTrade },
+          { title: 'Write one line in your journal', text: 'How did today feel? One sentence is enough.', isDone: hasJournal(), onPress: () => open('journal') },
+        ]}
+      />
+    );
+  };
+
+  // The results on screen that are made up
+  const showsSamples = activeTab === 'backtesting' && (
+    backtestSubTab === 'individual' ? hasSamples(activeSystem)
+      : backtestSubTab === 'comparison' && systems.some(s => selectedSystemIds.includes(s.id) && hasSamples(s)));
+
   const renderDashboard = () => {
     const usesGroups = isPhone && (activeTab === 'live' || backtestSubTab === 'individual');
     const isInAnotherGroup = (id: string) => PHONE_GROUPS.some(g => g.id !== phoneGroup && g.blocks.includes(id));
@@ -1666,6 +1708,9 @@ export default function App() {
       {/* 3. Main Dashboard Window Area */}
       <main className="flex-grow p-4 md:p-6 lg:p-5 max-w-[2200px] w-full mx-auto min-h-[75vh]">
         {(activeTab === 'live' || (activeTab === 'backtesting' && backtestSubTab === 'individual')) && <HomeScreenTip canClose hasTrades={hasOwnTrades} onBackup={exportToJSON} />}
+        {/* Not during a replay or a test, which need the room */}
+        {welcome.hasFirstSteps && (activeTab === 'live' || (activeTab === 'backtesting' && ['individual', 'comparison'].includes(backtestSubTab))) && renderFirstSteps()}
+        {showsSamples && <SampleNote onRemove={welcome.removeSamples} />}
         {(activeTab === 'backtesting' || activeTab === 'live') && renderDashboard()}
 
         <CrashGuard name="This page" resetKey={`${activeTab} ${backtestSubTab}`}><Suspense fallback={<p className="p-8 text-center text-sm text-zinc-500">Loading…</p>}>
@@ -1740,6 +1785,15 @@ export default function App() {
           }}
         />
         </Suspense></CrashGuard>
+      )}
+
+      {welcome.page && (
+        <Welcome
+          welcome={welcome}
+          onImportBroker={() => setShowBrokerImport(true)}
+          onImportSpreadsheet={() => setShowImportSidebarModal(true)}
+          onRestore={importJSON}
+        />
       )}
 
       {/* 5. Add System Modal Overlay */}
@@ -2085,6 +2139,24 @@ export default function App() {
                     <span className="leading-tight">DAY MODE</span>
                   </button>
                 </div>
+              </div>
+
+              <div className="space-y-2.5 border-t border-zinc-800/60 pt-5">
+                <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-widest">Getting started</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    welcome.setPage('start');
+                    setShowSettingsModal(false);
+                  }}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl border border-zinc-800 hover:border-zinc-600 text-left transition-all cursor-pointer"
+                >
+                  <Sprout className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <span>
+                    <span className="block text-[13px] font-semibold text-zinc-100">Open the welcome page</span>
+                    <span className="block text-xs text-zinc-500">Import trades, start empty or look around with samples. Your own trades stay.</span>
+                  </span>
+                </button>
               </div>
 
               {/* Layout Customizer Section */}
