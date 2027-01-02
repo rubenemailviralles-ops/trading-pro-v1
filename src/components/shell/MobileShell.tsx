@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, Plus, Settings, TrendingUp } from 'lucide-react';
+import { ChevronDown, Plus, Settings, Sunrise, TrendingUp } from 'lucide-react';
 import { LossLimit } from '../../lossLimit';
 import type { NavItem } from './DesktopSidebar';
 import { MarketSessions } from './MarketSessions';
@@ -10,10 +10,13 @@ interface MobileHeaderProps {
   today: LossLimit;
   openCount: number;
   onOpenSettings: () => void;
+  /** Left out while the morning page is switched off */
+  onOpenMorning?: () => void;
+  isMorning?: boolean;
 }
 
 /** Slim bar for phones and upright tablets. Today's figure opens the detail. */
-export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, today, openCount, onOpenSettings }) => {
+export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, today, openCount, onOpenSettings, onOpenMorning, isMorning }) => {
   const [isOpen, setIsOpen] = useState(false);
   const { resultR, isLocked } = today;
 
@@ -22,6 +25,17 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, today, openCo
       <div className="flex items-center gap-2 h-14 px-4">
         <span className="app-mark max-sm:hidden!"><TrendingUp className="w-4 h-4" /></span>
         <h1 className="text-sm font-semibold text-zinc-100 truncate mr-auto">{title}</h1>
+        {onOpenMorning && (
+          <button
+            type="button"
+            onClick={onOpenMorning}
+            aria-label="Morning page"
+            aria-current={isMorning ? 'page' : undefined}
+            className={`grid place-items-center w-10 h-10 shrink-0 rounded-lg cursor-pointer ${isMorning ? 'text-purple-400' : 'text-zinc-400'}`}
+          >
+            <Sunrise className="w-5 h-5" />
+          </button>
+        )}
         <button
           type="button"
           aria-expanded={isOpen}

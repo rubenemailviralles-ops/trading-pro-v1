@@ -7,6 +7,8 @@ export interface NavItem<Tab extends string> {
   tab: Tab;
   label: string;
   icon: React.ReactNode;
+  /** The number key that opens it. Counted from the top when it is left out. */
+  shortcut?: number;
 }
 
 interface DesktopSidebarProps<Tab extends string> {
@@ -47,19 +49,19 @@ export function DesktopSidebar<Tab extends string>({
       </button>
 
       <nav className="space-y-1">
-        {items.map(({ tab, label, icon }, index) => (
+        {items.map(({ tab, label, icon, shortcut }, index) => (
           <button
             key={tab}
             type="button"
             data-tab={tab}
             onClick={() => onSelectTab(tab)}
             aria-current={activeTab === tab ? 'page' : undefined}
-            title={`${label} (${index + 1})`}
+            title={`${label} (${shortcut ?? index + 1})`}
             className={`${row} ${activeTab === tab ? 'sidebar-active' : 'text-zinc-400 hover:text-zinc-100'}`}
           >
             {icon}
             <span className="hidden xl:inline min-w-0 text-start leading-tight">{label}</span>
-            <Key>{index + 1}</Key>
+            <Key>{shortcut ?? index + 1}</Key>
           </button>
         ))}
       </nav>
